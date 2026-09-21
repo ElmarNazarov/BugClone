@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Rust
+target/
+
+# Node / TypeScript
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+playwright-report/
+test-results/
+.turbo/
+
+# BugClone local state (CAS, metadata DB, tokens, sandboxes)
+.bugclone/
+*.bcz.tmp
+benchmarks/results/tmp/
+
+# Tooling worktrees and editors
+.claude/worktrees/
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Secrets must never be committed
+.env
+.env.*
+!.env.example

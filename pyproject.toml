@@ -1,0 +1,94 @@
+[project]
+name = "bugclone-workspace"
+version = "0.9.0"
+description = "BugClone monorepo workspace root (development only, not published)"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "pytest-cov>=6.0",
+  "hypothesis>=6.120,<6.156",  # 6.156+ ships a native DLL blocked by Windows Application Control on this host
+  "respx>=0.22",
+  "ruff>=0.8",
+  "mypy>=1.13",
+  "pyyaml>=6.0",
+  "jsonschema>=4.23",
+  "types-pyyaml",
+]
+
+[tool.uv]
+package = false
+# mypy's mypyc-compiled wheels are blocked by Windows Application Control on the dev host;
+# building from sdist yields the pure-Python implementation.
+no-binary-package = ["mypy"]
+
+[tool.uv.workspace]
+# Every Python package lives in one of these folders and owns its own pyproject.toml.
+# Non-Python folders (Rust, TypeScript) are excluded explicitly.
+members = [
+  "packages/*",
+  "apps/*",
+  "workers/*",
+  "adapters/*",
+  "mcp/server",
+  "benchmarks/runner",
+]
+exclude = [
+  "packages/engine-rs",
+  "packages/sdk-typescript",
+  "packages/browser-runner",
+  "apps/web",
+  "apps/capture-extension",
+]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib -ra --strict-markers"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["packages", "apps", "workers", "adapters", "mcp", "benchmarks/runner", "tests"]
+norecursedirs = ["node_modules", ".venv", "target", ".next", "examples", ".claude", "dist", "build"]
+markers = [
+  "req(*ids): links a test to stable requirement IDs (FR/NFR/T/FP/FT/BD/DT/SDD/TH) for traceability",
+  "integration: needs PostgreSQL or other services (run with just test-integration)",
+  "docker: needs a running Docker engine",
+  "e2e: end-to-end flow through API, workers and sandbox",
+  "security: isolation / privacy / authorization negative test",
+  "reliability: crash / retry / recovery drill",
+  "slow: takes more than ~10 seconds",
+]
+filterwarnings = ["ignore::DeprecationWarning:temporalio.*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["examples/**/node_modules", "**/.next", "**/target"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
+ignore = ["S101", "S603", "S607", "RUF012", "B008", "S105", "S106", "UP046", "UP040"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bugclone_*"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S", "B", "E501"]
+"tests/**" = ["S", "B", "E501"]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["bugclone_domain.*", "bugclone_oracle.*"]
+strict = true
+
+[tool.coverage.run]
+branch = true
+source = ["bugclone_domain", "bugclone_oracle", "bugclone_api", "bugclone_orchestrator", "bugclone_privacy", "bugclone_runner"]
