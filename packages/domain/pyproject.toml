@@ -1,0 +1,20 @@
+[project]
+name = "bugclone-domain"
+version = "0.9.0"
+description = "BugClone shared domain contracts: enums, typed DTOs, state machines, protocols and JSON schemas"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "pydantic>=2.9,<3",
+  "pyyaml>=6.0",
+]
+
+[project.scripts]
+bugclone-export-schemas = "bugclone_domain.schemas:main"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugclone_domain"]
