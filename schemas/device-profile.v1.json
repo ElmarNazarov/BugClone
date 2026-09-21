@@ -1,0 +1,120 @@
+{
+  "$id": "https://bugclone.dev/schemas/DeviceProfile",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "app_identifier": {
+      "title": "App Identifier",
+      "type": "string"
+    },
+    "architecture": {
+      "default": "x86_64",
+      "title": "Architecture",
+      "type": "string"
+    },
+    "automation_driver": {
+      "enum": [
+        "uiautomator2",
+        "xcuitest",
+        "playwright-electron",
+        "appium"
+      ],
+      "title": "Automation Driver",
+      "type": "string"
+    },
+    "build_recipe": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Build Recipe",
+      "type": "array"
+    },
+    "image_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Ref"
+    },
+    "locale": {
+      "default": "en-US",
+      "title": "Locale",
+      "type": "string"
+    },
+    "os_version": {
+      "title": "Os Version",
+      "type": "string"
+    },
+    "platform": {
+      "enum": [
+        "android",
+        "ios",
+        "electron"
+      ],
+      "title": "Platform",
+      "type": "string"
+    },
+    "prerequisites": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Prerequisites",
+      "type": "array"
+    },
+    "profile_id": {
+      "title": "Profile Id",
+      "type": "string"
+    },
+    "reset_policy": {
+      "default": "fresh_snapshot",
+      "enum": [
+        "fresh_snapshot",
+        "reinstall",
+        "wipe_data"
+      ],
+      "title": "Reset Policy",
+      "type": "string"
+    },
+    "timezone": {
+      "default": "UTC",
+      "title": "Timezone",
+      "type": "string"
+    },
+    "viewport": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Viewport"
+    }
+  },
+  "required": [
+    "profile_id",
+    "platform",
+    "os_version",
+    "app_identifier",
+    "automation_driver"
+  ],
+  "title": "DeviceProfile",
+  "type": "object"
+}

@@ -1,0 +1,250 @@
+{
+  "$defs": {
+    "ApprovalScope": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "Machine action name, e.g. launch_run, export_capsule",
+          "title": "Action",
+          "type": "string"
+        },
+        "approval_type": {
+          "$ref": "#/$defs/ApprovalType"
+        },
+        "case_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Case Id"
+        },
+        "destinations": {
+          "description": "Where data goes (provider, repo, file)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Destinations",
+          "type": "array"
+        },
+        "expected_effect": {
+          "default": "",
+          "title": "Expected Effect",
+          "type": "string"
+        },
+        "materials": {
+          "description": "Artifact ids / refs involved",
+          "items": {
+            "type": "string"
+          },
+          "title": "Materials",
+          "type": "array"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "spec_hash": {
+          "description": "Hash of the exact spec/manifest/plan being approved",
+          "title": "Spec Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_type",
+        "project_id",
+        "spec_hash",
+        "action"
+      ],
+      "title": "ApprovalScope",
+      "type": "object"
+    },
+    "ApprovalStatus": {
+      "enum": [
+        "PENDING",
+        "APPROVED",
+        "REJECTED",
+        "EXPIRED",
+        "CONSUMED",
+        "SUPERSEDED"
+      ],
+      "title": "ApprovalStatus",
+      "type": "string"
+    },
+    "ApprovalType": {
+      "enum": [
+        "FETCH_PRIVATE_REPO",
+        "USE_REFERENCE_DATA",
+        "ENABLE_DEPENDENCY_EGRESS",
+        "SEND_SANITIZED_TO_PROVIDER",
+        "RUN_CUSTOM_HOOK",
+        "ALLOW_TARGET_EXTERNAL_SANDBOX",
+        "EXPORT_PRIVATE_CODE",
+        "PUBLISH_ISSUE",
+        "CHANGE_ISOLATION_PROFILE",
+        "DELETE_PROJECT",
+        "LAUNCH_PLAN",
+        "EXPORT_CAPSULE",
+        "DELETE_CASE",
+        "START_DISCOVERY",
+        "APPROVE_INVARIANT",
+        "INSTALL_ADAPTER",
+        "CREATE_PULL_REQUEST"
+      ],
+      "title": "ApprovalType",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/ApprovalOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "approval_type": {
+      "$ref": "#/$defs/ApprovalType"
+    },
+    "approved_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approved By"
+    },
+    "case_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Case Id"
+    },
+    "consumed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Consumed At"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "decided_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decided At"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "reason": {
+      "default": "",
+      "title": "Reason",
+      "type": "string"
+    },
+    "requested_by": {
+      "title": "Requested By",
+      "type": "string"
+    },
+    "review_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Review Url"
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Id"
+    },
+    "scope": {
+      "$ref": "#/$defs/ApprovalScope"
+    },
+    "scope_hash": {
+      "title": "Scope Hash",
+      "type": "string"
+    },
+    "single_use": {
+      "default": false,
+      "title": "Single Use",
+      "type": "boolean"
+    },
+    "status": {
+      "$ref": "#/$defs/ApprovalStatus"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "approval_type",
+    "scope",
+    "scope_hash",
+    "status",
+    "requested_by",
+    "created_at",
+    "expires_at"
+  ],
+  "title": "ApprovalOut",
+  "type": "object"
+}

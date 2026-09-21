@@ -1,0 +1,37 @@
+{
+  "$id": "https://bugclone.dev/schemas/ArtifactScan",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "blocked_external": {
+      "default": true,
+      "title": "Blocked External",
+      "type": "boolean"
+    },
+    "finding_kinds": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Finding Kinds",
+      "type": "array"
+    },
+    "findings_count": {
+      "default": 0,
+      "title": "Findings Count",
+      "type": "integer"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "truncated": {
+      "default": false,
+      "title": "Truncated",
+      "type": "boolean"
+    }
+  },
+  "title": "ArtifactScan",
+  "type": "object"
+}

@@ -1,0 +1,73 @@
+{
+  "$id": "https://bugclone.dev/schemas/StoreSpec",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "adapter_ref": {
+      "title": "Adapter Ref",
+      "type": "string"
+    },
+    "constraints_profile": {
+      "default": "default",
+      "title": "Constraints Profile",
+      "type": "string"
+    },
+    "endpoint_ref": {
+      "description": "Sandbox service name, never a real endpoint secret",
+      "title": "Endpoint Ref",
+      "type": "string"
+    },
+    "engine": {
+      "enum": [
+        "postgresql",
+        "mysql",
+        "sqlite",
+        "mongodb",
+        "redis"
+      ],
+      "title": "Engine",
+      "type": "string"
+    },
+    "logical_entity_map_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Logical Entity Map Ref"
+    },
+    "schema_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Schema Hash"
+    },
+    "store_id": {
+      "title": "Store Id",
+      "type": "string"
+    },
+    "synthetic_seed": {
+      "default": 0,
+      "title": "Synthetic Seed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "store_id",
+    "engine",
+    "endpoint_ref",
+    "adapter_ref"
+  ],
+  "title": "StoreSpec",
+  "type": "object"
+}

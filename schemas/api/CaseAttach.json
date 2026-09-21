@@ -1,0 +1,64 @@
+{
+  "$defs": {
+    "ArtifactRole": {
+      "enum": [
+        "screenshot",
+        "reference_screenshot",
+        "video",
+        "report_text",
+        "pdf",
+        "har",
+        "log",
+        "otel_trace",
+        "playwright_trace",
+        "sentry_event",
+        "jaeger_trace",
+        "evidence_bundle",
+        "openapi",
+        "schema_dump",
+        "reference_dataset",
+        "fixture",
+        "source_snapshot",
+        "patch",
+        "spec",
+        "receipt",
+        "report",
+        "capsule",
+        "other"
+      ],
+      "title": "ArtifactRole",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/CaseAttach",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "artifact_id": {
+      "title": "Artifact Id",
+      "type": "string"
+    },
+    "locator": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Locator"
+    },
+    "role": {
+      "$ref": "#/$defs/ArtifactRole"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "role"
+  ],
+  "title": "CaseAttach",
+  "type": "object"
+}

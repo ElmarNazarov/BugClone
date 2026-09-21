@@ -1,0 +1,71 @@
+{
+  "$defs": {
+    "Stage": {
+      "enum": [
+        "ingest",
+        "sanitize",
+        "plan",
+        "approve",
+        "provision",
+        "baseline",
+        "reduce",
+        "synthesize",
+        "verify",
+        "package",
+        "cleanup",
+        "replay",
+        "fix_compare",
+        "explore",
+        "triage"
+      ],
+      "title": "Stage",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/RunProgress",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "done": {
+      "default": 0,
+      "title": "Done",
+      "type": "integer"
+    },
+    "message": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Message"
+    },
+    "stage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "total": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Total"
+    }
+  },
+  "title": "RunProgress",
+  "type": "object"
+}

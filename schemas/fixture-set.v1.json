@@ -1,0 +1,95 @@
+{
+  "$defs": {
+    "StorePlan": {
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "title": "Engine",
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "sql",
+            "json_documents",
+            "redis_commands",
+            "sqlite_file"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "payload_ref": {
+          "description": "Artifact id / relative path of store-specific fixture",
+          "title": "Payload Ref",
+          "type": "string"
+        },
+        "store_id": {
+          "title": "Store Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "store_id",
+        "engine",
+        "payload_ref",
+        "format"
+      ],
+      "title": "StorePlan",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/FixtureSet",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "fixture_set_id": {
+      "title": "Fixture Set Id",
+      "type": "string"
+    },
+    "identity_map": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "description": "logical entity -> store -> synthetic id",
+      "title": "Identity Map",
+      "type": "object"
+    },
+    "plans": {
+      "items": {
+        "$ref": "#/$defs/StorePlan"
+      },
+      "title": "Plans",
+      "type": "array"
+    },
+    "reset_strategy": {
+      "default": "recreate",
+      "enum": [
+        "recreate",
+        "truncate",
+        "restore_snapshot"
+      ],
+      "title": "Reset Strategy",
+      "type": "string"
+    },
+    "seed": {
+      "default": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "verification_checks": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Verification Checks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "fixture_set_id",
+    "plans"
+  ],
+  "title": "FixtureSet",
+  "type": "object"
+}

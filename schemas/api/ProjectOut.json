@@ -1,0 +1,346 @@
+{
+  "$defs": {
+    "Budgets": {
+      "additionalProperties": false,
+      "description": "Per case/run budget (NFR-07). Enforced before every activity start.",
+      "properties": {
+        "max_candidates": {
+          "default": 100,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Max Candidates",
+          "type": "integer"
+        },
+        "max_cost_usd": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Cost Usd"
+        },
+        "max_llm_calls": {
+          "default": 20,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Max Llm Calls",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "default": 100000,
+          "maximum": 100000000,
+          "minimum": 0,
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "wall_seconds": {
+          "default": 1800,
+          "maximum": 86400,
+          "minimum": 10,
+          "title": "Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "Budgets",
+      "type": "object"
+    },
+    "ProjectPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_private_source_export": {
+          "default": false,
+          "title": "Allow Private Source Export",
+          "type": "boolean"
+        },
+        "allowed_profiles": {
+          "items": {
+            "$ref": "#/$defs/RunProfile"
+          },
+          "title": "Allowed Profiles",
+          "type": "array"
+        },
+        "allowed_providers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Providers",
+          "type": "array"
+        },
+        "budgets": {
+          "$ref": "#/$defs/Budgets"
+        },
+        "build_egress_allowlist": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Build Egress Allowlist",
+          "type": "array"
+        },
+        "capture_origin_allowlist": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Capture Origin Allowlist",
+          "type": "array"
+        },
+        "default_profile": {
+          "$ref": "#/$defs/RunProfile",
+          "default": "local_trusted"
+        },
+        "external_provider_allowed": {
+          "default": false,
+          "title": "External Provider Allowed",
+          "type": "boolean"
+        },
+        "limits": {
+          "$ref": "#/$defs/ResourceLimits"
+        },
+        "max_concurrent_runs": {
+          "default": 2,
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Max Concurrent Runs",
+          "type": "integer"
+        },
+        "policy_version": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Policy Version",
+          "type": "integer"
+        },
+        "require_hardened": {
+          "default": false,
+          "title": "Require Hardened",
+          "type": "boolean"
+        },
+        "retention": {
+          "$ref": "#/$defs/RetentionPolicy"
+        },
+        "uploads": {
+          "$ref": "#/$defs/UploadLimits"
+        }
+      },
+      "title": "ProjectPolicy",
+      "type": "object"
+    },
+    "ProjectStatus": {
+      "enum": [
+        "ACTIVE",
+        "DELETING",
+        "DELETED"
+      ],
+      "title": "ProjectStatus",
+      "type": "string"
+    },
+    "ResourceLimits": {
+      "additionalProperties": false,
+      "description": "Sandbox limits (NFR-06).",
+      "properties": {
+        "cpu_cores": {
+          "default": 4.0,
+          "exclusiveMinimum": 0,
+          "maximum": 64,
+          "title": "Cpu Cores",
+          "type": "number"
+        },
+        "disk_mib": {
+          "default": 20480,
+          "maximum": 1048576,
+          "minimum": 256,
+          "title": "Disk Mib",
+          "type": "integer"
+        },
+        "memory_mib": {
+          "default": 8192,
+          "maximum": 262144,
+          "minimum": 128,
+          "title": "Memory Mib",
+          "type": "integer"
+        },
+        "pids": {
+          "default": 512,
+          "maximum": 65536,
+          "minimum": 16,
+          "title": "Pids",
+          "type": "integer"
+        },
+        "ttl_seconds": {
+          "default": 3600,
+          "maximum": 86400,
+          "minimum": 30,
+          "title": "Ttl Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "ResourceLimits",
+      "type": "object"
+    },
+    "RetentionPolicy": {
+      "additionalProperties": false,
+      "description": "§9.3 defaults: restricted 7 days, sanitized 30 days, metadata/audit 90 days.",
+      "properties": {
+        "metadata_days": {
+          "default": 90,
+          "maximum": 3650,
+          "minimum": 1,
+          "title": "Metadata Days",
+          "type": "integer"
+        },
+        "restricted_days": {
+          "default": 7,
+          "maximum": 3650,
+          "minimum": 0,
+          "title": "Restricted Days",
+          "type": "integer"
+        },
+        "sanitized_days": {
+          "default": 30,
+          "maximum": 3650,
+          "minimum": 0,
+          "title": "Sanitized Days",
+          "type": "integer"
+        }
+      },
+      "title": "RetentionPolicy",
+      "type": "object"
+    },
+    "Role": {
+      "enum": [
+        "owner",
+        "developer",
+        "reviewer",
+        "operator",
+        "agent"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "RunProfile": {
+      "enum": [
+        "local_trusted",
+        "hardened",
+        "cluster"
+      ],
+      "title": "RunProfile",
+      "type": "string"
+    },
+    "UploadLimits": {
+      "additionalProperties": false,
+      "description": "NFR-08.",
+      "properties": {
+        "max_archive_entries": {
+          "default": 10000,
+          "minimum": 1,
+          "title": "Max Archive Entries",
+          "type": "integer"
+        },
+        "max_archive_expanded_mib": {
+          "default": 1024,
+          "minimum": 1,
+          "title": "Max Archive Expanded Mib",
+          "type": "integer"
+        },
+        "max_case_mib": {
+          "default": 300,
+          "minimum": 1,
+          "title": "Max Case Mib",
+          "type": "integer"
+        },
+        "max_file_mib": {
+          "default": 100,
+          "minimum": 1,
+          "title": "Max File Mib",
+          "type": "integer"
+        },
+        "max_image_megapixels": {
+          "default": 24,
+          "minimum": 1,
+          "title": "Max Image Megapixels",
+          "type": "integer"
+        },
+        "max_video_frames": {
+          "default": 120,
+          "minimum": 1,
+          "title": "Max Video Frames",
+          "type": "integer"
+        },
+        "max_video_seconds": {
+          "default": 300,
+          "minimum": 1,
+          "title": "Max Video Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "UploadLimits",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/ProjectOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "my_role": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Role"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "owner_id": {
+      "title": "Owner Id",
+      "type": "string"
+    },
+    "policy": {
+      "$ref": "#/$defs/ProjectPolicy"
+    },
+    "policy_version": {
+      "title": "Policy Version",
+      "type": "integer"
+    },
+    "slug": {
+      "title": "Slug",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/ProjectStatus"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "slug",
+    "name",
+    "status",
+    "policy_version",
+    "policy",
+    "owner_id",
+    "created_at",
+    "version"
+  ],
+  "title": "ProjectOut",
+  "type": "object"
+}

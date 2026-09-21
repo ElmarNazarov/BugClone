@@ -1,0 +1,1134 @@
+{
+  "$defs": {
+    "AggExpr": {
+      "additionalProperties": false,
+      "description": "Aggregate over child rows of ``table`` linked to the scope row via foreign key ``via_fk``.",
+      "properties": {
+        "column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        },
+        "fn": {
+          "enum": [
+            "sum",
+            "count",
+            "min",
+            "max"
+          ],
+          "title": "Fn",
+          "type": "string"
+        },
+        "kind": {
+          "const": "agg",
+          "default": "agg",
+          "title": "Kind",
+          "type": "string"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        },
+        "via_fk": {
+          "title": "Via Fk",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fn",
+        "table",
+        "via_fk"
+      ],
+      "title": "AggExpr",
+      "type": "object"
+    },
+    "ArithExpr": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "arith",
+          "default": "arith",
+          "title": "Kind",
+          "type": "string"
+        },
+        "left": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Left"
+        },
+        "op": {
+          "enum": [
+            "add",
+            "sub",
+            "mul"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "right": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Right"
+        }
+      },
+      "required": [
+        "op",
+        "left",
+        "right"
+      ],
+      "title": "ArithExpr",
+      "type": "object"
+    },
+    "BoolPred": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "and": "#/$defs/BoolPred",
+                "cmp": "#/$defs/CmpPred",
+                "date_range": "#/$defs/DateRangePred",
+                "in": "#/$defs/InPred",
+                "is_null": "#/$defs/NullPred",
+                "not": "#/$defs/BoolPred",
+                "not_null": "#/$defs/NullPred",
+                "or": "#/$defs/BoolPred",
+                "regex": "#/$defs/RegexPred",
+                "transition": "#/$defs/TransitionPred",
+                "unique": "#/$defs/UniquePred"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CmpPred"
+              },
+              {
+                "$ref": "#/$defs/InPred"
+              },
+              {
+                "$ref": "#/$defs/RegexPred"
+              },
+              {
+                "$ref": "#/$defs/NullPred"
+              },
+              {
+                "$ref": "#/$defs/UniquePred"
+              },
+              {
+                "$ref": "#/$defs/DateRangePred"
+              },
+              {
+                "$ref": "#/$defs/TransitionPred"
+              },
+              {
+                "$ref": "#/$defs/BoolPred"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Args",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "and",
+            "or",
+            "not"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "args"
+      ],
+      "title": "BoolPred",
+      "type": "object"
+    },
+    "CheckConstraint": {
+      "additionalProperties": false,
+      "properties": {
+        "expression": {
+          "description": "Opaque SQL text, never evaluated by the engine",
+          "title": "Expression",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "predicate": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "and": "#/$defs/BoolPred",
+                  "cmp": "#/$defs/CmpPred",
+                  "date_range": "#/$defs/DateRangePred",
+                  "in": "#/$defs/InPred",
+                  "is_null": "#/$defs/NullPred",
+                  "not": "#/$defs/BoolPred",
+                  "not_null": "#/$defs/NullPred",
+                  "or": "#/$defs/BoolPred",
+                  "regex": "#/$defs/RegexPred",
+                  "transition": "#/$defs/TransitionPred",
+                  "unique": "#/$defs/UniquePred"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/CmpPred"
+                },
+                {
+                  "$ref": "#/$defs/InPred"
+                },
+                {
+                  "$ref": "#/$defs/RegexPred"
+                },
+                {
+                  "$ref": "#/$defs/NullPred"
+                },
+                {
+                  "$ref": "#/$defs/UniquePred"
+                },
+                {
+                  "$ref": "#/$defs/DateRangePred"
+                },
+                {
+                  "$ref": "#/$defs/TransitionPred"
+                },
+                {
+                  "$ref": "#/$defs/BoolPred"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicate"
+        },
+        "supported": {
+          "default": false,
+          "title": "Supported",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "expression"
+      ],
+      "title": "CheckConstraint",
+      "type": "object"
+    },
+    "CmpPred": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "cmp",
+          "default": "cmp",
+          "title": "Kind",
+          "type": "string"
+        },
+        "left": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Left"
+        },
+        "op": {
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "right": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Right"
+        }
+      },
+      "required": [
+        "left",
+        "op",
+        "right"
+      ],
+      "title": "CmpPred",
+      "type": "object"
+    },
+    "ColExpr": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "kind": {
+          "const": "col",
+          "default": "col",
+          "title": "Kind",
+          "type": "string"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "column"
+      ],
+      "title": "ColExpr",
+      "type": "object"
+    },
+    "Column": {
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "default": "none",
+          "enum": [
+            "none",
+            "literal",
+            "sequence",
+            "identity",
+            "expression",
+            "generated"
+          ],
+          "title": "Default",
+          "type": "string"
+        },
+        "default_literal": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default Literal"
+        },
+        "generated": {
+          "default": false,
+          "title": "Generated",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "nullable": {
+          "default": true,
+          "title": "Nullable",
+          "type": "boolean"
+        },
+        "sensitive": {
+          "default": false,
+          "title": "Sensitive",
+          "type": "boolean"
+        },
+        "type": {
+          "$ref": "#/$defs/ColumnType"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "title": "Column",
+      "type": "object"
+    },
+    "ColumnKind": {
+      "enum": [
+        "smallint",
+        "integer",
+        "bigint",
+        "numeric",
+        "real",
+        "double",
+        "text",
+        "varchar",
+        "char",
+        "boolean",
+        "date",
+        "time",
+        "timestamp",
+        "timestamptz",
+        "interval",
+        "uuid",
+        "json",
+        "jsonb",
+        "bytea",
+        "enum",
+        "object_id",
+        "other"
+      ],
+      "title": "ColumnKind",
+      "type": "string"
+    },
+    "ColumnType": {
+      "additionalProperties": false,
+      "properties": {
+        "db_type": {
+          "default": "",
+          "title": "Db Type",
+          "type": "string"
+        },
+        "enum_values": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enum Values"
+        },
+        "kind": {
+          "$ref": "#/$defs/ColumnKind"
+        },
+        "length": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Length"
+        },
+        "precision": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Precision"
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scale"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "ColumnType",
+      "type": "object"
+    },
+    "DateRangePred": {
+      "additionalProperties": false,
+      "properties": {
+        "expr": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Expr"
+        },
+        "kind": {
+          "const": "date_range",
+          "default": "date_range",
+          "title": "Kind",
+          "type": "string"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        }
+      },
+      "required": [
+        "expr"
+      ],
+      "title": "DateRangePred",
+      "type": "object"
+    },
+    "ForeignKey": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "deferrable": {
+          "default": false,
+          "title": "Deferrable",
+          "type": "boolean"
+        },
+        "initially_deferred": {
+          "default": false,
+          "title": "Initially Deferred",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "on_delete": {
+          "default": "NO ACTION",
+          "title": "On Delete",
+          "type": "string"
+        },
+        "ref_columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Ref Columns",
+          "type": "array"
+        },
+        "ref_table": {
+          "title": "Ref Table",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "ref_table",
+        "ref_columns"
+      ],
+      "title": "ForeignKey",
+      "type": "object"
+    },
+    "InPred": {
+      "additionalProperties": false,
+      "properties": {
+        "expr": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Expr"
+        },
+        "kind": {
+          "const": "in",
+          "default": "in",
+          "title": "Kind",
+          "type": "string"
+        },
+        "values": {
+          "items": {},
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "expr",
+        "values"
+      ],
+      "title": "InPred",
+      "type": "object"
+    },
+    "LenExpr": {
+      "additionalProperties": false,
+      "properties": {
+        "arg": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Arg"
+        },
+        "kind": {
+          "const": "len",
+          "default": "len",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "arg"
+      ],
+      "title": "LenExpr",
+      "type": "object"
+    },
+    "LitExpr": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "lit",
+          "default": "lit",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "LitExpr",
+      "type": "object"
+    },
+    "NullPred": {
+      "additionalProperties": false,
+      "properties": {
+        "expr": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Expr"
+        },
+        "kind": {
+          "enum": [
+            "is_null",
+            "not_null"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "expr"
+      ],
+      "title": "NullPred",
+      "type": "object"
+    },
+    "RegexPred": {
+      "additionalProperties": false,
+      "properties": {
+        "expr": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Expr"
+        },
+        "kind": {
+          "const": "regex",
+          "default": "regex",
+          "title": "Kind",
+          "type": "string"
+        },
+        "max_length": {
+          "default": 256,
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Max Length",
+          "type": "integer"
+        },
+        "pattern": {
+          "maxLength": 128,
+          "title": "Pattern",
+          "type": "string"
+        }
+      },
+      "required": [
+        "expr",
+        "pattern"
+      ],
+      "title": "RegexPred",
+      "type": "object"
+    },
+    "Table": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/CheckConstraint"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/Column"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "foreign_keys": {
+          "items": {
+            "$ref": "#/$defs/ForeignKey"
+          },
+          "title": "Foreign Keys",
+          "type": "array"
+        },
+        "name": {
+          "description": "Schema-qualified, e.g. public.orders",
+          "title": "Name",
+          "type": "string"
+        },
+        "primary_key": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Primary Key",
+          "type": "array"
+        },
+        "row_estimate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row Estimate"
+        },
+        "uniques": {
+          "items": {
+            "$ref": "#/$defs/UniqueConstraint"
+          },
+          "title": "Uniques",
+          "type": "array"
+        },
+        "unsupported": {
+          "description": "e.g. 'trigger: audit_trg'",
+          "items": {
+            "type": "string"
+          },
+          "title": "Unsupported",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "columns"
+      ],
+      "title": "Table",
+      "type": "object"
+    },
+    "TransitionPred": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Allowed",
+          "type": "array"
+        },
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "kind": {
+          "const": "transition",
+          "default": "transition",
+          "title": "Kind",
+          "type": "string"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "column",
+        "allowed"
+      ],
+      "title": "TransitionPred",
+      "type": "object"
+    },
+    "UniqueConstraint": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "columns"
+      ],
+      "title": "UniqueConstraint",
+      "type": "object"
+    },
+    "UniquePred": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "kind": {
+          "const": "unique",
+          "default": "unique",
+          "title": "Kind",
+          "type": "string"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "columns"
+      ],
+      "title": "UniquePred",
+      "type": "object"
+    },
+    "UnsupportedObject": {
+      "additionalProperties": false,
+      "properties": {
+        "object": {
+          "title": "Object",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "object",
+        "reason"
+      ],
+      "title": "UnsupportedObject",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/DatasetSchema",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "engine": {
+      "default": "postgresql",
+      "enum": [
+        "postgresql",
+        "mysql",
+        "sqlite",
+        "mongodb"
+      ],
+      "title": "Engine",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "bugclone.dataset-schema.v1",
+      "default": "bugclone.dataset-schema.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "tables": {
+      "items": {
+        "$ref": "#/$defs/Table"
+      },
+      "title": "Tables",
+      "type": "array"
+    },
+    "unsupported": {
+      "items": {
+        "$ref": "#/$defs/UnsupportedObject"
+      },
+      "title": "Unsupported",
+      "type": "array"
+    }
+  },
+  "required": [
+    "tables"
+  ],
+  "title": "DatasetSchema",
+  "type": "object"
+}

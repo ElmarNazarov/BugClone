@@ -1,0 +1,44 @@
+{
+  "$defs": {
+    "PrincipalKind": {
+      "enum": [
+        "user",
+        "service"
+      ],
+      "title": "PrincipalKind",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/PrincipalOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "disabled": {
+      "default": false,
+      "title": "Disabled",
+      "type": "boolean"
+    },
+    "display_name": {
+      "title": "Display Name",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/PrincipalKind"
+    },
+    "subject": {
+      "title": "Subject",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "subject",
+    "display_name"
+  ],
+  "title": "PrincipalOut",
+  "type": "object"
+}

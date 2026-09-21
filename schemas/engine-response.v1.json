@@ -1,0 +1,86 @@
+{
+  "$defs": {
+    "EngineError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/EngineErrorCode"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "EngineError",
+      "type": "object"
+    },
+    "EngineErrorCode": {
+      "enum": [
+        "SCHEMA_MISMATCH",
+        "UNSUPPORTED_CONSTRAINT",
+        "BUDGET",
+        "INVALID_INPUT",
+        "ENGINE_ERROR"
+      ],
+      "title": "EngineErrorCode",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/EngineResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "engine_version": {
+      "title": "Engine Version",
+      "type": "string"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EngineError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "ok": {
+      "title": "Ok",
+      "type": "boolean"
+    },
+    "request_id": {
+      "title": "Request Id",
+      "type": "string"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Result"
+    }
+  },
+  "required": [
+    "request_id",
+    "ok",
+    "engine_version"
+  ],
+  "title": "EngineResponse",
+  "type": "object"
+}

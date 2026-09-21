@@ -1,0 +1,40 @@
+{
+  "$id": "https://bugclone.dev/schemas/GithubIssueImport",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "issue_number": {
+      "minimum": 1,
+      "title": "Issue Number",
+      "type": "integer"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "repo": {
+      "pattern": "^[A-Za-z0-9_.\\-]+/[A-Za-z0-9_.\\-]+$",
+      "title": "Repo",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "repo",
+    "issue_number"
+  ],
+  "title": "GithubIssueImport",
+  "type": "object"
+}

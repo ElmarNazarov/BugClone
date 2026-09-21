@@ -1,0 +1,180 @@
+{
+  "$defs": {
+    "FindingStatus": {
+      "enum": [
+        "OBSERVATION",
+        "NEEDS_ORACLE_REVIEW",
+        "CANDIDATE",
+        "VERIFIED_DEFECT",
+        "DUPLICATE",
+        "EXPECTED_BEHAVIOR",
+        "INFRA_ERROR",
+        "FLAKY",
+        "INCONCLUSIVE",
+        "DISMISSED"
+      ],
+      "title": "FindingStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/FindingOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "actions": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Actions",
+      "type": "array"
+    },
+    "actual": {
+      "title": "Actual",
+      "type": "string"
+    },
+    "campaign_id": {
+      "title": "Campaign Id",
+      "type": "string"
+    },
+    "capsule_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Capsule Id"
+    },
+    "case_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Case Id"
+    },
+    "confidence": {
+      "title": "Confidence",
+      "type": "string"
+    },
+    "duplicate_of": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Duplicate Of"
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "expected": {
+      "title": "Expected",
+      "type": "string"
+    },
+    "fingerprint": {
+      "title": "Fingerprint",
+      "type": "string"
+    },
+    "first_seen_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "First Seen At"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "invariant_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Invariant Id"
+    },
+    "invariant_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Invariant Version"
+    },
+    "last_seen_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Seen At"
+    },
+    "occurrence_count": {
+      "title": "Occurrence Count",
+      "type": "integer"
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Severity"
+    },
+    "status": {
+      "$ref": "#/$defs/FindingStatus"
+    }
+  },
+  "required": [
+    "id",
+    "campaign_id",
+    "fingerprint",
+    "status",
+    "expected",
+    "actual",
+    "occurrence_count",
+    "confidence"
+  ],
+  "title": "FindingOut",
+  "type": "object"
+}

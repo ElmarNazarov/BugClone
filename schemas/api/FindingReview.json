@@ -1,0 +1,48 @@
+{
+  "$id": "https://bugclone.dev/schemas/FindingReview",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "comment": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Comment"
+    },
+    "decision": {
+      "enum": [
+        "confirm_rule",
+        "expected_behavior",
+        "dismiss",
+        "duplicate",
+        "split"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "duplicate_of": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Duplicate Of"
+    }
+  },
+  "required": [
+    "decision"
+  ],
+  "title": "FindingReview",
+  "type": "object"
+}

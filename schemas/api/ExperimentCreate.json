@@ -1,0 +1,61 @@
+{
+  "$id": "https://bugclone.dev/schemas/ExperimentCreate",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "attempts": {
+      "default": 5,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Attempts",
+      "type": "integer"
+    },
+    "browsers": {
+      "items": {
+        "enum": [
+          "chromium",
+          "firefox",
+          "webkit"
+        ],
+        "type": "string"
+      },
+      "title": "Browsers",
+      "type": "array"
+    },
+    "fault_profile": {
+      "additionalProperties": true,
+      "title": "Fault Profile",
+      "type": "object"
+    },
+    "idempotency_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "flaky_repeat",
+        "fault_injection",
+        "cross_browser",
+        "event_order",
+        "differential"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "seeds": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Seeds",
+      "type": "array"
+    }
+  },
+  "required": [
+    "kind",
+    "idempotency_key"
+  ],
+  "title": "ExperimentCreate",
+  "type": "object"
+}

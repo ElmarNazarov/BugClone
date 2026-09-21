@@ -1,0 +1,220 @@
+{
+  "$defs": {
+    "AttemptSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "duration_ms": {
+          "default": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": true,
+          "title": "Parameters",
+          "type": "object"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        }
+      },
+      "required": [
+        "attempt",
+        "outcome"
+      ],
+      "title": "AttemptSummary",
+      "type": "object"
+    },
+    "ExperimentResult": {
+      "additionalProperties": false,
+      "properties": {
+        "attempts": {
+          "items": {
+            "$ref": "#/$defs/AttemptSummary"
+          },
+          "title": "Attempts",
+          "type": "array"
+        },
+        "blocked_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Blocked Reasons",
+          "type": "array"
+        },
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "confidence_interval": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence Interval"
+        },
+        "cost": {
+          "additionalProperties": true,
+          "title": "Cost",
+          "type": "object"
+        },
+        "experiment_id": {
+          "title": "Experiment Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "flaky_repeat",
+            "fault_injection",
+            "cross_browser",
+            "event_order",
+            "fix_compare",
+            "differential"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "match_count": {
+          "default": 0,
+          "title": "Match Count",
+          "type": "integer"
+        },
+        "parameters": {
+          "additionalProperties": true,
+          "title": "Parameters",
+          "type": "object"
+        },
+        "profile_fingerprint": {
+          "title": "Profile Fingerprint",
+          "type": "string"
+        },
+        "run_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Run Ids",
+          "type": "array"
+        },
+        "sample_count": {
+          "default": 0,
+          "title": "Sample Count",
+          "type": "integer"
+        },
+        "strict_verdict": {
+          "title": "Strict Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "experiment_id",
+        "case_id",
+        "kind",
+        "profile_fingerprint",
+        "strict_verdict"
+      ],
+      "title": "ExperimentResult",
+      "type": "object"
+    },
+    "RunStatus": {
+      "enum": [
+        "DRAFT",
+        "QUEUED",
+        "INGESTING",
+        "PLANNING",
+        "WAITING_APPROVAL",
+        "WAITING_INPUT",
+        "PROVISIONING",
+        "BASELINE",
+        "SEARCHING",
+        "VERIFYING",
+        "PACKAGING",
+        "RETRYING",
+        "CANCELLING",
+        "COMPLETED",
+        "CANCELLED",
+        "FAILED",
+        "BUDGET_EXHAUSTED",
+        "POLICY_DENIED"
+      ],
+      "title": "RunStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/ExperimentOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExperimentResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "status": {
+      "$ref": "#/$defs/RunStatus"
+    }
+  },
+  "required": [
+    "id",
+    "case_id",
+    "status",
+    "created_at"
+  ],
+  "title": "ExperimentOut",
+  "type": "object"
+}

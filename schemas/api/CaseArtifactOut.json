@@ -1,0 +1,207 @@
+{
+  "$defs": {
+    "ArtifactOut": {
+      "properties": {
+        "bytes": {
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "classification": {
+          "$ref": "#/$defs/DataClassification"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        },
+        "original_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Original Name"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "retention_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retention At"
+        },
+        "role": {
+          "$ref": "#/$defs/ArtifactRole"
+        },
+        "sanitized_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sanitized Artifact Id"
+        },
+        "scan": {
+          "$ref": "#/$defs/ArtifactScan"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ArtifactStatus"
+        },
+        "uploader_id": {
+          "title": "Uploader Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "project_id",
+        "sha256",
+        "media_type",
+        "bytes",
+        "role",
+        "classification",
+        "status",
+        "uploader_id",
+        "created_at"
+      ],
+      "title": "ArtifactOut",
+      "type": "object"
+    },
+    "ArtifactRole": {
+      "enum": [
+        "screenshot",
+        "reference_screenshot",
+        "video",
+        "report_text",
+        "pdf",
+        "har",
+        "log",
+        "otel_trace",
+        "playwright_trace",
+        "sentry_event",
+        "jaeger_trace",
+        "evidence_bundle",
+        "openapi",
+        "schema_dump",
+        "reference_dataset",
+        "fixture",
+        "source_snapshot",
+        "patch",
+        "spec",
+        "receipt",
+        "report",
+        "capsule",
+        "other"
+      ],
+      "title": "ArtifactRole",
+      "type": "string"
+    },
+    "ArtifactScan": {
+      "properties": {
+        "blocked_external": {
+          "default": true,
+          "title": "Blocked External",
+          "type": "boolean"
+        },
+        "finding_kinds": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Finding Kinds",
+          "type": "array"
+        },
+        "findings_count": {
+          "default": 0,
+          "title": "Findings Count",
+          "type": "integer"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "title": "ArtifactScan",
+      "type": "object"
+    },
+    "ArtifactStatus": {
+      "enum": [
+        "QUARANTINED",
+        "VALIDATED",
+        "REJECTED",
+        "PUBLISHED",
+        "REVOKED",
+        "DELETED"
+      ],
+      "title": "ArtifactStatus",
+      "type": "string"
+    },
+    "DataClassification": {
+      "enum": [
+        "PUBLIC_FIXTURE",
+        "PROJECT_SANITIZED",
+        "PROJECT_RESTRICTED",
+        "SECRET_REF"
+      ],
+      "title": "DataClassification",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/CaseArtifactOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "artifact": {
+      "$ref": "#/$defs/ArtifactOut"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "role": {
+      "$ref": "#/$defs/ArtifactRole"
+    }
+  },
+  "required": [
+    "case_id",
+    "artifact",
+    "role"
+  ],
+  "title": "CaseArtifactOut",
+  "type": "object"
+}

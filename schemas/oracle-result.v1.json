@@ -1,0 +1,272 @@
+{
+  "$defs": {
+    "AssertionResult": {
+      "additionalProperties": false,
+      "properties": {
+        "actual": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actual"
+        },
+        "evidence_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Id"
+        },
+        "expected": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "message": {
+          "default": "",
+          "title": "Message",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "phase": {
+          "enum": [
+            "precondition",
+            "expected"
+          ],
+          "title": "Phase",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "phase",
+        "passed"
+      ],
+      "title": "AssertionResult",
+      "type": "object"
+    },
+    "FailureSignature": {
+      "additionalProperties": false,
+      "properties": {
+        "error_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Code"
+        },
+        "failed_check_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed Check Ids",
+          "type": "array"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Http Status"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation Id"
+        },
+        "predicate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicate"
+        },
+        "stable_markers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stable Markers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "FailureSignature",
+      "type": "object"
+    },
+    "OracleOutcome": {
+      "enum": [
+        "MATCHED_FAILURE",
+        "DIFFERENT_FAILURE",
+        "PASS",
+        "INCONCLUSIVE",
+        "INFRA_ERROR",
+        "TIMEOUT",
+        "CANCELLED",
+        "POLICY_DENIED"
+      ],
+      "title": "OracleOutcome",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/OracleResult",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "assertions": {
+      "items": {
+        "$ref": "#/$defs/AssertionResult"
+      },
+      "title": "Assertions",
+      "type": "array"
+    },
+    "candidate_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Hash"
+    },
+    "duration_ms": {
+      "default": 0,
+      "title": "Duration Ms",
+      "type": "integer"
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "infrastructure_ok": {
+      "default": true,
+      "title": "Infrastructure Ok",
+      "type": "boolean"
+    },
+    "is_negative_control": {
+      "default": false,
+      "title": "Is Negative Control",
+      "type": "boolean"
+    },
+    "normalization_applied": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Normalization Applied",
+      "type": "array"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "observed_signature": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FailureSignature"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "outcome": {
+      "$ref": "#/$defs/OracleOutcome"
+    },
+    "preconditions_pass": {
+      "default": false,
+      "title": "Preconditions Pass",
+      "type": "boolean"
+    },
+    "reference_signature_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reference Signature Id"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "run_index": {
+      "default": 1,
+      "minimum": 0,
+      "title": "Run Index",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": "bugclone.oracle-result.v1",
+      "default": "bugclone.oracle-result.v1",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "outcome"
+  ],
+  "title": "OracleResult",
+  "type": "object"
+}

@@ -1,0 +1,52 @@
+{
+  "$id": "https://bugclone.dev/schemas/IntegrationOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "has_secret": {
+      "default": false,
+      "title": "Has Secret",
+      "type": "boolean"
+    },
+    "last_test_ok": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Test Ok"
+    },
+    "live_verified": {
+      "default": false,
+      "title": "Live Verified",
+      "type": "boolean"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "settings": {
+      "additionalProperties": true,
+      "title": "Settings",
+      "type": "object"
+    }
+  },
+  "required": [
+    "project_id",
+    "provider",
+    "enabled"
+  ],
+  "title": "IntegrationOut",
+  "type": "object"
+}

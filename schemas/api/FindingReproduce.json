@@ -1,0 +1,18 @@
+{
+  "$id": "https://bugclone.dev/schemas/FindingReproduce",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "idempotency_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Idempotency Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "idempotency_key"
+  ],
+  "title": "FindingReproduce",
+  "type": "object"
+}

@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "Role": {
+      "enum": [
+        "owner",
+        "developer",
+        "reviewer",
+        "operator",
+        "agent"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "Scope": {
+      "enum": [
+        "case:read",
+        "case:write",
+        "run:read",
+        "run:write",
+        "artifact:read",
+        "artifact:write",
+        "artifact:restricted-read",
+        "export:request",
+        "integration:request",
+        "discovery:read",
+        "discovery:write",
+        "approval:decide",
+        "audit:read",
+        "project:admin",
+        "workers:admin"
+      ],
+      "title": "Scope",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/MemberOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "additional_scopes": {
+      "items": {
+        "$ref": "#/$defs/Scope"
+      },
+      "title": "Additional Scopes",
+      "type": "array"
+    },
+    "display_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Display Name"
+    },
+    "principal_id": {
+      "title": "Principal Id",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "role": {
+      "$ref": "#/$defs/Role"
+    }
+  },
+  "required": [
+    "project_id",
+    "principal_id",
+    "role"
+  ],
+  "title": "MemberOut",
+  "type": "object"
+}

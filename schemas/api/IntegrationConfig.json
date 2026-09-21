@@ -1,0 +1,45 @@
+{
+  "$id": "https://bugclone.dev/schemas/IntegrationConfig",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "enabled": {
+      "default": true,
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "secret_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Reference (env:NAME / file:path / keyring:name)",
+      "title": "Secret Ref"
+    },
+    "settings": {
+      "additionalProperties": true,
+      "description": "Non-secret settings",
+      "title": "Settings",
+      "type": "object"
+    },
+    "webhook_secret_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Webhook Secret Ref"
+    }
+  },
+  "title": "IntegrationConfig",
+  "type": "object"
+}

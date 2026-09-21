@@ -1,0 +1,147 @@
+{
+  "$defs": {
+    "EventStep": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "publish",
+            "expect",
+            "redeliver",
+            "delay",
+            "drop",
+            "reorder",
+            "restart_consumer"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "channel": {
+          "title": "Channel",
+          "type": "string"
+        },
+        "correlation_token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correlation Token"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "payload": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payload"
+        },
+        "payload_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payload Ref"
+        },
+        "step_id": {
+          "title": "Step Id",
+          "type": "string"
+        },
+        "timeout_ms": {
+          "default": 5000,
+          "maximum": 300000,
+          "minimum": 1,
+          "title": "Timeout Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "step_id",
+        "action",
+        "channel"
+      ],
+      "title": "EventStep",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/EventPlan",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "budget_ms": {
+      "default": 60000,
+      "minimum": 100,
+      "title": "Budget Ms",
+      "type": "integer"
+    },
+    "dependency_id": {
+      "title": "Dependency Id",
+      "type": "string"
+    },
+    "expected_partial_order": {
+      "items": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Expected Partial Order",
+      "type": "array"
+    },
+    "plan_id": {
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "retry_conditions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Retry Conditions",
+      "type": "array"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/EventStep"
+      },
+      "title": "Steps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "plan_id",
+    "dependency_id",
+    "steps"
+  ],
+  "title": "EventPlan",
+  "type": "object"
+}

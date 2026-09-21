@@ -1,0 +1,32 @@
+{
+  "$id": "https://bugclone.dev/schemas/IntegrationTestOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "detail": {
+      "title": "Detail",
+      "type": "string"
+    },
+    "ok": {
+      "title": "Ok",
+      "type": "boolean"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "scopes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Scopes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "provider",
+    "ok",
+    "detail"
+  ],
+  "title": "IntegrationTestOut",
+  "type": "object"
+}

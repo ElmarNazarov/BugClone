@@ -1,0 +1,22 @@
+{
+  "$id": "https://bugclone.dev/schemas/ReadyOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "dependencies": {
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "title": "Dependencies",
+      "type": "object"
+    },
+    "ready": {
+      "title": "Ready",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "ready"
+  ],
+  "title": "ReadyOut",
+  "type": "object"
+}

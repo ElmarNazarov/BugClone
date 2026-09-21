@@ -1,0 +1,88 @@
+{
+  "$defs": {
+    "Scope": {
+      "enum": [
+        "case:read",
+        "case:write",
+        "run:read",
+        "run:write",
+        "artifact:read",
+        "artifact:write",
+        "artifact:restricted-read",
+        "export:request",
+        "integration:request",
+        "discovery:read",
+        "discovery:write",
+        "approval:decide",
+        "audit:read",
+        "project:admin",
+        "workers:admin"
+      ],
+      "title": "Scope",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/TokenOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "principal_id": {
+      "title": "Principal Id",
+      "type": "string"
+    },
+    "revoked_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Revoked At"
+    },
+    "scopes": {
+      "items": {
+        "$ref": "#/$defs/Scope"
+      },
+      "title": "Scopes",
+      "type": "array"
+    },
+    "token": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Plaintext, returned exactly once on creation",
+      "title": "Token"
+    }
+  },
+  "required": [
+    "id",
+    "principal_id",
+    "name",
+    "scopes",
+    "expires_at"
+  ],
+  "title": "TokenOut",
+  "type": "object"
+}

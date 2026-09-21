@@ -1,0 +1,47 @@
+{
+  "$id": "https://bugclone.dev/schemas/GithubIssuePublish",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "capsule_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Capsule Id"
+    },
+    "idempotency_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "issue_number": {
+      "minimum": 1,
+      "title": "Issue Number",
+      "type": "integer"
+    },
+    "repo": {
+      "pattern": "^[A-Za-z0-9_.\\-]+/[A-Za-z0-9_.\\-]+$",
+      "title": "Repo",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "repo",
+    "issue_number",
+    "idempotency_key"
+  ],
+  "title": "GithubIssuePublish",
+  "type": "object"
+}

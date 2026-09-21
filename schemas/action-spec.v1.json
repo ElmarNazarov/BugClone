@@ -1,0 +1,92 @@
+{
+  "$defs": {
+    "ActionKind": {
+      "enum": [
+        "navigate",
+        "click",
+        "fill",
+        "select",
+        "submit",
+        "rest",
+        "observe",
+        "event",
+        "fault",
+        "reset"
+      ],
+      "title": "ActionKind",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/ActionSpec",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "action_id": {
+      "title": "Action Id",
+      "type": "string"
+    },
+    "actor_id": {
+      "title": "Actor Id",
+      "type": "string"
+    },
+    "input_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Input Ref"
+    },
+    "inputs": {
+      "additionalProperties": true,
+      "title": "Inputs",
+      "type": "object"
+    },
+    "kind": {
+      "$ref": "#/$defs/ActionKind"
+    },
+    "preconditions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Preconditions",
+      "type": "array"
+    },
+    "rationale": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rationale"
+    },
+    "target_handle": {
+      "description": "Handle from the discovered/approved capability registry",
+      "title": "Target Handle",
+      "type": "string"
+    },
+    "timeout_ms": {
+      "default": 10000,
+      "maximum": 120000,
+      "minimum": 100,
+      "title": "Timeout Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "action_id",
+    "actor_id",
+    "kind",
+    "target_handle"
+  ],
+  "title": "ActionSpec",
+  "type": "object"
+}
