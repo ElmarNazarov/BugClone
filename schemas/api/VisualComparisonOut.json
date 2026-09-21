@@ -1,0 +1,117 @@
+{
+  "$id": "https://bugclone.dev/schemas/VisualComparisonOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "actual_artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Actual Artifact Id"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "conclusion": {
+      "default": "INCONCLUSIVE",
+      "enum": [
+        "DIFFERENT",
+        "SAME",
+        "INCONCLUSIVE"
+      ],
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "diff_artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Diff Artifact Id"
+    },
+    "dom_differences": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Dom Differences",
+      "type": "array"
+    },
+    "expected_artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Artifact Id"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "pixel_diff_ratio": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pixel Diff Ratio"
+    },
+    "regions": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Regions",
+      "type": "array"
+    },
+    "viewport": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Viewport"
+    }
+  },
+  "required": [
+    "case_id"
+  ],
+  "title": "VisualComparisonOut",
+  "type": "object"
+}

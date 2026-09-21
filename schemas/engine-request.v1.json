@@ -1,0 +1,41 @@
+{
+  "$id": "https://bugclone.dev/schemas/EngineRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "input": {
+      "additionalProperties": true,
+      "title": "Input",
+      "type": "object"
+    },
+    "operation": {
+      "enum": [
+        "engine.info",
+        "graph.validate",
+        "graph.scc",
+        "graph.closure",
+        "reduce.next_candidate",
+        "candidate.generate",
+        "candidate.score"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "protocol_version": {
+      "const": "bugclone.engine.v1",
+      "default": "bugclone.engine.v1",
+      "title": "Protocol Version",
+      "type": "string"
+    },
+    "request_id": {
+      "title": "Request Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_id",
+    "operation"
+  ],
+  "title": "EngineRequest",
+  "type": "object"
+}

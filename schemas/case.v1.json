@@ -1,0 +1,334 @@
+{
+  "$defs": {
+    "ArtifactRole": {
+      "enum": [
+        "screenshot",
+        "reference_screenshot",
+        "video",
+        "report_text",
+        "pdf",
+        "har",
+        "log",
+        "otel_trace",
+        "playwright_trace",
+        "sentry_event",
+        "jaeger_trace",
+        "evidence_bundle",
+        "openapi",
+        "schema_dump",
+        "reference_dataset",
+        "fixture",
+        "source_snapshot",
+        "patch",
+        "spec",
+        "receipt",
+        "report",
+        "capsule",
+        "other"
+      ],
+      "title": "ArtifactRole",
+      "type": "string"
+    },
+    "Budgets": {
+      "additionalProperties": false,
+      "description": "Per case/run budget (NFR-07). Enforced before every activity start.",
+      "properties": {
+        "max_candidates": {
+          "default": 100,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Max Candidates",
+          "type": "integer"
+        },
+        "max_cost_usd": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Cost Usd"
+        },
+        "max_llm_calls": {
+          "default": 20,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Max Llm Calls",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "default": 100000,
+          "maximum": 100000000,
+          "minimum": 0,
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "wall_seconds": {
+          "default": 1800,
+          "maximum": 86400,
+          "minimum": 10,
+          "title": "Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "Budgets",
+      "type": "object"
+    },
+    "CaseArtifactLink": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/ArtifactRole"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "role"
+      ],
+      "title": "CaseArtifactLink",
+      "type": "object"
+    },
+    "CaseCategory": {
+      "enum": [
+        "ui",
+        "api",
+        "data",
+        "ui_api_data",
+        "visual",
+        "event",
+        "native"
+      ],
+      "title": "CaseCategory",
+      "type": "string"
+    },
+    "DataMode": {
+      "enum": [
+        "synthetic_only",
+        "approved_reference_reduction"
+      ],
+      "title": "DataMode",
+      "type": "string"
+    },
+    "PredicateText": {
+      "additionalProperties": false,
+      "description": "Human statement of expected/observed behaviour. It is an observation, not a root cause.",
+      "properties": {
+        "kind": {
+          "default": "predicate",
+          "enum": [
+            "predicate",
+            "text",
+            "value"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "PredicateText",
+      "type": "object"
+    },
+    "RunProfile": {
+      "enum": [
+        "local_trusted",
+        "hardened",
+        "cluster"
+      ],
+      "title": "RunProfile",
+      "type": "string"
+    },
+    "SourceKind": {
+      "enum": [
+        "git_revision",
+        "workspace_snapshot",
+        "github",
+        "gitlab"
+      ],
+      "title": "SourceKind",
+      "type": "string"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{7,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
+        "kind": {
+          "$ref": "#/$defs/SourceKind"
+        },
+        "repo_uri_redacted": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repo Uri Redacted"
+        },
+        "snapshot_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Sha256"
+        },
+        "source_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Id"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/CaseSpec",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "artifacts": {
+      "items": {
+        "$ref": "#/$defs/CaseArtifactLink"
+      },
+      "title": "Artifacts",
+      "type": "array"
+    },
+    "budgets": {
+      "$ref": "#/$defs/Budgets"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "category": {
+      "$ref": "#/$defs/CaseCategory",
+      "default": "ui_api_data"
+    },
+    "data_mode": {
+      "$ref": "#/$defs/DataMode",
+      "default": "synthetic_only"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "expected": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PredicateText"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "external_provider_allowed": {
+      "default": false,
+      "title": "External Provider Allowed",
+      "type": "boolean"
+    },
+    "observed": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PredicateText"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "run_profile": {
+      "$ref": "#/$defs/RunProfile",
+      "default": "local_trusted"
+    },
+    "schema_version": {
+      "const": "bugclone.case.v1",
+      "default": "bugclone.case.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SourceRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "title": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "case_id",
+    "project_id",
+    "title"
+  ],
+  "title": "CaseSpec",
+  "type": "object"
+}

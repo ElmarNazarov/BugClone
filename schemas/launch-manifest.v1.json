@@ -1,0 +1,387 @@
+{
+  "$defs": {
+    "HealthSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "argv": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Argv"
+        },
+        "interval_s": {
+          "default": 2.0,
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Interval S",
+          "type": "number"
+        },
+        "kind": {
+          "$ref": "#/$defs/HealthcheckKind",
+          "default": "http_ready"
+        },
+        "path": {
+          "default": "/healthz",
+          "title": "Path",
+          "type": "string"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Port"
+        },
+        "retries": {
+          "default": 60,
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Retries",
+          "type": "integer"
+        },
+        "timeout_s": {
+          "default": 120.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1800,
+          "title": "Timeout S",
+          "type": "number"
+        }
+      },
+      "title": "HealthSpec",
+      "type": "object"
+    },
+    "HealthcheckKind": {
+      "enum": [
+        "pg_ready",
+        "mysql_ready",
+        "mongo_ready",
+        "redis_ready",
+        "http_ready",
+        "tcp_ready",
+        "command",
+        "none"
+      ],
+      "title": "HealthcheckKind",
+      "type": "string"
+    },
+    "RunProfile": {
+      "enum": [
+        "local_trusted",
+        "hardened",
+        "cluster"
+      ],
+      "title": "RunProfile",
+      "type": "string"
+    },
+    "RuntimeSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_egress": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allow Egress",
+          "type": "array"
+        },
+        "cpu_cores": {
+          "default": 4.0,
+          "exclusiveMinimum": 0,
+          "maximum": 64,
+          "title": "Cpu Cores",
+          "type": "number"
+        },
+        "disk_mib": {
+          "default": 20480,
+          "minimum": 256,
+          "title": "Disk Mib",
+          "type": "integer"
+        },
+        "memory_mib": {
+          "default": 8192,
+          "minimum": 128,
+          "title": "Memory Mib",
+          "type": "integer"
+        },
+        "network": {
+          "const": "isolated",
+          "default": "isolated",
+          "title": "Network",
+          "type": "string"
+        },
+        "pids": {
+          "default": 512,
+          "minimum": 16,
+          "title": "Pids",
+          "type": "integer"
+        },
+        "profile": {
+          "$ref": "#/$defs/RunProfile",
+          "default": "local_trusted"
+        },
+        "ttl_seconds": {
+          "default": 3600,
+          "minimum": 30,
+          "title": "Ttl Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "RuntimeSpec",
+      "type": "object"
+    },
+    "ServiceRole": {
+      "enum": [
+        "target_database",
+        "backend",
+        "frontend",
+        "worker",
+        "dependency",
+        "mock",
+        "broker",
+        "cache"
+      ],
+      "title": "ServiceRole",
+      "type": "string"
+    },
+    "ServiceSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "build_context_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Relative directory inside the source snapshot",
+          "title": "Build Context Ref"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
+        },
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "dockerfile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dockerfile"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Non-secret literal values only",
+          "title": "Env",
+          "type": "object"
+        },
+        "env_keys": {
+          "description": "Names injected at runtime (values never stored)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Env Keys",
+          "type": "array"
+        },
+        "healthcheck": {
+          "$ref": "#/$defs/HealthSpec"
+        },
+        "image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Digest-pinned image (name@sha256:...) or approved local tag",
+          "title": "Image"
+        },
+        "internal_port": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Internal Port"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9-]{0,30}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/ServiceRole"
+        },
+        "volumes": {
+          "items": {
+            "$ref": "#/$defs/VolumeSpec"
+          },
+          "title": "Volumes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "role"
+      ],
+      "title": "ServiceSpec",
+      "type": "object"
+    },
+    "VolumeSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "ephemeral",
+          "enum": [
+            "ephemeral",
+            "tmpfs"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "mount_path": {
+          "title": "Mount Path",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9-]{0,30}$",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "mount_path"
+      ],
+      "title": "VolumeSpec",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/LaunchManifest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Safe, compiled launch plan. The only thing the Runner Launcher accepts (besides a lease).",
+  "properties": {
+    "app_spec_hash": {
+      "title": "App Spec Hash",
+      "type": "string"
+    },
+    "build_egress_allowed": {
+      "default": false,
+      "title": "Build Egress Allowed",
+      "type": "boolean"
+    },
+    "labels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Labels",
+      "type": "object"
+    },
+    "manifest_id": {
+      "title": "Manifest Id",
+      "type": "string"
+    },
+    "policy_version": {
+      "default": "1",
+      "title": "Policy Version",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "runtime": {
+      "$ref": "#/$defs/RuntimeSpec"
+    },
+    "schema_version": {
+      "const": "bugclone.launch.v1",
+      "default": "bugclone.launch.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "services": {
+      "items": {
+        "$ref": "#/$defs/ServiceSpec"
+      },
+      "title": "Services",
+      "type": "array"
+    },
+    "snapshot_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Snapshot Sha256"
+    }
+  },
+  "required": [
+    "manifest_id",
+    "project_id",
+    "run_id",
+    "app_spec_hash",
+    "services",
+    "runtime"
+  ],
+  "title": "LaunchManifest",
+  "type": "object"
+}

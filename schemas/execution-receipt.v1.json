@@ -1,0 +1,506 @@
+{
+  "$defs": {
+    "CommandObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exit Code"
+        },
+        "json_body": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Json Body"
+        },
+        "phase": {
+          "enum": [
+            "setup",
+            "actions",
+            "observe"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "stderr_excerpt": {
+          "default": "",
+          "title": "Stderr Excerpt",
+          "type": "string"
+        },
+        "stdout_excerpt": {
+          "default": "",
+          "title": "Stdout Excerpt",
+          "type": "string"
+        },
+        "timed_out": {
+          "default": false,
+          "title": "Timed Out",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "phase",
+        "command"
+      ],
+      "title": "CommandObservation",
+      "type": "object"
+    },
+    "HttpObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_ms": {
+          "default": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "connection_refused | timeout | dns | policy_denied | ...",
+          "title": "Error"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "json_body": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Json Body"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation Id"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "setup",
+            "actions",
+            "observe"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "request": {
+          "title": "Request",
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        },
+        "text_excerpt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text Excerpt"
+        }
+      },
+      "required": [
+        "phase",
+        "request",
+        "method",
+        "path"
+      ],
+      "title": "HttpObservation",
+      "type": "object"
+    },
+    "InfraStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "blocked_egress_attempts": {
+          "default": 0,
+          "title": "Blocked Egress Attempts",
+          "type": "integer"
+        },
+        "browser_available": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Browser Available"
+        },
+        "cancelled": {
+          "default": false,
+          "title": "Cancelled",
+          "type": "boolean"
+        },
+        "errors": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Errors",
+          "type": "array"
+        },
+        "policy_denied": {
+          "default": false,
+          "title": "Policy Denied",
+          "type": "boolean"
+        },
+        "runner_ok": {
+          "default": true,
+          "title": "Runner Ok",
+          "type": "boolean"
+        },
+        "target_healthy": {
+          "default": true,
+          "title": "Target Healthy",
+          "type": "boolean"
+        },
+        "timed_out": {
+          "default": false,
+          "title": "Timed Out",
+          "type": "boolean"
+        }
+      },
+      "title": "InfraStatus",
+      "type": "object"
+    },
+    "SqlObservationResult": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "setup",
+            "actions",
+            "observe"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "phase",
+        "name"
+      ],
+      "title": "SqlObservationResult",
+      "type": "object"
+    },
+    "UiObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "action_index": {
+          "title": "Action Index",
+          "type": "integer"
+        },
+        "browser": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Browser"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        },
+        "phase": {
+          "enum": [
+            "setup",
+            "actions",
+            "observe"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "screenshot_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Screenshot Ref"
+        },
+        "step_index": {
+          "title": "Step Index",
+          "type": "integer"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "visible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visible"
+        }
+      },
+      "required": [
+        "phase",
+        "action_index",
+        "step_index",
+        "action",
+        "ok"
+      ],
+      "title": "UiObservation",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/ExecutionReceipt",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Bounded sandbox output. Untrusted until validated by the collector.",
+  "properties": {
+    "candidate_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Hash"
+    },
+    "commands": {
+      "items": {
+        "$ref": "#/$defs/CommandObservation"
+      },
+      "title": "Commands",
+      "type": "array"
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "finished_at": {
+      "format": "date-time",
+      "title": "Finished At",
+      "type": "string"
+    },
+    "http": {
+      "items": {
+        "$ref": "#/$defs/HttpObservation"
+      },
+      "title": "Http",
+      "type": "array"
+    },
+    "infra": {
+      "$ref": "#/$defs/InfraStatus"
+    },
+    "logs_excerpt": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Logs Excerpt",
+      "type": "object"
+    },
+    "reached_actions": {
+      "default": 0,
+      "title": "Reached Actions",
+      "type": "integer"
+    },
+    "receipt_id": {
+      "title": "Receipt Id",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "runtime_id": {
+      "title": "Runtime Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "bugclone.execution-receipt.v1",
+      "default": "bugclone.execution-receipt.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sql": {
+      "items": {
+        "$ref": "#/$defs/SqlObservationResult"
+      },
+      "title": "Sql",
+      "type": "array"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    },
+    "total_actions": {
+      "default": 0,
+      "title": "Total Actions",
+      "type": "integer"
+    },
+    "truncated": {
+      "default": false,
+      "title": "Truncated",
+      "type": "boolean"
+    },
+    "ui": {
+      "items": {
+        "$ref": "#/$defs/UiObservation"
+      },
+      "title": "Ui",
+      "type": "array"
+    },
+    "variables": {
+      "additionalProperties": true,
+      "title": "Variables",
+      "type": "object"
+    }
+  },
+  "required": [
+    "receipt_id",
+    "run_id",
+    "runtime_id",
+    "started_at",
+    "finished_at"
+  ],
+  "title": "ExecutionReceipt",
+  "type": "object"
+}

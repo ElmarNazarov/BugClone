@@ -1,0 +1,127 @@
+{
+  "$defs": {
+    "CapsuleVariant": {
+      "enum": [
+        "SOURCE_INCLUDED",
+        "SOURCE_REFERENCE"
+      ],
+      "title": "CapsuleVariant",
+      "type": "string"
+    },
+    "CapsuleVerificationState": {
+      "enum": [
+        "VERIFIED",
+        "QUALIFIED",
+        "BLOCKED",
+        "PENDING"
+      ],
+      "title": "CapsuleVerificationState",
+      "type": "string"
+    },
+    "ExportGate": {
+      "enum": [
+        "PASSED",
+        "BLOCKED",
+        "NEEDS_REVIEW",
+        "NOT_RUN"
+      ],
+      "title": "ExportGate",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/CapsuleOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Artifact Id"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "export_gate": {
+      "$ref": "#/$defs/ExportGate"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "manifest": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Manifest"
+    },
+    "manifest_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Manifest Hash"
+    },
+    "pending_approval_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pending Approval Id"
+    },
+    "revoked": {
+      "default": false,
+      "title": "Revoked",
+      "type": "boolean"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "variant": {
+      "$ref": "#/$defs/CapsuleVariant"
+    },
+    "verification_state": {
+      "$ref": "#/$defs/CapsuleVerificationState"
+    }
+  },
+  "required": [
+    "id",
+    "case_id",
+    "run_id",
+    "variant",
+    "verification_state",
+    "export_gate",
+    "created_at"
+  ],
+  "title": "CapsuleOut",
+  "type": "object"
+}

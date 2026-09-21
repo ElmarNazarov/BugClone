@@ -1,0 +1,682 @@
+{
+  "$defs": {
+    "ApprovedCommand": {
+      "additionalProperties": false,
+      "description": "Generic command oracle (§6.4): approved argv, timeout, cwd relative to checkout, JSON result.",
+      "properties": {
+        "argv": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        },
+        "command_id": {
+          "title": "Command Id",
+          "type": "string"
+        },
+        "cwd_relative": {
+          "default": ".",
+          "title": "Cwd Relative",
+          "type": "string"
+        },
+        "expects_json": {
+          "default": false,
+          "title": "Expects Json",
+          "type": "boolean"
+        },
+        "service": {
+          "description": "Container in which the command runs",
+          "title": "Service",
+          "type": "string"
+        },
+        "timeout_ms": {
+          "default": 60000,
+          "maximum": 1800000,
+          "minimum": 100,
+          "title": "Timeout Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "command_id",
+        "argv",
+        "service"
+      ],
+      "title": "ApprovedCommand",
+      "type": "object"
+    },
+    "CommandAction": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "kind": {
+          "const": "command",
+          "default": "command",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "title": "CommandAction",
+      "type": "object"
+    },
+    "EventAction": {
+      "additionalProperties": false,
+      "properties": {
+        "event_plan_ref": {
+          "title": "Event Plan Ref",
+          "type": "string"
+        },
+        "kind": {
+          "const": "event",
+          "default": "event",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_plan_ref"
+      ],
+      "title": "EventAction",
+      "type": "object"
+    },
+    "HttpAction": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "http",
+          "default": "http",
+          "title": "Kind",
+          "type": "string"
+        },
+        "request": {
+          "title": "Request",
+          "type": "string"
+        },
+        "save_as": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Variable name storing the JSON response",
+          "title": "Save As"
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "title": "HttpAction",
+      "type": "object"
+    },
+    "HttpRequestSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Synthetic account id; credential injected at runtime",
+          "title": "Actor"
+        },
+        "body": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body"
+        },
+        "body_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body Ref"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "method": {
+          "default": "GET",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "HEAD"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation Id"
+        },
+        "path": {
+          "description": "Service-relative path, may contain {var} placeholders",
+          "title": "Path",
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Query",
+          "type": "object"
+        },
+        "service": {
+          "default": "api",
+          "title": "Service",
+          "type": "string"
+        },
+        "timeout_ms": {
+          "default": 10000,
+          "maximum": 120000,
+          "minimum": 100,
+          "title": "Timeout Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "HttpRequestSpec",
+      "type": "object"
+    },
+    "Selector": {
+      "additionalProperties": false,
+      "description": "Prefer role/testid (FR-23); text/css are fallbacks inside the approved viewport only.",
+      "properties": {
+        "css": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Css"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "nth": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nth"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "testid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Testid"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "title": "Selector",
+      "type": "object"
+    },
+    "SqlObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "max_rows": {
+          "default": 200,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Max Rows",
+          "type": "integer"
+        },
+        "params": {
+          "additionalProperties": true,
+          "title": "Params",
+          "type": "object"
+        },
+        "service": {
+          "default": "db",
+          "title": "Service",
+          "type": "string"
+        },
+        "sql": {
+          "maxLength": 4000,
+          "title": "Sql",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sql"
+      ],
+      "title": "SqlObservation",
+      "type": "object"
+    },
+    "SqlObserveAction": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "sql_observe",
+          "default": "sql_observe",
+          "title": "Kind",
+          "type": "string"
+        },
+        "observation": {
+          "title": "Observation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observation"
+      ],
+      "title": "SqlObserveAction",
+      "type": "object"
+    },
+    "UiAction": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
+        "browser": {
+          "default": "chromium",
+          "enum": [
+            "chromium",
+            "firefox",
+            "webkit"
+          ],
+          "title": "Browser",
+          "type": "string"
+        },
+        "kind": {
+          "const": "ui",
+          "default": "ui",
+          "title": "Kind",
+          "type": "string"
+        },
+        "service": {
+          "default": "web",
+          "title": "Service",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/UiStep"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "viewport": {
+          "default": [
+            1280,
+            800
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Viewport",
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "title": "UiAction",
+      "type": "object"
+    },
+    "UiStep": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "goto",
+            "click",
+            "fill",
+            "select",
+            "press",
+            "check",
+            "expect_visible",
+            "expect_text",
+            "screenshot",
+            "wait_for"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "timeout_ms": {
+          "default": 10000,
+          "maximum": 120000,
+          "minimum": 100,
+          "title": "Timeout Ms",
+          "type": "integer"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path relative to the UI service, e.g. /orders/1",
+          "title": "Url"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "UiStep",
+      "type": "object"
+    },
+    "WaitAction": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "wait",
+          "default": "wait",
+          "title": "Kind",
+          "type": "string"
+        },
+        "ms": {
+          "maximum": 30000,
+          "minimum": 1,
+          "title": "Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ms"
+      ],
+      "title": "WaitAction",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/ExecutablePlan",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What the sandbox executor runs. Contains no secrets; credentials for ``actor`` are injected.",
+  "properties": {
+    "actions": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "command": "#/$defs/CommandAction",
+            "event": "#/$defs/EventAction",
+            "http": "#/$defs/HttpAction",
+            "sql_observe": "#/$defs/SqlObserveAction",
+            "ui": "#/$defs/UiAction",
+            "wait": "#/$defs/WaitAction"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/HttpAction"
+          },
+          {
+            "$ref": "#/$defs/UiAction"
+          },
+          {
+            "$ref": "#/$defs/CommandAction"
+          },
+          {
+            "$ref": "#/$defs/SqlObserveAction"
+          },
+          {
+            "$ref": "#/$defs/WaitAction"
+          },
+          {
+            "$ref": "#/$defs/EventAction"
+          }
+        ]
+      },
+      "title": "Actions",
+      "type": "array"
+    },
+    "commands": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ApprovedCommand"
+      },
+      "title": "Commands",
+      "type": "object"
+    },
+    "has_ui": {
+      "default": false,
+      "title": "Has Ui",
+      "type": "boolean"
+    },
+    "observe": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "command": "#/$defs/CommandAction",
+            "event": "#/$defs/EventAction",
+            "http": "#/$defs/HttpAction",
+            "sql_observe": "#/$defs/SqlObserveAction",
+            "ui": "#/$defs/UiAction",
+            "wait": "#/$defs/WaitAction"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/HttpAction"
+          },
+          {
+            "$ref": "#/$defs/UiAction"
+          },
+          {
+            "$ref": "#/$defs/CommandAction"
+          },
+          {
+            "$ref": "#/$defs/SqlObserveAction"
+          },
+          {
+            "$ref": "#/$defs/WaitAction"
+          },
+          {
+            "$ref": "#/$defs/EventAction"
+          }
+        ]
+      },
+      "title": "Observe",
+      "type": "array"
+    },
+    "oracle_id": {
+      "title": "Oracle Id",
+      "type": "string"
+    },
+    "plan_hash": {
+      "title": "Plan Hash",
+      "type": "string"
+    },
+    "requests": {
+      "additionalProperties": {
+        "$ref": "#/$defs/HttpRequestSpec"
+      },
+      "title": "Requests",
+      "type": "object"
+    },
+    "setup": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "command": "#/$defs/CommandAction",
+            "event": "#/$defs/EventAction",
+            "http": "#/$defs/HttpAction",
+            "sql_observe": "#/$defs/SqlObserveAction",
+            "ui": "#/$defs/UiAction",
+            "wait": "#/$defs/WaitAction"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/HttpAction"
+          },
+          {
+            "$ref": "#/$defs/UiAction"
+          },
+          {
+            "$ref": "#/$defs/CommandAction"
+          },
+          {
+            "$ref": "#/$defs/SqlObserveAction"
+          },
+          {
+            "$ref": "#/$defs/WaitAction"
+          },
+          {
+            "$ref": "#/$defs/EventAction"
+          }
+        ]
+      },
+      "title": "Setup",
+      "type": "array"
+    },
+    "sql_observations": {
+      "additionalProperties": {
+        "$ref": "#/$defs/SqlObservation"
+      },
+      "title": "Sql Observations",
+      "type": "object"
+    },
+    "variables": {
+      "additionalProperties": true,
+      "title": "Variables",
+      "type": "object"
+    }
+  },
+  "required": [
+    "plan_hash",
+    "oracle_id"
+  ],
+  "title": "ExecutablePlan",
+  "type": "object"
+}

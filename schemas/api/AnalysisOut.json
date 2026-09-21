@@ -1,0 +1,2333 @@
+{
+  "$defs": {
+    "ApprovedCommand": {
+      "additionalProperties": false,
+      "description": "Generic command oracle (§6.4): approved argv, timeout, cwd relative to checkout, JSON result.",
+      "properties": {
+        "argv": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        },
+        "command_id": {
+          "title": "Command Id",
+          "type": "string"
+        },
+        "cwd_relative": {
+          "default": ".",
+          "title": "Cwd Relative",
+          "type": "string"
+        },
+        "expects_json": {
+          "default": false,
+          "title": "Expects Json",
+          "type": "boolean"
+        },
+        "service": {
+          "description": "Container in which the command runs",
+          "title": "Service",
+          "type": "string"
+        },
+        "timeout_ms": {
+          "default": 60000,
+          "maximum": 1800000,
+          "minimum": 100,
+          "title": "Timeout Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "command_id",
+        "argv",
+        "service"
+      ],
+      "title": "ApprovedCommand",
+      "type": "object"
+    },
+    "CodeReference": {
+      "additionalProperties": false,
+      "description": "file:line@SHA anchor (FR-20). ``verified`` = file and line exist at that commit.",
+      "properties": {
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
+        "excerpt": {
+          "anyOf": [
+            {
+              "maxLength": 400,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Excerpt"
+        },
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Symbol"
+        },
+        "verified": {
+          "default": false,
+          "title": "Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "line"
+      ],
+      "title": "CodeReference",
+      "type": "object"
+    },
+    "CommandAction": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "kind": {
+          "const": "command",
+          "default": "command",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "title": "CommandAction",
+      "type": "object"
+    },
+    "CommandExitCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "equals": {
+          "default": 0,
+          "title": "Equals",
+          "type": "integer"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "command_exit",
+          "default": "command_exit",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "title": "CommandExitCheck",
+      "type": "object"
+    },
+    "CommandJsonCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "command_json",
+          "default": "command_json",
+          "title": "Kind",
+          "type": "string"
+        },
+        "operator": {
+          "default": "eq",
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge",
+            "contains",
+            "not_contains",
+            "matches"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "command",
+        "path"
+      ],
+      "title": "CommandJsonCheck",
+      "type": "object"
+    },
+    "CompareCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "compare",
+          "default": "compare",
+          "title": "Kind",
+          "type": "string"
+        },
+        "left": {
+          "$ref": "#/$defs/ValueRef"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge",
+            "contains",
+            "not_contains",
+            "matches"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "right": {
+          "$ref": "#/$defs/ValueRef"
+        }
+      },
+      "required": [
+        "left",
+        "operator",
+        "right"
+      ],
+      "title": "CompareCheck",
+      "type": "object"
+    },
+    "ConfidenceClass": {
+      "enum": [
+        "CONFIRMED",
+        "LIKELY",
+        "UNCERTAIN"
+      ],
+      "title": "ConfidenceClass",
+      "type": "string"
+    },
+    "EventAction": {
+      "additionalProperties": false,
+      "properties": {
+        "event_plan_ref": {
+          "title": "Event Plan Ref",
+          "type": "string"
+        },
+        "kind": {
+          "const": "event",
+          "default": "event",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_plan_ref"
+      ],
+      "title": "EventAction",
+      "type": "object"
+    },
+    "FactKind": {
+      "enum": [
+        "OBSERVED",
+        "REPORTED",
+        "INFERRED",
+        "MISSING",
+        "CONFLICT"
+      ],
+      "title": "FactKind",
+      "type": "string"
+    },
+    "FixtureStrategy": {
+      "additionalProperties": false,
+      "properties": {
+        "data_mode": {
+          "default": "synthetic_only",
+          "title": "Data Mode",
+          "type": "string"
+        },
+        "predicates": {
+          "description": "ScopedPredicate objects (bugclone_domain.models.dataset)",
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Predicates",
+          "type": "array"
+        },
+        "reference_dataset_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Dataset Artifact Id"
+        },
+        "root_tables": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Root Tables",
+          "type": "array"
+        },
+        "sensitive_columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sensitive Columns",
+          "type": "array"
+        },
+        "targets": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Targets",
+          "type": "array"
+        }
+      },
+      "title": "FixtureStrategy",
+      "type": "object"
+    },
+    "HttpAction": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "http",
+          "default": "http",
+          "title": "Kind",
+          "type": "string"
+        },
+        "request": {
+          "title": "Request",
+          "type": "string"
+        },
+        "save_as": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Variable name storing the JSON response",
+          "title": "Save As"
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "title": "HttpAction",
+      "type": "object"
+    },
+    "HttpRequestSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Synthetic account id; credential injected at runtime",
+          "title": "Actor"
+        },
+        "body": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body"
+        },
+        "body_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body Ref"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "method": {
+          "default": "GET",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "HEAD"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation Id"
+        },
+        "path": {
+          "description": "Service-relative path, may contain {var} placeholders",
+          "title": "Path",
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Query",
+          "type": "object"
+        },
+        "service": {
+          "default": "api",
+          "title": "Service",
+          "type": "string"
+        },
+        "timeout_ms": {
+          "default": 10000,
+          "maximum": 120000,
+          "minimum": 100,
+          "title": "Timeout Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "HttpRequestSpec",
+      "type": "object"
+    },
+    "HttpStatusCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equals"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "http_status",
+          "default": "http_status",
+          "title": "Kind",
+          "type": "string"
+        },
+        "one_of": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "One Of"
+        },
+        "request": {
+          "title": "Request",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "title": "HttpStatusCheck",
+      "type": "object"
+    },
+    "Hypothesis": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "predicted_signal": {
+          "default": "",
+          "title": "Predicted Signal",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "state": {
+          "$ref": "#/$defs/HypothesisState",
+          "default": "HYPOTHESIS"
+        },
+        "statement": {
+          "maxLength": 2000,
+          "title": "Statement",
+          "type": "string"
+        },
+        "test_plan_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Test Plan Ref"
+        }
+      },
+      "required": [
+        "id",
+        "case_id",
+        "statement"
+      ],
+      "title": "Hypothesis",
+      "type": "object"
+    },
+    "HypothesisState": {
+      "enum": [
+        "HYPOTHESIS",
+        "SUPPORTED",
+        "REFUTED",
+        "UNKNOWN"
+      ],
+      "title": "HypothesisState",
+      "type": "string"
+    },
+    "JsonFieldCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "equals": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equals"
+        },
+        "exists": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exists"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "json_field",
+          "default": "json_field",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "request": {
+          "title": "Request",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "path"
+      ],
+      "title": "JsonFieldCheck",
+      "type": "object"
+    },
+    "Locator": {
+      "additionalProperties": false,
+      "description": "Exact pointer into an evidence artifact (FR-08): page, time range, frame, event, line, bbox, path.",
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bbox"
+        },
+        "end_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Ms"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
+        },
+        "frame_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Index"
+        },
+        "jsonpath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jsonpath"
+        },
+        "kind": {
+          "default": "whole",
+          "enum": [
+            "page",
+            "timestamp",
+            "frame",
+            "event",
+            "line",
+            "bbox",
+            "jsonpath",
+            "whole"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "start_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Ms"
+        }
+      },
+      "required": [
+        "artifact_id"
+      ],
+      "title": "Locator",
+      "type": "object"
+    },
+    "MatchPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "require_no_infra_failure": {
+          "default": true,
+          "title": "Require No Infra Failure",
+          "type": "boolean"
+        },
+        "require_preconditions": {
+          "default": true,
+          "title": "Require Preconditions",
+          "type": "boolean"
+        },
+        "require_same_operation": {
+          "default": true,
+          "title": "Require Same Operation",
+          "type": "boolean"
+        },
+        "require_same_predicate": {
+          "default": true,
+          "title": "Require Same Predicate",
+          "type": "boolean"
+        },
+        "require_stable_markers": {
+          "default": true,
+          "title": "Require Stable Markers",
+          "type": "boolean"
+        }
+      },
+      "title": "MatchPolicy",
+      "type": "object"
+    },
+    "MissingInput": {
+      "additionalProperties": false,
+      "properties": {
+        "blocking": {
+          "default": true,
+          "title": "Blocking",
+          "type": "boolean"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "question"
+      ],
+      "title": "MissingInput",
+      "type": "object"
+    },
+    "NegativeControl": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "expected_outcome": {
+          "const": "pass",
+          "default": "pass",
+          "title": "Expected Outcome",
+          "type": "string"
+        },
+        "fixture_ref": {
+          "description": "'generated:negative' or an artifact id of a known-good fixture",
+          "title": "Fixture Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fixture_ref"
+      ],
+      "title": "NegativeControl",
+      "type": "object"
+    },
+    "NoMarkerCheck": {
+      "additionalProperties": false,
+      "description": "Asserts a marker (e.g. an exception class name) does NOT appear in logs / response text.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "no_marker",
+          "default": "no_marker",
+          "title": "Kind",
+          "type": "string"
+        },
+        "marker": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Marker",
+          "type": "string"
+        },
+        "request": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request"
+        },
+        "service": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Service"
+        },
+        "source": {
+          "default": "logs",
+          "enum": [
+            "logs",
+            "response"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "marker"
+      ],
+      "title": "NoMarkerCheck",
+      "type": "object"
+    },
+    "Normalization": {
+      "additionalProperties": false,
+      "properties": {
+        "dynamic_fields": {
+          "description": "JSONPaths whose values are volatile",
+          "items": {
+            "type": "string"
+          },
+          "title": "Dynamic Fields",
+          "type": "array"
+        },
+        "patterns": {
+          "items": {
+            "enum": [
+              "uuid",
+              "timestamp",
+              "integer_id",
+              "hex_id"
+            ],
+            "type": "string"
+          },
+          "title": "Patterns",
+          "type": "array"
+        }
+      },
+      "title": "Normalization",
+      "type": "object"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "description": "A fact extracted from evidence. OBSERVED/CONFIRMED requires a source locator (FR-08).",
+      "properties": {
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "confidence_class": {
+          "$ref": "#/$defs/ConfidenceClass",
+          "default": "UNCERTAIN"
+        },
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "extractor": {
+          "default": "deterministic",
+          "description": "parser / ocr / model id that produced it",
+          "title": "Extractor",
+          "type": "string"
+        },
+        "fact_kind": {
+          "$ref": "#/$defs/FactKind"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "locator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Locator"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Artifact Id"
+        },
+        "text_sanitized": {
+          "maxLength": 4000,
+          "title": "Text Sanitized",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "case_id",
+        "fact_kind",
+        "text_sanitized"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "OracleSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "command": "#/$defs/CommandAction",
+                "event": "#/$defs/EventAction",
+                "http": "#/$defs/HttpAction",
+                "sql_observe": "#/$defs/SqlObserveAction",
+                "ui": "#/$defs/UiAction",
+                "wait": "#/$defs/WaitAction"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/HttpAction"
+              },
+              {
+                "$ref": "#/$defs/UiAction"
+              },
+              {
+                "$ref": "#/$defs/CommandAction"
+              },
+              {
+                "$ref": "#/$defs/SqlObserveAction"
+              },
+              {
+                "$ref": "#/$defs/WaitAction"
+              },
+              {
+                "$ref": "#/$defs/EventAction"
+              }
+            ]
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "commands": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ApprovedCommand"
+          },
+          "title": "Commands",
+          "type": "object"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "expected": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "command_exit": "#/$defs/CommandExitCheck",
+                "command_json": "#/$defs/CommandJsonCheck",
+                "compare": "#/$defs/CompareCheck",
+                "http_status": "#/$defs/HttpStatusCheck",
+                "json_field": "#/$defs/JsonFieldCheck",
+                "no_marker": "#/$defs/NoMarkerCheck",
+                "sql_value": "#/$defs/SqlValueCheck",
+                "ui_text": "#/$defs/UiTextCheck",
+                "ui_visible": "#/$defs/UiVisibleCheck"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/HttpStatusCheck"
+              },
+              {
+                "$ref": "#/$defs/JsonFieldCheck"
+              },
+              {
+                "$ref": "#/$defs/CompareCheck"
+              },
+              {
+                "$ref": "#/$defs/UiVisibleCheck"
+              },
+              {
+                "$ref": "#/$defs/UiTextCheck"
+              },
+              {
+                "$ref": "#/$defs/SqlValueCheck"
+              },
+              {
+                "$ref": "#/$defs/CommandExitCheck"
+              },
+              {
+                "$ref": "#/$defs/CommandJsonCheck"
+              },
+              {
+                "$ref": "#/$defs/NoMarkerCheck"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Expected",
+          "type": "array"
+        },
+        "match": {
+          "$ref": "#/$defs/MatchPolicy"
+        },
+        "negative_control": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NegativeControl"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "normalization": {
+          "$ref": "#/$defs/Normalization"
+        },
+        "observe": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "command": "#/$defs/CommandAction",
+                "event": "#/$defs/EventAction",
+                "http": "#/$defs/HttpAction",
+                "sql_observe": "#/$defs/SqlObserveAction",
+                "ui": "#/$defs/UiAction",
+                "wait": "#/$defs/WaitAction"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/HttpAction"
+              },
+              {
+                "$ref": "#/$defs/UiAction"
+              },
+              {
+                "$ref": "#/$defs/CommandAction"
+              },
+              {
+                "$ref": "#/$defs/SqlObserveAction"
+              },
+              {
+                "$ref": "#/$defs/WaitAction"
+              },
+              {
+                "$ref": "#/$defs/EventAction"
+              }
+            ]
+          },
+          "title": "Observe",
+          "type": "array"
+        },
+        "oracle_id": {
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "Oracle Id",
+          "type": "string"
+        },
+        "preconditions": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "command_exit": "#/$defs/CommandExitCheck",
+                "command_json": "#/$defs/CommandJsonCheck",
+                "compare": "#/$defs/CompareCheck",
+                "http_status": "#/$defs/HttpStatusCheck",
+                "json_field": "#/$defs/JsonFieldCheck",
+                "no_marker": "#/$defs/NoMarkerCheck",
+                "sql_value": "#/$defs/SqlValueCheck",
+                "ui_text": "#/$defs/UiTextCheck",
+                "ui_visible": "#/$defs/UiVisibleCheck"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/HttpStatusCheck"
+              },
+              {
+                "$ref": "#/$defs/JsonFieldCheck"
+              },
+              {
+                "$ref": "#/$defs/CompareCheck"
+              },
+              {
+                "$ref": "#/$defs/UiVisibleCheck"
+              },
+              {
+                "$ref": "#/$defs/UiTextCheck"
+              },
+              {
+                "$ref": "#/$defs/SqlValueCheck"
+              },
+              {
+                "$ref": "#/$defs/CommandExitCheck"
+              },
+              {
+                "$ref": "#/$defs/CommandJsonCheck"
+              },
+              {
+                "$ref": "#/$defs/NoMarkerCheck"
+              }
+            ]
+          },
+          "title": "Preconditions",
+          "type": "array"
+        },
+        "reference_failure": {
+          "$ref": "#/$defs/ReferenceFailure"
+        },
+        "repetitions": {
+          "default": 3,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Repetitions",
+          "type": "integer"
+        },
+        "requests": {
+          "additionalProperties": {
+            "$ref": "#/$defs/HttpRequestSpec"
+          },
+          "title": "Requests",
+          "type": "object"
+        },
+        "schema_version": {
+          "const": "bugclone.oracle.v1",
+          "default": "bugclone.oracle.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "setup": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "command": "#/$defs/CommandAction",
+                "event": "#/$defs/EventAction",
+                "http": "#/$defs/HttpAction",
+                "sql_observe": "#/$defs/SqlObserveAction",
+                "ui": "#/$defs/UiAction",
+                "wait": "#/$defs/WaitAction"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/HttpAction"
+              },
+              {
+                "$ref": "#/$defs/UiAction"
+              },
+              {
+                "$ref": "#/$defs/CommandAction"
+              },
+              {
+                "$ref": "#/$defs/SqlObserveAction"
+              },
+              {
+                "$ref": "#/$defs/WaitAction"
+              },
+              {
+                "$ref": "#/$defs/EventAction"
+              }
+            ]
+          },
+          "title": "Setup",
+          "type": "array"
+        },
+        "sql_observations": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SqlObservation"
+          },
+          "title": "Sql Observations",
+          "type": "object"
+        },
+        "symptom_only": {
+          "default": false,
+          "description": "Explicit human decision that only a visible symptom is checked",
+          "title": "Symptom Only",
+          "type": "boolean"
+        },
+        "variables": {
+          "additionalProperties": true,
+          "description": "Values for {var} path placeholders",
+          "title": "Variables",
+          "type": "object"
+        }
+      },
+      "required": [
+        "oracle_id",
+        "expected",
+        "reference_failure"
+      ],
+      "title": "OracleSpec",
+      "type": "object"
+    },
+    "PlanProvenance": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "planner": {
+          "default": "deterministic",
+          "enum": [
+            "deterministic",
+            "llm",
+            "human",
+            "template",
+            "discovery"
+          ],
+          "title": "Planner",
+          "type": "string"
+        },
+        "prompt_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt Version"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider"
+        }
+      },
+      "title": "PlanProvenance",
+      "type": "object"
+    },
+    "ReferenceFailure": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "enum": [
+            "invariant_violation",
+            "http_error",
+            "exception",
+            "ui_state",
+            "visual",
+            "command_failure",
+            "event_order",
+            "contract_violation"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Code"
+        },
+        "failed_check_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed Check Ids",
+          "type": "array"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Http Status"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation Id"
+        },
+        "predicate": {
+          "maxLength": 500,
+          "title": "Predicate",
+          "type": "string"
+        },
+        "stable_markers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stable Markers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "category",
+        "predicate"
+      ],
+      "title": "ReferenceFailure",
+      "type": "object"
+    },
+    "Selector": {
+      "additionalProperties": false,
+      "description": "Prefer role/testid (FR-23); text/css are fallbacks inside the approved viewport only.",
+      "properties": {
+        "css": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Css"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "nth": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nth"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "testid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Testid"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "title": "Selector",
+      "type": "object"
+    },
+    "SqlObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "max_rows": {
+          "default": 200,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Max Rows",
+          "type": "integer"
+        },
+        "params": {
+          "additionalProperties": true,
+          "title": "Params",
+          "type": "object"
+        },
+        "service": {
+          "default": "db",
+          "title": "Service",
+          "type": "string"
+        },
+        "sql": {
+          "maxLength": 4000,
+          "title": "Sql",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sql"
+      ],
+      "title": "SqlObservation",
+      "type": "object"
+    },
+    "SqlObserveAction": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "sql_observe",
+          "default": "sql_observe",
+          "title": "Kind",
+          "type": "string"
+        },
+        "observation": {
+          "title": "Observation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observation"
+      ],
+      "title": "SqlObserveAction",
+      "type": "object"
+    },
+    "SqlValueCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "sql_value",
+          "default": "sql_value",
+          "title": "Kind",
+          "type": "string"
+        },
+        "observation": {
+          "title": "Observation",
+          "type": "string"
+        },
+        "operator": {
+          "default": "eq",
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge",
+            "contains",
+            "not_contains",
+            "matches"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "path": {
+          "default": "$[0]",
+          "title": "Path",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "observation"
+      ],
+      "title": "SqlValueCheck",
+      "type": "object"
+    },
+    "TestPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "app_spec_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App Spec Hash"
+        },
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "fixture_strategy": {
+          "$ref": "#/$defs/FixtureStrategy"
+        },
+        "hypothesis_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Hypothesis Ids",
+          "type": "array"
+        },
+        "missing_inputs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Inputs",
+          "type": "array"
+        },
+        "oracle": {
+          "$ref": "#/$defs/OracleSpec"
+        },
+        "plan_id": {
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/$defs/PlanProvenance"
+        }
+      },
+      "required": [
+        "plan_id",
+        "case_id",
+        "oracle"
+      ],
+      "title": "TestPlan",
+      "type": "object"
+    },
+    "UiAction": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
+        "browser": {
+          "default": "chromium",
+          "enum": [
+            "chromium",
+            "firefox",
+            "webkit"
+          ],
+          "title": "Browser",
+          "type": "string"
+        },
+        "kind": {
+          "const": "ui",
+          "default": "ui",
+          "title": "Kind",
+          "type": "string"
+        },
+        "service": {
+          "default": "web",
+          "title": "Service",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/UiStep"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "viewport": {
+          "default": [
+            1280,
+            800
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Viewport",
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "title": "UiAction",
+      "type": "object"
+    },
+    "UiStep": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "goto",
+            "click",
+            "fill",
+            "select",
+            "press",
+            "check",
+            "expect_visible",
+            "expect_text",
+            "screenshot",
+            "wait_for"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "timeout_ms": {
+          "default": 10000,
+          "maximum": 120000,
+          "minimum": 100,
+          "title": "Timeout Ms",
+          "type": "integer"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path relative to the UI service, e.g. /orders/1",
+          "title": "Url"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "UiStep",
+      "type": "object"
+    },
+    "UiTextCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contains"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equals"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "ui_text",
+          "default": "ui_text",
+          "title": "Kind",
+          "type": "string"
+        },
+        "regex": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Regex"
+        },
+        "target": {
+          "$ref": "#/$defs/Selector"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "UiTextCheck",
+      "type": "object"
+    },
+    "UiVisibleCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "ui_visible",
+          "default": "ui_visible",
+          "title": "Kind",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/Selector"
+        },
+        "visible": {
+          "default": true,
+          "title": "Visible",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "UiVisibleCheck",
+      "type": "object"
+    },
+    "ValueRef": {
+      "additionalProperties": false,
+      "description": "Addressable safe value source. Shorthand strings are accepted by :func:`parse_value_ref`.",
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        },
+        "source": {
+          "enum": [
+            "response",
+            "status",
+            "sql",
+            "ui",
+            "command",
+            "var",
+            "literal"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "ValueRef",
+      "type": "object"
+    },
+    "WaitAction": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "wait",
+          "default": "wait",
+          "title": "Kind",
+          "type": "string"
+        },
+        "ms": {
+          "maximum": 30000,
+          "minimum": 1,
+          "title": "Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ms"
+      ],
+      "title": "WaitAction",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/AnalysisOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "code_refs": {
+      "items": {
+        "$ref": "#/$defs/CodeReference"
+      },
+      "title": "Code Refs",
+      "type": "array"
+    },
+    "hypotheses": {
+      "items": {
+        "$ref": "#/$defs/Hypothesis"
+      },
+      "title": "Hypotheses",
+      "type": "array"
+    },
+    "missing_inputs": {
+      "items": {
+        "$ref": "#/$defs/MissingInput"
+      },
+      "title": "Missing Inputs",
+      "type": "array"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/Observation"
+      },
+      "title": "Observations",
+      "type": "array"
+    },
+    "plan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TestPlan"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "plan_approval_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Approval Id"
+    },
+    "verdict_hint": {
+      "default": "NEEDS_INPUT",
+      "title": "Verdict Hint",
+      "type": "string"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "case_id"
+  ],
+  "title": "AnalysisOut",
+  "type": "object"
+}

@@ -1,0 +1,25 @@
+{
+  "$id": "https://bugclone.dev/schemas/RunRetry",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "idempotency_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "reason": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason",
+    "idempotency_key"
+  ],
+  "title": "RunRetry",
+  "type": "object"
+}

@@ -1,0 +1,460 @@
+{
+  "$defs": {
+    "CapsuleFile": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "executable": {
+          "default": false,
+          "description": "Executed only by the BugClone replay safe runner",
+          "title": "Executable",
+          "type": "boolean"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "role": {
+          "default": "other",
+          "enum": [
+            "manifest_doc",
+            "app_spec",
+            "launch_template",
+            "source_lock",
+            "source_archive",
+            "schema",
+            "fixture",
+            "negative_fixture",
+            "dataset_spec",
+            "oracle",
+            "test",
+            "evidence",
+            "report",
+            "readme",
+            "limitations",
+            "other"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "bytes"
+      ],
+      "title": "CapsuleFile",
+      "type": "object"
+    },
+    "CapsulePrivacy": {
+      "additionalProperties": false,
+      "properties": {
+        "findings_count": {
+          "default": 0,
+          "title": "Findings Count",
+          "type": "integer"
+        },
+        "gate": {
+          "$ref": "#/$defs/ExportGate",
+          "default": "NOT_RUN"
+        },
+        "scope": {
+          "default": "listed-export-files",
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "title": "CapsulePrivacy",
+      "type": "object"
+    },
+    "CapsuleRuntime": {
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Adapter"
+        },
+        "adapter_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Adapter Version"
+        },
+        "images": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Images",
+          "type": "array"
+        },
+        "profile": {
+          "$ref": "#/$defs/RunProfile",
+          "default": "local_trusted"
+        },
+        "runner_image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runner Image"
+        },
+        "support_profile_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Support Profile Ids",
+          "type": "array"
+        }
+      },
+      "title": "CapsuleRuntime",
+      "type": "object"
+    },
+    "CapsuleSignature": {
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "const": "ed25519",
+          "default": "ed25519",
+          "title": "Algorithm",
+          "type": "string"
+        },
+        "key_id": {
+          "title": "Key Id",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key_id",
+        "value"
+      ],
+      "title": "CapsuleSignature",
+      "type": "object"
+    },
+    "CapsuleSource": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
+        "kind": {
+          "$ref": "#/$defs/SourceKind"
+        },
+        "repo_uri_redacted": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repo Uri Redacted"
+        },
+        "requires_authorized_checkout": {
+          "default": true,
+          "title": "Requires Authorized Checkout",
+          "type": "boolean"
+        },
+        "snapshot_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Sha256"
+        },
+        "source_included": {
+          "default": false,
+          "title": "Source Included",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "CapsuleSource",
+      "type": "object"
+    },
+    "CapsuleVariant": {
+      "enum": [
+        "SOURCE_INCLUDED",
+        "SOURCE_REFERENCE"
+      ],
+      "title": "CapsuleVariant",
+      "type": "string"
+    },
+    "CapsuleVerification": {
+      "additionalProperties": false,
+      "properties": {
+        "matched_replays": {
+          "default": 0,
+          "title": "Matched Replays",
+          "type": "integer"
+        },
+        "negative_control": {
+          "default": "NOT_RUN",
+          "enum": [
+            "PASS",
+            "FAIL",
+            "NOT_RUN"
+          ],
+          "title": "Negative Control",
+          "type": "string"
+        },
+        "total_replays": {
+          "default": 0,
+          "title": "Total Replays",
+          "type": "integer"
+        }
+      },
+      "title": "CapsuleVerification",
+      "type": "object"
+    },
+    "DataMode": {
+      "enum": [
+        "synthetic_only",
+        "approved_reference_reduction"
+      ],
+      "title": "DataMode",
+      "type": "string"
+    },
+    "ExportGate": {
+      "enum": [
+        "PASSED",
+        "BLOCKED",
+        "NEEDS_REVIEW",
+        "NOT_RUN"
+      ],
+      "title": "ExportGate",
+      "type": "string"
+    },
+    "RunProfile": {
+      "enum": [
+        "local_trusted",
+        "hardened",
+        "cluster"
+      ],
+      "title": "RunProfile",
+      "type": "string"
+    },
+    "SourceKind": {
+      "enum": [
+        "git_revision",
+        "workspace_snapshot",
+        "github",
+        "gitlab"
+      ],
+      "title": "SourceKind",
+      "type": "string"
+    },
+    "Verdict": {
+      "enum": [
+        "NO_REPRODUCTION",
+        "HYPOTHESIS_ONLY",
+        "NEEDS_INPUT",
+        "CANDIDATE",
+        "SYMPTOM_REPRODUCED",
+        "VERIFIED_REPRODUCTION",
+        "FLAKY",
+        "INCONCLUSIVE",
+        "NOT_EVALUATED"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/CapsuleManifest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "capsule_id": {
+      "title": "Capsule Id",
+      "type": "string"
+    },
+    "capsule_variant": {
+      "$ref": "#/$defs/CapsuleVariant"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "data_mode": {
+      "$ref": "#/$defs/DataMode",
+      "default": "synthetic_only"
+    },
+    "entrypoints": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Entrypoints",
+      "type": "object"
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/CapsuleFile"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "fixture_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fixture Hash"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "oracle_sha256": {
+      "title": "Oracle Sha256",
+      "type": "string"
+    },
+    "oracle_version": {
+      "default": "v1",
+      "title": "Oracle Version",
+      "type": "string"
+    },
+    "privacy": {
+      "$ref": "#/$defs/CapsulePrivacy"
+    },
+    "reference_signature_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reference Signature Id"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "runtime": {
+      "$ref": "#/$defs/CapsuleRuntime"
+    },
+    "schema_version": {
+      "const": "bugclone.capsule.v1",
+      "default": "bugclone.capsule.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "seed": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Seed"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CapsuleSignature"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "source": {
+      "$ref": "#/$defs/CapsuleSource"
+    },
+    "tool_version": {
+      "title": "Tool Version",
+      "type": "string"
+    },
+    "verdict": {
+      "$ref": "#/$defs/Verdict"
+    },
+    "verification": {
+      "$ref": "#/$defs/CapsuleVerification"
+    }
+  },
+  "required": [
+    "capsule_id",
+    "case_id",
+    "run_id",
+    "created_at",
+    "tool_version",
+    "capsule_variant",
+    "verdict",
+    "source",
+    "runtime",
+    "oracle_sha256",
+    "verification",
+    "privacy",
+    "files"
+  ],
+  "title": "CapsuleManifest",
+  "type": "object"
+}

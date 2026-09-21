@@ -1,0 +1,120 @@
+{
+  "$defs": {
+    "RunEventType": {
+      "description": "SSE event types (§10.1).",
+      "enum": [
+        "stage_started",
+        "stage_progress",
+        "status_changed",
+        "approval_required",
+        "input_required",
+        "candidate_evaluated",
+        "artifact_ready",
+        "oracle_completed",
+        "run_terminal"
+      ],
+      "title": "RunEventType",
+      "type": "string"
+    },
+    "RunStatus": {
+      "enum": [
+        "DRAFT",
+        "QUEUED",
+        "INGESTING",
+        "PLANNING",
+        "WAITING_APPROVAL",
+        "WAITING_INPUT",
+        "PROVISIONING",
+        "BASELINE",
+        "SEARCHING",
+        "VERIFYING",
+        "PACKAGING",
+        "RETRYING",
+        "CANCELLING",
+        "COMPLETED",
+        "CANCELLED",
+        "FAILED",
+        "BUDGET_EXHAUSTED",
+        "POLICY_DENIED"
+      ],
+      "title": "RunStatus",
+      "type": "string"
+    },
+    "Stage": {
+      "enum": [
+        "ingest",
+        "sanitize",
+        "plan",
+        "approve",
+        "provision",
+        "baseline",
+        "reduce",
+        "synthesize",
+        "verify",
+        "package",
+        "cleanup",
+        "replay",
+        "fix_compare",
+        "explore",
+        "triage"
+      ],
+      "title": "Stage",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/RunEventOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "event_type": {
+      "$ref": "#/$defs/RunEventType"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "seq": {
+      "title": "Seq",
+      "type": "integer"
+    },
+    "stage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "state": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RunStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "run_id",
+    "seq",
+    "event_type",
+    "occurred_at"
+  ],
+  "title": "RunEventOut",
+  "type": "object"
+}

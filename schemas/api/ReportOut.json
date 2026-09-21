@@ -1,0 +1,1170 @@
+{
+  "$defs": {
+    "AssertionResult": {
+      "additionalProperties": false,
+      "properties": {
+        "actual": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actual"
+        },
+        "evidence_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Id"
+        },
+        "expected": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "message": {
+          "default": "",
+          "title": "Message",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "phase": {
+          "enum": [
+            "precondition",
+            "expected"
+          ],
+          "title": "Phase",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "phase",
+        "passed"
+      ],
+      "title": "AssertionResult",
+      "type": "object"
+    },
+    "BudgetUsage": {
+      "properties": {
+        "candidate_limit": {
+          "default": 100,
+          "title": "Candidate Limit",
+          "type": "integer"
+        },
+        "candidate_runs": {
+          "default": 0,
+          "title": "Candidate Runs",
+          "type": "integer"
+        },
+        "llm_call_limit": {
+          "default": 20,
+          "title": "Llm Call Limit",
+          "type": "integer"
+        },
+        "llm_calls": {
+          "default": 0,
+          "title": "Llm Calls",
+          "type": "integer"
+        },
+        "token_limit": {
+          "default": 100000,
+          "title": "Token Limit",
+          "type": "integer"
+        },
+        "tokens": {
+          "default": 0,
+          "title": "Tokens",
+          "type": "integer"
+        },
+        "wall_seconds_limit": {
+          "default": 1800,
+          "title": "Wall Seconds Limit",
+          "type": "integer"
+        },
+        "wall_seconds_used": {
+          "default": 0,
+          "title": "Wall Seconds Used",
+          "type": "number"
+        }
+      },
+      "title": "BudgetUsage",
+      "type": "object"
+    },
+    "CandidateMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted": {
+          "default": false,
+          "title": "Accepted",
+          "type": "boolean"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "cache_hit": {
+          "default": false,
+          "title": "Cache Hit",
+          "type": "boolean"
+        },
+        "candidate_hash": {
+          "title": "Candidate Hash",
+          "type": "string"
+        },
+        "constraint_state": {
+          "default": "ok",
+          "enum": [
+            "ok",
+            "violations",
+            "unsupported"
+          ],
+          "title": "Constraint State",
+          "type": "string"
+        },
+        "oracle_outcome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Oracle Outcome"
+        },
+        "origin": {
+          "enum": [
+            "reference",
+            "reduction",
+            "synthetic",
+            "mutation",
+            "negative_control"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "parent_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Hash"
+        },
+        "row_count": {
+          "title": "Row Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "candidate_hash",
+        "origin",
+        "row_count",
+        "bytes"
+      ],
+      "title": "CandidateMetrics",
+      "type": "object"
+    },
+    "ConfidenceClass": {
+      "enum": [
+        "CONFIRMED",
+        "LIKELY",
+        "UNCERTAIN"
+      ],
+      "title": "ConfidenceClass",
+      "type": "string"
+    },
+    "DataMode": {
+      "enum": [
+        "synthetic_only",
+        "approved_reference_reduction"
+      ],
+      "title": "DataMode",
+      "type": "string"
+    },
+    "DatasetReport": {
+      "additionalProperties": false,
+      "description": "FR-35: no hiding of unreached reduction or failed checks.",
+      "properties": {
+        "baseline_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline Bytes"
+        },
+        "baseline_rows": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline Rows"
+        },
+        "cache_hits": {
+          "default": 0,
+          "title": "Cache Hits",
+          "type": "integer"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/CandidateMetrics"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "coverage": {
+          "$ref": "#/$defs/MinimizationCoverage"
+        },
+        "data_mode": {
+          "$ref": "#/$defs/DataMode",
+          "default": "synthetic_only"
+        },
+        "final_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Final Bytes"
+        },
+        "final_rows": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Final Rows"
+        },
+        "generator_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generator Version"
+        },
+        "iterations": {
+          "default": 0,
+          "title": "Iterations",
+          "type": "integer"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "reduction_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reduction Ratio"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        },
+        "status": {
+          "default": "not_run",
+          "enum": [
+            "one_minimal",
+            "best_found",
+            "budget_exhausted",
+            "not_run",
+            "unsupported"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "unsupported_constraints": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unsupported Constraints",
+          "type": "array"
+        }
+      },
+      "title": "DatasetReport",
+      "type": "object"
+    },
+    "ExportGate": {
+      "enum": [
+        "PASSED",
+        "BLOCKED",
+        "NEEDS_REVIEW",
+        "NOT_RUN"
+      ],
+      "title": "ExportGate",
+      "type": "string"
+    },
+    "FactKind": {
+      "enum": [
+        "OBSERVED",
+        "REPORTED",
+        "INFERRED",
+        "MISSING",
+        "CONFLICT"
+      ],
+      "title": "FactKind",
+      "type": "string"
+    },
+    "FailureSignature": {
+      "additionalProperties": false,
+      "properties": {
+        "error_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Code"
+        },
+        "failed_check_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed Check Ids",
+          "type": "array"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Http Status"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation Id"
+        },
+        "predicate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicate"
+        },
+        "stable_markers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stable Markers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "FailureSignature",
+      "type": "object"
+    },
+    "FixVerdict": {
+      "enum": [
+        "NOT_TESTED",
+        "VERIFIED_ON_PATCH",
+        "REGRESSION_FOUND",
+        "INCONCLUSIVE"
+      ],
+      "title": "FixVerdict",
+      "type": "string"
+    },
+    "Hypothesis": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "predicted_signal": {
+          "default": "",
+          "title": "Predicted Signal",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "state": {
+          "$ref": "#/$defs/HypothesisState",
+          "default": "HYPOTHESIS"
+        },
+        "statement": {
+          "maxLength": 2000,
+          "title": "Statement",
+          "type": "string"
+        },
+        "test_plan_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Test Plan Ref"
+        }
+      },
+      "required": [
+        "id",
+        "case_id",
+        "statement"
+      ],
+      "title": "Hypothesis",
+      "type": "object"
+    },
+    "HypothesisState": {
+      "enum": [
+        "HYPOTHESIS",
+        "SUPPORTED",
+        "REFUTED",
+        "UNKNOWN"
+      ],
+      "title": "HypothesisState",
+      "type": "string"
+    },
+    "Locator": {
+      "additionalProperties": false,
+      "description": "Exact pointer into an evidence artifact (FR-08): page, time range, frame, event, line, bbox, path.",
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bbox"
+        },
+        "end_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Ms"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
+        },
+        "frame_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Index"
+        },
+        "jsonpath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jsonpath"
+        },
+        "kind": {
+          "default": "whole",
+          "enum": [
+            "page",
+            "timestamp",
+            "frame",
+            "event",
+            "line",
+            "bbox",
+            "jsonpath",
+            "whole"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "start_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Ms"
+        }
+      },
+      "required": [
+        "artifact_id"
+      ],
+      "title": "Locator",
+      "type": "object"
+    },
+    "MinimizationCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "one_minimal": {
+          "default": false,
+          "title": "One Minimal",
+          "type": "boolean"
+        },
+        "tested_removals": {
+          "default": 0,
+          "title": "Tested Removals",
+          "type": "integer"
+        },
+        "total_removals": {
+          "default": 0,
+          "title": "Total Removals",
+          "type": "integer"
+        }
+      },
+      "title": "MinimizationCoverage",
+      "type": "object"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "description": "A fact extracted from evidence. OBSERVED/CONFIRMED requires a source locator (FR-08).",
+      "properties": {
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "confidence_class": {
+          "$ref": "#/$defs/ConfidenceClass",
+          "default": "UNCERTAIN"
+        },
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "extractor": {
+          "default": "deterministic",
+          "description": "parser / ocr / model id that produced it",
+          "title": "Extractor",
+          "type": "string"
+        },
+        "fact_kind": {
+          "$ref": "#/$defs/FactKind"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "locator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Locator"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Artifact Id"
+        },
+        "text_sanitized": {
+          "maxLength": 4000,
+          "title": "Text Sanitized",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "case_id",
+        "fact_kind",
+        "text_sanitized"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "OracleOutcome": {
+      "enum": [
+        "MATCHED_FAILURE",
+        "DIFFERENT_FAILURE",
+        "PASS",
+        "INCONCLUSIVE",
+        "INFRA_ERROR",
+        "TIMEOUT",
+        "CANCELLED",
+        "POLICY_DENIED"
+      ],
+      "title": "OracleOutcome",
+      "type": "string"
+    },
+    "OracleResult": {
+      "additionalProperties": false,
+      "properties": {
+        "assertions": {
+          "items": {
+            "$ref": "#/$defs/AssertionResult"
+          },
+          "title": "Assertions",
+          "type": "array"
+        },
+        "candidate_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidate Hash"
+        },
+        "duration_ms": {
+          "default": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "infrastructure_ok": {
+          "default": true,
+          "title": "Infrastructure Ok",
+          "type": "boolean"
+        },
+        "is_negative_control": {
+          "default": false,
+          "title": "Is Negative Control",
+          "type": "boolean"
+        },
+        "normalization_applied": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Normalization Applied",
+          "type": "array"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "observed_signature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FailureSignature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outcome": {
+          "$ref": "#/$defs/OracleOutcome"
+        },
+        "preconditions_pass": {
+          "default": false,
+          "title": "Preconditions Pass",
+          "type": "boolean"
+        },
+        "reference_signature_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Signature Id"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "run_index": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Run Index",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": "bugclone.oracle-result.v1",
+          "default": "bugclone.oracle-result.v1",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "outcome"
+      ],
+      "title": "OracleResult",
+      "type": "object"
+    },
+    "RootCauseAssessment": {
+      "enum": [
+        "UNKNOWN",
+        "HYPOTHESIS",
+        "SUPPORTED_BY_EXPERIMENT"
+      ],
+      "title": "RootCauseAssessment",
+      "type": "string"
+    },
+    "RunKind": {
+      "enum": [
+        "reproduce",
+        "replay",
+        "verify_fix",
+        "experiment",
+        "discovery_verify"
+      ],
+      "title": "RunKind",
+      "type": "string"
+    },
+    "RunStatus": {
+      "enum": [
+        "DRAFT",
+        "QUEUED",
+        "INGESTING",
+        "PLANNING",
+        "WAITING_APPROVAL",
+        "WAITING_INPUT",
+        "PROVISIONING",
+        "BASELINE",
+        "SEARCHING",
+        "VERIFYING",
+        "PACKAGING",
+        "RETRYING",
+        "CANCELLING",
+        "COMPLETED",
+        "CANCELLED",
+        "FAILED",
+        "BUDGET_EXHAUSTED",
+        "POLICY_DENIED"
+      ],
+      "title": "RunStatus",
+      "type": "string"
+    },
+    "Verdict": {
+      "enum": [
+        "NO_REPRODUCTION",
+        "HYPOTHESIS_ONLY",
+        "NEEDS_INPUT",
+        "CANDIDATE",
+        "SYMPTOM_REPRODUCED",
+        "VERIFIED_REPRODUCTION",
+        "FLAKY",
+        "INCONCLUSIVE",
+        "NOT_EVALUATED"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    },
+    "VerificationSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "match_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match Rate"
+        },
+        "matched_replays": {
+          "default": 0,
+          "title": "Matched Replays",
+          "type": "integer"
+        },
+        "negative_control": {
+          "default": "NOT_RUN",
+          "enum": [
+            "PASS",
+            "FAIL",
+            "NOT_RUN"
+          ],
+          "title": "Negative Control",
+          "type": "string"
+        },
+        "outcomes": {
+          "items": {
+            "$ref": "#/$defs/OracleOutcome"
+          },
+          "title": "Outcomes",
+          "type": "array"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "total_replays": {
+          "default": 0,
+          "title": "Total Replays",
+          "type": "integer"
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict",
+          "default": "NOT_EVALUATED"
+        }
+      },
+      "title": "VerificationSummary",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/ReportOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "budget": {
+      "$ref": "#/$defs/BudgetUsage"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "dataset": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DatasetReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "export_gate": {
+      "$ref": "#/$defs/ExportGate"
+    },
+    "fix_verdict": {
+      "$ref": "#/$defs/FixVerdict"
+    },
+    "hypotheses": {
+      "items": {
+        "$ref": "#/$defs/Hypothesis"
+      },
+      "title": "Hypotheses",
+      "type": "array"
+    },
+    "kind": {
+      "$ref": "#/$defs/RunKind"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/Observation"
+      },
+      "title": "Observations",
+      "type": "array"
+    },
+    "oracle_results": {
+      "items": {
+        "$ref": "#/$defs/OracleResult"
+      },
+      "title": "Oracle Results",
+      "type": "array"
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "privacy_report": {
+      "additionalProperties": true,
+      "title": "Privacy Report",
+      "type": "object"
+    },
+    "reference_signature_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reference Signature Id"
+    },
+    "root_cause": {
+      "$ref": "#/$defs/RootCauseAssessment"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/RunStatus"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string"
+    },
+    "verdict": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Verdict"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "verification": {
+      "$ref": "#/$defs/VerificationSummary"
+    }
+  },
+  "required": [
+    "run_id",
+    "case_id",
+    "kind",
+    "status",
+    "verdict",
+    "root_cause",
+    "fix_verdict",
+    "export_gate",
+    "summary",
+    "verification"
+  ],
+  "title": "ReportOut",
+  "type": "object"
+}

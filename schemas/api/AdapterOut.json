@@ -1,0 +1,179 @@
+{
+  "$defs": {
+    "AdapterManifest": {
+      "additionalProperties": false,
+      "properties": {
+        "compatibility": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Compatibility",
+          "type": "object"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Digest"
+        },
+        "experimental_features": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Experimental Features",
+          "type": "array"
+        },
+        "input_schema_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Input Schema Ids",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "app",
+            "runtime",
+            "datastore",
+            "browser",
+            "dependency",
+            "device",
+            "llm",
+            "oracle",
+            "integration",
+            "test"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "license_spdx": {
+          "default": "Apache-2.0",
+          "title": "License Spdx",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-z0-9][a-z0-9_\\-\\.]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "output_schema_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Output Schema Ids",
+          "type": "array"
+        },
+        "protocol_version": {
+          "const": "bugclone.adapter.v1",
+          "default": "bugclone.adapter.v1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "required_capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Capabilities",
+          "type": "array"
+        },
+        "required_host": {
+          "description": "e.g. docker, linux, macos, android-sdk",
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Host",
+          "type": "array"
+        },
+        "resource_estimates": {
+          "additionalProperties": true,
+          "title": "Resource Estimates",
+          "type": "object"
+        },
+        "supported_features": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Supported Features",
+          "type": "array"
+        },
+        "tested_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tested Versions",
+          "type": "object"
+        },
+        "trusted": {
+          "default": false,
+          "title": "Trusted",
+          "type": "boolean"
+        },
+        "unsupported_features": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unsupported Features",
+          "type": "array"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "version"
+      ],
+      "title": "AdapterManifest",
+      "type": "object"
+    },
+    "SupportLevel": {
+      "enum": [
+        "supported",
+        "experimental",
+        "unsupported",
+        "blocked"
+      ],
+      "title": "SupportLevel",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/AdapterOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "detail": {
+      "default": "",
+      "title": "Detail",
+      "type": "string"
+    },
+    "installed": {
+      "default": true,
+      "title": "Installed",
+      "type": "boolean"
+    },
+    "level": {
+      "$ref": "#/$defs/SupportLevel",
+      "default": "supported"
+    },
+    "manifest": {
+      "$ref": "#/$defs/AdapterManifest"
+    }
+  },
+  "required": [
+    "manifest"
+  ],
+  "title": "AdapterOut",
+  "type": "object"
+}

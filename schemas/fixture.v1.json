@@ -1,0 +1,41 @@
+{
+  "$id": "https://bugclone.dev/schemas/Fixture",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "bugclone.fixture.v1",
+      "default": "bugclone.fixture.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "tables": {
+      "additionalProperties": {
+        "items": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "title": "Tables",
+      "type": "object"
+    }
+  },
+  "title": "Fixture",
+  "type": "object"
+}

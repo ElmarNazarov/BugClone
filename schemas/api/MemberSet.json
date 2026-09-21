@@ -1,0 +1,61 @@
+{
+  "$defs": {
+    "Role": {
+      "enum": [
+        "owner",
+        "developer",
+        "reviewer",
+        "operator",
+        "agent"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "Scope": {
+      "enum": [
+        "case:read",
+        "case:write",
+        "run:read",
+        "run:write",
+        "artifact:read",
+        "artifact:write",
+        "artifact:restricted-read",
+        "export:request",
+        "integration:request",
+        "discovery:read",
+        "discovery:write",
+        "approval:decide",
+        "audit:read",
+        "project:admin",
+        "workers:admin"
+      ],
+      "title": "Scope",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/MemberSet",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "additional_scopes": {
+      "items": {
+        "$ref": "#/$defs/Scope"
+      },
+      "title": "Additional Scopes",
+      "type": "array"
+    },
+    "principal_id": {
+      "title": "Principal Id",
+      "type": "string"
+    },
+    "role": {
+      "$ref": "#/$defs/Role"
+    }
+  },
+  "required": [
+    "principal_id",
+    "role"
+  ],
+  "title": "MemberSet",
+  "type": "object"
+}

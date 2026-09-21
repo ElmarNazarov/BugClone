@@ -1,0 +1,358 @@
+{
+  "$defs": {
+    "CandidateMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted": {
+          "default": false,
+          "title": "Accepted",
+          "type": "boolean"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "cache_hit": {
+          "default": false,
+          "title": "Cache Hit",
+          "type": "boolean"
+        },
+        "candidate_hash": {
+          "title": "Candidate Hash",
+          "type": "string"
+        },
+        "constraint_state": {
+          "default": "ok",
+          "enum": [
+            "ok",
+            "violations",
+            "unsupported"
+          ],
+          "title": "Constraint State",
+          "type": "string"
+        },
+        "oracle_outcome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Oracle Outcome"
+        },
+        "origin": {
+          "enum": [
+            "reference",
+            "reduction",
+            "synthetic",
+            "mutation",
+            "negative_control"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "parent_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Hash"
+        },
+        "row_count": {
+          "title": "Row Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "candidate_hash",
+        "origin",
+        "row_count",
+        "bytes"
+      ],
+      "title": "CandidateMetrics",
+      "type": "object"
+    },
+    "CandidateOut": {
+      "properties": {
+        "accepted": {
+          "title": "Accepted",
+          "type": "boolean"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "candidate_hash": {
+          "title": "Candidate Hash",
+          "type": "string"
+        },
+        "constraint_state": {
+          "title": "Constraint State",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "oracle_outcome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Oracle Outcome"
+        },
+        "origin": {
+          "title": "Origin",
+          "type": "string"
+        },
+        "parent_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Hash"
+        },
+        "row_count": {
+          "title": "Row Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "candidate_hash",
+        "origin",
+        "row_count",
+        "bytes",
+        "constraint_state",
+        "accepted"
+      ],
+      "title": "CandidateOut",
+      "type": "object"
+    },
+    "DataMode": {
+      "enum": [
+        "synthetic_only",
+        "approved_reference_reduction"
+      ],
+      "title": "DataMode",
+      "type": "string"
+    },
+    "DatasetReport": {
+      "additionalProperties": false,
+      "description": "FR-35: no hiding of unreached reduction or failed checks.",
+      "properties": {
+        "baseline_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline Bytes"
+        },
+        "baseline_rows": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline Rows"
+        },
+        "cache_hits": {
+          "default": 0,
+          "title": "Cache Hits",
+          "type": "integer"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/CandidateMetrics"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "coverage": {
+          "$ref": "#/$defs/MinimizationCoverage"
+        },
+        "data_mode": {
+          "$ref": "#/$defs/DataMode",
+          "default": "synthetic_only"
+        },
+        "final_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Final Bytes"
+        },
+        "final_rows": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Final Rows"
+        },
+        "generator_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generator Version"
+        },
+        "iterations": {
+          "default": 0,
+          "title": "Iterations",
+          "type": "integer"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "reduction_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reduction Ratio"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        },
+        "status": {
+          "default": "not_run",
+          "enum": [
+            "one_minimal",
+            "best_found",
+            "budget_exhausted",
+            "not_run",
+            "unsupported"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "unsupported_constraints": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unsupported Constraints",
+          "type": "array"
+        }
+      },
+      "title": "DatasetReport",
+      "type": "object"
+    },
+    "MinimizationCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "one_minimal": {
+          "default": false,
+          "title": "One Minimal",
+          "type": "boolean"
+        },
+        "tested_removals": {
+          "default": 0,
+          "title": "Tested Removals",
+          "type": "integer"
+        },
+        "total_removals": {
+          "default": 0,
+          "title": "Total Removals",
+          "type": "integer"
+        }
+      },
+      "title": "MinimizationCoverage",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/DatasetOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "candidates": {
+      "items": {
+        "$ref": "#/$defs/CandidateOut"
+      },
+      "title": "Candidates",
+      "type": "array"
+    },
+    "graph": {
+      "additionalProperties": true,
+      "description": "Tables/relations metadata only, never raw values",
+      "title": "Graph",
+      "type": "object"
+    },
+    "report": {
+      "$ref": "#/$defs/DatasetReport"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "report"
+  ],
+  "title": "DatasetOut",
+  "type": "object"
+}

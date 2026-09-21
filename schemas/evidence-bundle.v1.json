@@ -1,0 +1,218 @@
+{
+  "$defs": {
+    "CaptureEvent": {
+      "additionalProperties": false,
+      "description": "Browser capture event (§12.2). No input values, keystrokes, headers or cookies.",
+      "properties": {
+        "artifact_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Artifact Refs",
+          "type": "array"
+        },
+        "error_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Class"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "frame_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Id"
+        },
+        "locator_candidates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Locator Candidates",
+          "type": "array"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method"
+        },
+        "relative_ms": {
+          "minimum": 0,
+          "title": "Relative Ms",
+          "type": "integer"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        },
+        "type": {
+          "enum": [
+            "navigation",
+            "click",
+            "input",
+            "submit",
+            "network",
+            "console_error",
+            "error",
+            "screenshot",
+            "marker"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "url_pattern": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url Pattern"
+        }
+      },
+      "required": [
+        "event_id",
+        "relative_ms",
+        "type"
+      ],
+      "title": "CaptureEvent",
+      "type": "object"
+    },
+    "EvidenceBundleArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "sha256",
+        "media_type",
+        "bytes"
+      ],
+      "title": "EvidenceBundleArtifact",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/EvidenceBundle",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Local capture export ``.bugclone-evidence.json`` (FR-06).",
+  "properties": {
+    "artifacts": {
+      "items": {
+        "$ref": "#/$defs/EvidenceBundleArtifact"
+      },
+      "title": "Artifacts",
+      "type": "array"
+    },
+    "browser": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Browser"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "events": {
+      "items": {
+        "$ref": "#/$defs/CaptureEvent"
+      },
+      "title": "Events",
+      "type": "array"
+    },
+    "origin_allowlist": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Origin Allowlist",
+      "type": "array"
+    },
+    "recorder": {
+      "default": "bugclone-capture",
+      "title": "Recorder",
+      "type": "string"
+    },
+    "recorder_version": {
+      "default": "0",
+      "title": "Recorder Version",
+      "type": "string"
+    },
+    "redactions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Redactions",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "bugclone.evidence-bundle.v1",
+      "default": "bugclone.evidence-bundle.v1",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "created_at",
+    "origin_allowlist"
+  ],
+  "title": "EvidenceBundle",
+  "type": "object"
+}

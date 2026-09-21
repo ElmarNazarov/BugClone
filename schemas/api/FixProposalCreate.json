@@ -1,0 +1,30 @@
+{
+  "$id": "https://bugclone.dev/schemas/FixProposalCreate",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "idempotency_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "max_context_files": {
+      "default": 5,
+      "maximum": 50,
+      "minimum": 1,
+      "title": "Max Context Files",
+      "type": "integer"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "idempotency_key"
+  ],
+  "title": "FixProposalCreate",
+  "type": "object"
+}

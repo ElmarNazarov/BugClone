@@ -1,0 +1,130 @@
+{
+  "$defs": {
+    "SourceKind": {
+      "enum": [
+        "git_revision",
+        "workspace_snapshot",
+        "github",
+        "gitlab"
+      ],
+      "title": "SourceKind",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/SourceCreate",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "adapter_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Adapter Id"
+    },
+    "commit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Commit"
+    },
+    "include_uncommitted": {
+      "default": false,
+      "title": "Include Uncommitted",
+      "type": "boolean"
+    },
+    "kind": {
+      "$ref": "#/$defs/SourceKind"
+    },
+    "license_note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "License Note"
+    },
+    "ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ref"
+    },
+    "repo_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Local checkout path (local profile only)",
+      "title": "Repo Path"
+    },
+    "repo_uri": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Repo Uri"
+    },
+    "snapshot_artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Snapshot Artifact Id"
+    },
+    "subdir": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Relative app directory inside the repository",
+      "title": "Subdir"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "title": "SourceCreate",
+  "type": "object"
+}

@@ -1,0 +1,199 @@
+{
+  "$defs": {
+    "DiscoveryBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "max_actions": {
+          "default": 100,
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Max Actions",
+          "type": "integer"
+        },
+        "max_episodes": {
+          "default": 10,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Max Episodes",
+          "type": "integer"
+        },
+        "max_llm_calls": {
+          "default": 10,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Max Llm Calls",
+          "type": "integer"
+        },
+        "max_parallel_sessions": {
+          "default": 2,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Max Parallel Sessions",
+          "type": "integer"
+        },
+        "max_storage_mib": {
+          "default": 256,
+          "maximum": 1048576,
+          "minimum": 1,
+          "title": "Max Storage Mib",
+          "type": "integer"
+        },
+        "max_wall_seconds": {
+          "default": 1800,
+          "maximum": 86400,
+          "minimum": 10,
+          "title": "Max Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "DiscoveryBudget",
+      "type": "object"
+    },
+    "DiscoveryCapability": {
+      "enum": [
+        "ui_actions",
+        "rest_contract",
+        "store_observation",
+        "event_scenarios",
+        "fault_scenarios",
+        "device_actions"
+      ],
+      "title": "DiscoveryCapability",
+      "type": "string"
+    },
+    "DiscoveryStrategy": {
+      "enum": [
+        "model_based",
+        "boundary_values",
+        "coverage_guided",
+        "property_based",
+        "functional_fuzz",
+        "multi_actor",
+        "async_fault",
+        "differential",
+        "metamorphic",
+        "ai_guided"
+      ],
+      "title": "DiscoveryStrategy",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/DiscoverySpec",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "actor_profiles": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Actor Profiles",
+      "type": "array"
+    },
+    "allowed_capabilities": {
+      "items": {
+        "$ref": "#/$defs/DiscoveryCapability"
+      },
+      "title": "Allowed Capabilities",
+      "type": "array"
+    },
+    "allowed_operations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Allowed Operations",
+      "type": "array"
+    },
+    "allowed_routes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Allowed Routes",
+      "type": "array"
+    },
+    "app_spec_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "App Spec Ref"
+    },
+    "base_fixture_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base Fixture Ref"
+    },
+    "budget": {
+      "$ref": "#/$defs/DiscoveryBudget"
+    },
+    "invariants": {
+      "description": "invariant ids (latest approved version)",
+      "items": {
+        "type": "string"
+      },
+      "title": "Invariants",
+      "type": "array"
+    },
+    "mode": {
+      "const": "autonomous_discovery",
+      "default": "autonomous_discovery",
+      "title": "Mode",
+      "type": "string"
+    },
+    "policy_ref": {
+      "default": "synthetic-lab-default",
+      "title": "Policy Ref",
+      "type": "string"
+    },
+    "profile": {
+      "default": "compose-pg-chromium",
+      "description": "Certified discovery profile id",
+      "title": "Profile",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "seed": {
+      "default": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "source_ref": {
+      "description": "Source id or authorized commit reference",
+      "title": "Source Ref",
+      "type": "string"
+    },
+    "strategies": {
+      "items": {
+        "$ref": "#/$defs/DiscoveryStrategy"
+      },
+      "title": "Strategies",
+      "type": "array"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "project_id",
+    "source_ref"
+  ],
+  "title": "DiscoverySpec",
+  "type": "object"
+}

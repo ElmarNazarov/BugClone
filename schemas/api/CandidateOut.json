@@ -1,0 +1,69 @@
+{
+  "$id": "https://bugclone.dev/schemas/CandidateOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "accepted": {
+      "title": "Accepted",
+      "type": "boolean"
+    },
+    "bytes": {
+      "title": "Bytes",
+      "type": "integer"
+    },
+    "candidate_hash": {
+      "title": "Candidate Hash",
+      "type": "string"
+    },
+    "constraint_state": {
+      "title": "Constraint State",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "oracle_outcome": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Oracle Outcome"
+    },
+    "origin": {
+      "title": "Origin",
+      "type": "string"
+    },
+    "parent_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Hash"
+    },
+    "row_count": {
+      "title": "Row Count",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "candidate_hash",
+    "origin",
+    "row_count",
+    "bytes",
+    "constraint_state",
+    "accepted"
+  ],
+  "title": "CandidateOut",
+  "type": "object"
+}

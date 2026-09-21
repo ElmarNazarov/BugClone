@@ -1,0 +1,21 @@
+{
+  "$id": "https://bugclone.dev/schemas/HealthOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "build_version": {
+      "title": "Build Version",
+      "type": "string"
+    },
+    "status": {
+      "const": "ok",
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "build_version"
+  ],
+  "title": "HealthOut",
+  "type": "object"
+}

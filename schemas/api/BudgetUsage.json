@@ -1,0 +1,48 @@
+{
+  "$id": "https://bugclone.dev/schemas/BudgetUsage",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "candidate_limit": {
+      "default": 100,
+      "title": "Candidate Limit",
+      "type": "integer"
+    },
+    "candidate_runs": {
+      "default": 0,
+      "title": "Candidate Runs",
+      "type": "integer"
+    },
+    "llm_call_limit": {
+      "default": 20,
+      "title": "Llm Call Limit",
+      "type": "integer"
+    },
+    "llm_calls": {
+      "default": 0,
+      "title": "Llm Calls",
+      "type": "integer"
+    },
+    "token_limit": {
+      "default": 100000,
+      "title": "Token Limit",
+      "type": "integer"
+    },
+    "tokens": {
+      "default": 0,
+      "title": "Tokens",
+      "type": "integer"
+    },
+    "wall_seconds_limit": {
+      "default": 1800,
+      "title": "Wall Seconds Limit",
+      "type": "integer"
+    },
+    "wall_seconds_used": {
+      "default": 0,
+      "title": "Wall Seconds Used",
+      "type": "number"
+    }
+  },
+  "title": "BudgetUsage",
+  "type": "object"
+}

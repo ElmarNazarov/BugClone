@@ -1,0 +1,21 @@
+{
+  "$id": "https://bugclone.dev/schemas/DownloadLinkOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "url": {
+      "title": "Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "url",
+    "expires_at"
+  ],
+  "title": "DownloadLinkOut",
+  "type": "object"
+}

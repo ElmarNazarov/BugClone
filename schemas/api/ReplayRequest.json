@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "RunProfile": {
+      "enum": [
+        "local_trusted",
+        "hardened",
+        "cluster"
+      ],
+      "title": "RunProfile",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/ReplayRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "idempotency_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "profile": {
+      "$ref": "#/$defs/RunProfile",
+      "default": "local_trusted"
+    },
+    "repetitions": {
+      "anyOf": [
+        {
+          "maximum": 10,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Repetitions"
+    },
+    "source_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Required for SOURCE_REFERENCE capsules",
+      "title": "Source Id"
+    }
+  },
+  "required": [
+    "idempotency_key"
+  ],
+  "title": "ReplayRequest",
+  "type": "object"
+}

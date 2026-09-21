@@ -1,0 +1,373 @@
+{
+  "$defs": {
+    "BudgetUsage": {
+      "properties": {
+        "candidate_limit": {
+          "default": 100,
+          "title": "Candidate Limit",
+          "type": "integer"
+        },
+        "candidate_runs": {
+          "default": 0,
+          "title": "Candidate Runs",
+          "type": "integer"
+        },
+        "llm_call_limit": {
+          "default": 20,
+          "title": "Llm Call Limit",
+          "type": "integer"
+        },
+        "llm_calls": {
+          "default": 0,
+          "title": "Llm Calls",
+          "type": "integer"
+        },
+        "token_limit": {
+          "default": 100000,
+          "title": "Token Limit",
+          "type": "integer"
+        },
+        "tokens": {
+          "default": 0,
+          "title": "Tokens",
+          "type": "integer"
+        },
+        "wall_seconds_limit": {
+          "default": 1800,
+          "title": "Wall Seconds Limit",
+          "type": "integer"
+        },
+        "wall_seconds_used": {
+          "default": 0,
+          "title": "Wall Seconds Used",
+          "type": "number"
+        }
+      },
+      "title": "BudgetUsage",
+      "type": "object"
+    },
+    "ExportGate": {
+      "enum": [
+        "PASSED",
+        "BLOCKED",
+        "NEEDS_REVIEW",
+        "NOT_RUN"
+      ],
+      "title": "ExportGate",
+      "type": "string"
+    },
+    "FixVerdict": {
+      "enum": [
+        "NOT_TESTED",
+        "VERIFIED_ON_PATCH",
+        "REGRESSION_FOUND",
+        "INCONCLUSIVE"
+      ],
+      "title": "FixVerdict",
+      "type": "string"
+    },
+    "RootCauseAssessment": {
+      "enum": [
+        "UNKNOWN",
+        "HYPOTHESIS",
+        "SUPPORTED_BY_EXPERIMENT"
+      ],
+      "title": "RootCauseAssessment",
+      "type": "string"
+    },
+    "RunKind": {
+      "enum": [
+        "reproduce",
+        "replay",
+        "verify_fix",
+        "experiment",
+        "discovery_verify"
+      ],
+      "title": "RunKind",
+      "type": "string"
+    },
+    "RunProgress": {
+      "properties": {
+        "done": {
+          "default": 0,
+          "title": "Done",
+          "type": "integer"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "total": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total"
+        }
+      },
+      "title": "RunProgress",
+      "type": "object"
+    },
+    "RunStatus": {
+      "enum": [
+        "DRAFT",
+        "QUEUED",
+        "INGESTING",
+        "PLANNING",
+        "WAITING_APPROVAL",
+        "WAITING_INPUT",
+        "PROVISIONING",
+        "BASELINE",
+        "SEARCHING",
+        "VERIFYING",
+        "PACKAGING",
+        "RETRYING",
+        "CANCELLING",
+        "COMPLETED",
+        "CANCELLED",
+        "FAILED",
+        "BUDGET_EXHAUSTED",
+        "POLICY_DENIED"
+      ],
+      "title": "RunStatus",
+      "type": "string"
+    },
+    "Stage": {
+      "enum": [
+        "ingest",
+        "sanitize",
+        "plan",
+        "approve",
+        "provision",
+        "baseline",
+        "reduce",
+        "synthesize",
+        "verify",
+        "package",
+        "cleanup",
+        "replay",
+        "fix_compare",
+        "explore",
+        "triage"
+      ],
+      "title": "Stage",
+      "type": "string"
+    },
+    "Verdict": {
+      "enum": [
+        "NO_REPRODUCTION",
+        "HYPOTHESIS_ONLY",
+        "NEEDS_INPUT",
+        "CANDIDATE",
+        "SYMPTOM_REPRODUCED",
+        "VERIFIED_REPRODUCTION",
+        "FLAKY",
+        "INCONCLUSIVE",
+        "NOT_EVALUATED"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/RunOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "attempt_no": {
+      "default": 1,
+      "title": "Attempt No",
+      "type": "integer"
+    },
+    "budget": {
+      "$ref": "#/$defs/BudgetUsage"
+    },
+    "capsule_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Capsule Id"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by": {
+      "title": "Created By",
+      "type": "string"
+    },
+    "export_gate": {
+      "$ref": "#/$defs/ExportGate",
+      "default": "NOT_RUN"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finished At"
+    },
+    "fix_verdict": {
+      "$ref": "#/$defs/FixVerdict",
+      "default": "NOT_TESTED"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/RunKind"
+    },
+    "next_poll_seconds": {
+      "default": 3,
+      "title": "Next Poll Seconds",
+      "type": "integer"
+    },
+    "parent_run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Run Id"
+    },
+    "pending_approval_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pending Approval Id"
+    },
+    "progress": {
+      "$ref": "#/$defs/RunProgress"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "root_cause": {
+      "$ref": "#/$defs/RootCauseAssessment",
+      "default": "UNKNOWN"
+    },
+    "run_spec_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Spec Id"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Started At"
+    },
+    "status": {
+      "$ref": "#/$defs/RunStatus"
+    },
+    "verdict": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Verdict"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "waiting_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Waiting Reason"
+    },
+    "workflow_id": {
+      "title": "Workflow Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "case_id",
+    "project_id",
+    "kind",
+    "status",
+    "workflow_id",
+    "created_by",
+    "created_at"
+  ],
+  "title": "RunOut",
+  "type": "object"
+}

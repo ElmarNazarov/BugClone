@@ -1,0 +1,114 @@
+{
+  "$defs": {
+    "CoverageMetric": {
+      "additionalProperties": false,
+      "properties": {
+        "denominator": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None when the universe is unknown",
+          "title": "Denominator"
+        },
+        "exclusions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Exclusions",
+          "type": "array"
+        },
+        "metric_kind": {
+          "enum": [
+            "states",
+            "transitions",
+            "actions",
+            "roles",
+            "routes",
+            "endpoints",
+            "branches",
+            "lines"
+          ],
+          "title": "Metric Kind",
+          "type": "string"
+        },
+        "numerator": {
+          "minimum": 0,
+          "title": "Numerator",
+          "type": "integer"
+        },
+        "source": {
+          "default": "semantic_runner",
+          "enum": [
+            "semantic_runner",
+            "openapi",
+            "ui_tree",
+            "instrumentation",
+            "unknown"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "universe_version": {
+          "default": "1",
+          "title": "Universe Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "metric_kind",
+        "numerator"
+      ],
+      "title": "CoverageMetric",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/CoverageOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "campaign_id": {
+      "title": "Campaign Id",
+      "type": "string"
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/CoverageMetric"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "unsupported": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unsupported",
+      "type": "array"
+    },
+    "unvisited": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unvisited",
+      "type": "array"
+    }
+  },
+  "required": [
+    "campaign_id"
+  ],
+  "title": "CoverageOut",
+  "type": "object"
+}

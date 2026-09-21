@@ -1,0 +1,82 @@
+{
+  "$defs": {
+    "CapabilityReport": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "title": "Component",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/SupportLevel"
+        },
+        "remediation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remediation"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "component",
+        "level"
+      ],
+      "title": "CapabilityReport",
+      "type": "object"
+    },
+    "SupportLevel": {
+      "enum": [
+        "supported",
+        "experimental",
+        "unsupported",
+        "blocked"
+      ],
+      "title": "SupportLevel",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/CapabilitiesOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "components": {
+      "items": {
+        "$ref": "#/$defs/CapabilityReport"
+      },
+      "title": "Components",
+      "type": "array"
+    },
+    "tool_version": {
+      "title": "Tool Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tool_version",
+    "components"
+  ],
+  "title": "CapabilitiesOut",
+  "type": "object"
+}

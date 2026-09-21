@@ -1,0 +1,1845 @@
+{
+  "$defs": {
+    "AggExpr": {
+      "additionalProperties": false,
+      "description": "Aggregate over child rows of ``table`` linked to the scope row via foreign key ``via_fk``.",
+      "properties": {
+        "column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        },
+        "fn": {
+          "enum": [
+            "sum",
+            "count",
+            "min",
+            "max"
+          ],
+          "title": "Fn",
+          "type": "string"
+        },
+        "kind": {
+          "const": "agg",
+          "default": "agg",
+          "title": "Kind",
+          "type": "string"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        },
+        "via_fk": {
+          "title": "Via Fk",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fn",
+        "table",
+        "via_fk"
+      ],
+      "title": "AggExpr",
+      "type": "object"
+    },
+    "ArithExpr": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "arith",
+          "default": "arith",
+          "title": "Kind",
+          "type": "string"
+        },
+        "left": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Left"
+        },
+        "op": {
+          "enum": [
+            "add",
+            "sub",
+            "mul"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "right": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Right"
+        }
+      },
+      "required": [
+        "op",
+        "left",
+        "right"
+      ],
+      "title": "ArithExpr",
+      "type": "object"
+    },
+    "BoolPred": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "and": "#/$defs/BoolPred",
+                "cmp": "#/$defs/CmpPred",
+                "date_range": "#/$defs/DateRangePred",
+                "in": "#/$defs/InPred",
+                "is_null": "#/$defs/NullPred",
+                "not": "#/$defs/BoolPred",
+                "not_null": "#/$defs/NullPred",
+                "or": "#/$defs/BoolPred",
+                "regex": "#/$defs/RegexPred",
+                "transition": "#/$defs/TransitionPred",
+                "unique": "#/$defs/UniquePred"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CmpPred"
+              },
+              {
+                "$ref": "#/$defs/InPred"
+              },
+              {
+                "$ref": "#/$defs/RegexPred"
+              },
+              {
+                "$ref": "#/$defs/NullPred"
+              },
+              {
+                "$ref": "#/$defs/UniquePred"
+              },
+              {
+                "$ref": "#/$defs/DateRangePred"
+              },
+              {
+                "$ref": "#/$defs/TransitionPred"
+              },
+              {
+                "$ref": "#/$defs/BoolPred"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Args",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "and",
+            "or",
+            "not"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "args"
+      ],
+      "title": "BoolPred",
+      "type": "object"
+    },
+    "CmpPred": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "cmp",
+          "default": "cmp",
+          "title": "Kind",
+          "type": "string"
+        },
+        "left": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Left"
+        },
+        "op": {
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "right": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Right"
+        }
+      },
+      "required": [
+        "left",
+        "op",
+        "right"
+      ],
+      "title": "CmpPred",
+      "type": "object"
+    },
+    "ColExpr": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "kind": {
+          "const": "col",
+          "default": "col",
+          "title": "Kind",
+          "type": "string"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "column"
+      ],
+      "title": "ColExpr",
+      "type": "object"
+    },
+    "CommandExitCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "equals": {
+          "default": 0,
+          "title": "Equals",
+          "type": "integer"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "command_exit",
+          "default": "command_exit",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "title": "CommandExitCheck",
+      "type": "object"
+    },
+    "CommandJsonCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "command_json",
+          "default": "command_json",
+          "title": "Kind",
+          "type": "string"
+        },
+        "operator": {
+          "default": "eq",
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge",
+            "contains",
+            "not_contains",
+            "matches"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "command",
+        "path"
+      ],
+      "title": "CommandJsonCheck",
+      "type": "object"
+    },
+    "CompareCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "compare",
+          "default": "compare",
+          "title": "Kind",
+          "type": "string"
+        },
+        "left": {
+          "$ref": "#/$defs/ValueRef"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge",
+            "contains",
+            "not_contains",
+            "matches"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "right": {
+          "$ref": "#/$defs/ValueRef"
+        }
+      },
+      "required": [
+        "left",
+        "operator",
+        "right"
+      ],
+      "title": "CompareCheck",
+      "type": "object"
+    },
+    "DateRangePred": {
+      "additionalProperties": false,
+      "properties": {
+        "expr": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Expr"
+        },
+        "kind": {
+          "const": "date_range",
+          "default": "date_range",
+          "title": "Kind",
+          "type": "string"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        }
+      },
+      "required": [
+        "expr"
+      ],
+      "title": "DateRangePred",
+      "type": "object"
+    },
+    "HttpRequestSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Synthetic account id; credential injected at runtime",
+          "title": "Actor"
+        },
+        "body": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body"
+        },
+        "body_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body Ref"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "method": {
+          "default": "GET",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "HEAD"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation Id"
+        },
+        "path": {
+          "description": "Service-relative path, may contain {var} placeholders",
+          "title": "Path",
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Query",
+          "type": "object"
+        },
+        "service": {
+          "default": "api",
+          "title": "Service",
+          "type": "string"
+        },
+        "timeout_ms": {
+          "default": 10000,
+          "maximum": 120000,
+          "minimum": 100,
+          "title": "Timeout Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "HttpRequestSpec",
+      "type": "object"
+    },
+    "HttpStatusCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equals"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "http_status",
+          "default": "http_status",
+          "title": "Kind",
+          "type": "string"
+        },
+        "one_of": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "One Of"
+        },
+        "request": {
+          "title": "Request",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "title": "HttpStatusCheck",
+      "type": "object"
+    },
+    "InPred": {
+      "additionalProperties": false,
+      "properties": {
+        "expr": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Expr"
+        },
+        "kind": {
+          "const": "in",
+          "default": "in",
+          "title": "Kind",
+          "type": "string"
+        },
+        "values": {
+          "items": {},
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "expr",
+        "values"
+      ],
+      "title": "InPred",
+      "type": "object"
+    },
+    "InvariantProvenance": {
+      "enum": [
+        "USER_APPROVED",
+        "VERSIONED_CONTRACT",
+        "EXISTING_TEST",
+        "AI_PROPOSED"
+      ],
+      "title": "InvariantProvenance",
+      "type": "string"
+    },
+    "InvariantReviewStatus": {
+      "enum": [
+        "PROPOSED",
+        "APPROVED",
+        "REJECTED",
+        "SUPERSEDED"
+      ],
+      "title": "InvariantReviewStatus",
+      "type": "string"
+    },
+    "InvariantSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "description": "API/UI checks over observations",
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "command_exit": "#/$defs/CommandExitCheck",
+                "command_json": "#/$defs/CommandJsonCheck",
+                "compare": "#/$defs/CompareCheck",
+                "http_status": "#/$defs/HttpStatusCheck",
+                "json_field": "#/$defs/JsonFieldCheck",
+                "no_marker": "#/$defs/NoMarkerCheck",
+                "sql_value": "#/$defs/SqlValueCheck",
+                "ui_text": "#/$defs/UiTextCheck",
+                "ui_visible": "#/$defs/UiVisibleCheck"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/HttpStatusCheck"
+              },
+              {
+                "$ref": "#/$defs/JsonFieldCheck"
+              },
+              {
+                "$ref": "#/$defs/CompareCheck"
+              },
+              {
+                "$ref": "#/$defs/UiVisibleCheck"
+              },
+              {
+                "$ref": "#/$defs/UiTextCheck"
+              },
+              {
+                "$ref": "#/$defs/SqlValueCheck"
+              },
+              {
+                "$ref": "#/$defs/CommandExitCheck"
+              },
+              {
+                "$ref": "#/$defs/CommandJsonCheck"
+              },
+              {
+                "$ref": "#/$defs/NoMarkerCheck"
+              }
+            ]
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "invariant_id": {
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "Invariant Id",
+          "type": "string"
+        },
+        "negative_control_recipe": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Negative Control Recipe"
+        },
+        "observation_requests": {
+          "additionalProperties": {
+            "$ref": "#/$defs/HttpRequestSpec"
+          },
+          "title": "Observation Requests",
+          "type": "object"
+        },
+        "provenance": {
+          "$ref": "#/$defs/InvariantProvenance"
+        },
+        "review_status": {
+          "$ref": "#/$defs/InvariantReviewStatus",
+          "default": "PROPOSED"
+        },
+        "scope": {
+          "enum": [
+            "ui",
+            "api",
+            "store",
+            "event"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "severity": {
+          "default": "medium",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "store_predicates": {
+          "description": "read-only store checks",
+          "items": {
+            "$ref": "#/$defs/ScopedPredicate"
+          },
+          "title": "Store Predicates",
+          "type": "array"
+        },
+        "time_window_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time Window Ms"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerance"
+        },
+        "version": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "invariant_id",
+        "provenance",
+        "scope"
+      ],
+      "title": "InvariantSpec",
+      "type": "object"
+    },
+    "JsonFieldCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "equals": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equals"
+        },
+        "exists": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exists"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "json_field",
+          "default": "json_field",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "request": {
+          "title": "Request",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "path"
+      ],
+      "title": "JsonFieldCheck",
+      "type": "object"
+    },
+    "LenExpr": {
+      "additionalProperties": false,
+      "properties": {
+        "arg": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Arg"
+        },
+        "kind": {
+          "const": "len",
+          "default": "len",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "arg"
+      ],
+      "title": "LenExpr",
+      "type": "object"
+    },
+    "LitExpr": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "lit",
+          "default": "lit",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "LitExpr",
+      "type": "object"
+    },
+    "NoMarkerCheck": {
+      "additionalProperties": false,
+      "description": "Asserts a marker (e.g. an exception class name) does NOT appear in logs / response text.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "no_marker",
+          "default": "no_marker",
+          "title": "Kind",
+          "type": "string"
+        },
+        "marker": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Marker",
+          "type": "string"
+        },
+        "request": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request"
+        },
+        "service": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Service"
+        },
+        "source": {
+          "default": "logs",
+          "enum": [
+            "logs",
+            "response"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "marker"
+      ],
+      "title": "NoMarkerCheck",
+      "type": "object"
+    },
+    "NullPred": {
+      "additionalProperties": false,
+      "properties": {
+        "expr": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Expr"
+        },
+        "kind": {
+          "enum": [
+            "is_null",
+            "not_null"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "expr"
+      ],
+      "title": "NullPred",
+      "type": "object"
+    },
+    "RegexPred": {
+      "additionalProperties": false,
+      "properties": {
+        "expr": {
+          "discriminator": {
+            "mapping": {
+              "agg": "#/$defs/AggExpr",
+              "arith": "#/$defs/ArithExpr",
+              "col": "#/$defs/ColExpr",
+              "len": "#/$defs/LenExpr",
+              "lit": "#/$defs/LitExpr"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColExpr"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/AggExpr"
+            },
+            {
+              "$ref": "#/$defs/ArithExpr"
+            },
+            {
+              "$ref": "#/$defs/LenExpr"
+            }
+          ],
+          "title": "Expr"
+        },
+        "kind": {
+          "const": "regex",
+          "default": "regex",
+          "title": "Kind",
+          "type": "string"
+        },
+        "max_length": {
+          "default": 256,
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Max Length",
+          "type": "integer"
+        },
+        "pattern": {
+          "maxLength": 128,
+          "title": "Pattern",
+          "type": "string"
+        }
+      },
+      "required": [
+        "expr",
+        "pattern"
+      ],
+      "title": "RegexPred",
+      "type": "object"
+    },
+    "ScopedPredicate": {
+      "additionalProperties": false,
+      "description": "A business/failure condition evaluated per row of ``scope_table``.\n\n``quantifier='exists'``: at least one scope row satisfies it (failure trigger);\n``'forall'``: every scope row satisfies it (domain rule). ``negate`` flips it, which is how\nnegative-control fixtures are generated (the trigger must NOT hold anywhere).",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "negate": {
+          "default": false,
+          "title": "Negate",
+          "type": "boolean"
+        },
+        "predicate": {
+          "discriminator": {
+            "mapping": {
+              "and": "#/$defs/BoolPred",
+              "cmp": "#/$defs/CmpPred",
+              "date_range": "#/$defs/DateRangePred",
+              "in": "#/$defs/InPred",
+              "is_null": "#/$defs/NullPred",
+              "not": "#/$defs/BoolPred",
+              "not_null": "#/$defs/NullPred",
+              "or": "#/$defs/BoolPred",
+              "regex": "#/$defs/RegexPred",
+              "transition": "#/$defs/TransitionPred",
+              "unique": "#/$defs/UniquePred"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CmpPred"
+            },
+            {
+              "$ref": "#/$defs/InPred"
+            },
+            {
+              "$ref": "#/$defs/RegexPred"
+            },
+            {
+              "$ref": "#/$defs/NullPred"
+            },
+            {
+              "$ref": "#/$defs/UniquePred"
+            },
+            {
+              "$ref": "#/$defs/DateRangePred"
+            },
+            {
+              "$ref": "#/$defs/TransitionPred"
+            },
+            {
+              "$ref": "#/$defs/BoolPred"
+            }
+          ],
+          "title": "Predicate"
+        },
+        "quantifier": {
+          "default": "exists",
+          "enum": [
+            "exists",
+            "forall"
+          ],
+          "title": "Quantifier",
+          "type": "string"
+        },
+        "scope_table": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Table"
+        }
+      },
+      "required": [
+        "id",
+        "predicate"
+      ],
+      "title": "ScopedPredicate",
+      "type": "object"
+    },
+    "Selector": {
+      "additionalProperties": false,
+      "description": "Prefer role/testid (FR-23); text/css are fallbacks inside the approved viewport only.",
+      "properties": {
+        "css": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Css"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "nth": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nth"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "testid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Testid"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "title": "Selector",
+      "type": "object"
+    },
+    "SqlValueCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "sql_value",
+          "default": "sql_value",
+          "title": "Kind",
+          "type": "string"
+        },
+        "observation": {
+          "title": "Observation",
+          "type": "string"
+        },
+        "operator": {
+          "default": "eq",
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge",
+            "contains",
+            "not_contains",
+            "matches"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "path": {
+          "default": "$[0]",
+          "title": "Path",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "observation"
+      ],
+      "title": "SqlValueCheck",
+      "type": "object"
+    },
+    "TransitionPred": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Allowed",
+          "type": "array"
+        },
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "kind": {
+          "const": "transition",
+          "default": "transition",
+          "title": "Kind",
+          "type": "string"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "column",
+        "allowed"
+      ],
+      "title": "TransitionPred",
+      "type": "object"
+    },
+    "UiTextCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contains"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equals"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "ui_text",
+          "default": "ui_text",
+          "title": "Kind",
+          "type": "string"
+        },
+        "regex": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Regex"
+        },
+        "target": {
+          "$ref": "#/$defs/Selector"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "UiTextCheck",
+      "type": "object"
+    },
+    "UiVisibleCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stable rule id; compiler assigns rule-N when absent",
+          "title": "Id"
+        },
+        "kind": {
+          "const": "ui_visible",
+          "default": "ui_visible",
+          "title": "Kind",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/Selector"
+        },
+        "visible": {
+          "default": true,
+          "title": "Visible",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "UiVisibleCheck",
+      "type": "object"
+    },
+    "UniquePred": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "kind": {
+          "const": "unique",
+          "default": "unique",
+          "title": "Kind",
+          "type": "string"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "columns"
+      ],
+      "title": "UniquePred",
+      "type": "object"
+    },
+    "ValueRef": {
+      "additionalProperties": false,
+      "description": "Addressable safe value source. Shorthand strings are accepted by :func:`parse_value_ref`.",
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        },
+        "source": {
+          "enum": [
+            "response",
+            "status",
+            "sql",
+            "ui",
+            "command",
+            "var",
+            "literal"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "ValueRef",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/InvariantCreate",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "spec": {
+      "$ref": "#/$defs/InvariantSpec"
+    }
+  },
+  "required": [
+    "spec"
+  ],
+  "title": "InvariantCreate",
+  "type": "object"
+}

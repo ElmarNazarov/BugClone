@@ -1,0 +1,64 @@
+{
+  "$id": "https://bugclone.dev/schemas/DependencySpec",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "adapter_ref": {
+      "title": "Adapter Ref",
+      "type": "string"
+    },
+    "clock_profile": {
+      "default": "real",
+      "enum": [
+        "real",
+        "frozen",
+        "offset"
+      ],
+      "title": "Clock Profile",
+      "type": "string"
+    },
+    "dependency_id": {
+      "title": "Dependency Id",
+      "type": "string"
+    },
+    "egress_allowlist": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Egress Allowlist",
+      "type": "array"
+    },
+    "mock_rule_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Mock Rule Refs",
+      "type": "array"
+    },
+    "protocol": {
+      "enum": [
+        "http",
+        "websocket",
+        "amqp",
+        "kafka",
+        "redis",
+        "smtp",
+        "payment_stub"
+      ],
+      "title": "Protocol",
+      "type": "string"
+    },
+    "required_test_network": {
+      "default": true,
+      "title": "Required Test Network",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "dependency_id",
+    "protocol",
+    "adapter_ref"
+  ],
+  "title": "DependencySpec",
+  "type": "object"
+}

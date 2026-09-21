@@ -1,0 +1,103 @@
+{
+  "$defs": {
+    "WorkerOut": {
+      "properties": {
+        "active_leases": {
+          "default": 0,
+          "title": "Active Leases",
+          "type": "integer"
+        },
+        "active_sandboxes": {
+          "default": 0,
+          "title": "Active Sandboxes",
+          "type": "integer"
+        },
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "heartbeat_age_seconds": {
+          "title": "Heartbeat Age Seconds",
+          "type": "number"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "pool": {
+          "title": "Pool",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "state": {
+          "enum": [
+            "healthy",
+            "degraded",
+            "unhealthy",
+            "draining"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "pool",
+        "kind",
+        "state",
+        "heartbeat_age_seconds"
+      ],
+      "title": "WorkerOut",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/WorkerPoolOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "capacity": {
+      "default": 0,
+      "title": "Capacity",
+      "type": "integer"
+    },
+    "pool_id": {
+      "title": "Pool Id",
+      "type": "string"
+    },
+    "queue_depth": {
+      "default": 0,
+      "title": "Queue Depth",
+      "type": "integer"
+    },
+    "workers": {
+      "items": {
+        "$ref": "#/$defs/WorkerOut"
+      },
+      "title": "Workers",
+      "type": "array"
+    }
+  },
+  "required": [
+    "pool_id",
+    "workers"
+  ],
+  "title": "WorkerPoolOut",
+  "type": "object"
+}
