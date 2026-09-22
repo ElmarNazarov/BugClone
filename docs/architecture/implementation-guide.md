@@ -23,6 +23,15 @@ package and note it in your package README under "Contract gaps" so it can be pr
 * **Windows Application Control blocks some unsigned native DLLs** (seen: hypothesis>=6.156 `_native`,
   mypy's mypyc wheels). If an import fails with `DLL load failed ... Application Control policy`,
   pin a pure-Python version or add the package to `[tool.uv] no-binary-package` and note it.
+* Probed on this host (Application Control): **blocked** — SQLAlchemy 2.1 Cython extensions
+  (use `sqlalchemy>=2.0.36,<2.1`, which loads fine), `temporalio` (Rust bridge; import it lazily —
+  the Temporal worker runs only inside Linux containers, the host uses the local executor),
+  `psycopg[binary]` (use `asyncpg` on the host; psycopg is fine inside Linux images).
+  **Work** — cryptography, Pillow, asyncpg, orjson, numpy, pymongo, redis, aiokafka, mcp, boto3,
+  pypdf, sqlglot (pure), uvicorn[standard], pyjwt[crypto], pydantic. Node: Next.js 16.5 (Turbopack
+  build), vitest, esbuild, lightningcss and Tailwind oxide work. pnpm 10 runs dependency build
+  scripts only for packages listed in `onlyBuiltDependencies` (root `pnpm-workspace.yaml`; ask the
+  integrator to add one).
 * Not installed on the host: tesseract, ffmpeg, Java, .NET, Android SDK, Xcode. Code that needs them
   must detect absence and return an honest typed `BLOCKED`/`unsupported` result with remediation —
   never a fake success. Inside Docker images you may install what you need.
