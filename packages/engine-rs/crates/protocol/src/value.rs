@@ -114,9 +114,7 @@ impl<'de> Visitor<'de> for FixtureValueVisitor {
     }
 
     fn visit_u64<E: de::Error>(self, v: u64) -> Result<FixtureValue, E> {
-        i64::try_from(v)
-            .map(FixtureValue::Int)
-            .map_err(|_| E::custom("fixture integers must fit a signed 64-bit integer"))
+        i64::try_from(v).map(FixtureValue::Int).map_err(|_| E::custom("fixture integers must fit a signed 64-bit integer"))
     }
 
     fn visit_f64<E: de::Error>(self, _v: f64) -> Result<FixtureValue, E> {
@@ -201,15 +199,7 @@ mod tests {
     #[test]
     fn fixture_value_roundtrip() {
         let v: Vec<FixtureValue> = serde_json::from_str(r#"[null,true,-5,"xé"]"#).unwrap();
-        assert_eq!(
-            v,
-            vec![
-                FixtureValue::Null,
-                FixtureValue::Bool(true),
-                FixtureValue::Int(-5),
-                FixtureValue::Str("x\u{e9}".into())
-            ]
-        );
+        assert_eq!(v, vec![FixtureValue::Null, FixtureValue::Bool(true), FixtureValue::Int(-5), FixtureValue::Str("x\u{e9}".into())]);
         assert_eq!(serde_json::to_string(&v).unwrap(), r#"[null,true,-5,"xé"]"#);
     }
 

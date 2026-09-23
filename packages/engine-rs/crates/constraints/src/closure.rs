@@ -15,8 +15,7 @@ pub fn resolve_fk_names(idx: &SchemaIndex, names: &[String]) -> EngineResult<Has
     for n in names {
         let ids = idx.fks_named(n);
         if ids.is_empty() {
-            return Err(EngineFailure::schema(format!("unknown foreign key {n} in include_children_via"))
-                .detail("constraint", n.clone()));
+            return Err(EngineFailure::schema(format!("unknown foreign key {n} in include_children_via")).detail("constraint", n.clone()));
         }
         out.extend(ids.into_iter().map(|i| i as u32));
     }
@@ -59,8 +58,7 @@ pub fn subset_fixture(idx: &SchemaIndex, loaded: &Loaded, graph: &RowGraph, mark
     let mut tables = BTreeMap::new();
     for t in idx.tables_by_name() {
         let src = loaded.source[t];
-        let rows: Vec<Row> =
-            (0..src.len()).filter(|&r| mark[graph.gid(t, r)]).map(|r| src[r].clone()).collect();
+        let rows: Vec<Row> = (0..src.len()).filter(|&r| mark[graph.gid(t, r)]).map(|r| src[r].clone()).collect();
         if !rows.is_empty() {
             tables.insert(idx.tables[t].name.clone(), rows);
         }

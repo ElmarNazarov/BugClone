@@ -5,9 +5,7 @@
 
 use std::collections::HashMap;
 
-use protocol::{
-    ColumnDefault, ConstraintViolation, Deadline, EngineResult, Fixture, FixtureValue, GraphValidateResult, ViolationKind,
-};
+use protocol::{ColumnDefault, ConstraintViolation, Deadline, EngineResult, Fixture, FixtureValue, GraphValidateResult, ViolationKind};
 
 use crate::data::{index_rows, key_of, load, row_key, Dataset, Loaded};
 use crate::eval::{analyze_predicate, EvalCtx, Tri};
@@ -33,10 +31,7 @@ pub fn schema_unsupported(idx: &SchemaIndex, analysis: &SccAnalysis) -> Vec<Stri
                         out.push(format!("check {}.{}: {}", table.name, chk.name, issue.message()));
                     }
                 }
-                _ => out.push(format!(
-                    "check {}.{}: expression is not expressed in the supported predicate subset",
-                    table.name, chk.name
-                )),
+                _ => out.push(format!("check {}.{}: expression is not expressed in the supported predicate subset", table.name, chk.name)),
             }
         }
     }
@@ -59,7 +54,13 @@ pub fn evaluable_checks(idx: &SchemaIndex) -> Vec<(usize, usize)> {
     out
 }
 
-fn violation(kind: ViolationKind, table: &str, row_key: Option<Vec<FixtureValue>>, constraint: Option<String>, detail: String) -> ConstraintViolation {
+fn violation(
+    kind: ViolationKind,
+    table: &str,
+    row_key: Option<Vec<FixtureValue>>,
+    constraint: Option<String>,
+    detail: String,
+) -> ConstraintViolation {
     ConstraintViolation { kind, table: table.to_string(), row_key, constraint, detail }
 }
 
@@ -347,7 +348,10 @@ mod tests {
 
     #[test]
     fn valid_fixture_passes() {
-        let r = run(SCHEMA, r#"{"tables":{"p":[{"a":1,"b":"x","n":1}],"c":[{"id":1,"pa":1,"pb":"x","parent":null},{"id":2,"pa":null,"pb":"zz","parent":1}]}}"#);
+        let r = run(
+            SCHEMA,
+            r#"{"tables":{"p":[{"a":1,"b":"x","n":1}],"c":[{"id":1,"pa":1,"pb":"x","parent":null},{"id":2,"pa":null,"pb":"zz","parent":1}]}}"#,
+        );
         assert!(r.valid, "{:?}", r.violations);
         assert_eq!(r.load_order, vec![vec!["p".to_string()], vec!["c".to_string()]]);
         assert!(r.unsupported.iter().any(|u| u.contains("opaque")));

@@ -193,9 +193,8 @@ fn repair(work: &mut Work, goals: &[Goal], gi: usize) -> EngineResult<bool> {
         (Need::All(w), Some(t)) => {
             let truths = work.with_ctx(|ctx| ctx.scoped_truths(Some(t), g.pred))?;
             let failing: Vec<usize> = truths.iter().enumerate().filter(|(_, x)| !w.accepts(**x)).map(|(r, _)| r).collect();
-            let local: Vec<usize> = (0..goals.len())
-                .filter(|&i| i != gi && goals[i].scope == Some(t) && matches!(goals[i].need, Need::All(_)))
-                .collect();
+            let local: Vec<usize> =
+                (0..goals.len()).filter(|&i| i != gi && goals[i].scope == Some(t) && matches!(goals[i].need, Need::All(_))).collect();
             let mut progress = false;
             for r in failing.into_iter().rev() {
                 if work.evals > work.max_evals {
@@ -590,8 +589,7 @@ fn propose(work: &mut Work, scope: Scope, leaf: &Predicate, want: Want) -> Engin
         }
         Predicate::Regex(rp) => {
             if want.leans_true() {
-                let samples: Vec<Val> =
-                    regexgen::samples(&rp.pattern, 8, rp.max_length as usize).into_iter().map(Val::Str).collect();
+                let samples: Vec<Val> = regexgen::samples(&rp.pattern, 8, rp.max_length as usize).into_iter().map(Val::Str).collect();
                 expr_targets(work, scope, &rp.expr, &samples, &mut out)?;
             } else {
                 let fixed: Vec<Val> = ["", "#", "0", "a", " ", "zz-9"].iter().map(|s| Val::Str(s.to_string())).collect();
@@ -833,9 +831,7 @@ fn agg_targets(work: &mut Work, scope: Scope, a: &AggExpr, targets: &[Val], out:
     let ty = col.map(|c| work.idx.column(t, c).ty.clone());
     let vals: Vec<(usize, Val)> = match col {
         Some(c) => work.with_ctx(|ctx| {
-            kids.iter()
-                .map(|&k| (k, constraints::values::col_val(&ctx.idx.column(t, c).ty, ctx.data.value(t, k, c))))
-                .collect()
+            kids.iter().map(|&k| (k, constraints::values::col_val(&ctx.idx.column(t, c).ty, ctx.data.value(t, k, c)))).collect()
         })?,
         None => kids.iter().map(|&k| (k, Val::Num(Dec::ONE))).collect(),
     };
@@ -856,12 +852,7 @@ fn agg_targets(work: &mut Work, scope: Scope, a: &AggExpr, targets: &[Val], out:
                     match col {
                         Some(c) if !work.idx.tables[t].not_null[c] => {
                             out.push(
-                                non_null
-                                    .iter()
-                                    .rev()
-                                    .take(drop)
-                                    .map(|(r, _)| Action::Set { t, r: *r, c, v: FixtureValue::Null })
-                                    .collect(),
+                                non_null.iter().rev().take(drop).map(|(r, _)| Action::Set { t, r: *r, c, v: FixtureValue::Null }).collect(),
                             );
                         }
                         _ => {
@@ -977,8 +968,7 @@ fn transition_proposals(
     want: Want,
     out: &mut Vec<Proposal>,
 ) -> EngineResult<()> {
-    let (Some(t), Some(c)) = (work.idx.table(&tp.table), work.idx.table(&tp.table).and_then(|t| work.idx.col(t, &tp.column)))
-    else {
+    let (Some(t), Some(c)) = (work.idx.table(&tp.table), work.idx.table(&tp.table).and_then(|t| work.idx.col(t, &tp.column))) else {
         return Ok(());
     };
     let r = match scope {

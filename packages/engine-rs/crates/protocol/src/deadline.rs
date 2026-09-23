@@ -47,8 +47,7 @@ impl Deadline {
         if let Some(limit) = self.limit {
             if self.start.elapsed() > limit {
                 let ms = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX);
-                return Err(EngineFailure::budget(format!("time budget of {ms} ms exceeded"))
-                    .detail("time_budget_ms", ms));
+                return Err(EngineFailure::budget(format!("time budget of {ms} ms exceeded")).detail("time_budget_ms", ms));
             }
         }
         Ok(())

@@ -127,16 +127,19 @@ impl Dec {
         Some((a, b, s))
     }
 
+    #[allow(clippy::should_implement_trait)] // checked arithmetic returning Option
     pub fn add(self, other: Dec) -> Option<Dec> {
         let (a, b, s) = self.aligned(other)?;
         Some(Dec::norm(a.checked_add(b)?, s))
     }
 
+    #[allow(clippy::should_implement_trait)] // checked arithmetic returning Option
     pub fn sub(self, other: Dec) -> Option<Dec> {
         let (a, b, s) = self.aligned(other)?;
         Some(Dec::norm(a.checked_sub(b)?, s))
     }
 
+    #[allow(clippy::should_implement_trait)] // checked arithmetic returning Option
     pub fn mul(self, other: Dec) -> Option<Dec> {
         let m = self.m.checked_mul(other.m)?;
         let s = self.s + other.s;
@@ -176,8 +179,7 @@ impl Dec {
 
     pub fn floor(&self) -> i128 {
         let p = pow10(self.s).unwrap_or(1);
-        let q = self.m.div_euclid(p);
-        q
+        self.m.div_euclid(p)
     }
 
     pub fn ceil(&self) -> i128 {
@@ -616,10 +618,7 @@ pub fn key_atom(kind: ColumnKind, v: &FixtureValue) -> KeyAtom {
 // ------------------------------------------------------------------------------ type checks
 
 fn special_float(s: &str) -> bool {
-    matches!(
-        s.trim().to_ascii_lowercase().as_str(),
-        "nan" | "infinity" | "+infinity" | "-infinity" | "inf" | "+inf" | "-inf"
-    )
+    matches!(s.trim().to_ascii_lowercase().as_str(), "nan" | "infinity" | "+infinity" | "-infinity" | "inf" | "+inf" | "-inf")
 }
 
 /// Check that a non-null value fits the column type. The error text names the expectation only,
@@ -753,7 +752,10 @@ pub enum Val<'s> {
     Num(Dec),
     Str(String),
     Time(Temporal),
-    Enum { ord: usize, labels: &'s [String] },
+    Enum {
+        ord: usize,
+        labels: &'s [String],
+    },
     /// A value the DSL cannot interpret (JSON array/object literal, non-finite float text).
     Opaque,
 }

@@ -28,8 +28,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use protocol::canonical::{content_hash_value, fixture_hash};
 use protocol::checks::check_reduce_input;
 use protocol::{
-    BestCandidate, CandidateProposal, ColumnKind, Deadline, EngineFailure, EngineResult, Fixture, FixtureValue, JsonInt,
-    ReduceCoverage, ReduceNextInput, ReduceNextResult, ReduceOutcome, ReduceStatus, Row, RowRef,
+    BestCandidate, CandidateProposal, ColumnKind, Deadline, EngineFailure, EngineResult, Fixture, FixtureValue, JsonInt, ReduceCoverage,
+    ReduceNextInput, ReduceNextResult, ReduceOutcome, ReduceStatus, Row, RowRef,
 };
 use rand_chacha::rand_core::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -150,10 +150,7 @@ fn simple_value(idx: &SchemaIndex, t: usize, c: usize) -> Option<FixtureValue> {
             options.push(FixtureValue::Str(first.clone()));
         }
     }
-    options
-        .into_iter()
-        .filter(|v| v.is_null() || check_type(&col.ty, v).is_ok())
-        .min_by_key(|v| (canonical_len(v), value_rank(v)))
+    options.into_iter().filter(|v| v.is_null() || check_type(&col.ty, v).is_ok()).min_by_key(|v| (canonical_len(v), value_rank(v)))
 }
 
 struct Ctx<'a, 's> {
@@ -277,9 +274,7 @@ impl Ctx<'_, '_> {
             })
             .collect();
         gone.sort();
-        gone.into_iter()
-            .map(|(name, t, r)| RowRef { table: name, key: row_key(self.idx, &self.loaded.data, t, r) })
-            .collect()
+        gone.into_iter().map(|(name, t, r)| RowRef { table: name, key: row_key(self.idx, &self.loaded.data, t, r) }).collect()
     }
 }
 
@@ -299,8 +294,7 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
     let mut root_mark = vec![false; graph.total];
     graph.up_closure(roots, &mut root_mark);
     let checks = evaluable_checks(&idx);
-    let row_checks_needed =
-        checks.iter().any(|&(t, k)| idx.def(t).checks[k].predicate.as_ref().is_some_and(has_aggregate));
+    let row_checks_needed = checks.iter().any(|&(t, k)| idx.def(t).checks[k].predicate.as_ref().is_some_and(has_aggregate));
     let simple = (0..idx.tables.len())
         .map(|t| {
             (0..idx.ncols(t))
@@ -383,10 +377,7 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
     }
 
     if let Some(p) = st.pending.take() {
-        let last = inp
-            .last_result
-            .as_ref()
-            .ok_or_else(|| EngineFailure::invalid("last_result is required: a candidate is pending"))?;
+        let last = inp.last_result.as_ref().ok_or_else(|| EngineFailure::invalid("last_result is required: a candidate is pending"))?;
         if last.candidate_hash != p.hash {
             return Err(EngineFailure::invalid("last_result.candidate_hash does not match the pending candidate")
                 .detail("expected", p.hash.clone()));
@@ -482,7 +473,10 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
 }
 
 /// Materialize a ddmin test into `(keep, simplified, changed attribute rows)`.
-fn candidate_of(ctx: &Ctx, st: &ReduceState, test: &Test) -> (Vec<u32>, Vec<(u32, u32)>, Vec<(usize, usize)>) {
+/// `(kept rows, simplified attributes, rows whose attributes changed)`.
+type Materialized = (Vec<u32>, Vec<(u32, u32)>, Vec<(usize, usize)>);
+
+fn candidate_of(ctx: &Ctx, st: &ReduceState, test: &Test) -> Materialized {
     match st.phase {
         Phase::Rows => {
             let keep = match test {
@@ -569,10 +563,8 @@ fn finish_result(ctx: &Ctx, st: ReduceState, candidate_fixture: Option<Fixture>)
     let attr_units = ctx.attr_units(&st.keep, &st.simplified);
     let tested_rows = st.keep.iter().filter(|g| st.tested_rows.contains(g)).count() as u64;
     let tested_attrs = attr_units.iter().filter(|a| st.tested_attrs.contains(a)).count() as u64;
-    let coverage = ReduceCoverage {
-        tested_removals: tested_rows + tested_attrs,
-        total_removals: st.keep.len() as u64 + attr_units.len() as u64,
-    };
+    let coverage =
+        ReduceCoverage { tested_removals: tested_rows + tested_attrs, total_removals: st.keep.len() as u64 + attr_units.len() as u64 };
     let candidate = match (&st.pending, candidate_fixture) {
         (Some(p), Some(fixture)) => {
             let (_, bytes) = fixture_hash(&fixture);
@@ -588,12 +580,8 @@ fn finish_result(ctx: &Ctx, st: ReduceState, candidate_fixture: Option<Fixture>)
     };
     let done = st.phase == Phase::Done;
     let status = if done { st.status } else { ReduceStatus::Searching };
-    let best = BestCandidate {
-        candidate_hash: best_hash,
-        row_count: best_fixture.row_count() as u64,
-        bytes: best_bytes,
-        fixture: best_fixture,
-    };
+    let best =
+        BestCandidate { candidate_hash: best_hash, row_count: best_fixture.row_count() as u64, bytes: best_bytes, fixture: best_fixture };
     let evaluations = st.evaluations;
     let cache_hits = st.cache_hits;
     let state = match serde_json::to_value(&st) {

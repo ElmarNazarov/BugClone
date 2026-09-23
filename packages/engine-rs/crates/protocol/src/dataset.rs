@@ -564,10 +564,8 @@ mod tests {
 
     #[test]
     fn schema_defaults() {
-        let s: DatasetSchema = serde_json::from_str(
-            r#"{"tables":[{"name":"public.t","columns":[{"name":"id","type":{"kind":"integer"}}]}]}"#,
-        )
-        .unwrap();
+        let s: DatasetSchema =
+            serde_json::from_str(r#"{"tables":[{"name":"public.t","columns":[{"name":"id","type":{"kind":"integer"}}]}]}"#).unwrap();
         assert_eq!(s.schema_version, DatasetSchemaVersion::V1);
         assert!(s.tables[0].columns[0].nullable);
         let v = serde_json::to_value(&s).unwrap();

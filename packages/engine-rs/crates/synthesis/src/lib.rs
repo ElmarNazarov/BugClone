@@ -31,8 +31,8 @@ use std::collections::HashSet;
 use protocol::canonical::fixture_hash;
 use protocol::checks::check_generate_input;
 use protocol::{
-    CandidateGenerateInput, CandidateGenerateResult, ConstraintViolation, Deadline, EngineFailure, EngineResult, Fixture,
-    GenerateStrategy, GenerationProvenance, Predicate, ViolationKind, GENERATOR_VERSION,
+    CandidateGenerateInput, CandidateGenerateResult, ConstraintViolation, Deadline, EngineFailure, EngineResult, Fixture, GenerateStrategy,
+    GenerationProvenance, Predicate, ViolationKind, GENERATOR_VERSION,
 };
 
 use constraints::data::{load, Dataset};
@@ -132,11 +132,8 @@ pub fn generate(inp: &CandidateGenerateInput, deadline: &Deadline) -> EngineResu
         }
     };
     if data.total_rows() > max_rows {
-        return Err(EngineFailure::budget(format!(
-            "base_fixture has {} rows but max_rows is {max_rows}",
-            data.total_rows()
-        ))
-        .detail("max_rows", max_rows as u64));
+        return Err(EngineFailure::budget(format!("base_fixture has {} rows but max_rows is {max_rows}", data.total_rows()))
+            .detail("max_rows", max_rows as u64));
     }
     let base_derived = inp.base_fixture.is_some();
     let mut work = Work::new(&idx, &analysis, gen, deadline, data, max_rows, min_rows);

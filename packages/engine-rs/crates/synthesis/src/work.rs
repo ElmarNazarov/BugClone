@@ -462,7 +462,7 @@ impl<'a, 's> Work<'a, 's> {
                         break;
                     }
                 }
-                if !linked && !(f.nullable && self.link(r, fk, None)?) {
+                if !(linked || f.nullable && self.link(r, fk, None)?) {
                     self.undo_to(m);
                     return Ok(None);
                 }
