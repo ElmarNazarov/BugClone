@@ -9,8 +9,7 @@ use constraints::testkit::{random_fixture, random_schema, SchemaSpec, SplitMix};
 use constraints::{validate_fixture, SchemaIndex};
 use proptest::prelude::*;
 use protocol::{
-    Deadline, Fixture, FixtureValue, JsonInt, ReduceLastResult, ReduceNextInput, ReduceOutcome, ReduceStatus, RowRef,
-    ViolationKind,
+    Deadline, Fixture, FixtureValue, JsonInt, ReduceLastResult, ReduceNextInput, ReduceOutcome, ReduceStatus, RowRef, ViolationKind,
 };
 use reducer::{reduce_next, run_to_completion};
 

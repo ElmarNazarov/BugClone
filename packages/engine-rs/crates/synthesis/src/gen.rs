@@ -146,9 +146,12 @@ impl Gen {
         let col = idx.column(t, c);
         let ty = &col.ty;
         let v = match ty.kind {
-            ColumnKind::Smallint | ColumnKind::Integer | ColumnKind::Bigint | ColumnKind::Numeric | ColumnKind::Real | ColumnKind::Double => {
-                FixtureValue::Int(i64::try_from(ordinal).ok()?)
-            }
+            ColumnKind::Smallint
+            | ColumnKind::Integer
+            | ColumnKind::Bigint
+            | ColumnKind::Numeric
+            | ColumnKind::Real
+            | ColumnKind::Double => FixtureValue::Int(i64::try_from(ordinal).ok()?),
             ColumnKind::Text | ColumnKind::Varchar | ColumnKind::Char => {
                 FixtureValue::Str(truncate(format!("{}-{ordinal}", short_name(&idx.tables[t].name)), ty))
             }
@@ -227,7 +230,9 @@ pub fn boundary_values(ty: &ColumnType, nullable: bool) -> Vec<FixtureValue> {
             }
         }
         K::Real | K::Double => out.extend([s("0"), s("-0"), s("1e-37"), s("3.4028235e38"), s("NaN"), s("Infinity"), s("-Infinity")]),
-        K::Text => out.extend([s(""), s(" "), s("Zoë – 東京 🚀"), s("O'Brien \"quoted\" \\ back"), s("line\nbreak\ttab"), s(&"x".repeat(1024))]),
+        K::Text => {
+            out.extend([s(""), s(" "), s("Zoë – 東京 🚀"), s("O'Brien \"quoted\" \\ back"), s("line\nbreak\ttab"), s(&"x".repeat(1024))])
+        }
         K::Varchar | K::Char => {
             out.extend([s(""), s(" "), s("Zoë 東京"), s("O'Brien")]);
             if let Some(n) = ty.length {
@@ -239,12 +244,9 @@ pub fn boundary_values(ty: &ColumnType, nullable: bool) -> Vec<FixtureValue> {
         K::Boolean => out.extend([FixtureValue::Bool(false), FixtureValue::Bool(true)]),
         K::Date => out.extend([s("1970-01-01"), s("2000-02-29"), s("1999-12-31"), s("2038-01-19"), s("0001-01-01"), s("9999-12-31")]),
         K::Time => out.extend([s("00:00:00"), s("23:59:59.999999"), s("12:00:00")]),
-        K::Timestamp => out.extend([
-            s("1970-01-01T00:00:00"),
-            s("2000-02-29T23:59:59.999999"),
-            s("2038-01-19T03:14:07"),
-            s("9999-12-31T23:59:59"),
-        ]),
+        K::Timestamp => {
+            out.extend([s("1970-01-01T00:00:00"), s("2000-02-29T23:59:59.999999"), s("2038-01-19T03:14:07"), s("9999-12-31T23:59:59")])
+        }
         K::Timestamptz => out.extend([
             s("1970-01-01T00:00:00+00:00"),
             s("2000-02-29T23:59:59.999999+14:00"),

@@ -205,8 +205,7 @@ fn repair_unique(
         for r in 0..data.rows(t) {
             deadline.tick()?;
             let mut attempt = 0u32;
-            loop {
-                let Some(k) = key_of(idx, data, t, r, set, t, set) else { break };
+            while let Some(k) = key_of(idx, data, t, r, set, t, set) {
                 if let std::collections::hash_map::Entry::Vacant(e) = seen.entry(k) {
                     e.insert(r);
                     break;

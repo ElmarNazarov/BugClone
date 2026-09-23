@@ -49,9 +49,7 @@ pub fn to_cell(ty: &ColumnType, v: &Val) -> Option<FixtureValue> {
         (K::Timestamp | K::Timestamptz, Val::Time(Temporal::Date(d))) => {
             FixtureValue::Str(format_timestamp(i128::from(*d) * NANOS_PER_DAY, ty.kind == K::Timestamptz))
         }
-        (K::Timestamp | K::Timestamptz, Val::Time(Temporal::Ts(n))) => {
-            FixtureValue::Str(format_timestamp(*n, ty.kind == K::Timestamptz))
-        }
+        (K::Timestamp | K::Timestamptz, Val::Time(Temporal::Ts(n))) => FixtureValue::Str(format_timestamp(*n, ty.kind == K::Timestamptz)),
         (K::Time, Val::Time(Temporal::Time(n))) => FixtureValue::Str(format_time(*n)),
         (K::Enum, Val::Enum { ord, labels }) => FixtureValue::Str(labels.get(*ord)?.clone()),
         (K::Boolean | K::Date | K::Timestamp | K::Timestamptz | K::Time, Val::Str(s)) => {
@@ -179,10 +177,7 @@ mod tests {
         let date = ty(r#"{"kind":"date"}"#);
         assert_eq!(to_cell(&date, &Val::Time(Temporal::Date(0))), Some(FixtureValue::Str("1970-01-01".into())));
         let tz = ty(r#"{"kind":"timestamptz"}"#);
-        assert_eq!(
-            to_cell(&tz, &Val::Time(Temporal::Date(1))),
-            Some(FixtureValue::Str("1970-01-02T00:00:00+00:00".into()))
-        );
+        assert_eq!(to_cell(&tz, &Val::Time(Temporal::Date(1))), Some(FixtureValue::Str("1970-01-02T00:00:00+00:00".into())));
         let text = ty(r#"{"kind":"varchar","length":3}"#);
         assert_eq!(to_cell(&text, &Val::Str("abcd".into())), None);
         assert_eq!(to_cell(&text, &Val::Num(dec("12"))), Some(FixtureValue::Str("12".into())));

@@ -126,11 +126,7 @@ impl Space {
                     .collect()
             })
             .collect();
-        let b: u64 = boundary
-            .iter()
-            .enumerate()
-            .map(|(t, cols)| rows(t) * cols.iter().map(|(_, v)| v.len() as u64).sum::<u64>())
-            .sum();
+        let b: u64 = boundary.iter().enumerate().map(|(t, cols)| rows(t) * cols.iter().map(|(_, v)| v.len() as u64).sum::<u64>()).sum();
         let total_rows: u64 = (0..work.idx.tables.len()).map(rows).sum();
         Space { guided, boundary, sizes: [p, b, total_rows, total_rows] }
     }

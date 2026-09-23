@@ -75,8 +75,7 @@ impl<'s> SchemaIndex<'s> {
                 let mut seen = HashSet::new();
                 for c in cols {
                     let i = *col_index.get(c).ok_or_else(|| {
-                        mismatch(format!("{what} of {} references unknown column {c}", t.name), &t.name)
-                            .detail("column", c.clone())
+                        mismatch(format!("{what} of {} references unknown column {c}", t.name), &t.name).detail("column", c.clone())
                     })?;
                     if !seen.insert(i) {
                         return Err(mismatch(format!("{what} of {} repeats column {c}", t.name), &t.name));
@@ -127,7 +126,13 @@ impl<'s> SchemaIndex<'s> {
                 })?;
                 if fk.columns.len() != fk.ref_columns.len() {
                     return Err(mismatch(
-                        format!("foreign key {} of {} has {} columns but {} referenced columns", fk.name, t.name, fk.columns.len(), fk.ref_columns.len()),
+                        format!(
+                            "foreign key {} of {} has {} columns but {} referenced columns",
+                            fk.name,
+                            t.name,
+                            fk.columns.len(),
+                            fk.ref_columns.len()
+                        ),
                         &t.name,
                     )
                     .detail("constraint", fk.name.clone()));
@@ -148,16 +153,7 @@ impl<'s> SchemaIndex<'s> {
                 }
                 let nullable = cols.iter().any(|&c| !tables[ti].not_null[c]);
                 let id = fks.len();
-                fks.push(FkInfo {
-                    id,
-                    name: fk.name.clone(),
-                    table: ti,
-                    cols,
-                    ref_table,
-                    ref_cols,
-                    deferrable: fk.deferrable,
-                    nullable,
-                });
+                fks.push(FkInfo { id, name: fk.name.clone(), table: ti, cols, ref_table, ref_cols, deferrable: fk.deferrable, nullable });
             }
         }
         for fk in &fks {

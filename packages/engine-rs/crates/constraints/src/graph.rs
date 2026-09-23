@@ -201,8 +201,7 @@ impl SccAnalysis {
                 loadable[ci] = false;
                 let mut ids = hard_fk_ids[ci].clone();
                 ids.sort_by(|a, b| {
-                    (&idx.tables[idx.fks[*a].table].name, &idx.fks[*a].name)
-                        .cmp(&(&idx.tables[idx.fks[*b].table].name, &idx.fks[*b].name))
+                    (&idx.tables[idx.fks[*a].table].name, &idx.fks[*a].name).cmp(&(&idx.tables[idx.fks[*b].table].name, &idx.fks[*b].name))
                 });
                 hard_fks[ci] = ids;
             }
@@ -259,10 +258,8 @@ impl SccAnalysis {
         let mut out = Vec::new();
         for &c in &self.order {
             if !self.loadable[c] {
-                let fks: Vec<String> = self.hard_fks[c]
-                    .iter()
-                    .map(|&f| format!("{}.{}", idx.tables[idx.fks[f].table].name, idx.fks[f].name))
-                    .collect();
+                let fks: Vec<String> =
+                    self.hard_fks[c].iter().map(|&f| format!("{}.{}", idx.tables[idx.fks[f].table].name, idx.fks[f].name)).collect();
                 out.push(format!(
                     "cycle [{}]: non-deferrable NOT NULL foreign keys form a cycle ({}); no load order exists",
                     self.names(idx, c).join(", "),

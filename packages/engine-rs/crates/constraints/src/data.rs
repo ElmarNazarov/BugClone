@@ -58,10 +58,7 @@ impl Dataset<FixtureValue> {
             let out: Vec<Row> = rows
                 .iter()
                 .map(|row| {
-                    row.iter()
-                        .enumerate()
-                        .filter_map(|(c, v)| v.as_ref().map(|v| (idx.column(t, c).name.clone(), v.clone())))
-                        .collect()
+                    row.iter().enumerate().filter_map(|(c, v)| v.as_ref().map(|v| (idx.column(t, c).name.clone(), v.clone()))).collect()
                 })
                 .collect();
             tables.insert(idx.tables[t].name.clone(), out);
@@ -71,13 +68,7 @@ impl Dataset<FixtureValue> {
 
     /// Owned copy of a borrowed dataset.
     pub fn from_borrowed(d: &Dataset<&FixtureValue>) -> Self {
-        Dataset {
-            tables: d
-                .tables
-                .iter()
-                .map(|rows| rows.iter().map(|row| row.iter().map(|v| v.map(|x| x.clone())).collect()).collect())
-                .collect(),
-        }
+        Dataset { tables: d.tables.iter().map(|rows| rows.iter().map(|row| row.iter().map(|v| v.cloned()).collect()).collect()).collect() }
     }
 }
 
@@ -221,12 +212,7 @@ pub fn index_rows<V: Borrow<FixtureValue>>(
 }
 
 /// For foreign key `fk`: child row -> matching parent rows.
-pub fn fk_links<V: Borrow<FixtureValue>>(
-    idx: &SchemaIndex,
-    data: &Dataset<V>,
-    fk: usize,
-    deadline: &Deadline,
-) -> EngineResult<Csr> {
+pub fn fk_links<V: Borrow<FixtureValue>>(idx: &SchemaIndex, data: &Dataset<V>, fk: usize, deadline: &Deadline) -> EngineResult<Csr> {
     let f = &idx.fks[fk];
     let parents = index_rows(idx, data, f.ref_table, &f.ref_cols, deadline)?;
     let mut pairs = Vec::new();
@@ -377,8 +363,7 @@ pub fn resolve_roots<V: Borrow<FixtureValue>>(
                 .detail("table", root.table.clone())
                 .detail("root_index", i)
         })?;
-        let cols: Vec<usize> =
-            if idx.tables[t].pk.is_empty() { (0..idx.ncols(t)).collect() } else { idx.tables[t].pk.clone() };
+        let cols: Vec<usize> = if idx.tables[t].pk.is_empty() { (0..idx.ncols(t)).collect() } else { idx.tables[t].pk.clone() };
         if root.key.len() != cols.len() {
             return Err(EngineFailure::invalid(format!(
                 "root {i} of table {} has {} key values, expected {}",
@@ -389,7 +374,7 @@ pub fn resolve_roots<V: Borrow<FixtureValue>>(
             .detail("root_index", i));
         }
         let key: Vec<KeyAtom> = cols.iter().zip(&root.key).map(|(&c, v)| key_atom(idx.kind(t, c), v)).collect();
-        if !indexes.contains_key(&t) {
+        if let std::collections::hash_map::Entry::Vacant(slot) = indexes.entry(t) {
             let ix = if idx.tables[t].pk.is_empty() {
                 let mut m: HashMap<Vec<KeyAtom>, Vec<u32>> = HashMap::new();
                 for r in 0..data.rows(t) {
@@ -401,7 +386,7 @@ pub fn resolve_roots<V: Borrow<FixtureValue>>(
             } else {
                 index_rows(idx, data, t, &cols, deadline)?
             };
-            indexes.insert(t, ix);
+            slot.insert(ix);
         }
         let rows = indexes[&t].get(&key).ok_or_else(|| {
             EngineFailure::invalid(format!("root {i} of table {} matches no fixture row", root.table))

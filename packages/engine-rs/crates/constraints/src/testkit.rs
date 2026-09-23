@@ -125,8 +125,7 @@ pub fn random_schema(seed: u64, spec: SchemaSpec) -> DatasetSchema {
 /// earlier rows); `orphan_permille` injects dangling references.
 pub fn random_fixture(schema: &DatasetSchema, seed: u64, max_rows: usize, exact_rows: Option<usize>, orphan_permille: u64) -> Fixture {
     let mut g = SplitMix(seed ^ 0xf1c7_0e5d_0000_0002);
-    let counts: Vec<usize> =
-        schema.tables.iter().map(|_| exact_rows.unwrap_or_else(|| g.below(max_rows as u64 + 1) as usize)).collect();
+    let counts: Vec<usize> = schema.tables.iter().map(|_| exact_rows.unwrap_or_else(|| g.below(max_rows as u64 + 1) as usize)).collect();
     let mut tables = BTreeMap::new();
     for (ti, t) in schema.tables.iter().enumerate() {
         let composite = t.primary_key.len() == 2;

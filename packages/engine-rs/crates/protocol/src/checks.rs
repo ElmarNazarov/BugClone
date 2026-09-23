@@ -1,9 +1,7 @@
 //! Field constraints that the Python models enforce with `Field(...)` arguments (min/max length,
 //! ranges, id pattern). Violations map to `INVALID_INPUT`.
 
-use crate::dataset::{
-    DatasetSchema, Expr, Predicate, ScopedPredicate, TableTarget,
-};
+use crate::dataset::{DatasetSchema, Expr, Predicate, ScopedPredicate, TableTarget};
 use crate::engine::{CandidateGenerateInput, ReduceNextInput};
 use crate::error::{EngineFailure, EngineResult};
 
@@ -105,10 +103,7 @@ pub fn valid_predicate_id(id: &str) -> bool {
         return false;
     }
     let head_ok = bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit();
-    head_ok
-        && bytes[1..]
-            .iter()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_' || *b == b'-')
+    head_ok && bytes[1..].iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_' || *b == b'-')
 }
 
 pub fn check_scoped(sp: &ScopedPredicate, path: &str) -> EngineResult<()> {

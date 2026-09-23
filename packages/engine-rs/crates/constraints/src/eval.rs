@@ -24,10 +24,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use protocol::{
-    AggFn, ArithOp, CmpOp, Deadline, EngineFailure, EngineResult, Expr, FixtureValue, Predicate, Quantifier,
-    ScopedPredicate,
-};
+use protocol::{AggFn, ArithOp, CmpOp, Deadline, EngineFailure, EngineResult, Expr, FixtureValue, Predicate, Quantifier, ScopedPredicate};
 use regex::{Regex, RegexBuilder};
 
 use crate::data::{fk_links, key_of, Csr, Dataset};
@@ -50,6 +47,7 @@ impl Tri {
         }
     }
 
+    #[allow(clippy::should_implement_trait)] // reads like the SQL operator it models
     pub fn not(self) -> Tri {
         match self {
             Tri::True => Tri::False,
@@ -106,14 +104,10 @@ impl PredIssue {
 pub type Scope = Option<(usize, usize)>;
 
 pub fn compile_regex(pattern: &str) -> Result<Regex, PredIssue> {
-    RegexBuilder::new(pattern)
-        .size_limit(1 << 20)
-        .dfa_size_limit(1 << 20)
-        .build()
-        .map_err(|e| match e {
-            regex::Error::CompiledTooBig(_) => PredIssue::Unsupported("regex is too complex".into()),
-            _ => PredIssue::Invalid("regex pattern does not compile".into()),
-        })
+    RegexBuilder::new(pattern).size_limit(1 << 20).dfa_size_limit(1 << 20).build().map_err(|e| match e {
+        regex::Error::CompiledTooBig(_) => PredIssue::Unsupported("regex is too complex".into()),
+        _ => PredIssue::Invalid("regex pattern does not compile".into()),
+    })
 }
 
 /// Shortest chain of foreign keys from table `from` to table `to` (child -> parent direction).
@@ -175,10 +169,7 @@ fn first_table_ref(idx: &SchemaIndex, p: &Predicate) -> Option<usize> {
 /// Scope table of a scoped predicate: explicit, else the first table a column/aggregate reads.
 pub fn scope_of(idx: &SchemaIndex, sp: &ScopedPredicate) -> Result<Option<usize>, PredIssue> {
     match &sp.scope_table {
-        Some(name) => idx
-            .table(name)
-            .map(Some)
-            .ok_or_else(|| PredIssue::Schema(format!("scope table {name} is not part of the schema"))),
+        Some(name) => idx.table(name).map(Some).ok_or_else(|| PredIssue::Schema(format!("scope table {name} is not part of the schema"))),
         None => Ok(first_table_ref(idx, &sp.predicate)),
     }
 }
@@ -188,8 +179,7 @@ fn analyze_expr(idx: &SchemaIndex, scope: Option<usize>, e: &Expr) -> Result<(),
         Expr::Lit(_) => Ok(()),
         Expr::Col(c) => {
             let t = idx.table(&c.table).ok_or_else(|| PredIssue::Schema(format!("unknown table {}", c.table)))?;
-            idx.col(t, &c.column)
-                .ok_or_else(|| PredIssue::Schema(format!("unknown column {}.{}", c.table, c.column)))?;
+            idx.col(t, &c.column).ok_or_else(|| PredIssue::Schema(format!("unknown column {}.{}", c.table, c.column)))?;
             let s = scope.ok_or_else(|| PredIssue::Unsupported(format!("column {}.{} needs a scope table", c.table, c.column)))?;
             if fk_path(idx, s, t).is_none() {
                 return Err(PredIssue::Unsupported(format!(
@@ -201,9 +191,7 @@ fn analyze_expr(idx: &SchemaIndex, scope: Option<usize>, e: &Expr) -> Result<(),
         }
         Expr::Agg(a) => {
             let t = idx.table(&a.table).ok_or_else(|| PredIssue::Schema(format!("unknown table {}", a.table)))?;
-            let f = idx
-                .fk_on(t, &a.via_fk)
-                .ok_or_else(|| PredIssue::Schema(format!("unknown foreign key {} on {}", a.via_fk, a.table)))?;
+            let f = idx.fk_on(t, &a.via_fk).ok_or_else(|| PredIssue::Schema(format!("unknown foreign key {} on {}", a.via_fk, a.table)))?;
             match &a.column {
                 Some(col) => {
                     idx.col(t, col).ok_or_else(|| PredIssue::Schema(format!("unknown column {}.{col}", a.table)))?;
@@ -261,8 +249,7 @@ pub fn analyze_predicate(idx: &SchemaIndex, scope: Option<usize>, p: &Predicate)
         }
         Predicate::Transition(tp) => {
             let t = idx.table(&tp.table).ok_or_else(|| PredIssue::Schema(format!("unknown table {}", tp.table)))?;
-            idx.col(t, &tp.column)
-                .ok_or_else(|| PredIssue::Schema(format!("unknown column {}.{}", tp.table, tp.column)))?;
+            idx.col(t, &tp.column).ok_or_else(|| PredIssue::Schema(format!("unknown column {}.{}", tp.table, tp.column)))?;
             Ok(())
         }
         Predicate::And(b) | Predicate::Or(b) | Predicate::Not(b) => {
@@ -324,6 +311,9 @@ fn cell_text(v: &FixtureValue) -> Option<String> {
     v.text()
 }
 
+type FkPath = Rc<Vec<usize>>;
+type KeyCounts = Rc<HashMap<Vec<KeyAtom>, u32>>;
+
 /// Foreign-key row links of a dataset. They stay valid while key columns and the set of rows are
 /// unchanged, so callers that only edit non-key cells can carry them between contexts.
 #[derive(Debug, Clone, Default)]
@@ -340,9 +330,9 @@ pub struct EvalCtx<'s, 'd, V> {
     deadline: &'d Deadline,
     parent_links: RefCell<HashMap<usize, Rc<Csr>>>,
     child_links: RefCell<HashMap<usize, Rc<Csr>>>,
-    paths: RefCell<HashMap<(usize, usize), Option<Rc<Vec<usize>>>>>,
+    paths: RefCell<HashMap<(usize, usize), Option<FkPath>>>,
     regexes: RefCell<HashMap<String, Option<Rc<Regex>>>>,
-    uniques: RefCell<HashMap<(usize, Vec<usize>), Rc<HashMap<Vec<KeyAtom>, u32>>>>,
+    uniques: RefCell<HashMap<(usize, Vec<usize>), KeyCounts>>,
     predecessors: RefCell<HashMap<usize, Rc<Vec<Option<u32>>>>>,
     failure: RefCell<Option<EngineFailure>>,
 }
@@ -824,17 +814,27 @@ mod tests {
             "left":{"kind":"col","table":"public.orders","column":"status"},"op":"ge","right":{"kind":"lit","value":"paid"}}}"#);
         let scope = analyze_scoped(&idx, &parent).unwrap();
         assert_eq!(ctx.scoped_truths(scope, &parent.predicate), vec![Tri::True, Tri::True, Tri::False]);
-        let dr = sp(r#"{"id":"d","predicate":{"kind":"date_range","expr":{"kind":"col","table":"public.orders","column":"placed"},"min":"2024-01-01"}}"#);
+        let dr = sp(
+            r#"{"id":"d","predicate":{"kind":"date_range","expr":{"kind":"col","table":"public.orders","column":"placed"},"min":"2024-01-01"}}"#,
+        );
         let scope = analyze_scoped(&idx, &dr).unwrap();
         assert_eq!(scope, Some(0));
         assert_eq!(ctx.scoped_truths(scope, &dr.predicate), vec![Tri::True, Tri::False]);
-        let rx = sp(r#"{"id":"r","scope_table":"public.shipments","predicate":{"kind":"regex","expr":{"kind":"col","table":"public.shipments","column":"state"},"pattern":"^pa"}}"#);
+        let rx = sp(
+            r#"{"id":"r","scope_table":"public.shipments","predicate":{"kind":"regex","expr":{"kind":"col","table":"public.shipments","column":"state"},"pattern":"^pa"}}"#,
+        );
         assert_eq!(ctx.scoped_truths(Some(1), &rx.predicate), vec![Tri::True, Tri::False, Tri::True]);
-        let tr = sp(r#"{"id":"t","scope_table":"public.shipments","predicate":{"kind":"transition","table":"public.shipments","column":"state","allowed":[["packed","sent"]]}}"#);
+        let tr = sp(
+            r#"{"id":"t","scope_table":"public.shipments","predicate":{"kind":"transition","table":"public.shipments","column":"state","allowed":[["packed","sent"]]}}"#,
+        );
         assert_eq!(ctx.scoped_truths(Some(1), &tr.predicate), vec![Tri::True, Tri::True, Tri::True]);
-        let bad = sp(r#"{"id":"t","scope_table":"public.shipments","predicate":{"kind":"transition","table":"public.shipments","column":"state","allowed":[["sent","packed"]]}}"#);
+        let bad = sp(
+            r#"{"id":"t","scope_table":"public.shipments","predicate":{"kind":"transition","table":"public.shipments","column":"state","allowed":[["sent","packed"]]}}"#,
+        );
         assert_eq!(ctx.scoped_truths(Some(1), &bad.predicate), vec![Tri::True, Tri::False, Tri::True]);
-        let uq = sp(r#"{"id":"u","scope_table":"public.shipments","predicate":{"kind":"not","args":[{"kind":"unique","table":"public.shipments","columns":["state"]}]}}"#);
+        let uq = sp(
+            r#"{"id":"u","scope_table":"public.shipments","predicate":{"kind":"not","args":[{"kind":"unique","table":"public.shipments","columns":["state"]}]}}"#,
+        );
         assert_eq!(ctx.scoped_truths(Some(1), &uq.predicate), vec![Tri::True, Tri::False, Tri::True]);
     }
 
@@ -842,11 +842,16 @@ mod tests {
     fn null_semantics_and_issues() {
         let (s, _) = setup();
         let idx = SchemaIndex::new(&s).unwrap();
-        let unreachable = sp(r#"{"id":"x","scope_table":"public.orders","predicate":{"kind":"is_null","expr":{"kind":"col","table":"public.shipments","column":"state"}}}"#);
+        let unreachable = sp(
+            r#"{"id":"x","scope_table":"public.orders","predicate":{"kind":"is_null","expr":{"kind":"col","table":"public.shipments","column":"state"}}}"#,
+        );
         assert!(matches!(analyze_scoped(&idx, &unreachable), Err(PredIssue::Unsupported(_))));
-        let unknown = sp(r#"{"id":"x","scope_table":"public.orders","predicate":{"kind":"is_null","expr":{"kind":"col","table":"public.orders","column":"nope"}}}"#);
+        let unknown = sp(
+            r#"{"id":"x","scope_table":"public.orders","predicate":{"kind":"is_null","expr":{"kind":"col","table":"public.orders","column":"nope"}}}"#,
+        );
         assert!(matches!(analyze_scoped(&idx, &unknown), Err(PredIssue::Schema(_))));
-        let badre = sp(r#"{"id":"x","scope_table":"public.orders","predicate":{"kind":"regex","expr":{"kind":"lit","value":"a"},"pattern":"("}}"#);
+        let badre =
+            sp(r#"{"id":"x","scope_table":"public.orders","predicate":{"kind":"regex","expr":{"kind":"lit","value":"a"},"pattern":"("}}"#);
         assert!(matches!(analyze_scoped(&idx, &badre), Err(PredIssue::Invalid(_))));
         assert_eq!(Tri::Unknown.and(Tri::False), Tri::False);
         assert_eq!(Tri::Unknown.or(Tri::True), Tri::True);

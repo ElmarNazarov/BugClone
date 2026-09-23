@@ -10,15 +10,8 @@ use crate::value::{FixtureValue, JsonInt};
 
 pub const ENGINE_PROTOCOL: &str = "bugclone.engine.v1";
 
-pub const OPERATIONS: [&str; 7] = [
-    "engine.info",
-    "graph.validate",
-    "graph.scc",
-    "graph.closure",
-    "reduce.next_candidate",
-    "candidate.generate",
-    "candidate.score",
-];
+pub const OPERATIONS: [&str; 7] =
+    ["engine.info", "graph.validate", "graph.scc", "graph.closure", "reduce.next_candidate", "candidate.generate", "candidate.score"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -371,13 +364,7 @@ mod tests {
 
     #[test]
     fn optional_fields_serialize_as_null() {
-        let r = EngineResponse {
-            request_id: "r".into(),
-            ok: true,
-            result: Some(Value::Null),
-            error: None,
-            engine_version: "0".into(),
-        };
+        let r = EngineResponse { request_id: "r".into(), ok: true, result: Some(Value::Null), error: None, engine_version: "0".into() };
         let v = serde_json::to_value(&r).unwrap();
         assert!(v.get("error").unwrap().is_null());
         let c = ConstraintViolation {
@@ -398,8 +385,7 @@ mod tests {
         assert_eq!(g.strategy, GenerateStrategy::Targeted);
         assert_eq!(g.max_rows, 1000);
         assert_eq!(g.seed, JsonInt(0));
-        let r: ReduceNextInput =
-            serde_json::from_str(r#"{"schema":{"tables":[]},"reference_fixture":{}}"#).unwrap();
+        let r: ReduceNextInput = serde_json::from_str(r#"{"schema":{"tables":[]},"reference_fixture":{}}"#).unwrap();
         assert_eq!(r.max_evaluations, 100);
     }
 }

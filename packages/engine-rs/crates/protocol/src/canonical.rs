@@ -7,8 +7,8 @@
 //! short escapes and every other control character below U+0020 as `\u00XX` (lowercase hex);
 //! everything else (including U+007F and U+2028) is emitted verbatim.
 
-use sha2::{Digest, Sha256};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::dataset::{Fixture, FIXTURE_SCHEMA};
 use crate::value::FixtureValue;

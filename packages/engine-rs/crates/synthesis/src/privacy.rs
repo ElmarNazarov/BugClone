@@ -30,8 +30,9 @@ pub fn sensitive_columns(work: &Work, names: &[String]) -> EngineResult<Vec<(usi
         match resolved {
             Some(tc) => out.push(tc),
             None => {
-                return Err(EngineFailure::schema(format!("sensitive column {name} is not part of the schema"))
-                    .detail("column", name.clone()))
+                return Err(
+                    EngineFailure::schema(format!("sensitive column {name} is not part of the schema")).detail("column", name.clone())
+                )
             }
         }
     }
