@@ -775,6 +775,16 @@ impl<'s> Val<'s> {
     }
 }
 
+/// Numeric view used by arithmetic: numbers, and strings holding a decimal (SQL coerces
+/// `numeric_col + '0.25'` the same way).
+pub fn as_num(v: &Val) -> Option<Dec> {
+    match v {
+        Val::Num(d) => Some(*d),
+        Val::Str(s) => Dec::parse(s),
+        _ => None,
+    }
+}
+
 /// Interpret a fixture cell through its column type.
 pub fn col_val<'s>(ty: &'s ColumnType, v: &FixtureValue) -> Val<'s> {
     use ColumnKind as K;
