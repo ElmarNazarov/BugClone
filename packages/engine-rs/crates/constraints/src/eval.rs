@@ -32,7 +32,7 @@ use regex::{Regex, RegexBuilder};
 
 use crate::data::{fk_links, key_of, Csr, Dataset};
 use crate::schema::SchemaIndex;
-use crate::values::{col_val, compare, key_atom, lit_val, parse_timestamp, Dec, KeyAtom, Temporal, Val};
+use crate::values::{as_num, col_val, compare, key_atom, lit_val, parse_timestamp, Dec, KeyAtom, Temporal, Val};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tri {
@@ -324,6 +324,14 @@ fn cell_text(v: &FixtureValue) -> Option<String> {
     v.text()
 }
 
+/// Foreign-key row links of a dataset. They stay valid while key columns and the set of rows are
+/// unchanged, so callers that only edit non-key cells can carry them between contexts.
+#[derive(Debug, Clone, Default)]
+pub struct LinkCache {
+    pub parents: HashMap<usize, Rc<Csr>>,
+    pub children: HashMap<usize, Rc<Csr>>,
+}
+
 /// Evaluation context with lazily built row indexes. Indexes reflect the dataset at construction
 /// time; build a new context after mutating data.
 pub struct EvalCtx<'s, 'd, V> {
@@ -353,6 +361,18 @@ impl<'s, 'd, V: Borrow<FixtureValue>> EvalCtx<'s, 'd, V> {
             predecessors: RefCell::default(),
             failure: RefCell::default(),
         }
+    }
+
+    /// Reuse links computed by an earlier context over the same rows and key values.
+    pub fn with_links(self, links: LinkCache) -> Self {
+        *self.parent_links.borrow_mut() = links.parents;
+        *self.child_links.borrow_mut() = links.children;
+        self
+    }
+
+    /// Links computed so far, for reuse by a later context.
+    pub fn into_links(self) -> LinkCache {
+        LinkCache { parents: self.parent_links.into_inner(), children: self.child_links.into_inner() }
     }
 
     /// First deadline failure observed during evaluation (evaluation itself never errors).
@@ -448,15 +468,17 @@ impl<'s, 'd, V: Borrow<FixtureValue>> EvalCtx<'s, 'd, V> {
                 let r = self.eval_expr(scope, &a.right);
                 match (l, r) {
                     (Val::Null, _) | (_, Val::Null) => Val::Null,
-                    (Val::Num(x), Val::Num(y)) => {
-                        let res = match a.op {
-                            ArithOp::Add => x.add(y),
-                            ArithOp::Sub => x.sub(y),
-                            ArithOp::Mul => x.mul(y),
-                        };
-                        res.map(Val::Num).unwrap_or(Val::Opaque)
-                    }
-                    _ => Val::Opaque,
+                    (l, r) => match (as_num(&l), as_num(&r)) {
+                        (Some(x), Some(y)) => {
+                            let res = match a.op {
+                                ArithOp::Add => x.add(y),
+                                ArithOp::Sub => x.sub(y),
+                                ArithOp::Mul => x.mul(y),
+                            };
+                            res.map(Val::Num).unwrap_or(Val::Opaque)
+                        }
+                        _ => Val::Opaque,
+                    },
                 }
             }
             Expr::Len(l) => match self.eval_expr(scope, &l.arg) {
