@@ -172,12 +172,13 @@ def test_closure_and_first_reduction_candidate_agree(
     assert rust == expected
     if not roots:
         return
-    first = reference.reduce_first_candidate_dict(schema, fixture, roots)
+    expected_step = reference.reduce_first_step_dict(schema, fixture, roots)
     step = sync_engine(
         lambda c: c.call("reduce.next_candidate", {"schema": schema, "reference_fixture": fixture, "roots": roots})
     )
-    if first is None:
+    assert step["best"] == expected_step["best"]
+    assert step["done"] is False or expected_step["candidate"] is None
+    if expected_step["candidate"] is None:
         return  # the closure already holds every row: the engine moves on to attribute passes
-    assert step["candidate"]["fixture"] == first
-    assert step["candidate"]["candidate_hash"] == reference.fixture_hash(first)[0]
-    assert step["candidate"]["bytes"] == reference.fixture_hash(first)[1]
+    assert step["candidate"] == expected_step["candidate"]
+    assert reference.reduce_first_candidate_dict(schema, fixture, roots) == expected_step["candidate"]["fixture"]
