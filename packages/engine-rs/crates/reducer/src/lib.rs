@@ -45,7 +45,7 @@ use constraints::values::check_type;
 
 use ddmin::{Ddmin, Test};
 
-const STATE_VERSION: u32 = 1;
+const STATE_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -59,6 +59,8 @@ enum Phase {
 #[serde(deny_unknown_fields)]
 struct Pending {
     hash: String,
+    /// Canonical size of the pending candidate.
+    bytes: u64,
     keep: Vec<u32>,
     simplified: Vec<(u32, u32)>,
     test: Test,
@@ -81,6 +83,7 @@ struct ReduceState {
     /// Attributes simplified in the best candidate: (global row id, column index), sorted.
     simplified: Vec<(u32, u32)>,
     best_hash: String,
+    best_bytes: u64,
     dd: Ddmin,
     /// Attribute units of the current attribute pass (dd units index this list).
     attr_units: Vec<(u32, u32)>,
@@ -315,6 +318,8 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
     let schema_hash = hash_json(&inp.schema)?;
     let roots_hash = hash_json(&inp.roots)?;
 
+    // The best fixture materialized while creating a fresh state, reused for the first answer.
+    let mut fresh_best: Option<Fixture> = None;
     let mut st = match &inp.state {
         None => {
             if inp.last_result.is_some() {
@@ -325,6 +330,8 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
             let mut units = keep.clone();
             shuffle(&mut units, inp.seed, "rows/0");
             let best = ctx.materialize(&keep, &[]);
+            let (best_hash, best_bytes) = fixture_hash(&best);
+            fresh_best = Some(best);
             ReduceState {
                 v: STATE_VERSION,
                 reference_hash: reference_hash.clone(),
@@ -337,7 +344,8 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
                 changed: false,
                 keep,
                 simplified: Vec::new(),
-                best_hash: fixture_hash(&best).0,
+                best_hash,
+                best_bytes,
                 dd: Ddmin::new(units),
                 attr_units: Vec::new(),
                 pending: None,
@@ -373,7 +381,7 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
     };
 
     if st.phase == Phase::Done {
-        return finish_result(&ctx, st, None);
+        return finish_result(&ctx, st, None, None);
     }
 
     if let Some(p) = st.pending.take() {
@@ -386,11 +394,11 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
         match last.outcome {
             ReduceOutcome::Infra => {
                 if st.evaluations >= inp.max_evaluations {
-                    return finish(&ctx, st, ReduceStatus::BudgetExhausted);
+                    return finish(&ctx, st, ReduceStatus::BudgetExhausted, None);
                 }
                 let fixture = ctx.materialize(&p.keep, &p.simplified);
                 st.pending = Some(p);
-                return finish_result(&ctx, st, Some(fixture));
+                return finish_result(&ctx, st, Some(fixture), None);
             }
             ReduceOutcome::Matched => {
                 st.cache.insert(p.hash.clone(), ReduceOutcome::Matched);
@@ -408,7 +416,7 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
     loop {
         deadline.check()?;
         if st.evaluations >= inp.max_evaluations {
-            return finish(&ctx, st, ReduceStatus::BudgetExhausted);
+            return finish(&ctx, st, ReduceStatus::BudgetExhausted, fresh_best.take());
         }
         let Some(test) = st.dd.current() else {
             match st.phase {
@@ -423,7 +431,7 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
                         st.changed = false;
                         continue;
                     }
-                    return finish(&ctx, st, ReduceStatus::OneMinimal);
+                    return finish(&ctx, st, ReduceStatus::OneMinimal, fresh_best.take());
                 }
                 Phase::Attrs => {
                     if st.changed {
@@ -436,9 +444,9 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
                         st.changed = false;
                         continue;
                     }
-                    return finish(&ctx, st, ReduceStatus::OneMinimal);
+                    return finish(&ctx, st, ReduceStatus::OneMinimal, fresh_best.take());
                 }
-                Phase::Done => return finish_result(&ctx, st, None),
+                Phase::Done => return finish_result(&ctx, st, None, fresh_best.take()),
             }
         };
         let (keep, simplified, changed_rows) = candidate_of(&ctx, &st, &test);
@@ -447,14 +455,14 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
             continue;
         }
         let fixture = ctx.materialize(&keep, &simplified);
-        let (hash, _) = fixture_hash(&fixture);
+        let (hash, bytes) = fixture_hash(&fixture);
         if hash == st.best_hash {
             st.dd.reject();
             continue;
         }
         if let Some(&cached) = st.cache.get(&hash) {
             st.cache_hits += 1;
-            let p = Pending { hash, keep, simplified, test };
+            let p = Pending { hash, bytes, keep, simplified, test };
             if cached == ReduceOutcome::Matched {
                 accept(&mut st, p);
             } else {
@@ -467,8 +475,8 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
             reject(&mut st, &test);
             continue;
         }
-        st.pending = Some(Pending { hash, keep, simplified, test });
-        return finish_result(&ctx, st, Some(fixture));
+        st.pending = Some(Pending { hash, bytes, keep, simplified, test });
+        return finish_result(&ctx, st, Some(fixture), fresh_best.take());
     }
 }
 
@@ -527,6 +535,7 @@ fn accept(st: &mut ReduceState, p: Pending) {
     st.keep = p.keep;
     st.simplified = p.simplified;
     st.best_hash = p.hash;
+    st.best_bytes = p.bytes;
     st.changed = true;
     st.tested_rows.clear();
     st.tested_attrs.clear();
@@ -550,32 +559,40 @@ fn reject(st: &mut ReduceState, test: &Test) {
     st.dd.reject();
 }
 
-fn finish(ctx: &Ctx, mut st: ReduceState, status: ReduceStatus) -> EngineResult<ReduceNextResult> {
+fn finish(ctx: &Ctx, mut st: ReduceState, status: ReduceStatus, fresh_best: Option<Fixture>) -> EngineResult<ReduceNextResult> {
     st.phase = Phase::Done;
     st.status = status;
     st.pending = None;
-    finish_result(ctx, st, None)
+    finish_result(ctx, st, None, fresh_best)
 }
 
-fn finish_result(ctx: &Ctx, st: ReduceState, candidate_fixture: Option<Fixture>) -> EngineResult<ReduceNextResult> {
-    let best_fixture = ctx.materialize(&st.keep, &st.simplified);
-    let (best_hash, best_bytes) = fixture_hash(&best_fixture);
+/// Build the answer. `fresh_best` is the best fixture materialized for a state created in this
+/// call (still current: nothing can be accepted before the first evaluation); otherwise the best
+/// fixture is materialized from the state. Hashes and sizes come from the state.
+fn finish_result(
+    ctx: &Ctx,
+    st: ReduceState,
+    candidate_fixture: Option<Fixture>,
+    fresh_best: Option<Fixture>,
+) -> EngineResult<ReduceNextResult> {
+    let best_fixture = match fresh_best {
+        Some(f) if st.simplified.is_empty() && st.evaluations == 0 => f,
+        _ => ctx.materialize(&st.keep, &st.simplified),
+    };
+    let (best_hash, best_bytes) = (st.best_hash.clone(), st.best_bytes);
     let attr_units = ctx.attr_units(&st.keep, &st.simplified);
     let tested_rows = st.keep.iter().filter(|g| st.tested_rows.contains(g)).count() as u64;
     let tested_attrs = attr_units.iter().filter(|a| st.tested_attrs.contains(a)).count() as u64;
     let coverage =
         ReduceCoverage { tested_removals: tested_rows + tested_attrs, total_removals: st.keep.len() as u64 + attr_units.len() as u64 };
     let candidate = match (&st.pending, candidate_fixture) {
-        (Some(p), Some(fixture)) => {
-            let (_, bytes) = fixture_hash(&fixture);
-            Some(CandidateProposal {
-                candidate_hash: p.hash.clone(),
-                row_count: fixture.row_count() as u64,
-                bytes,
-                removed: ctx.removed_refs(&st.keep, &p.keep),
-                fixture,
-            })
-        }
+        (Some(p), Some(fixture)) => Some(CandidateProposal {
+            candidate_hash: p.hash.clone(),
+            row_count: fixture.row_count() as u64,
+            bytes: p.bytes,
+            removed: ctx.removed_refs(&st.keep, &p.keep),
+            fixture,
+        }),
         _ => None,
     };
     let done = st.phase == Phase::Done;
