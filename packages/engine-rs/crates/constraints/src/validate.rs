@@ -11,7 +11,7 @@ use crate::data::{index_rows, key_of, load, row_key, Dataset, Loaded};
 use crate::eval::{analyze_predicate, EvalCtx, Tri};
 use crate::graph::{tarjan_scc, SccAnalysis};
 use crate::schema::SchemaIndex;
-use crate::values::{check_type, KeyAtom};
+use crate::values::{check_type, key_map, KeyMap};
 
 /// Schema-level unsupported entries: declared unsupported objects, opaque or unevaluable CHECK
 /// constraints, and unloadable cycles.
@@ -140,7 +140,7 @@ pub fn validate_data<V: std::borrow::Borrow<FixtureValue>>(
         }
         // primary key duplicates
         if !info.pk.is_empty() {
-            let mut seen: HashMap<Vec<KeyAtom>, usize> = HashMap::new();
+            let mut seen: KeyMap<usize> = key_map(rows);
             for r in 0..rows {
                 deadline.tick()?;
                 if let Some(k) = key_of(idx, data, t, r, &info.pk, t, &info.pk) {
@@ -160,7 +160,7 @@ pub fn validate_data<V: std::borrow::Borrow<FixtureValue>>(
         }
         // unique constraints (NULLs are distinct)
         for (uname, cols) in &info.uniques {
-            let mut seen: HashMap<Vec<KeyAtom>, usize> = HashMap::new();
+            let mut seen: KeyMap<usize> = key_map(rows);
             for r in 0..rows {
                 deadline.tick()?;
                 if let Some(k) = key_of(idx, data, t, r, cols, t, cols) {

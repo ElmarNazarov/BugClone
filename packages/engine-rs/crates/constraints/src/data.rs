@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use protocol::{Deadline, EngineFailure, EngineResult, Fixture, FixtureValue, Row, RowRef};
 
 use crate::schema::SchemaIndex;
-use crate::values::{key_atom, KeyAtom};
+use crate::values::{key_atom, key_map, KeyAtom, KeyMap};
 
 pub static NULL_VALUE: FixtureValue = FixtureValue::Null;
 
@@ -200,8 +200,8 @@ pub fn index_rows<V: Borrow<FixtureValue>>(
     t: usize,
     cols: &[usize],
     deadline: &Deadline,
-) -> EngineResult<HashMap<Vec<KeyAtom>, Vec<u32>>> {
-    let mut map: HashMap<Vec<KeyAtom>, Vec<u32>> = HashMap::with_capacity(data.rows(t));
+) -> EngineResult<KeyMap<Vec<u32>>> {
+    let mut map: KeyMap<Vec<u32>> = key_map(data.rows(t));
     for r in 0..data.rows(t) {
         deadline.tick()?;
         if let Some(k) = key_of(idx, data, t, r, cols, t, cols) {
@@ -377,7 +377,7 @@ pub fn resolve_roots<V: Borrow<FixtureValue>>(
     for root in roots {
         *per_table.entry(root.table.as_str()).or_default() += 1;
     }
-    let mut indexes: HashMap<usize, HashMap<Vec<KeyAtom>, Vec<u32>>> = HashMap::new();
+    let mut indexes: HashMap<usize, KeyMap<Vec<u32>>> = HashMap::new();
     let mut out = Vec::new();
     for (i, root) in roots.iter().enumerate() {
         let t = idx.table(&root.table).ok_or_else(|| {
@@ -412,7 +412,7 @@ pub fn resolve_roots<V: Borrow<FixtureValue>>(
                 let ix = if has_pk {
                     index_rows(idx, data, t, &cols, deadline)?
                 } else {
-                    let mut m: HashMap<Vec<KeyAtom>, Vec<u32>> = HashMap::new();
+                    let mut m: KeyMap<Vec<u32>> = key_map(data.rows(t));
                     for r in 0..data.rows(t) {
                         deadline.tick()?;
                         let k: Vec<KeyAtom> = cols.iter().map(|&c| key_atom(idx.kind(t, c), data.value(t, r, c))).collect();

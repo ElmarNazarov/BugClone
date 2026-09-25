@@ -29,7 +29,7 @@ use regex::{Regex, RegexBuilder};
 
 use crate::data::{fk_links, key_of, Csr, Dataset};
 use crate::schema::SchemaIndex;
-use crate::values::{as_num, col_val, compare, key_atom, lit_val, parse_timestamp, Dec, KeyAtom, Temporal, Val};
+use crate::values::{as_num, col_val, compare, key_atom, key_map, lit_val, parse_timestamp, Dec, KeyAtom, KeyMap, Temporal, Val};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tri {
@@ -312,7 +312,7 @@ fn cell_text(v: &FixtureValue) -> Option<String> {
 }
 
 type FkPath = Rc<Vec<usize>>;
-type KeyCounts = Rc<HashMap<Vec<KeyAtom>, u32>>;
+type KeyCounts = Rc<KeyMap<u32>>;
 
 /// Foreign-key row links of a dataset. They stay valid while key columns and the set of rows are
 /// unchanged, so callers that only edit non-key cells can carry them between contexts.
@@ -543,12 +543,12 @@ impl<'s, 'd, V: Borrow<FixtureValue>> EvalCtx<'s, 'd, V> {
         }
     }
 
-    fn unique_counts(&self, t: usize, cols: &[usize]) -> Rc<HashMap<Vec<KeyAtom>, u32>> {
+    fn unique_counts(&self, t: usize, cols: &[usize]) -> KeyCounts {
         let key = (t, cols.to_vec());
         if let Some(m) = self.uniques.borrow().get(&key) {
             return m.clone();
         }
-        let mut m: HashMap<Vec<KeyAtom>, u32> = HashMap::new();
+        let mut m: KeyMap<u32> = key_map(self.data.rows(t));
         for r in 0..self.data.rows(t) {
             if !self.note(self.deadline.tick()) {
                 break;
