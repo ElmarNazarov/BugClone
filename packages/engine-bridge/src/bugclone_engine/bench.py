@@ -5,20 +5,21 @@
 For every graph size and operation (``graph.validate``, ``graph.closure``, the first
 ``reduce.next_candidate`` step) it measures median wall times:
 
-* ``rust_s``: a full round trip through :class:`EngineClient`;
-* ``client_codec_s``: the client's own JSON encoding of the request and decoding of the response
-  (paid by any out-of-process engine);
-* ``rust_engine_s = rust_s - client_codec_s``: the engine process (pipe transfer, its JSON
-  parse/serialize and the graph work);
+* ``rust_process_s``: ``bugclone-engine once`` on the pre-encoded request -- the whole engine
+  process: start, reading, JSON parse, graph work and JSON output (the NFR-11 metric);
+* ``rust_roundtrip_s``: a call through :class:`EngineClient` on a running ``serve`` process,
+  including the client's JSON encoding, asyncio pipe transfer and response validation;
 * ``python_s``: the reference implementation on already-parsed dictionaries, computing the same
   answer (for the reduction step: best, candidate, removed rows and hashes; not the opaque state).
 
-``speedup = python_s / rust_engine_s`` is the NFR-11 metric (target 2x);
-``speedup_roundtrip = python_s / rust_s`` is reported as well. Both sides must agree on the result
-(validity and violation count, closure row count, candidate/best hashes and removed rows) or the
-report status is ``DISAGREEMENT``. ``--memory`` adds the Python peak allocation (``tracemalloc``) and, for a native
-engine on Linux, the engine's peak RSS (``VmHWM``). The report is printed as JSON; when the engine
-cannot be started the report has ``"status": "BLOCKED"`` with a remediation and the exit code is 2.
+``speedup = python_s / rust_process_s`` is compared with the NFR-11 target of 2x;
+``speedup_roundtrip = python_s / rust_roundtrip_s`` is reported as well. Both engine paths must
+agree with the reference (validity and violation count, closure row count, candidate/best hashes
+and removed rows) or the report status is ``DISAGREEMENT``.
+
+``--memory`` adds the Python peak allocation (``tracemalloc``) and, for a native engine on Linux,
+the engine's peak RSS (``VmHWM``). The report is printed as JSON; when the engine cannot be
+started the report has ``"status": "BLOCKED"`` with a remediation and the exit code is 2.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ import asyncio
 import json
 import platform
 import statistics
+import subprocess
 import sys
 import time
 import tracemalloc
@@ -35,10 +37,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from bugclone_domain.enums import EngineErrorCode
 from bugclone_domain.errors import BackendUnavailableError
-from bugclone_domain.models.engine import EngineResponse
+from bugclone_domain.version import ENGINE_PROTOCOL
 from bugclone_engine import reference
-from bugclone_engine.client import EngineCallError, EngineClient
+from bugclone_engine.client import EngineCallError, EngineClient, resolve_engine_command
 
 TARGET_SPEEDUP = 2.0
 DEFAULT_SIZES = (10_000, 100_000)
@@ -161,20 +164,24 @@ def _item_root(fixture: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"table": "public.order_items", "key": [item["order_id"], item["line"]]}]
 
 
-def _client_codec_s(payload: dict[str, Any], result: Any, repeat: int) -> float:
-    """Median time the client itself spends encoding the request and decoding the response."""
-    response = json.dumps(
-        {"request_id": "r", "ok": True, "result": result, "error": None, "engine_version": "x"},
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    times = []
+def _bench_process(
+    argv: list[str], operation: str, payload: dict[str, Any], repeat: int, timeout_s: float
+) -> tuple[list[float], dict[str, Any]]:
+    """Wall times of ``bugclone-engine once`` on the pre-encoded request (process start, reading,
+    JSON parse, graph work, JSON output) and the last result."""
+    request = {"request_id": "bench", "protocol_version": ENGINE_PROTOCOL, "operation": operation, "input": payload}
+    data = json.dumps(request, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    times: list[float] = []
+    result: dict[str, Any] = {}
     for _ in range(repeat):
         started = time.perf_counter()
-        json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
-        EngineResponse.model_validate_json(response)
+        proc = subprocess.run(argv, input=data, capture_output=True, timeout=timeout_s, check=False)
         times.append(time.perf_counter() - started)
-    return statistics.median(times)
+        response = json.loads(proc.stdout)
+        if proc.returncode != 0 or not response.get("ok"):
+            raise EngineCallError(EngineErrorCode.ENGINE_ERROR, f"engine once failed for {operation}")
+        result = response["result"]
+    return times, result
 
 
 def _peak_rss(pid: int | None) -> int | None:
@@ -270,10 +277,9 @@ def run(
         "python": platform.python_version(),
         "platform": platform.platform(),
         "method": (
-            "median wall time. rust_s: EngineClient round trip; client_codec_s: the client's own JSON encode of "
-            "the request and decode of the response; rust_engine_s = rust_s - client_codec_s (engine process: "
-            "pipe transfer, JSON parse/serialize, graph work); python_s: reference on parsed dicts. "
-            "speedup = python_s / rust_engine_s (NFR-11 metric), speedup_roundtrip = python_s / rust_s"
+            "median wall time. rust_process_s: `bugclone-engine once` on the pre-encoded request (NFR-11 metric); "
+            "rust_roundtrip_s: EngineClient call incl. client JSON encode/decode and pipe transfer; "
+            "python_s: reference on parsed dicts computing the same answer"
         ),
         "results": [],
     }
@@ -283,6 +289,8 @@ def run(
         report.update({"status": "BLOCKED", "reason": str(exc), "details": getattr(exc, "details", {})})
         return report
     report["engine_version"] = info["engine_version"]
+    once_argv = resolve_engine_command(binary)
+    once_argv[-1] = "once"
     results: list[dict[str, Any]] = report["results"]
     for rows in sizes:
         fixture = build_graph(rows)
@@ -290,29 +298,28 @@ def run(
             if operation not in operations:
                 continue
             rust_times, rust_result, rss = asyncio.run(_bench_rust(binary, operation, payload, repeat, timeout_s))
+            process_times, process_result = _bench_process(once_argv, operation, payload, repeat, timeout_s)
             py_times: list[float] = []
             py_result: Any = None
             for _ in range(repeat):
                 started = time.perf_counter()
                 py_result = py_fn()
                 py_times.append(time.perf_counter() - started)
-            rust_s = statistics.median(rust_times)
+            roundtrip_s = statistics.median(rust_times)
+            process_s = statistics.median(process_times)
             python_s = statistics.median(py_times)
-            client_s = _client_codec_s(payload, rust_result, repeat)
-            engine_s = max(rust_s - client_s, 1e-6)
-            speedup = python_s / engine_s
+            speedup = python_s / process_s
             entry: dict[str, Any] = {
                 "rows": rows,
                 "operation": operation,
                 "repeat": repeat,
-                "rust_s": round(rust_s, 6),
-                "client_codec_s": round(client_s, 6),
-                "rust_engine_s": round(engine_s, 6),
+                "rust_process_s": round(process_s, 6),
+                "rust_roundtrip_s": round(roundtrip_s, 6),
                 "python_s": round(python_s, 6),
                 "speedup": round(speedup, 3),
-                "speedup_roundtrip": round(python_s / rust_s, 3),
+                "speedup_roundtrip": round(python_s / roundtrip_s, 3),
                 "meets_target": round(speedup, 3) >= TARGET_SPEEDUP,
-                "agree": agree(rust_result, py_result),
+                "agree": agree(rust_result, py_result) and agree(process_result, py_result),
             }
             if memory:
                 entry["python_peak_bytes"] = _python_peak(py_fn)

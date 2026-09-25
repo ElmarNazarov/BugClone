@@ -32,11 +32,9 @@ def test_benchmark_reports_speedup_and_agreement(engine_command: tuple[str, ...]
     assert [r["operation"] for r in report["results"]] == list(bench.OPERATIONS)
     for row in report["results"]:
         assert row["agree"] is True
-        assert row["rust_s"] > 0 and row["python_s"] > 0
-        assert 0 < row["rust_engine_s"] <= row["rust_s"]
-        assert row["client_codec_s"] >= 0
-        assert row["speedup"] == pytest.approx(row["python_s"] / row["rust_engine_s"], rel=0.01, abs=0.001)
-        assert row["speedup_roundtrip"] == pytest.approx(row["python_s"] / row["rust_s"], rel=0.01, abs=0.001)
+        assert row["rust_process_s"] > 0 and row["rust_roundtrip_s"] > 0 and row["python_s"] > 0
+        assert row["speedup"] == pytest.approx(row["python_s"] / row["rust_process_s"], rel=0.01, abs=0.001)
+        assert row["speedup_roundtrip"] == pytest.approx(row["python_s"] / row["rust_roundtrip_s"], rel=0.01, abs=0.001)
         assert row["meets_target"] is (row["speedup"] >= bench.TARGET_SPEEDUP)
         assert row["python_peak_bytes"] > 0
     assert report["summary"]["all_agree"] is True
