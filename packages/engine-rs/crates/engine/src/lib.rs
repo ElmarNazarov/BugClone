@@ -14,8 +14,9 @@ use protocol::{
     GENERATOR_VERSION, OPERATIONS,
 };
 use serde::de::DeserializeOwned;
-use serde::Serialize;
-use serde_json::{Map, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
+use serde_json::Value;
 
 /// Default cap on one request line (bytes).
 pub const DEFAULT_MAX_INPUT_BYTES: usize = 128 * 1024 * 1024;
@@ -82,19 +83,62 @@ pub fn sanitize_message(msg: &str) -> String {
 }
 
 fn json_failure(what: &str, e: &serde_json::Error) -> EngineFailure {
-    let mut f = EngineFailure::invalid(format!("{what}: {}", sanitize_message(&e.to_string())));
+    let text = e.to_string();
+    let position = format!(" at line {} column {}", e.line(), e.column());
+    let text = if e.line() > 0 { text.strip_suffix(&position).unwrap_or(&text) } else { &text };
+    let mut f = EngineFailure::invalid(format!("{what}: {}", sanitize_message(text)));
     if e.line() > 0 {
         f = f.detail("line", e.line() as u64).detail("column", e.column() as u64);
     }
     f.detail("category", format!("{:?}", e.classify()).to_ascii_lowercase())
 }
 
-fn parse<T: DeserializeOwned>(input: Map<String, Value>) -> EngineResult<T> {
-    serde_json::from_value(Value::Object(input)).map_err(|e| json_failure("invalid operation input", &e))
+/// Typed operation input straight from its JSON text (positions in errors are relative to the
+/// `input` object).
+fn parse<T: DeserializeOwned>(input: &str) -> EngineResult<T> {
+    serde_json::from_str(input).map_err(|e| json_failure("invalid operation input", &e))
 }
 
-fn to_value<T: Serialize>(v: &T) -> EngineResult<Value> {
-    serde_json::to_value(v).map_err(|_| EngineFailure::internal("failed to serialize the result"))
+/// Request envelope as read from the wire: `input` stays unparsed until the operation is known,
+/// so it is decoded once, directly into the operation's typed input.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireRequest {
+    request_id: String,
+    #[serde(default = "wire_default_protocol")]
+    protocol_version: String,
+    operation: String,
+    #[serde(default)]
+    input: Option<Box<RawValue>>,
+}
+
+fn wire_default_protocol() -> String {
+    ENGINE_PROTOCOL.to_string()
+}
+
+/// Serialize a typed result once, straight to JSON text (no intermediate `Value` tree: results
+/// carry whole fixtures).
+fn to_raw<T: Serialize>(v: &T) -> EngineResult<Box<RawValue>> {
+    serde_json::value::to_raw_value(v).map_err(|_| EngineFailure::internal("failed to serialize the result"))
+}
+
+/// Wire form of `protocol::EngineResponse` (same fields, same order) whose result is kept as
+/// pre-serialized JSON.
+#[derive(Debug, Serialize)]
+pub struct WireResponse {
+    pub request_id: String,
+    pub ok: bool,
+    pub result: Option<Box<RawValue>>,
+    pub error: Option<EngineError>,
+    pub engine_version: String,
+}
+
+impl WireResponse {
+    /// Structured form (parses the result back into a `Value`).
+    pub fn into_protocol(self) -> EngineResponse {
+        let result = self.result.and_then(|raw| serde_json::from_str::<Value>(raw.get()).ok());
+        EngineResponse { request_id: self.request_id, ok: self.ok, result, error: self.error, engine_version: self.engine_version }
+    }
 }
 
 pub fn info() -> EngineInfoResult {
@@ -107,15 +151,18 @@ pub fn info() -> EngineInfoResult {
 }
 
 /// Run one operation.
-pub fn dispatch(operation: &str, input: Map<String, Value>, deadline: &Deadline) -> EngineResult<Value> {
+pub fn dispatch(operation: &str, input: &str, deadline: &Deadline) -> EngineResult<Box<RawValue>> {
+    if OPERATIONS.contains(&operation) && !input.trim_start().starts_with('{') {
+        return Err(EngineFailure::invalid("invalid operation input: input must be a JSON object"));
+    }
     match operation {
-        "engine.info" => to_value(&info()),
-        "graph.validate" => to_value(&constraints::graph_validate(&parse::<GraphValidateInput>(input)?, deadline)?),
-        "graph.scc" => to_value(&constraints::graph_scc(&parse::<GraphSccInput>(input)?)?),
-        "graph.closure" => to_value(&constraints::closure(&parse::<GraphClosureInput>(input)?, deadline)?),
-        "reduce.next_candidate" => to_value(&reducer::reduce_next(&parse::<ReduceNextInput>(input)?, deadline)?),
-        "candidate.generate" => to_value(&synthesis::generate(&parse::<CandidateGenerateInput>(input)?, deadline)?),
-        "candidate.score" => to_value(&synthesis::score(&parse::<CandidateScoreInput>(input)?)?),
+        "engine.info" => to_raw(&info()),
+        "graph.validate" => to_raw(&constraints::graph_validate(&parse::<GraphValidateInput>(input)?, deadline)?),
+        "graph.scc" => to_raw(&constraints::graph_scc(&parse::<GraphSccInput>(input)?)?),
+        "graph.closure" => to_raw(&constraints::closure(&parse::<GraphClosureInput>(input)?, deadline)?),
+        "reduce.next_candidate" => to_raw(&reducer::reduce_next(&parse::<ReduceNextInput>(input)?, deadline)?),
+        "candidate.generate" => to_raw(&synthesis::generate(&parse::<CandidateGenerateInput>(input)?, deadline)?),
+        "candidate.score" => to_raw(&synthesis::score(&parse::<CandidateScoreInput>(input)?)?),
         other => {
             let shown: String = other.chars().take(64).collect();
             Err(EngineFailure::invalid("unknown operation")
@@ -125,12 +172,10 @@ pub fn dispatch(operation: &str, input: Map<String, Value>, deadline: &Deadline)
     }
 }
 
-fn response(request_id: String, outcome: EngineResult<Value>) -> EngineResponse {
+fn response(request_id: String, outcome: EngineResult<Box<RawValue>>) -> WireResponse {
     match outcome {
-        Ok(result) => {
-            EngineResponse { request_id, ok: true, result: Some(result), error: None, engine_version: ENGINE_VERSION.to_string() }
-        }
-        Err(f) => EngineResponse {
+        Ok(result) => WireResponse { request_id, ok: true, result: Some(result), error: None, engine_version: ENGINE_VERSION.to_string() },
+        Err(f) => WireResponse {
             request_id,
             ok: false,
             result: None,
@@ -141,7 +186,7 @@ fn response(request_id: String, outcome: EngineResult<Value>) -> EngineResponse 
 }
 
 /// Error response for a request that could not be read.
-pub fn failure_response(request_id: String, failure: EngineFailure) -> EngineResponse {
+pub fn failure_response(request_id: String, failure: EngineFailure) -> WireResponse {
     response(request_id, Err(failure))
 }
 
@@ -157,8 +202,16 @@ fn salvage_request_id(line: &str) -> String {
 }
 
 /// Handle a parsed request on a worker thread; panics become `ENGINE_ERROR`.
-pub fn handle_request(req: EngineRequest, limits: &Limits) -> EngineResponse {
+pub fn handle_request(req: EngineRequest, limits: &Limits) -> WireResponse {
     let EngineRequest { request_id, protocol_version, operation, input } = req;
+    let input = match serde_json::to_string(&input) {
+        Ok(text) => text,
+        Err(_) => return failure_response(request_id, EngineFailure::internal("failed to encode the request input")),
+    };
+    run_request(request_id, protocol_version, operation, input, limits)
+}
+
+fn run_request(request_id: String, protocol_version: String, operation: String, input: String, limits: &Limits) -> WireResponse {
     if protocol_version != ENGINE_PROTOCOL {
         return failure_response(
             request_id,
@@ -170,7 +223,7 @@ pub fn handle_request(req: EngineRequest, limits: &Limits) -> EngineResponse {
     let budget = limits.time_budget_ms;
     let worker = thread::Builder::new().name("bugclone-engine-request".into()).stack_size(WORKER_STACK_BYTES).spawn(move || {
         let deadline = Deadline::from_millis(budget);
-        dispatch(&operation, input, &deadline)
+        dispatch(&operation, &input, &deadline)
     });
     let outcome = match worker {
         Ok(handle) => match handle.join() {
@@ -183,9 +236,12 @@ pub fn handle_request(req: EngineRequest, limits: &Limits) -> EngineResponse {
 }
 
 /// Handle one JSONL request line.
-pub fn handle_line(line: &str, limits: &Limits) -> EngineResponse {
-    match serde_json::from_str::<EngineRequest>(line) {
-        Ok(req) => handle_request(req, limits),
+pub fn handle_line(line: &str, limits: &Limits) -> WireResponse {
+    match serde_json::from_str::<WireRequest>(line) {
+        Ok(req) => {
+            let input = req.input.map_or_else(|| "{}".to_string(), |raw| String::from(Box::<str>::from(raw)));
+            run_request(req.request_id, req.protocol_version, req.operation, input, limits)
+        }
         Err(e) => failure_response(salvage_request_id(line), json_failure("invalid request", &e)),
     }
 }
@@ -238,7 +294,7 @@ pub fn read_line_bounded(r: &mut impl BufRead, max: usize, buf: &mut Vec<u8>) ->
     }
 }
 
-fn too_long(size: usize, limits: &Limits) -> EngineResponse {
+fn too_long(size: usize, limits: &Limits) -> WireResponse {
     failure_response(
         String::new(),
         EngineFailure::budget("request exceeds the input size budget")
@@ -247,14 +303,14 @@ fn too_long(size: usize, limits: &Limits) -> EngineResponse {
     )
 }
 
-fn handle_bytes(bytes: &[u8], limits: &Limits) -> EngineResponse {
+fn handle_bytes(bytes: &[u8], limits: &Limits) -> WireResponse {
     match std::str::from_utf8(bytes) {
         Ok(text) => handle_line(text.trim_end_matches('\r'), limits),
         Err(_) => failure_response(String::new(), EngineFailure::invalid("request is not valid UTF-8")),
     }
 }
 
-fn write_response(out: &mut impl Write, resp: &EngineResponse) -> io::Result<()> {
+fn write_response(out: &mut impl Write, resp: &WireResponse) -> io::Result<()> {
     let line = serde_json::to_string(resp).unwrap_or_else(|_| {
         format!(
             "{{\"request_id\":\"\",\"ok\":false,\"result\":null,\"error\":{{\"code\":\"ENGINE_ERROR\",\"message\":\"failed to serialize the response\",\"details\":{{}}}},\"engine_version\":\"{ENGINE_VERSION}\"}}"
@@ -283,7 +339,7 @@ pub fn serve(input: &mut impl BufRead, output: &mut impl Write, limits: &Limits)
 }
 
 /// Single request from the whole input (`once` mode). Returns the response.
-pub fn once(input: &mut impl Read, limits: &Limits) -> io::Result<EngineResponse> {
+pub fn once(input: &mut impl Read, limits: &Limits) -> io::Result<WireResponse> {
     let mut buf: Vec<u8> = Vec::new();
     let read = (&mut *input).take(limits.max_input_bytes as u64 + 1).read_to_end(&mut buf)?;
     if read > limits.max_input_bytes {
@@ -303,12 +359,12 @@ pub fn once(input: &mut impl Read, limits: &Limits) -> io::Result<EngineResponse
 }
 
 /// Write a response line (used by `once`).
-pub fn emit(output: &mut impl Write, resp: &EngineResponse) -> io::Result<()> {
+pub fn emit(output: &mut impl Write, resp: &WireResponse) -> io::Result<()> {
     write_response(output, resp)
 }
 
 /// Exit code for `once`: 0 when ok, 1 otherwise.
-pub fn exit_code(resp: &EngineResponse) -> i32 {
+pub fn exit_code(resp: &WireResponse) -> i32 {
     if resp.ok {
         0
     } else {
@@ -317,7 +373,7 @@ pub fn exit_code(resp: &EngineResponse) -> i32 {
 }
 
 /// Code of a failed response (tests and diagnostics).
-pub fn error_code(resp: &EngineResponse) -> Option<EngineErrorCode> {
+pub fn error_code(resp: &WireResponse) -> Option<EngineErrorCode> {
     resp.error.as_ref().map(|e| e.code)
 }
 
@@ -347,5 +403,38 @@ mod tests {
         assert!(matches!(read_line_bounded(&mut r, 5, &mut buf).unwrap(), LineRead::Line));
         assert_eq!(buf, b"xy");
         assert!(matches!(read_line_bounded(&mut r, 5, &mut buf).unwrap(), LineRead::Eof));
+    }
+
+    fn error_of(resp: WireResponse) -> EngineError {
+        assert!(!resp.ok);
+        resp.error.expect("failed response carries an error")
+    }
+
+    #[test]
+    fn input_is_decoded_from_raw_json_with_relative_positions() {
+        let limits = Limits::default();
+        let err = error_of(handle_line(r#"{"request_id":"r","operation":"graph.scc","input":[1]}"#, &limits));
+        assert_eq!(err.code, EngineErrorCode::InvalidInput);
+        assert_eq!(err.message, "invalid operation input: input must be a JSON object");
+        let err = error_of(handle_line(r#"{"request_id":"r","operation":"graph.validate","input":{"fixture":{"tables":{}}}}"#, &limits));
+        assert_eq!(err.message, "invalid operation input: missing field `schema`");
+        assert_eq!(err.details["line"], 1);
+        let ok = handle_line(r#"{"request_id":"r","operation":"engine.info"}"#, &limits);
+        assert!(ok.ok);
+        let structured = ok.into_protocol();
+        assert_eq!(structured.result.unwrap()["protocol_version"], ENGINE_PROTOCOL);
+    }
+
+    #[test]
+    fn structured_requests_take_the_same_path() {
+        let req = EngineRequest {
+            request_id: "s".into(),
+            protocol_version: ENGINE_PROTOCOL.into(),
+            operation: "candidate.score".into(),
+            input: serde_json::from_str(r#"{"candidates":[]}"#).unwrap(),
+        };
+        let resp = handle_request(req, &Limits::default()).into_protocol();
+        assert!(resp.ok);
+        assert_eq!(resp.result.unwrap()["ranking"], serde_json::json!([]));
     }
 }

@@ -36,19 +36,15 @@ fn responses_match_recorded_golden_lines() {
 fn golden_set_covers_every_operation_and_error_code() {
     let responses = golden("responses.jsonl");
     let requests = golden("requests.jsonl");
-    let mut ops: Vec<String> = requests
-        .lines()
-        .map(|l| serde_json::from_str::<Value>(l).unwrap()["operation"].as_str().unwrap().to_string())
-        .collect();
+    let mut ops: Vec<String> =
+        requests.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["operation"].as_str().unwrap().to_string()).collect();
     ops.sort();
     ops.dedup();
     for op in protocol::OPERATIONS {
         assert!(ops.iter().any(|o| o == op), "operation {op} missing from golden requests");
     }
-    let mut codes: Vec<String> = responses
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).unwrap()["error"]["code"].as_str().map(str::to_string))
-        .collect();
+    let mut codes: Vec<String> =
+        responses.lines().filter_map(|l| serde_json::from_str::<Value>(l).unwrap()["error"]["code"].as_str().map(str::to_string)).collect();
     codes.sort();
     codes.dedup();
     assert_eq!(codes, ["BUDGET", "INVALID_INPUT", "SCHEMA_MISMATCH", "UNSUPPORTED_CONSTRAINT"]);
