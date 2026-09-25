@@ -17,7 +17,7 @@ NFR-11 comparison and for property tests.
 ```python
 from bugclone_engine import EngineClient
 
-async with EngineClient() as engine:            # or EngineClient(binary="/path/to/bugclone-engine", timeout_s=120)
+async with EngineClient() as engine:  # or EngineClient(binary="/path/to/bugclone-engine", timeout_s=120)
     info = await engine.info()
     result = await engine.validate(schema, fixture)  # GraphValidateResult
     scc = await engine.scc(schema)
@@ -25,7 +25,7 @@ async with EngineClient() as engine:            # or EngineClient(binary="/path/
     step = await engine.reduce_next(ReduceNextInput(...))
     candidate = await engine.generate(CandidateGenerateInput(...))
     ranking = await engine.score(CandidateScoreInput(...))
-    raw = await engine.call("graph.scc", {"schema": {...}})   # untyped escape hatch
+    raw = await engine.call("graph.scc", {"schema": {...}})  # untyped escape hatch
 ```
 
 * One long-lived `bugclone-engine serve` subprocess per client. Calls are serialized with an
