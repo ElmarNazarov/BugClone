@@ -41,7 +41,7 @@ pub fn closure_marks(graph: &RowGraph, seeds: &[usize], via: &HashSet<u32>) -> V
             }
         }
         if !via.is_empty() {
-            for &(c, f) in &graph.child_edges[g] {
+            for &(c, f) in graph.child_edges(g) {
                 let c = c as usize;
                 if via.contains(&f) && !mark[c] {
                     mark[c] = true;

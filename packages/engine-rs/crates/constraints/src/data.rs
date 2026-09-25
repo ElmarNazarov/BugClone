@@ -238,8 +238,9 @@ pub struct RowGraph {
     pub parents: Csr,
     /// gid -> child gids
     pub children: Csr,
-    /// gid -> (child gid, fk id) for children (used for `include_children_via`)
-    pub child_edges: Vec<Vec<(u32, u32)>>,
+    /// gid -> (child gid, fk id) pairs, CSR offsets (used for `include_children_via`)
+    child_edge_offsets: Vec<u32>,
+    child_edge_targets: Vec<(u32, u32)>,
 }
 
 impl RowGraph {
@@ -255,7 +256,7 @@ impl RowGraph {
             return Err(EngineFailure::budget("fixture exceeds 4294967295 rows"));
         }
         let mut pairs = Vec::new();
-        let mut child_edges: Vec<Vec<(u32, u32)>> = vec![Vec::new(); total];
+        let mut labelled: Vec<(u32, u32, u32)> = Vec::new();
         for f in &idx.fks {
             let links = fk_links(idx, data, f.id, deadline)?;
             for r in 0..links.len() {
@@ -263,17 +264,29 @@ impl RowGraph {
                 for &p in links.of(r) {
                     let parent = (offsets[f.ref_table] + p as usize) as u32;
                     pairs.push((child, parent));
-                    child_edges[parent as usize].push((child, f.id as u32));
+                    labelled.push((parent, child, f.id as u32));
                 }
             }
         }
         let parents = Csr::from_pairs(total, pairs);
         let children = parents.transpose(total);
-        for e in &mut child_edges {
-            e.sort_unstable();
-            e.dedup();
+        labelled.sort_unstable();
+        labelled.dedup();
+        let mut child_edge_offsets = vec![0u32; total + 1];
+        for &(p, _, _) in &labelled {
+            child_edge_offsets[p as usize + 1] += 1;
         }
-        Ok(RowGraph { offsets, total, parents, children, child_edges })
+        for i in 0..total {
+            child_edge_offsets[i + 1] += child_edge_offsets[i];
+        }
+        let child_edge_targets = labelled.into_iter().map(|(_, c, f)| (c, f)).collect();
+        Ok(RowGraph { offsets, total, parents, children, child_edge_offsets, child_edge_targets })
+    }
+
+    /// `(child gid, fk id)` pairs of the rows referencing `gid`, sorted.
+    pub fn child_edges(&self, gid: usize) -> &[(u32, u32)] {
+        let (a, b) = (self.child_edge_offsets[gid] as usize, self.child_edge_offsets[gid + 1] as usize);
+        &self.child_edge_targets[a..b]
     }
 
     pub fn gid(&self, t: usize, r: usize) -> usize {
@@ -347,7 +360,12 @@ pub fn row_key<V: Borrow<FixtureValue>>(idx: &SchemaIndex, data: &Dataset<V>, t:
     }
 }
 
+/// Roots per table up to which rows are matched by a linear scan instead of a hash index.
+const ROOT_SCAN_LIMIT: usize = 8;
+
 /// Resolve row references to global ids (every matching row; duplicates are all included).
+/// Key columns are the primary key, or every column for tables without one (NULLs then compare
+/// equal); a primary-key reference with a NULL component matches nothing.
 pub fn resolve_roots<V: Borrow<FixtureValue>>(
     idx: &SchemaIndex,
     data: &Dataset<V>,
@@ -355,6 +373,10 @@ pub fn resolve_roots<V: Borrow<FixtureValue>>(
     roots: &[RowRef],
     deadline: &Deadline,
 ) -> EngineResult<Vec<usize>> {
+    let mut per_table: HashMap<&str, usize> = HashMap::new();
+    for root in roots {
+        *per_table.entry(root.table.as_str()).or_default() += 1;
+    }
     let mut indexes: HashMap<usize, HashMap<Vec<KeyAtom>, Vec<u32>>> = HashMap::new();
     let mut out = Vec::new();
     for (i, root) in roots.iter().enumerate() {
@@ -363,7 +385,8 @@ pub fn resolve_roots<V: Borrow<FixtureValue>>(
                 .detail("table", root.table.clone())
                 .detail("root_index", i)
         })?;
-        let cols: Vec<usize> = if idx.tables[t].pk.is_empty() { (0..idx.ncols(t)).collect() } else { idx.tables[t].pk.clone() };
+        let has_pk = !idx.tables[t].pk.is_empty();
+        let cols: Vec<usize> = if has_pk { idx.tables[t].pk.clone() } else { (0..idx.ncols(t)).collect() };
         if root.key.len() != cols.len() {
             return Err(EngineFailure::invalid(format!(
                 "root {i} of table {} has {} key values, expected {}",
@@ -374,28 +397,41 @@ pub fn resolve_roots<V: Borrow<FixtureValue>>(
             .detail("root_index", i));
         }
         let key: Vec<KeyAtom> = cols.iter().zip(&root.key).map(|(&c, v)| key_atom(idx.kind(t, c), v)).collect();
-        if let std::collections::hash_map::Entry::Vacant(slot) = indexes.entry(t) {
-            let ix = if idx.tables[t].pk.is_empty() {
-                let mut m: HashMap<Vec<KeyAtom>, Vec<u32>> = HashMap::new();
-                for r in 0..data.rows(t) {
-                    deadline.tick()?;
-                    let k: Vec<KeyAtom> = cols.iter().map(|&c| key_atom(idx.kind(t, c), data.value(t, r, c))).collect();
-                    m.entry(k).or_default().push(r as u32);
+        let mut matched: Vec<u32> = Vec::new();
+        if has_pk && key.iter().any(KeyAtom::is_null) {
+            // NULL never equals a primary-key value
+        } else if per_table[root.table.as_str()] <= ROOT_SCAN_LIMIT {
+            for r in 0..data.rows(t) {
+                deadline.tick()?;
+                if cols.iter().zip(&key).all(|(&c, k)| key_atom(idx.kind(t, c), data.value(t, r, c)) == *k) {
+                    matched.push(r as u32);
                 }
-                m
-            } else {
-                index_rows(idx, data, t, &cols, deadline)?
-            };
-            slot.insert(ix);
+            }
+        } else {
+            if let std::collections::hash_map::Entry::Vacant(slot) = indexes.entry(t) {
+                let ix = if has_pk {
+                    index_rows(idx, data, t, &cols, deadline)?
+                } else {
+                    let mut m: HashMap<Vec<KeyAtom>, Vec<u32>> = HashMap::new();
+                    for r in 0..data.rows(t) {
+                        deadline.tick()?;
+                        let k: Vec<KeyAtom> = cols.iter().map(|&c| key_atom(idx.kind(t, c), data.value(t, r, c))).collect();
+                        m.entry(k).or_default().push(r as u32);
+                    }
+                    m
+                };
+                slot.insert(ix);
+            }
+            if let Some(rows) = indexes[&t].get(&key) {
+                matched.clone_from(rows);
+            }
         }
-        let rows = indexes[&t].get(&key).ok_or_else(|| {
-            EngineFailure::invalid(format!("root {i} of table {} matches no fixture row", root.table))
+        if matched.is_empty() {
+            return Err(EngineFailure::invalid(format!("root {i} of table {} matches no fixture row", root.table))
                 .detail("root_index", i)
-                .detail("table", root.table.clone())
-        })?;
-        for &r in rows {
-            out.push(graph.gid(t, r as usize));
+                .detail("table", root.table.clone()));
         }
+        out.extend(matched.into_iter().map(|r| graph.gid(t, r as usize)));
     }
     Ok(out)
 }
