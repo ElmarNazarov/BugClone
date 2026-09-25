@@ -3,7 +3,8 @@
 //! strings and are interpreted through the column type.
 
 use std::cmp::Ordering;
-use std::hash::{Hash, Hasher};
+use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hash, Hasher};
 
 use protocol::{ColumnKind, ColumnType, FixtureValue};
 
@@ -530,6 +531,83 @@ impl PartialEq for KeyAtom {
 }
 
 impl Eq for KeyAtom {}
+
+/// Multiply-rotate hasher (FxHash style) for row keys. Keys come from local fixtures and every
+/// request runs under a time budget, so hash-flooding resistance (SipHash) is not worth its cost
+/// on million-row indexes.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct KeyHasher(u64);
+
+const KEY_HASH_SEED: u64 = 0x51_7c_c1_b7_27_22_0a_95;
+
+impl KeyHasher {
+    #[inline]
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(KEY_HASH_SEED);
+    }
+}
+
+impl Hasher for KeyHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut chunks = bytes.chunks_exact(8);
+        for c in &mut chunks {
+            self.add(u64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]));
+        }
+        let rest = chunks.remainder();
+        if !rest.is_empty() {
+            let mut word = [0u8; 8];
+            word[..rest.len()].copy_from_slice(rest);
+            self.add(u64::from_le_bytes(word) ^ ((rest.len() as u64) << 56));
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, i: u8) {
+        self.add(u64::from(i));
+    }
+
+    #[inline]
+    fn write_u32(&mut self, i: u32) {
+        self.add(u64::from(i));
+    }
+
+    #[inline]
+    fn write_u64(&mut self, i: u64) {
+        self.add(i);
+    }
+
+    #[inline]
+    fn write_u128(&mut self, i: u128) {
+        self.add(i as u64);
+        self.add((i >> 64) as u64);
+    }
+
+    #[inline]
+    fn write_i128(&mut self, i: i128) {
+        self.write_u128(i as u128);
+    }
+
+    #[inline]
+    fn write_usize(&mut self, i: usize) {
+        self.add(i as u64);
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+pub type KeyBuildHasher = BuildHasherDefault<KeyHasher>;
+
+/// Map keyed by normalized row keys.
+pub type KeyMap<V> = HashMap<Vec<KeyAtom>, V, KeyBuildHasher>;
+
+/// Empty key map with room for `n` keys.
+pub fn key_map<V>(n: usize) -> KeyMap<V> {
+    KeyMap::with_capacity_and_hasher(n, KeyBuildHasher::default())
+}
 
 impl Hash for KeyAtom {
     fn hash<H: Hasher>(&self, state: &mut H) {

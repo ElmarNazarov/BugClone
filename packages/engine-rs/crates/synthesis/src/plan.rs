@@ -8,14 +8,14 @@
 //! parent `r mod parents`, self references point at the previous row, nullable back edges of
 //! cycles stay NULL) so the output is closed under foreign keys and loadable.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use protocol::{Deadline, EngineFailure, EngineResult, Expr, FixtureValue, Predicate};
 
 use constraints::data::{key_of, Dataset};
 use constraints::eval::fk_path;
 use constraints::schema::SchemaIndex;
-use constraints::values::KeyAtom;
+use constraints::values::KeyMap;
 use constraints::SccAnalysis;
 
 use crate::gen::Gen;
@@ -201,7 +201,7 @@ fn repair_unique(
 ) -> EngineResult<()> {
     for set in &facts[t].key_sets {
         let free: Vec<usize> = set.iter().copied().filter(|&c| !facts[t].fk_child[c]).collect();
-        let mut seen: HashMap<Vec<KeyAtom>, usize> = HashMap::new();
+        let mut seen: KeyMap<usize> = KeyMap::default();
         for r in 0..data.rows(t) {
             deadline.tick()?;
             let mut attempt = 0u32;
