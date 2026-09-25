@@ -11,8 +11,8 @@ that cross-check the Rust engine. It mirrors the engine's semantics for:
   foreign-key orphans and cycle loadability. CHECK predicates are **not** evaluated here (they are
   listed in ``unsupported``); the cross-check compares structural violations only.
 * ``closure``: parents always, children only through ``include_children_via``.
-* ``reduce_first_candidate``: the first candidate of ``reduce.next_candidate`` (the upward
-  closure of the roots).
+* ``reduce_first_candidate`` / ``reduce_first_step_dict``: the first ``reduce.next_candidate``
+  answer (the upward closure of the roots as candidate, every row as best).
 * ``fixture_hash``: canonical JSON content hash, identical to ``bugclone_domain.canonical``.
 
 Functions take the JSON form (plain ``dict``) of the domain models so that the baseline measures
@@ -40,6 +40,7 @@ __all__ = [
     "fixture_hash",
     "reduce_first_candidate",
     "reduce_first_candidate_dict",
+    "reduce_first_step_dict",
     "scc",
     "scc_dict",
     "validate",
@@ -844,6 +845,43 @@ def reduce_first_candidate_dict(
         return None
     sub, _ = _subset(ix, data, graph, mark)
     return sub
+
+
+def reduce_first_step_dict(
+    schema: dict[str, Any], fixture: dict[str, Any], roots: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Everything the first ``reduce.next_candidate`` answer reports except the opaque state:
+    ``best`` (every row) and ``candidate`` (roots plus ancestors, with the removed rows ordered by
+    table name and row position), ``candidate`` being ``None`` when nothing can be removed."""
+    ix = _Index(schema)
+    data = _Data(ix, fixture)
+    if data.unknown_tables:
+        raise ReferenceSchemaError("fixture contains a table that is not part of the schema")
+    graph = _RowGraph(ix, data)
+    seeds = _resolve_roots(ix, data, graph, roots)
+    mark = _marks(graph, seeds, set(), parents_only=True)
+    best_fixture, _ = _subset(ix, data, graph, [True] * graph.total)
+    best_hash, best_bytes = fixture_hash(best_fixture)
+    best = {"candidate_hash": best_hash, "fixture": best_fixture, "row_count": graph.total, "bytes": best_bytes}
+    if all(mark):
+        return {"best": best, "candidate": None}
+    candidate_fixture, kept = _subset(ix, data, graph, mark)
+    removed_refs = [
+        {"table": name, "key": key}
+        for t in sorted(range(len(ix.tables)), key=ix.names.__getitem__)
+        for name, key in (
+            (ix.names[t], data.row_key(t, r)) for r in range(len(data.rows[t])) if not mark[graph.gid(t, r)]
+        )
+    ]
+    cand_hash, cand_bytes = fixture_hash(candidate_fixture)
+    candidate = {
+        "candidate_hash": cand_hash,
+        "fixture": candidate_fixture,
+        "row_count": len(kept),
+        "bytes": cand_bytes,
+        "removed": removed_refs,
+    }
+    return {"best": best, "candidate": candidate}
 
 
 def reduce_first_candidate(schema: DatasetSchema, fixture: Fixture, roots: Sequence[RowRef]) -> Fixture | None:

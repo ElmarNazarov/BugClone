@@ -87,6 +87,9 @@ def test_first_reduce_candidate_matches_rust(
     candidate = golden_responses["reduce-first"]["result"]["candidate"]
     assert py == candidate["fixture"]
     assert reference.fixture_hash(py) == (candidate["candidate_hash"], candidate["bytes"])
+    step = reference.reduce_first_step_dict(req["schema"], req["reference_fixture"], req["roots"])
+    assert step["candidate"] == candidate
+    assert step["best"] == golden_responses["reduce-first"]["result"]["best"]
 
 
 @pytest.mark.req("FR-32", "T-09")
