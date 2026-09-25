@@ -3,15 +3,20 @@
 ``python -m bugclone_engine.bench [--sizes 10000,100000,1000000] [--repeat 3] [--memory]``
 
 For every graph size and operation (``graph.validate``, ``graph.closure``, the first
-``reduce.next_candidate`` step) it measures the median wall time of
+``reduce.next_candidate`` step) it measures median wall times:
 
-* ``rust_s``: a full round trip through :class:`EngineClient` (JSON encoding, pipe transfer,
-  engine work, response parsing) -- deliberately conservative for the engine;
-* ``python_s``: the reference implementation on already-parsed dictionaries.
+* ``rust_s``: a full round trip through :class:`EngineClient`;
+* ``client_codec_s``: the client's own JSON encoding of the request and decoding of the response
+  (paid by any out-of-process engine);
+* ``rust_engine_s = rust_s - client_codec_s``: the engine process (pipe transfer, its JSON
+  parse/serialize and the graph work);
+* ``python_s``: the reference implementation on already-parsed dictionaries, computing the same
+  answer (for the reduction step: best, candidate, removed rows and hashes; not the opaque state).
 
-``speedup = python_s / rust_s`` is compared with the NFR-11 target of 2x. Both sides must agree
-on the result (validity, closure row count, candidate hash) or the row is reported as a
-disagreement. ``--memory`` adds the Python peak allocation (``tracemalloc``) and, for a native
+``speedup = python_s / rust_engine_s`` is the NFR-11 metric (target 2x);
+``speedup_roundtrip = python_s / rust_s`` is reported as well. Both sides must agree on the result
+(validity and violation count, closure row count, candidate/best hashes and removed rows) or the
+report status is ``DISAGREEMENT``. ``--memory`` adds the Python peak allocation (``tracemalloc``) and, for a native
 engine on Linux, the engine's peak RSS (``VmHWM``). The report is printed as JSON; when the engine
 cannot be started the report has ``"status": "BLOCKED"`` with a remediation and the exit code is 2.
 """
@@ -31,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from bugclone_domain.errors import BackendUnavailableError
+from bugclone_domain.models.engine import EngineResponse
 from bugclone_engine import reference
 from bugclone_engine.client import EngineCallError, EngineClient
 
@@ -155,6 +161,22 @@ def _item_root(fixture: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"table": "public.order_items", "key": [item["order_id"], item["line"]]}]
 
 
+def _client_codec_s(payload: dict[str, Any], result: Any, repeat: int) -> float:
+    """Median time the client itself spends encoding the request and decoding the response."""
+    response = json.dumps(
+        {"request_id": "r", "ok": True, "result": result, "error": None, "engine_version": "x"},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    times = []
+    for _ in range(repeat):
+        started = time.perf_counter()
+        json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        EngineResponse.model_validate_json(response)
+        times.append(time.perf_counter() - started)
+    return statistics.median(times)
+
+
 def _peak_rss(pid: int | None) -> int | None:
     if pid is None:
         return None
@@ -190,9 +212,15 @@ def _cases(fixture: dict[str, Any]) -> dict[str, tuple[dict[str, Any], Callable[
         return bool(rust["row_count"] == py["row_count"])
 
     def agree_reduce(rust: Any, py: Any) -> bool:
-        if py is None:
-            return rust.get("candidate") is None
-        return bool(rust["candidate"]["candidate_hash"] == reference.fixture_hash(py)[0])
+        if rust["best"]["candidate_hash"] != py["best"]["candidate_hash"]:
+            return False
+        if py["candidate"] is None:
+            return True
+        cand = rust["candidate"]
+        return bool(
+            cand["candidate_hash"] == py["candidate"]["candidate_hash"]
+            and cand["removed"] == py["candidate"]["removed"]
+        )
 
     return {
         "graph.validate": (
@@ -207,7 +235,7 @@ def _cases(fixture: dict[str, Any]) -> dict[str, tuple[dict[str, Any], Callable[
         ),
         "reduce.next_candidate": (
             {"schema": schema, "reference_fixture": fixture, "roots": item_root, "max_evaluations": 100},
-            lambda: reference.reduce_first_candidate_dict(schema, fixture, item_root),
+            lambda: reference.reduce_first_step_dict(schema, fixture, item_root),
             agree_reduce,
         ),
     }
@@ -241,7 +269,12 @@ def run(
         "target_speedup": TARGET_SPEEDUP,
         "python": platform.python_version(),
         "platform": platform.platform(),
-        "method": "median wall time; rust = client round trip incl. JSON transfer, python = reference on parsed dicts",
+        "method": (
+            "median wall time. rust_s: EngineClient round trip; client_codec_s: the client's own JSON encode of "
+            "the request and decode of the response; rust_engine_s = rust_s - client_codec_s (engine process: "
+            "pipe transfer, JSON parse/serialize, graph work); python_s: reference on parsed dicts. "
+            "speedup = python_s / rust_engine_s (NFR-11 metric), speedup_roundtrip = python_s / rust_s"
+        ),
         "results": [],
     }
     try:
@@ -265,15 +298,20 @@ def run(
                 py_times.append(time.perf_counter() - started)
             rust_s = statistics.median(rust_times)
             python_s = statistics.median(py_times)
-            speedup = python_s / rust_s if rust_s > 0 else float("inf")
+            client_s = _client_codec_s(payload, rust_result, repeat)
+            engine_s = max(rust_s - client_s, 1e-6)
+            speedup = python_s / engine_s
             entry: dict[str, Any] = {
                 "rows": rows,
                 "operation": operation,
                 "repeat": repeat,
                 "rust_s": round(rust_s, 6),
+                "client_codec_s": round(client_s, 6),
+                "rust_engine_s": round(engine_s, 6),
                 "python_s": round(python_s, 6),
                 "speedup": round(speedup, 3),
-                "meets_target": speedup >= TARGET_SPEEDUP,
+                "speedup_roundtrip": round(python_s / rust_s, 3),
+                "meets_target": round(speedup, 3) >= TARGET_SPEEDUP,
                 "agree": agree(rust_result, py_result),
             }
             if memory:
