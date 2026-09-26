@@ -1,0 +1,41 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/protocol",
+  "crates/constraints",
+  "crates/reducer",
+  "crates/synthesis",
+  "crates/engine",
+]
+
+[workspace.package]
+version = "0.9.0"
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.80"
+publish = false
+
+[workspace.dependencies]
+protocol = { path = "crates/protocol" }
+constraints = { path = "crates/constraints" }
+reducer = { path = "crates/reducer" }
+synthesis = { path = "crates/synthesis" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["raw_value"] }
+sha2 = "0.10"
+regex = "1.11"
+regex-syntax = "0.8"
+rand_chacha = "0.3"
+clap = { version = "4.5", features = ["derive"] }
+thiserror = "2.0"
+proptest = { version = "1.5", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+# catch_unwind in the JSONL loop relies on unwinding panics.
+panic = "unwind"
+
+[profile.test]
+opt-level = 1
