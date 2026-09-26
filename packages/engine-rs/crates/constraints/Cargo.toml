@@ -1,0 +1,17 @@
+[package]
+name = "constraints"
+description = "BugClone constraint graph: schema index, SCC, load order, fixture validation, closure, predicate DSL evaluation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

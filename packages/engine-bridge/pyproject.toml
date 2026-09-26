@@ -1,0 +1,17 @@
+[project]
+name = "bugclone-engine"
+version = "0.9.0"
+description = "BugClone engine bridge: async JSONL client for the Rust constraint engine and a pure-Python reference for NFR-11"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = ["bugclone-domain", "pydantic>=2.9,<3"]
+
+[tool.uv.sources]
+bugclone-domain = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugclone_engine"]

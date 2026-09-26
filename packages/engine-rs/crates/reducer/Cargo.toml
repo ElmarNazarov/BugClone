@@ -1,0 +1,19 @@
+[package]
+name = "reducer"
+description = "BugClone oracle-guided, dependency-aware delta debugging (stateless step API)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+protocol.workspace = true
+constraints.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rand_chacha.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

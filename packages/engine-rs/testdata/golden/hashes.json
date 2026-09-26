@@ -1,0 +1,140 @@
+[
+  {
+    "name": "empty",
+    "fixture": {
+      "schema_version": "bugclone.fixture.v1",
+      "tables": {}
+    },
+    "hash": "sha256:2f11d1f33293adb304eeb3e38b886a333c3eea4b8896019a1be54a3d7925dd7f",
+    "bytes": 52
+  },
+  {
+    "name": "shop",
+    "fixture": {
+      "schema_version": "bugclone.fixture.v1",
+      "tables": {
+        "public.customers": [
+          {
+            "id": 1,
+            "email": "ada@example.test",
+            "name": "Ada"
+          },
+          {
+            "id": 2,
+            "email": "lin@example.test",
+            "name": "Lin"
+          },
+          {
+            "id": 3,
+            "email": "zoë@example.test",
+            "name": "Zoë – 東京 🚀"
+          }
+        ],
+        "public.orders": [
+          {
+            "id": 10,
+            "customer_id": 1,
+            "quantity": 2,
+            "status": "paid",
+            "placed": "2024-02-29",
+            "total": "19.99"
+          },
+          {
+            "id": 11,
+            "customer_id": 2,
+            "quantity": 1,
+            "status": "new",
+            "placed": "2024-03-01",
+            "total": "5.00"
+          },
+          {
+            "id": 12,
+            "customer_id": 1,
+            "quantity": 5,
+            "status": "shipped",
+            "placed": "2024-03-02",
+            "total": "120.50"
+          }
+        ],
+        "public.order_items": [
+          {
+            "order_id": 10,
+            "line": 1,
+            "qty": 3,
+            "category_id": 101
+          },
+          {
+            "order_id": 10,
+            "line": 2,
+            "qty": 1,
+            "category_id": null
+          },
+          {
+            "order_id": 12,
+            "line": 1,
+            "qty": 5,
+            "category_id": 102
+          }
+        ],
+        "public.categories": [
+          {
+            "id": 100,
+            "parent_id": null,
+            "label": "root"
+          },
+          {
+            "id": 101,
+            "parent_id": 100,
+            "label": "books"
+          },
+          {
+            "id": 102,
+            "parent_id": 101,
+            "label": "sci-fi"
+          }
+        ]
+      }
+    },
+    "hash": "sha256:340266c2acf0d7d6f5e08a8da19282948d6dbcbcf6164400a29f70bc4436b3c9",
+    "bytes": 865
+  },
+  {
+    "name": "escapes",
+    "fixture": {
+      "schema_version": "bugclone.fixture.v1",
+      "tables": {
+        "t": [
+          {
+            "quote": "say \"hi\"",
+            "backslash": "C:\\temp\\new",
+            "controls": "tab\tnl\ncr\rbell\u0007nul\u0000del",
+            "unicode": "Zoë – 東京 🚀    ﻿",
+            "bools": true,
+            "nothing": null,
+            "neg": -9223372036854775808,
+            "big": 9223372036854775807,
+            "zero": 0,
+            "decimal_text": "1.50",
+            "": "empty key",
+            "Ä": "sorted by code point",
+            "a": "lower",
+            "B": "upper"
+          }
+        ],
+        "Z": [
+          {}
+        ],
+        "a.b": [
+          {
+            "k": 1
+          },
+          {
+            "k": 2
+          }
+        ]
+      }
+    },
+    "hash": "sha256:4a1ba700c41c4bbb18d428f4ade40770ae11283d6fa420485b9523eacf3d914b",
+    "bytes": 414
+  }
+]
