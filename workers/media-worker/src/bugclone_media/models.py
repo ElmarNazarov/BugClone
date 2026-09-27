@@ -1,0 +1,61 @@
+"""Result models of the media worker."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+ToolStatus = Literal["OK", "BLOCKED", "FAILED", "TIMEOUT"]
+
+
+class ValidationReport(BaseModel):
+    """Outcome of :func:`bugclone_media.validate_upload` (guide §6, FR-03, NFR-08, NFR-18).
+
+    ``reason`` is a precise human-readable rejection cause, ``code`` its stable machine form.
+    ``truncated`` flags content that appears cut off but was accepted (never silent, NFR-18).
+    """
+
+    ok: bool
+    media_type: str
+    reason: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    truncated: bool = False
+    code: str | None = None
+
+
+class Keyframe(BaseModel):
+    index: int
+    time_ms: int | None = None
+    path: str
+    width: int | None = None
+    height: int | None = None
+
+
+class KeyframeResult(BaseModel):
+    """Video keyframe extraction (Master §8.2 step 5). ``BLOCKED`` when ffmpeg is unavailable."""
+
+    status: ToolStatus
+    frames: list[Keyframe] = Field(default_factory=list)
+    truncated: bool = False
+    reason: str | None = None
+    remediation: str | None = None
+    tool_version: str | None = None
+
+
+class OcrLine(BaseModel):
+    text_sanitized: str
+    confidence: float
+    bbox: tuple[float, float, float, float]
+    words: int = 0
+
+
+class OcrResult(BaseModel):
+    """OCR over one image. Text is sanitized by ``bugclone_privacy`` before it leaves this module."""
+
+    status: ToolStatus
+    lines: list[OcrLine] = Field(default_factory=list)
+    reason: str | None = None
+    remediation: str | None = None
+    tool_version: str | None = None
+    language: str = "eng"
