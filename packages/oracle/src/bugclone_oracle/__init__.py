@@ -5,4 +5,11 @@ The LLM is never the judge: verdicts come only from :func:`aggregate_verificatio
 :class:`DefaultOracleEvaluator`, which evaluates approved, typed oracles against sandbox receipts.
 """
 
-__all__: list[str] = []
+from bugclone_oracle.sqlguard import is_read_only_select, sql_parameter_names, to_numeric_params, validate_select
+
+__all__ = [
+    "is_read_only_select",
+    "sql_parameter_names",
+    "to_numeric_params",
+    "validate_select",
+]
