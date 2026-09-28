@@ -1,0 +1,8 @@
+"""BugClone failure oracle: SQL guard, oracle evaluation, signature identity, verification gate,
+fix verdict and capsule test renderers (Master §6.4, §6.5, §7.1, §7.6, §7.7; FR-19, FR-21-26).
+
+The LLM is never the judge: verdicts come only from :func:`aggregate_verification` over results of
+:class:`DefaultOracleEvaluator`, which evaluates approved, typed oracles against sandbox receipts.
+"""
+
+__all__: list[str] = []
