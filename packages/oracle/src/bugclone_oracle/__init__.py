@@ -5,10 +5,15 @@ The LLM is never the judge: verdicts come only from :func:`aggregate_verificatio
 :class:`DefaultOracleEvaluator`, which evaluates approved, typed oracles against sandbox receipts.
 """
 
+from bugclone_oracle.semantics import JsonPathError, JsonPathNotFound, jsonpath_find, jsonpath_get
 from bugclone_oracle.sqlguard import is_read_only_select, sql_parameter_names, to_numeric_params, validate_select
 
 __all__ = [
+    "JsonPathError",
+    "JsonPathNotFound",
     "is_read_only_select",
+    "jsonpath_find",
+    "jsonpath_get",
     "sql_parameter_names",
     "to_numeric_params",
     "validate_select",
