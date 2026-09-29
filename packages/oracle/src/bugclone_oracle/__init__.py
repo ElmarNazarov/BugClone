@@ -6,16 +6,33 @@ The LLM is never the judge: verdicts come only from :func:`aggregate_verificatio
 """
 
 from bugclone_oracle.compiler import compile_oracle, validate_oracle_sql
+from bugclone_oracle.evaluator import INFRA_OUTCOMES, DefaultOracleEvaluator, classify_error, classify_infrastructure
 from bugclone_oracle.semantics import JsonPathError, JsonPathNotFound, jsonpath_find, jsonpath_get
+from bugclone_oracle.signature import (
+    declared_signature,
+    derive_signature,
+    matches_declared,
+    reference_from_result,
+    signatures_match,
+)
 from bugclone_oracle.sqlguard import is_read_only_select, sql_parameter_names, to_numeric_params, validate_select
 
 __all__ = [
+    "INFRA_OUTCOMES",
+    "DefaultOracleEvaluator",
     "JsonPathError",
     "JsonPathNotFound",
+    "classify_error",
+    "classify_infrastructure",
     "compile_oracle",
+    "declared_signature",
+    "derive_signature",
     "is_read_only_select",
     "jsonpath_find",
     "jsonpath_get",
+    "matches_declared",
+    "reference_from_result",
+    "signatures_match",
     "sql_parameter_names",
     "to_numeric_params",
     "validate_oracle_sql",
