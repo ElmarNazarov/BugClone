@@ -16,21 +16,33 @@ from bugclone_oracle.signature import (
     signatures_match,
 )
 from bugclone_oracle.sqlguard import is_read_only_select, sql_parameter_names, to_numeric_params, validate_select
+from bugclone_oracle.verification import (
+    aggregate_verification,
+    explain_fix_verdict,
+    fix_verdict,
+    is_strict_match,
+    negative_control_status,
+)
 
 __all__ = [
     "INFRA_OUTCOMES",
     "DefaultOracleEvaluator",
     "JsonPathError",
     "JsonPathNotFound",
+    "aggregate_verification",
     "classify_error",
     "classify_infrastructure",
     "compile_oracle",
     "declared_signature",
     "derive_signature",
+    "explain_fix_verdict",
+    "fix_verdict",
     "is_read_only_select",
+    "is_strict_match",
     "jsonpath_find",
     "jsonpath_get",
     "matches_declared",
+    "negative_control_status",
     "reference_from_result",
     "signatures_match",
     "sql_parameter_names",
