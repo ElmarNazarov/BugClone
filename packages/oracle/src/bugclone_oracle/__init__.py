@@ -7,7 +7,7 @@ The LLM is never the judge: verdicts come only from :func:`aggregate_verificatio
 
 from bugclone_oracle.compiler import compile_oracle, validate_oracle_sql
 from bugclone_oracle.evaluator import INFRA_OUTCOMES, DefaultOracleEvaluator, classify_error, classify_infrastructure
-from bugclone_oracle.render import render_pytest
+from bugclone_oracle.render import render_playwright, render_pytest
 from bugclone_oracle.semantics import JsonPathError, JsonPathNotFound, jsonpath_find, jsonpath_get
 from bugclone_oracle.signature import (
     declared_signature,
@@ -45,6 +45,7 @@ __all__ = [
     "matches_declared",
     "negative_control_status",
     "reference_from_result",
+    "render_playwright",
     "render_pytest",
     "signatures_match",
     "sql_parameter_names",
