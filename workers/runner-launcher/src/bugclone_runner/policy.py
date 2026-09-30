@@ -707,10 +707,12 @@ def _check_services(services: list[ServiceSpec], *, profile: RunProfile) -> list
                         "the cluster profile runs prebuilt pinned images only",
                     )
                 )
-        if svc.dockerfile is not None and escapes_snapshot(svc.dockerfile, svc.build_context_ref or "."):
+        if svc.dockerfile is not None and escapes_snapshot(svc.dockerfile):
             violations.append(
                 _violation(
-                    PolicyRule.BUILD_CONTEXT_ESCAPE, f"{field}.dockerfile", "Dockerfile must stay inside the snapshot"
+                    PolicyRule.BUILD_CONTEXT_ESCAPE,
+                    f"{field}.dockerfile",
+                    "Dockerfile must be a relative path inside the service build context",
                 )
             )
         for key, value in svc.env.items():
@@ -823,7 +825,7 @@ def compile_launch_manifest(
                 "app_spec_hash": app_spec_hash,
                 "project_id": project_id,
                 "run_id": run_id,
-                "policy": policy,
+                "policy": policy.model_dump(mode="json"),
                 "granted": sorted(g.value for g in granted),
                 "policy_version": POLICY_VERSION,
             }
