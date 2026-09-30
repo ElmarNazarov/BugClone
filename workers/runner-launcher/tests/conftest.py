@@ -70,7 +70,8 @@ def compile_manifest(
         app,
         project_id="prj-test",
         run_id=new_id(),
-        policy=policy or ProjectPolicy(allowed_profiles=[RunProfile.LOCAL_TRUSTED, RunProfile.HARDENED, RunProfile.CLUSTER]),
+        policy=policy
+        or ProjectPolicy(allowed_profiles=[RunProfile.LOCAL_TRUSTED, RunProfile.HARDENED, RunProfile.CLUSTER]),
         granted=granted or set(),
         now=now,
     )
@@ -97,7 +98,7 @@ def _docker_ok() -> bool:
     if docker is None:
         return False
     try:
-        proc = subprocess.run(  # noqa: S603
+        proc = subprocess.run(
             [docker, "version", "--format", "{{.Server.Os}}"], capture_output=True, text=True, timeout=30, check=False
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -128,13 +129,9 @@ def postgres_image(docker_available: bool) -> str:
     if not docker_available:
         pytest.skip("Docker engine (linux) not available")
     docker = shutil.which("docker") or "docker"
-    present = subprocess.run(  # noqa: S603
-        [docker, "image", "inspect", POSTGRES_IMAGE], capture_output=True, timeout=60, check=False
-    )
+    present = subprocess.run([docker, "image", "inspect", POSTGRES_IMAGE], capture_output=True, timeout=60, check=False)
     if present.returncode != 0:
-        pulled = subprocess.run(  # noqa: S603
-            [docker, "pull", POSTGRES_IMAGE], capture_output=True, timeout=600, check=False
-        )
+        pulled = subprocess.run([docker, "pull", POSTGRES_IMAGE], capture_output=True, timeout=600, check=False)
         if pulled.returncode != 0:
             pytest.skip(f"{POSTGRES_IMAGE} not available and could not be pulled")
     return POSTGRES_IMAGE
@@ -148,7 +145,7 @@ def docker_ids(kind: str, label: str) -> list[str]:
         "volume": ["volume", "ls", "--quiet"],
         "image": ["image", "ls", "--quiet"],
     }[kind]
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(
         [docker, *args, "--filter", f"label={label}"], capture_output=True, text=True, timeout=60, check=False
     )
     return [line for line in proc.stdout.split() if line]
@@ -165,7 +162,7 @@ def force_remove_by_label(label: str) -> None:
     ):
         ids = docker_ids(kind, label)
         if ids:
-            subprocess.run([docker, *rm, *ids], capture_output=True, timeout=180, check=False)  # noqa: S603
+            subprocess.run([docker, *rm, *ids], capture_output=True, timeout=180, check=False)
 
 
 @pytest.fixture

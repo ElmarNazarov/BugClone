@@ -93,7 +93,11 @@ DENIALS: list[tuple[str, dict[str, Any], PolicyRule]] = [
     ("build-escape-str", {"build": "../outside"}, PolicyRule.BUILD_CONTEXT_ESCAPE),
     ("build-escape-abs", {"build": {"context": "/abs/path"}}, PolicyRule.BUILD_CONTEXT_ESCAPE),
     ("build-remote", {"build": {"context": "https://github.com/x/y.git"}}, PolicyRule.BUILD_CONTEXT_ESCAPE),
-    ("dockerfile-escape", {"build": {"context": "api", "dockerfile": "../../Dockerfile"}}, PolicyRule.BUILD_CONTEXT_ESCAPE),
+    (
+        "dockerfile-escape",
+        {"build": {"context": "api", "dockerfile": "../../Dockerfile"}},
+        PolicyRule.BUILD_CONTEXT_ESCAPE,
+    ),
     (
         "additional-context-escape",
         {"build": {"context": ".", "additional_contexts": {"x": "../../secrets"}}},
@@ -103,7 +107,11 @@ DENIALS: list[tuple[str, dict[str, Any], PolicyRule]] = [
     ("build-secrets", {"build": {"context": ".", "secrets": ["npmrc"]}}, PolicyRule.CREDENTIAL_PROPAGATION),
     ("build-network-host", {"build": {"context": ".", "network": "host"}}, PolicyRule.BUILD_PRIVILEGE),
     ("build-privileged", {"build": {"context": ".", "privileged": True}}, PolicyRule.BUILD_PRIVILEGE),
-    ("build-arg-env", {"build": {"context": ".", "args": {"TOKEN": "${GITHUB_TOKEN}"}}}, PolicyRule.CREDENTIAL_PROPAGATION),
+    (
+        "build-arg-env",
+        {"build": {"context": ".", "args": {"TOKEN": "${GITHUB_TOKEN}"}}},
+        PolicyRule.CREDENTIAL_PROPAGATION,
+    ),
     ("build-arg-passthrough", {"build": {"context": ".", "args": ["NPM_TOKEN"]}}, PolicyRule.CREDENTIAL_PROPAGATION),
     ("env-file-escape", {"env_file": ["../../.env"]}, PolicyRule.ENV_FILE_ESCAPE),
     ("env-file-abs", {"env_file": [{"path": "/etc/environment"}]}, PolicyRule.ENV_FILE_ESCAPE),
@@ -193,7 +201,10 @@ def test_missing_limits_are_auto_filled_with_warning() -> None:
 def test_deploy_limits_count_as_limits() -> None:
     compose = {
         "services": {
-            "app": {"image": "redis:7.4.1", "deploy": {"resources": {"limits": {"memory": "1g", "cpus": "1", "pids": 64}}}}
+            "app": {
+                "image": "redis:7.4.1",
+                "deploy": {"resources": {"limits": {"memory": "1g", "cpus": "1", "pids": 64}}},
+            }
         }
     }
     report = analyze_compose(compose)

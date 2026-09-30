@@ -159,7 +159,11 @@ SERVICE_CASES: list[tuple[str, list[dict[str, Any]], PolicyRule]] = [
     ("no-source", [{"name": "a", "role": "backend"}], PolicyRule.SERVICE_SOURCE_MISSING),
     ("floating", [{"name": "a", "role": "backend", "image": "redis:latest"}], PolicyRule.FLOATING_TAG),
     ("untagged", [{"name": "a", "role": "backend", "image": "redis"}], PolicyRule.FLOATING_TAG),
-    ("context-escape", [{"name": "a", "role": "backend", "build_context_ref": "../x"}], PolicyRule.BUILD_CONTEXT_ESCAPE),
+    (
+        "context-escape",
+        [{"name": "a", "role": "backend", "build_context_ref": "../x"}],
+        PolicyRule.BUILD_CONTEXT_ESCAPE,
+    ),
     ("context-abs", [{"name": "a", "role": "backend", "build_context_ref": "/etc"}], PolicyRule.BUILD_CONTEXT_ESCAPE),
     (
         "dockerfile-escape",
