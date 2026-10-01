@@ -20,10 +20,13 @@ COPY packages/domain/pyproject.toml /src/packages/domain/pyproject.toml
 COPY packages/domain/src /src/packages/domain/src
 COPY workers/runner-launcher/pyproject.toml /src/workers/runner-launcher/pyproject.toml
 COPY workers/runner-launcher/src /src/workers/runner-launcher/src
-RUN python -m venv /opt/venv \
+RUN python -m venv /opt/build-venv \
+ && /opt/build-venv/bin/pip install --constraint /src/constraints.txt hatchling \
+ && /opt/build-venv/bin/pip wheel --no-deps --no-build-isolation --wheel-dir /src/wheels \
+      /src/packages/domain /src/workers/runner-launcher \
+ && python -m venv /opt/venv \
  && /opt/venv/bin/pip install --constraint /src/constraints.txt \
-      /src/packages/domain \
-      "/src/workers/runner-launcher[sandbox]" \
+      /src/wheels/bugclone_domain-*.whl "$(echo /src/wheels/bugclone_runner-*.whl)[sandbox]" \
  && /opt/venv/bin/python -m compileall -q /opt/venv/lib \
  && /opt/venv/bin/python -c "import bugclone_runner.sandbox_exec, bugclone_runner.probe, psycopg, httpx"
 
