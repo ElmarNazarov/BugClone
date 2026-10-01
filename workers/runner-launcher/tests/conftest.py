@@ -187,6 +187,6 @@ class Helpers:
     postgres_image = POSTGRES_IMAGE
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def h() -> type[Helpers]:
     return Helpers
