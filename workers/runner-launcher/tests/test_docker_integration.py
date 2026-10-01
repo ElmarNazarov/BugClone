@@ -45,7 +45,8 @@ def docker(*args: str, timeout: float = 120) -> subprocess.CompletedProcess[str]
 
 
 def make_runner(home: Path, executor_id: str, image: str, **kwargs: Any) -> DockerRunner:
-    return DockerRunner(home=home, executor_id=executor_id, runner_image=image, browser_image=ABSENT_BROWSER, **kwargs)
+    kwargs.setdefault("browser_image", ABSENT_BROWSER)
+    return DockerRunner(home=home, executor_id=executor_id, runner_image=image, **kwargs)
 
 
 def write_snapshot(root: Path, fixtures: Path) -> Path:
@@ -566,3 +567,53 @@ def test_hardened_without_runsc_is_denied(tmp_path: Path, runner_image: str, exe
         run(runner.provision(h.approved(manifest), h.lease()))
     assert h.docker_ids("container", f"{LABEL_EXECUTOR_ID}={executor_id}") == []
     assert project_name(new_id()).startswith("bc-")
+
+
+@pytest.mark.req("FR-23", "FR-24", "TH-12")
+def test_ui_items_use_browser_runner_contract(shared: Sandbox, h: Any) -> None:
+    """A stand-in browser image proves the /in/ui-plan.json -> /out/ui-result.json exchange."""
+    tag = f"bctest/fake-browser:{new_id()[-12:]}"
+    built = docker(
+        "build", "--network", "none", "--label", f"{LABEL_EXECUTOR_ID}={shared.executor_id}", "--tag", tag,
+        str(h.fixtures / "fake-browser"), timeout=600,
+    )  # fmt: skip
+    assert built.returncode == 0, built.stderr[-2000:]
+    try:
+        plan = ExecutablePlan.model_validate(
+            {
+                "plan_hash": "sha256:" + "c" * 64,
+                "oracle_id": "ui",
+                "requests": {"h": {"service": "api", "path": "/healthz"}},
+                "actions": [
+                    {
+                        "kind": "ui",
+                        "service": "api",
+                        "steps": [{"action": "goto", "url": "/orders/1"}, {"action": "screenshot"}],
+                    },
+                    {"kind": "ui", "service": "api", "steps": [{"action": "goto", "url": "/healthz"}]},
+                ],
+                "observe": [{"kind": "http", "request": "h"}],
+            }
+        )
+        receipt = run(
+            shared.runner(browser_image=tag).execute_plan(
+                shared.runtime_id, plan, run_id="run-ui", candidate_hash=None, limits=LIMITS
+            )
+        )
+        assert [(o.phase, o.action_index, o.step_index, o.action) for o in receipt.ui] == [
+            ("actions", 0, 0, "goto"),
+            ("actions", 0, 1, "screenshot"),
+            ("actions", 1, 0, "goto"),
+        ]
+        assert json.loads(receipt.ui[0].text or "{}")["id"] == 1
+        assert receipt.infra.browser_available is True
+        assert receipt.http[0].status == 200
+        digest = __import__("hashlib").sha256(b"png-0").hexdigest()
+        assert receipt.evidence_refs == [f"sha256:{digest}"]
+        assert receipt.infra.errors == ["browser_screenshot_digest_mismatch"]
+        assert receipt.reached_actions == 3 and receipt.total_actions == 3
+        artifacts = sandbox_dir(shared.home, shared.runtime_id) / "artifacts"
+        assert any(p.name == "shot-0.png" for p in artifacts.rglob("*"))
+        assert not h.docker_ids("container", "org.bugclone.role=browser")
+    finally:
+        docker("image", "rm", "--force", tag)
