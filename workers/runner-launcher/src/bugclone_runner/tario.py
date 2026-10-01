@@ -59,10 +59,13 @@ def extract_regular_files(
         for member in tar:
             if not member.isfile():
                 continue
-            parts = [p for p in posixpath.normpath(member.name).split("/") if p not in ("", ".")]
+            raw_parts = member.name.replace("\\", "/").split("/")
+            if member.name.startswith("/") or ".." in raw_parts:
+                continue  # absolute or traversing member names are dropped, never rewritten
+            parts = [p for p in raw_parts if p not in ("", ".")]
             if strip_first and len(parts) > 1:
                 parts = parts[1:]
-            if not parts or any(p == ".." for p in parts):
+            if not parts:
                 continue
             target = (root / Path(*parts)).resolve()
             if root not in target.parents:
