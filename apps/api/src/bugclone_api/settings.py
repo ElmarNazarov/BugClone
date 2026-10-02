@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     max_json_body_bytes: int = Field(default=1024 * 1024, ge=1024)
     max_upload_mib: int = Field(default=100, ge=1, description="Hard cap; project policy may only lower it")
     max_snapshot_mib: int = Field(default=512, ge=1)
+    allow_local_repo_paths: bool = Field(
+        default=True, description="Allow POST /sources with repo_path (loopback clients only; disable in team mode)"
+    )
     download_link_ttl_seconds: int = Field(default=300, ge=10, le=300)
     bootstrap_token_ttl_days: int = Field(default=365, ge=1, le=3650)
     bootstrap_loopback_only: bool = True
