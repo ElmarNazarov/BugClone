@@ -1,0 +1,12 @@
+# Dockerfile-specific ignore file (BuildKit): the build context is the repository root, but only
+# the runner sources, the domain contracts and the pinned constraints may enter the image.
+*
+!infrastructure/runner-images/runner/constraints.txt
+!packages/domain/pyproject.toml
+!packages/domain/src
+!workers/runner-launcher/pyproject.toml
+!workers/runner-launcher/src
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
