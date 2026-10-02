@@ -60,6 +60,7 @@ class Artifact(Base):
     media_type: Mapped[str] = mapped_column(sa.String(200), nullable=False)
     bytes: Mapped[int] = mapped_column(sa.BigInteger, nullable=False)
     storage_key: Mapped[str] = mapped_column(sa.String(500), nullable=False)
+    store_artifact_id: Mapped[str] = mapped_column(id_column_type(), nullable=False)
     classification: Mapped[DataClassification] = mapped_column(StrEnumType(DataClassification, 32), nullable=False)
     status: Mapped[ArtifactStatus] = mapped_column(StrEnumType(ArtifactStatus, 16), nullable=False, index=True)
     role: Mapped[ArtifactRole] = mapped_column(StrEnumType(ArtifactRole, 32), nullable=False)

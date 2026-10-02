@@ -272,6 +272,7 @@ def upgrade() -> None:
         sa.Column("media_type", sa.String(length=200), nullable=False),
         sa.Column("bytes", sa.BigInteger(), nullable=False),
         sa.Column("storage_key", sa.String(length=500), nullable=False),
+        sa.Column("store_artifact_id", sa.String(length=36), nullable=False),
         sa.Column("classification", sa.String(length=32), nullable=False),
         sa.Column("status", sa.String(length=16), nullable=False),
         sa.Column("role", sa.String(length=32), nullable=False),
