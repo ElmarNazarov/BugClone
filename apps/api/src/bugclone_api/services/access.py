@@ -40,13 +40,13 @@ class ProjectAccess:
         return scope in self.scopes
 
 
-def _not_found(what: str, *, audit_project_id: str | None = None) -> NotFoundError:
+def not_found(what: str, *, audit_project_id: str | None = None) -> NotFoundError:
     error = NotFoundError(f"{what} not found")
     error.audit_project_id = audit_project_id  # type: ignore[attr-defined]
     return error
 
 
-def _forbidden(scope: Scope, *, audit_project_id: str) -> ForbiddenError:
+def forbidden(scope: Scope, *, audit_project_id: str) -> ForbiddenError:
     error = ForbiddenError(f"missing required scope '{scope.value}' in this project", details={"scope": scope.value})
     error.audit_project_id = audit_project_id  # type: ignore[attr-defined]
     return error
@@ -88,12 +88,12 @@ async def require_project(
 ) -> ProjectAccess:
     project = await session.get(Project, project_id)
     if project is None:
-        raise _not_found(what)
+        raise not_found(what)
     access = await project_access(session, principal, project)
     if access is None:
-        raise _not_found(what, audit_project_id=project.id)
+        raise not_found(what, audit_project_id=project.id)
     if scope is not None and scope not in access.scopes:
-        raise _forbidden(scope, audit_project_id=project.id)
+        raise forbidden(scope, audit_project_id=project.id)
     if for_write and project.status != ProjectStatus.ACTIVE:
         raise ConflictError("project is being deleted; no changes are accepted", details={"status": project.status})
     return access
@@ -111,12 +111,12 @@ async def _scoped(
 ) -> tuple[object, ProjectAccess]:
     obj = await session.get(model, ident)
     if obj is None:
-        raise _not_found(what)
+        raise not_found(what)
     project_id = getattr(obj, project_id_of)
     try:
         access = await require_project(session, principal, project_id, scope, what=what, for_write=for_write)
     except NotFoundError as exc:
-        raise _not_found(what, audit_project_id=project_id) from exc
+        raise not_found(what, audit_project_id=project_id) from exc
     return obj, access
 
 
@@ -126,7 +126,7 @@ async def require_case(
     case, access = await _scoped(session, principal, Case, case_id, "project_id", scope, "case", for_write)
     assert isinstance(case, Case)
     if case.state == CaseState.DELETED:
-        raise _not_found("case")
+        raise not_found("case")
     return case, access
 
 
@@ -177,13 +177,13 @@ async def require_artifact(
     artifact, access = await _scoped(session, principal, Artifact, artifact_id, "project_id", scope, "artifact", False)
     assert isinstance(artifact, Artifact)
     if artifact.status == ArtifactStatus.DELETED and content:
-        raise _not_found("artifact")
+        raise not_found("artifact")
     if (
         content
         and artifact.classification in RESTRICTED_CLASSIFICATIONS
         and not access.has(Scope.ARTIFACT_RESTRICTED_READ)
     ):
-        raise _forbidden(Scope.ARTIFACT_RESTRICTED_READ, audit_project_id=artifact.project_id)
+        raise forbidden(Scope.ARTIFACT_RESTRICTED_READ, audit_project_id=artifact.project_id)
     return artifact, access
 
 

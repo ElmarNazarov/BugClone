@@ -11,10 +11,12 @@ from bugclone_api.db.models import Membership, Principal, Project, ServiceToken
 from bugclone_api.errors import VersionConflictError
 from bugclone_api.services import audit, outbox
 from bugclone_api.services._common import utcnow
-from bugclone_domain.enums import PrincipalKind, ProjectStatus, Role, RunProfile, Scope
+from bugclone_domain.canonical import content_hash
+from bugclone_domain.enums import ApprovalType, PrincipalKind, ProjectStatus, Role, RunProfile, Scope
 from bugclone_domain.errors import ConflictError, NotFoundError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.ids import new_id
 from bugclone_domain.models.api import MemberSet, ProjectCreate, ProjectPatch
+from bugclone_domain.models.approvals import ApprovalScope
 from bugclone_domain.models.policy import ProjectPolicy
 
 _SLUG_STRIP = re.compile(r"[^a-z0-9\-]+")
@@ -200,3 +202,14 @@ async def start_deletion(session: AsyncSession, project: Project, *, actor_id: s
         metadata={"approval_id": approval_id},
     )
     return project
+
+
+def delete_scope(project: Project) -> ApprovalScope:
+    return ApprovalScope(
+        approval_type=ApprovalType.DELETE_PROJECT,
+        project_id=project.id,
+        spec_hash=content_hash({"action": "delete_project", "project_id": project.id}),
+        action="delete_project",
+        materials=[project.id],
+        expected_effect="delete the project, its cases, runs, artifacts and capsules (audit log is retained)",
+    )
