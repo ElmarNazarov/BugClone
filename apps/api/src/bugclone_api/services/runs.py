@@ -123,8 +123,26 @@ def _ensure_mutable(run: Run, what: str) -> None:
         )
 
 
-def request_hash(*, case_id: str, kind: RunKind, params: dict[str, Any]) -> str:
-    return content_hash({"case_id": case_id, "kind": kind.value, "params": params})
+def request_hash(
+    *,
+    case_id: str,
+    kind: RunKind,
+    params: dict[str, Any],
+    profile: RunProfile | None = None,
+    data_mode: DataMode | None = None,
+    budgets: Budgets | None = None,
+) -> str:
+    """Hash of everything that defines a run request (same key + different hash -> conflict, NFR-15)."""
+    return content_hash(
+        {
+            "case_id": case_id,
+            "kind": kind.value,
+            "params": params,
+            "profile": profile.value if profile else None,
+            "data_mode": data_mode.value if data_mode else None,
+            "budgets": budgets.model_dump(mode="json") if budgets else None,
+        }
+    )
 
 
 def usage_limits(budgets: Budgets) -> dict[str, float | None]:
@@ -158,7 +176,9 @@ async def enqueue(
     run_spec_id: str | None = None,
 ) -> EnqueueResult:
     """Create run spec + run (QUEUED) + usage counters + first event + ``run.start`` outbox message."""
-    req_hash = request_hash(case_id=case_id, kind=kind, params=params)
+    req_hash = request_hash(
+        case_id=case_id, kind=kind, params=params, profile=profile, data_mode=data_mode, budgets=budgets
+    )
     existing = (
         await session.execute(select(Run).where(Run.project_id == project_id, Run.idempotency_key == idempotency_key))
     ).scalar_one_or_none()
