@@ -123,8 +123,9 @@ class RequestContextMiddleware:
             await self.app(scope, receive, send_wrapper)
         except Exception as exc:
             logger.error("unhandled error request_id=%s type=%s", request_id, type(exc).__name__)
-            if not status_holder["started"]:
-                await send_error(send_wrapper, 500, ErrorCode.INTERNAL, "internal server error", request_id)
+            if status_holder["started"]:
+                raise  # the response is already on the wire: let the server abort the connection
+            await send_error(send_wrapper, 500, ErrorCode.INTERNAL, "internal server error", request_id)
         finally:
             reset_request_id(token)
             app_state: AppState | None = getattr(getattr(scope.get("app"), "state", None), "bugclone", None)
