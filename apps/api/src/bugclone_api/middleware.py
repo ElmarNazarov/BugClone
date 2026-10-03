@@ -6,7 +6,6 @@ Pure ASGI (no ``BaseHTTPMiddleware``) keeps streaming responses (SSE, downloads)
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import time
 from datetime import timedelta
@@ -334,20 +333,27 @@ class IdempotencyMiddleware:
             except SAIntegrityError:
                 pass
             async with app_state.db.session() as session:
-                existing = (
+                row = (
                     await session.execute(
-                        select(IdempotencyRecord).where(
-                            IdempotencyRecord.scope_key == scope_key, IdempotencyRecord.idem_key == key
-                        )
+                        select(
+                            IdempotencyRecord.id,
+                            IdempotencyRecord.expires_at,
+                            IdempotencyRecord.request_hash,
+                            IdempotencyRecord.state,
+                            IdempotencyRecord.response_status,
+                            IdempotencyRecord.response_headers,
+                            IdempotencyRecord.response_body,
+                        ).where(IdempotencyRecord.scope_key == scope_key, IdempotencyRecord.idem_key == key)
                     )
-                ).scalar_one_or_none()
-            if existing is None:
+                ).one_or_none()
+            if row is None:
                 continue
-            if existing.expires_at <= now:
+            existing_id, expires_at, stored_hash, state, stored_status, stored_headers, stored_body = row
+            if expires_at <= now:
                 async with app_state.db.transaction() as session:
-                    await session.execute(delete(IdempotencyRecord).where(IdempotencyRecord.id == existing.id))
+                    await session.execute(delete(IdempotencyRecord).where(IdempotencyRecord.id == existing_id))
                 continue
-            if existing.request_hash != request_hash:
+            if stored_hash != request_hash:
                 await send_error(
                     send,
                     409,
@@ -356,16 +362,16 @@ class IdempotencyMiddleware:
                     request_id,
                 )
                 return None
-            if existing.state != "COMPLETED" or existing.response_status is None:
+            if state != "COMPLETED" or stored_status is None:
                 await send_error(
                     send, 409, ErrorCode.CONFLICT, "a request with this Idempotency-Key is in progress", request_id
                 )
                 return None
-            body = existing.response_body or b""
-            headers = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in (existing.response_headers or {}).items()]
+            body = stored_body or b""
+            headers = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in (stored_headers or {}).items()]
             headers.append((b"content-length", str(len(body)).encode()))
             headers.append((b"idempotent-replayed", b"true"))
-            await send({"type": "http.response.start", "status": existing.response_status, "headers": headers})
+            await send({"type": "http.response.start", "status": stored_status, "headers": headers})
             await send({"type": "http.response.body", "body": body})
             return None
         await send_error(send, 409, ErrorCode.CONFLICT, "could not reserve Idempotency-Key", request_id)
@@ -377,7 +383,3 @@ class IdempotencyMiddleware:
                 await session.execute(delete(IdempotencyRecord).where(IdempotencyRecord.id == record_id))
         except Exception as exc:  # the record expires by TTL if the delete fails
             logger.warning("could not release idempotency record: %s", type(exc).__name__)
-
-
-def json_bytes(data: Any) -> bytes:
-    return json.dumps(data, separators=(",", ":")).encode("utf-8")
