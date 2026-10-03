@@ -11,10 +11,11 @@ from bugclone_api.ports import TextRedactor
 from bugclone_api.services import audit, outbox
 from bugclone_api.services._common import utcnow
 from bugclone_domain.canonical import content_hash
-from bugclone_domain.enums import ArtifactStatus, CaseState, ProjectStatus
+from bugclone_domain.enums import ApprovalType, ArtifactStatus, CaseState, ProjectStatus
 from bugclone_domain.errors import ConflictError, NotFoundError, PolicyDeniedError
 from bugclone_domain.ids import new_id
 from bugclone_domain.models.api import CaseAttach, CaseCreate, CasePatch
+from bugclone_domain.models.approvals import ApprovalScope
 from bugclone_domain.models.policy import ProjectPolicy
 
 ATTACHABLE = frozenset({ArtifactStatus.QUARANTINED, ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED})
@@ -220,3 +221,15 @@ async def start_deletion(session: AsyncSession, case: Case, *, actor_id: str, ap
         metadata={"approval_id": approval_id, "at": utcnow().isoformat()},
     )
     return case
+
+
+def delete_scope(case: Case) -> ApprovalScope:
+    return ApprovalScope(
+        approval_type=ApprovalType.DELETE_CASE,
+        project_id=case.project_id,
+        case_id=case.id,
+        spec_hash=content_hash({"action": "delete_case", "case_id": case.id}),
+        action="delete_case",
+        materials=[case.id],
+        expected_effect="delete the case, its derived evidence, case-only artifacts and capsules",
+    )
