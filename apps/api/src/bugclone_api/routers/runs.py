@@ -81,13 +81,12 @@ async def _event_stream(
     last_check = started
     while True:
         async with state.db.session() as session:
-            events = await runs.list_events(session, run_id, after=last_seq, limit=SSE_BATCH)
+            events = [event_out(e) for e in await runs.list_events(session, run_id, after=last_seq, limit=SSE_BATCH)]
             status = (await session.execute(select(Run.status).where(Run.id == run_id))).scalar_one_or_none()
-        for event in events:
-            last_seq = event.seq
-            out = event_out(event)
-            yield {"id": str(event.seq), "event": out.event_type.value, "data": out.model_dump_json()}
-            if event.event_type == RunEventType.RUN_TERMINAL:
+        for out in events:
+            last_seq = out.seq
+            yield {"id": str(out.seq), "event": out.event_type.value, "data": out.model_dump_json()}
+            if out.event_type == RunEventType.RUN_TERMINAL:
                 return
         if status is None:
             return
