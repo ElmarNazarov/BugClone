@@ -60,6 +60,8 @@ def _free_port() -> int:
 def test_serve_command_starts_and_answers_health_checks(tmp_path: Path) -> None:
     home = tmp_path / "serve-home"
     port = _free_port()
+    log_path = tmp_path / "serve.log"
+    log = log_path.open("wb")
     process = subprocess.Popen(
         [
             sys.executable,
@@ -73,7 +75,7 @@ def test_serve_command_starts_and_answers_health_checks(tmp_path: Path) -> None:
             "--home",
             str(home),
         ],
-        stdout=subprocess.PIPE,
+        stdout=log,
         stderr=subprocess.STDOUT,
         env=_clean_env(home),
     )
@@ -82,7 +84,7 @@ def test_serve_command_starts_and_answers_health_checks(tmp_path: Path) -> None:
         ready = None
         while time.monotonic() < deadline:
             if process.poll() is not None:
-                output = process.stdout.read().decode("utf-8", "replace") if process.stdout else ""
+                output = log_path.read_text(encoding="utf-8", errors="replace")
                 pytest.fail(f"serve exited early with {process.returncode}: {output[-500:]}")
             try:
                 ready = httpx.get(f"http://127.0.0.1:{port}/readyz", timeout=2)
@@ -106,5 +108,4 @@ def test_serve_command_starts_and_answers_health_checks(tmp_path: Path) -> None:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait(timeout=10)
-        if process.stdout:
-            process.stdout.close()
+        log.close()
