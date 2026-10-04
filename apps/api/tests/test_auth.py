@@ -112,3 +112,16 @@ async def test_repeated_auth_failures_are_throttled_per_client(make_env, code) -
         throttled = await env.client.get("/api/v1/me", headers=bad)
         assert throttled.status_code == 429
         assert code(throttled) == "QUOTA_EXCEEDED"
+
+
+@pytest.mark.req("FR-47", "TH-15")
+@pytest.mark.security
+def test_symmetric_or_none_oidc_algorithms_are_rejected(tmp_path) -> None:
+    from pydantic import ValidationError
+
+    from bugclone_api.settings import Settings
+
+    for algorithms in (["HS256"], ["none"], ["RS256", "HS512"], []):
+        with pytest.raises(ValidationError):
+            Settings(home=tmp_path, oidc_algorithms=algorithms)
+    assert Settings(home=tmp_path, oidc_algorithms="RS256,ES256").oidc_algorithms == ["RS256", "ES256"]

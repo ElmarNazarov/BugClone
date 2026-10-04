@@ -11,6 +11,10 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEFAULT_API_PORT = 7460
 DEFAULT_WEB_ORIGINS = ["http://127.0.0.1:7461", "http://localhost:7461"]
+# JWKS keys are public keys: only asymmetric JWS algorithms are meaningful (never "none" or HMAC).
+ASYMMETRIC_JWS_ALGORITHMS = frozenset(
+    {"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
+)
 
 
 def _split_csv(value: object) -> object:
@@ -83,6 +87,16 @@ class Settings(BaseSettings):
     @classmethod
     def _csv(cls, value: object) -> object:
         return _split_csv(value)
+
+    @field_validator("oidc_algorithms", mode="after")
+    @classmethod
+    def _asymmetric_only(cls, value: list[str]) -> list[str]:
+        rejected = sorted(set(value) - ASYMMETRIC_JWS_ALGORITHMS)
+        if rejected:
+            raise ValueError(f"unsupported OIDC algorithms {rejected}; use asymmetric JWS algorithms only")
+        if not value:
+            raise ValueError("at least one OIDC algorithm is required")
+        return value
 
     @field_validator("home", mode="after")
     @classmethod

@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import OutboxMessage
@@ -161,8 +161,6 @@ async def mark_failed(
 
 
 async def pending_count(session: AsyncSession) -> int:
-    from sqlalchemy import func
-
     return int(
         (
             await session.execute(
