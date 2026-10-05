@@ -1,0 +1,51 @@
+[
+  {
+    "id": "overshipment-trigger",
+    "scope_table": "public.orders",
+    "quantifier": "exists",
+    "description": "an open order with fewer than 6 units left to ship",
+    "predicate": {
+      "kind": "and",
+      "args": [
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "col",
+            "table": "public.orders",
+            "column": "status"
+          },
+          "op": "eq",
+          "right": {
+            "kind": "lit",
+            "value": "open"
+          }
+        },
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "arith",
+            "op": "sub",
+            "left": {
+              "kind": "col",
+              "table": "public.orders",
+              "column": "ordered_quantity"
+            },
+            "right": {
+              "kind": "agg",
+              "fn": "sum",
+              "table": "public.shipments",
+              "column": "quantity",
+              "via_fk": "shipments_order_id_fkey"
+            }
+          },
+          "op": "lt",
+          "right": {
+            "kind": "lit",
+            "value": 6
+          }
+        }
+      ]
+    },
+    "negate": false
+  }
+]
