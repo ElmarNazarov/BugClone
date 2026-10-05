@@ -1,0 +1,25 @@
+[project]
+name = "bugclone-adapter-sdk"
+version = "0.9.0"
+description = "BugClone AdapterProtocol v1: lifecycle driver, bugclone.app.yaml format, entry-point registry, contract kit and plugin trust checks"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "bugclone-domain",
+  "pydantic>=2.9,<3",
+  "pyyaml>=6.0",
+  "packaging>=24.0",
+]
+
+[project.scripts]
+bugclone-export-app-schema = "bugclone_adapter_sdk.schema_export:main"
+
+[tool.uv.sources]
+bugclone-domain = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugclone_adapter_sdk"]
