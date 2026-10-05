@@ -1,0 +1,62 @@
+# UI variant of the over-shipment oracle: the order page must never show "Shipped N / Ordered 15"
+# with N > 15. Requires the browser runner (Playwright Chromium).
+schema_version: bugclone.oracle.v1
+oracle_id: overshipment-ui
+description: >-
+  Ship 6 more units of order 1042, then open /ui/orders/1042. The shipment summary must show a
+  shipped quantity that does not exceed the ordered quantity (15).
+requests:
+  get_order:
+    method: GET
+    service: api
+    path: /orders/{order_id}
+    operation_id: get_order
+  ship_order:
+    method: POST
+    service: api
+    path: /orders/{order_id}/ship
+    operation_id: ship_order
+    body:
+      quantity: 6
+variables:
+  order_id: 1042
+preconditions:
+  - id: order-is-open
+    kind: json_field
+    request: get_order
+    path: $.status
+    equals: open
+actions:
+  - kind: http
+    request: ship_order
+observe:
+  - kind: ui
+    service: api
+    browser: chromium
+    steps:
+      - action: goto
+        url: /ui/orders/1042
+      - action: expect_visible
+        target:
+          testid: shipment-summary
+      - action: screenshot
+expected:
+  - id: api-shipped-within-ordered
+    kind: compare
+    left: response.get_order.shipped
+    operator: le
+    right: response.get_order.ordered
+  - id: ui-summary-within-ordered
+    kind: ui_text
+    description: the visible summary never shows more shipped than ordered
+    target:
+      testid: shipment-summary
+    regex: "^Shipped ([0-9]|1[0-5]) / Ordered 15$"
+reference_failure:
+  category: ui_state
+  predicate: shipped > ordered (UI shows "Shipped 18 / Ordered 15")
+  operation_id: ship_order
+  failed_check_ids: [api-shipped-within-ordered, ui-summary-within-ordered]
+negative_control:
+  fixture_ref: generated:negative
+repetitions: 3

@@ -1,0 +1,66 @@
+# Approved oracle for the planted over-shipment defect (BugClone OracleSpec v1).
+# Shipping an open order must never make the cumulative shipped quantity exceed the ordered quantity.
+schema_version: bugclone.oracle.v1
+oracle_id: overshipment
+description: >-
+  Ship 6 more units of open order 1042 (ordered 15, already shipped 12). The cumulative shipped
+  quantity must stay <= the ordered quantity, both in the API representation and in the database.
+requests:
+  get_order:
+    method: GET
+    service: api
+    path: /orders/{order_id}
+    operation_id: get_order
+  ship_order:
+    method: POST
+    service: api
+    path: /orders/{order_id}/ship
+    operation_id: ship_order
+    body:
+      quantity: 6
+sql_observations:
+  order_totals:
+    service: db
+    sql: >-
+      SELECT o.id, o.ordered_quantity AS ordered, COALESCE(SUM(s.quantity), 0)::int AS shipped
+      FROM orders o LEFT JOIN shipments s ON s.order_id = o.id
+      WHERE o.id = 1042 GROUP BY o.id, o.ordered_quantity
+variables:
+  order_id: 1042
+preconditions:
+  - id: order-exists
+    kind: http_status
+    request: get_order
+    equals: 200
+  - id: order-is-open
+    kind: json_field
+    request: get_order
+    path: $.status
+    equals: open
+actions:
+  - kind: http
+    request: ship_order
+expected:
+  - id: api-shipped-within-ordered
+    kind: compare
+    description: API shows shipped <= ordered
+    left: response.get_order.shipped
+    operator: le
+    right: response.get_order.ordered
+  - id: db-shipped-within-ordered
+    kind: compare
+    description: database shipments sum <= ordered quantity
+    left: sql.order_totals.$[0].shipped
+    operator: le
+    right: sql.order_totals.$[0].ordered
+reference_failure:
+  category: invariant_violation
+  predicate: shipped > ordered
+  operation_id: ship_order
+  failed_check_ids: [api-shipped-within-ordered, db-shipped-within-ordered]
+negative_control:
+  fixture_ref: generated:negative
+  description: same schema, no open order with fewer than 6 units remaining
+repetitions: 3
+normalization:
+  patterns: [timestamp]

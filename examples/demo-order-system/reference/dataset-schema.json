@@ -1,0 +1,372 @@
+{
+  "schema_version": "bugclone.dataset-schema.v1",
+  "engine": "postgresql",
+  "tables": [
+    {
+      "name": "public.customers",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "contact_email",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": true
+        },
+        {
+          "name": "region",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "created_at",
+          "type": {
+            "kind": "date",
+            "db_type": "date"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [
+        {
+          "name": "customers_contact_email_key",
+          "columns": [
+            "contact_email"
+          ]
+        }
+      ],
+      "foreign_keys": [],
+      "checks": [
+        {
+          "name": "customers_region_check",
+          "expression": "region IN ('north', 'south', 'east', 'west')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.customers",
+              "column": "region"
+            },
+            "values": [
+              "north",
+              "south",
+              "east",
+              "west"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.products",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "sku",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "unit_price",
+          "type": {
+            "kind": "numeric",
+            "db_type": "numeric(10,2)",
+            "precision": 10,
+            "scale": 2
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [
+        {
+          "name": "products_sku_key",
+          "columns": [
+            "sku"
+          ]
+        }
+      ],
+      "foreign_keys": [],
+      "checks": [
+        {
+          "name": "products_unit_price_check",
+          "expression": "unit_price > 0",
+          "predicate": null,
+          "supported": false
+        }
+      ]
+    },
+    {
+      "name": "public.orders",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "identity",
+          "sensitive": false
+        },
+        {
+          "name": "customer_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "product_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "ordered_quantity",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "status",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "placed_at",
+          "type": {
+            "kind": "date",
+            "db_type": "date"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "orders_customer_id_fkey",
+          "columns": [
+            "customer_id"
+          ],
+          "ref_table": "public.customers",
+          "ref_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "orders_product_id_fkey",
+          "columns": [
+            "product_id"
+          ],
+          "ref_table": "public.products",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "orders_ordered_quantity_check",
+          "expression": "ordered_quantity > 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.orders",
+              "column": "ordered_quantity"
+            },
+            "op": "gt",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        },
+        {
+          "name": "orders_status_check",
+          "expression": "status IN ('open', 'fulfilled', 'cancelled')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.orders",
+              "column": "status"
+            },
+            "values": [
+              "open",
+              "fulfilled",
+              "cancelled"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.shipments",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "identity",
+          "sensitive": false
+        },
+        {
+          "name": "order_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "quantity",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "shipped_at",
+          "type": {
+            "kind": "timestamptz",
+            "db_type": "timestamp with time zone"
+          },
+          "nullable": false,
+          "default": "expression",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "shipments_order_id_fkey",
+          "columns": [
+            "order_id"
+          ],
+          "ref_table": "public.orders",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "shipments_quantity_check",
+          "expression": "quantity > 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.shipments",
+              "column": "quantity"
+            },
+            "op": "gt",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        }
+      ]
+    }
+  ],
+  "unsupported": []
+}

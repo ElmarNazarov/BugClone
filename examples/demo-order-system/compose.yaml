@@ -1,0 +1,47 @@
+# Manual local run of the Demo Order System (fictional data).
+#
+#   export DEMO_DB_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(16))')"
+#   docker compose up --build
+#   open http://127.0.0.1:18080/ui/orders/1042
+#
+# The database is seeded with schema.sql and the generated reference fixture on first start.
+# BugClone itself never runs this file: it launches the services described in bugclone.app.yaml
+# on an isolated sandbox network without published ports or host mounts.
+name: demo-order-system
+
+services:
+  db:
+    image: postgres:17.5-alpine
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD to a random local-only value}
+    volumes:
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./reference/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "orders", "-d", "orders"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: .
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: orders
+      DB_USER: orders
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD to a random local-only value}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18080:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
