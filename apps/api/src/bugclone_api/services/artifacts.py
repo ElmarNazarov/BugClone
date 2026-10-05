@@ -1,0 +1,360 @@
+"""Artifact metadata + two-phase upload (§5.6, FR-03/04/05, TH-05/06/07).
+
+Upload: the request body is spooled (size-limited, hashed) into ``{home}/tmp``, validated
+(``bugclone_media``), written to the store's quarantine, privacy-scanned (``bugclone_privacy``) and
+published. Raw uploads are always ``PROJECT_RESTRICTED``. Duplicates within project + classification are
+stored once. Without a validator the artifact stays ``QUARANTINED`` and an ``artifact.validate`` outbox
+message asks a worker to finish the job.
+"""
+
+from __future__ import annotations
+
+import contextlib
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from bugclone_api.db.models import Artifact, Project
+from bugclone_api.errors import PayloadTooLargeError, UnsupportedMediaError
+from bugclone_api.ports import ArtifactStorePort, Ports, ScanOutcome, ValidationOutcome, iter_file
+from bugclone_api.principal import AuthPrincipal
+from bugclone_api.services import access, outbox
+from bugclone_api.services._common import sanitize_text, utcnow
+from bugclone_domain.enums import ArtifactRole, ArtifactStatus, DataClassification
+from bugclone_domain.errors import (
+    BackendUnavailableError,
+    IntegrityError,
+    InvalidStateTransition,
+    NotFoundError,
+    ValidationFailedError,
+)
+from bugclone_domain.models.policy import ProjectPolicy, UploadLimits
+from bugclone_domain.protocols import ArtifactRef, ScanReceipt
+
+LIVE_STATUSES = frozenset({ArtifactStatus.QUARANTINED, ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED})
+READABLE_STATUSES = frozenset({ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED})
+
+
+@dataclass(frozen=True)
+class SpooledUpload:
+    path: Path
+    sha256: str
+    size: int
+    filename: str | None
+
+
+@dataclass(frozen=True)
+class IngestResult:
+    artifact: Artifact
+    created: bool
+    pending_validation: bool
+
+
+def require_store(ports: Ports) -> ArtifactStorePort:
+    if ports.store is None:
+        raise BackendUnavailableError(
+            "artifact store is not available",
+            details={"remediation": "install bugclone-artifacts and configure BUGCLONE_ARTIFACT_BACKEND"},
+        )
+    return ports.store
+
+
+def retention_for(policy: ProjectPolicy, classification: DataClassification, now: datetime) -> datetime | None:
+    if classification in (DataClassification.PROJECT_RESTRICTED, DataClassification.SECRET_REF):
+        return now + timedelta(days=policy.retention.restricted_days)
+    if classification == DataClassification.PROJECT_SANITIZED:
+        return now + timedelta(days=policy.retention.sanitized_days)
+    return None
+
+
+def to_ref(artifact: Artifact) -> ArtifactRef:
+    return ArtifactRef(
+        artifact_id=artifact.store_artifact_id,
+        project_id=artifact.project_id,
+        sha256=artifact.sha256,
+        bytes=artifact.bytes,
+        media_type=artifact.media_type,
+        classification=artifact.classification,
+        status=artifact.status.value,
+        storage_key=artifact.storage_key,
+        role=artifact.role,
+    )
+
+
+def effective_upload_limits(policy: ProjectPolicy, hard_cap_mib: int) -> UploadLimits:
+    """Project policy limits, never above the operator hard cap (``BUGCLONE_MAX_UPLOAD_MIB``)."""
+    limits = policy.uploads
+    if limits.max_file_mib > hard_cap_mib:
+        limits = limits.model_copy(update={"max_file_mib": hard_cap_mib})
+    return limits
+
+
+def _scan_dict(scan: ScanOutcome, *, truncated: bool) -> dict[str, Any]:
+    return {
+        "findings_count": scan.findings_count,
+        "finding_kinds": list(scan.finding_kinds),
+        "blocked_external": bool(scan.blocked or not scan.scanned),
+        "truncated": truncated,
+        "notes": list(scan.notes),
+        "scanned": scan.scanned,
+    }
+
+
+def _raise_rejection(outcome: ValidationOutcome) -> None:
+    reason = sanitize_text(outcome.reason or "upload rejected by validator", max_len=300)
+    details = {"reason": reason, "media_type": outcome.media_type, "status": ArtifactStatus.REJECTED.value}
+    if outcome.code == "too_large":
+        raise PayloadTooLargeError(f"upload rejected: {reason}", details=details)
+    if outcome.code == "unsupported_media":
+        raise UnsupportedMediaError(f"upload rejected: {reason}", details=details)
+    raise ValidationFailedError(f"upload rejected: {reason}", details=details)
+
+
+async def find_duplicate(
+    session: AsyncSession, project_id: str, sha256: str, classification: DataClassification
+) -> Artifact | None:
+    return (
+        await session.execute(
+            select(Artifact).where(
+                Artifact.project_id == project_id,
+                Artifact.sha256 == sha256,
+                Artifact.classification == classification,
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def ingest_upload(
+    session: AsyncSession,
+    *,
+    ports: Ports,
+    project: Project,
+    uploader_id: str,
+    upload: SpooledUpload,
+    declared_media_type: str | None,
+    role: ArtifactRole,
+    limits: UploadLimits,
+) -> IngestResult:
+    """Validate -> quarantine -> scan -> publish one spooled upload (raises typed errors on rejection)."""
+    store = require_store(ports)
+    max_bytes = limits.max_file_mib * 1024 * 1024
+    if upload.size > max_bytes:
+        raise PayloadTooLargeError(
+            "upload exceeds the per-file limit", details={"limit_bytes": max_bytes, "size_bytes": upload.size}
+        )
+    if upload.size == 0:
+        raise ValidationFailedError("empty upload", details={"reason": "file is empty"})
+    classification = DataClassification.PROJECT_RESTRICTED
+    existing = await find_duplicate(session, project.id, upload.sha256, classification)
+    if existing is not None and existing.status in LIVE_STATUSES:
+        return IngestResult(existing, created=False, pending_validation=existing.status == ArtifactStatus.QUARANTINED)
+
+    outcome: ValidationOutcome | None = None
+    if ports.validate_upload is not None:
+        outcome = await ports.validate_upload(upload.path, declared_media_type, role, limits)
+        if not outcome.ok:
+            _raise_rejection(outcome)
+        media_type = outcome.media_type
+    else:
+        media_type = (declared_media_type or "application/octet-stream")[:200]
+
+    ref = await store.put_quarantined(project.id, iter_file(upload.path), media_type, max_bytes)
+    try:
+        if ref.sha256 != upload.sha256 or ref.bytes != upload.size:
+            raise IntegrityError("stored content does not match the received upload")
+        if outcome is not None:
+            if ports.scan_content is not None:
+                scan = await ports.scan_content(upload.path, media_type)
+            else:
+                scan = ScanOutcome(
+                    scanned=False, blocked=True, notes=["privacy scanner unavailable; external use denied"]
+                )
+            receipt = ScanReceipt(
+                artifact_id=ref.artifact_id,
+                passed=True,
+                classification=classification,
+                findings=[{"kind": kind} for kind in scan.finding_kinds],
+                notes=list(scan.notes),
+            )
+            ref = await store.publish(ref.artifact_id, receipt)
+            status = ArtifactStatus.VALIDATED
+        else:
+            scan = ScanOutcome(
+                scanned=False, blocked=True, notes=["awaiting validation: upload validator not installed"]
+            )
+            status = ArtifactStatus.QUARANTINED
+
+        now = utcnow()
+        policy = ProjectPolicy.model_validate(project.policy)
+        values: dict[str, Any] = {
+            "sha256": upload.sha256,
+            "media_type": media_type,
+            "bytes": upload.size,
+            "storage_key": ref.storage_key,
+            "store_artifact_id": ref.artifact_id,
+            "classification": classification,
+            "status": status,
+            "role": role,
+            "uploader_id": uploader_id,
+            "original_name": sanitize_text(Path(upload.filename).name, max_len=255) if upload.filename else None,
+            "scan": _scan_dict(scan, truncated=bool(outcome.truncated) if outcome else False),
+            "validation": {
+                "validated": outcome is not None,
+                "metadata": outcome.metadata if outcome else {},
+                "declared_media_type": declared_media_type,
+            },
+            "reject_reason": None,
+            "retention_at": retention_for(policy, classification, now),
+        }
+        if existing is not None:
+            for key, value in values.items():
+                setattr(existing, key, value)
+            artifact = existing
+        else:
+            artifact = Artifact(id=ref.artifact_id, project_id=project.id, **values)
+            session.add(artifact)
+        await session.flush()
+    except BaseException:
+        with contextlib.suppress(Exception):
+            await store.delete(ref)
+        raise
+    if status == ArtifactStatus.QUARANTINED:
+        await outbox.add(
+            session,
+            event_type="artifact.validate",
+            aggregate_type="artifact",
+            aggregate_id=artifact.id,
+            dedup_key=f"artifact.validate:{artifact.id}:{artifact.store_artifact_id}",
+            project_id=project.id,
+            payload={"artifact_id": artifact.id, "role": role.value},
+        )
+    return IngestResult(artifact, created=True, pending_validation=status == ArtifactStatus.QUARANTINED)
+
+
+async def complete_validation(
+    session: AsyncSession,
+    *,
+    ports: Ports,
+    artifact_id: str,
+    outcome: ValidationOutcome,
+    scan: ScanOutcome | None,
+) -> Artifact:
+    """Worker-side completion of a QUARANTINED artifact: publish (VALIDATED) or reject (bytes removed)."""
+    store = require_store(ports)
+    artifact = await session.get(Artifact, artifact_id, populate_existing=True)
+    if artifact is None:
+        raise NotFoundError("artifact not found")
+    if artifact.status != ArtifactStatus.QUARANTINED:
+        raise InvalidStateTransition(
+            f"artifact is {artifact.status}; only QUARANTINED artifacts can be validated",
+            details={"artifact_id": artifact_id},
+        )
+    if not outcome.ok:
+        with contextlib.suppress(Exception):
+            await store.delete(to_ref(artifact))
+        artifact.status = ArtifactStatus.REJECTED
+        artifact.reject_reason = sanitize_text(outcome.reason or "rejected by validator", max_len=500)
+        artifact.validation = {"validated": True, "metadata": outcome.metadata, "rejected": True}
+        await session.flush()
+        return artifact
+    effective_scan = scan or ScanOutcome(scanned=False, blocked=True, notes=["not scanned"])
+    receipt = ScanReceipt(
+        artifact_id=artifact.store_artifact_id,
+        passed=True,
+        classification=artifact.classification,
+        findings=[{"kind": kind} for kind in effective_scan.finding_kinds],
+        notes=list(effective_scan.notes),
+    )
+    ref = await store.publish(artifact.store_artifact_id, receipt)
+    artifact.storage_key = ref.storage_key
+    artifact.media_type = outcome.media_type
+    artifact.status = ArtifactStatus.VALIDATED
+    artifact.scan = _scan_dict(effective_scan, truncated=outcome.truncated)
+    artifact.validation = {"validated": True, "metadata": outcome.metadata}
+    await session.flush()
+    return artifact
+
+
+async def store_internal(
+    session: AsyncSession,
+    *,
+    ports: Ports,
+    project_id: str,
+    data: bytes,
+    media_type: str,
+    classification: DataClassification,
+    role: ArtifactRole,
+    created_by: str,
+    original_name: str | None = None,
+) -> Artifact:
+    """Store a trusted internal output (reports, receipts, capsules, audit exports) as PUBLISHED."""
+    store = require_store(ports)
+    project = await session.get(Project, project_id)
+    if project is None:
+        raise NotFoundError("project not found")
+    ref = await store.put_bytes(project_id, data, media_type, classification)
+    existing = await find_duplicate(session, project_id, ref.sha256, classification)
+    if existing is not None and existing.status in LIVE_STATUSES:
+        return existing
+    now = utcnow()
+    values: dict[str, Any] = {
+        "sha256": ref.sha256,
+        "media_type": media_type[:200],
+        "bytes": ref.bytes,
+        "storage_key": ref.storage_key,
+        "store_artifact_id": ref.artifact_id,
+        "classification": classification,
+        "status": ArtifactStatus.PUBLISHED,
+        "role": role,
+        "uploader_id": created_by,
+        "original_name": original_name,
+        "scan": {
+            "findings_count": 0,
+            "finding_kinds": [],
+            "blocked_external": classification != DataClassification.PUBLIC_FIXTURE,
+            "truncated": False,
+            "notes": ["internal output"],
+            "scanned": False,
+        },
+        "validation": {"validated": True, "internal": True},
+        "reject_reason": None,
+        "retention_at": retention_for(ProjectPolicy.model_validate(project.policy), classification, now),
+    }
+    if existing is not None:
+        for key, value in values.items():
+            setattr(existing, key, value)
+        artifact = existing
+    else:
+        artifact = Artifact(id=ref.artifact_id, project_id=project_id, **values)
+        session.add(artifact)
+    await session.flush()
+    return artifact
+
+
+async def get_for_principal(
+    session: AsyncSession, artifact_id: str, principal: AuthPrincipal, *, content: bool = False
+) -> Artifact:
+    """Artifact visible to ``principal`` (404 across projects; restricted content needs restricted-read)."""
+    artifact, _access = await access.require_artifact(session, principal, artifact_id, content=content)
+    if content and artifact.status not in READABLE_STATUSES:
+        raise InvalidStateTransition(
+            f"artifact is {artifact.status}; content is not available", details={"status": artifact.status.value}
+        )
+    return artifact
+
+
+async def mark_deleted(session: AsyncSession, artifact: Artifact, *, ports: Ports) -> bool:
+    """Remove bytes from the store (if configured) and mark metadata DELETED. Returns True if bytes removed."""
+    removed = False
+    if ports.store is not None and artifact.status != ArtifactStatus.DELETED:
+        try:
+            removed = await ports.store.delete(to_ref(artifact))
+        except Exception:  # deletion failures are reported, metadata still marks the intent
+            removed = False
+    artifact.status = ArtifactStatus.DELETED
+    await session.flush()
+    return removed
