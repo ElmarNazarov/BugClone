@@ -1,0 +1,58 @@
+# BugClone app manifest (schema: packages/adapter-sdk/schemas/bugclone.app.schema.json).
+schema_version: bugclone.app-manifest.v1
+name: demo-api
+description: Fictional invoicing API (Node.js Express + PostgreSQL, API only). All data is synthetic.
+adapter: node-express-postgres
+services:
+  - name: db
+    role: target_database
+    image: postgres:17.5-alpine
+    internal_port: 5432
+    health:
+      kind: pg_ready
+    env:
+      POSTGRES_DB: invoices
+      POSTGRES_USER: invoices
+    env_keys: [POSTGRES_PASSWORD]
+  - name: api
+    role: backend
+    build:
+      context: .
+      dockerfile: Dockerfile
+    internal_port: 3000
+    health:
+      kind: http_ready
+      path: /healthz
+    env:
+      PORT: "3000"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: invoices
+      DB_USER: invoices
+    env_keys: [POSTGRES_PASSWORD]
+    depends_on: [db]
+database:
+  service: db
+  engine: postgresql
+  schema: schema.sql
+  name: invoices
+  user: invoices
+api_service: api
+openapi: openapi.json
+openapi_served_path: /openapi.json
+reference:
+  generator: reference/generate.py
+  seed: 20260418
+  dataset_schema: reference/dataset-schema.json
+  fixture: reference/fixture.json
+  seed_sql: reference/seed.sql
+  trigger: reference/trigger.json
+  rows: 1081
+oracles:
+  - oracle.yaml
+patches:
+  - patches/fix-null-discount.patch
+runtime:
+  cpu_cores: 2
+  memory_mib: 1024
+  ttl_seconds: 1800

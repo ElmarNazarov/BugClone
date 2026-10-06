@@ -1,0 +1,20 @@
+{
+  "name": "demo-api",
+  "version": "1.0.0",
+  "description": "Fictional invoicing API (Express + PostgreSQL) used to demonstrate BugClone",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "pg": "8.23.1"
+  }
+}
