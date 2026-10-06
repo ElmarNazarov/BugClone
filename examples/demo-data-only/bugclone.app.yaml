@@ -1,0 +1,58 @@
+# BugClone app manifest (schema: packages/adapter-sdk/schemas/bugclone.app.schema.json).
+schema_version: bugclone.app-manifest.v1
+name: demo-data-only
+description: >-
+  Fictional sales-reporting database with a Python report tool; no API or UI. The oracle is an
+  approved pytest/command check run inside the report container. All data is synthetic.
+adapter: compose-generic
+services:
+  - name: db
+    role: target_database
+    image: postgres:17.5-alpine
+    internal_port: 5432
+    health:
+      kind: pg_ready
+    env:
+      POSTGRES_DB: sales
+      POSTGRES_USER: sales
+    env_keys: [POSTGRES_PASSWORD]
+  - name: report
+    role: worker
+    description: Report tool container; idles (`python -m revenue_report wait`) until oracle commands run.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    health:
+      kind: command
+      argv: [python, -m, revenue_report, ping]
+    env:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: sales
+      DB_USER: sales
+    env_keys: [POSTGRES_PASSWORD]
+    depends_on: [db]
+database:
+  service: db
+  engine: postgresql
+  schema: schema.sql
+  name: sales
+  user: sales
+reference:
+  generator: reference/generate.py
+  seed: 20260419
+  dataset_schema: reference/dataset-schema.json
+  fixture: reference/fixture.json
+  seed_sql: reference/seed.sql
+  trigger: reference/trigger.json
+  rows: 1013
+oracles:
+  - oracle.yaml
+patches:
+  - patches/fix-split-payment-double-count.patch
+runtime:
+  cpu_cores: 2
+  memory_mib: 1024
+  ttl_seconds: 1800
+notes:
+  - No OpenAPI document because this demo has no HTTP interface.
