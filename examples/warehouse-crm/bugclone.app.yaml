@@ -1,0 +1,89 @@
+# BugClone app manifest (schema: packages/adapter-sdk/schemas/bugclone.app.schema.json).
+schema_version: bugclone.app-manifest.v1
+name: warehouse-crm
+description: >-
+  Fictional warehouse CRM (spec §21.2): orders, two-step stock allocation, shipments and carrier
+  events behind bearer-token auth with roles buyer / warehouse_operator / test_admin. All data and
+  accounts are synthetic; test tokens are minted at seed time.
+adapter: fastapi-postgres
+services:
+  - name: db
+    role: target_database
+    image: postgres:17.5-alpine
+    internal_port: 5432
+    health:
+      kind: pg_ready
+    env:
+      POSTGRES_DB: crm
+      POSTGRES_USER: crm
+    env_keys: [POSTGRES_PASSWORD]
+  - name: api
+    role: backend
+    build:
+      context: .
+      dockerfile: Dockerfile
+    internal_port: 8000
+    health:
+      kind: http_ready
+      path: /healthz
+    env:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: crm
+      DB_USER: crm
+      APP_TEST_MODE: "1"
+    env_keys: [POSTGRES_PASSWORD]
+    depends_on: [db]
+database:
+  service: db
+  engine: postgresql
+  schema: schema.sql
+  name: crm
+  user: crm
+api_service: api
+openapi: openapi.json
+openapi_served_path: /openapi.json
+roles: [buyer, warehouse_operator, test_admin]
+synthetic_accounts:
+  - id: buyer-01
+    role: buyer
+    display_name: Fictional Buyer 01
+  - id: buyer-02
+    role: buyer
+    display_name: Fictional Buyer 02
+  - id: operator-01
+    role: warehouse_operator
+    display_name: Fictional Operator 01
+  - id: operator-02
+    role: warehouse_operator
+    display_name: Fictional Operator 02
+  - id: test-admin-01
+    role: test_admin
+    display_name: Fictional Test Admin
+auth:
+  scheme: bearer
+  header: Authorization
+  issue_command:
+    service: api
+    argv: [python, -m, app.issue_tokens, buyer-01, buyer-02, operator-01, operator-02, test-admin-01]
+    output: json_account_token_map
+    timeout_s: 60
+reference:
+  generator: reference/generate.py
+  seed: 20260420
+  dataset_schema: reference/dataset-schema.json
+  fixture: reference/fixture.json
+  seed_sql: reference/seed.sql
+  trigger: reference/trigger.json
+  rows: 942
+oracles:
+  - oracle.yaml
+  - oracles/duplicate-shipment-event.yaml
+invariants: invariants.yaml
+patches:
+  - patches/fix-allocation-overcommit.patch
+  - patches/fix-idempotent-shipment-event.patch
+runtime:
+  cpu_cores: 2
+  memory_mib: 2048
+  ttl_seconds: 1800

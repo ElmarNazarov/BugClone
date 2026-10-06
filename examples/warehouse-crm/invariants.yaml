@@ -1,0 +1,75 @@
+# Approved business invariants for autonomous discovery (InvariantSpec list, spec §21.2/§21.6).
+- invariant_id: allocation-lte-order-v1
+  version: 1
+  provenance: USER_APPROVED
+  review_status: APPROVED
+  scope: store
+  description: An order's confirmed allocations never exceed the ordered quantity.
+  store_predicates:
+    - id: allocation-lte-order
+      scope_table: public.sales_orders
+      quantifier: forall
+      description: allocated_quantity <= order_quantity
+      predicate:
+        kind: cmp
+        left: {kind: col, table: public.sales_orders, column: allocated_quantity}
+        op: le
+        right: {kind: col, table: public.sales_orders, column: order_quantity}
+  severity: high
+  negative_control_recipe: confirm a single reservation that fits within the order quantity
+- invariant_id: shipped-lte-order-v1
+  version: 1
+  provenance: USER_APPROVED
+  review_status: APPROVED
+  scope: store
+  description: Delivered quantity never exceeds the ordered quantity.
+  store_predicates:
+    - id: shipped-lte-order
+      scope_table: public.sales_orders
+      quantifier: forall
+      description: shipped_quantity <= order_quantity
+      predicate:
+        kind: cmp
+        left: {kind: col, table: public.sales_orders, column: shipped_quantity}
+        op: le
+        right: {kind: col, table: public.sales_orders, column: order_quantity}
+  severity: high
+- invariant_id: shipment-idempotency-v1
+  version: 1
+  provenance: VERSIONED_CONTRACT
+  review_status: APPROVED
+  scope: event
+  description: >-
+    The carrier contract says events are delivered at least once and carry a stable event id; an
+    event id is applied at most once.
+  store_predicates:
+    - id: shipment-event-applied-once
+      scope_table: public.shipment_events
+      quantifier: forall
+      description: event_id is unique among applied shipment events
+      predicate:
+        kind: unique
+        table: public.shipment_events
+        columns: [event_id]
+  severity: high
+  negative_control_recipe: send each carrier event exactly once
+- invariant_id: buyer-cannot-allocate-v1
+  version: 1
+  provenance: USER_APPROVED
+  review_status: APPROVED
+  scope: api
+  description: Buyers may not reserve stock; the API must deny it with 403 (expected behaviour, DT-03).
+  observation_requests:
+    buyer_reserve:
+      method: POST
+      service: api
+      path: /orders/3015/allocations
+      operation_id: reserve_allocation
+      actor: buyer-01
+      body: {warehouse_id: 1, quantity: 1}
+  checks:
+    - id: buyer-reserve-denied
+      kind: http_status
+      request: buyer_reserve
+      equals: 403
+  severity: medium
