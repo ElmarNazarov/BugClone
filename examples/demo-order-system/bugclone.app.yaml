@@ -1,0 +1,64 @@
+# BugClone app manifest (schema: packages/adapter-sdk/schemas/bugclone.app.schema.json).
+schema_version: bugclone.app-manifest.v1
+name: demo-order-system
+description: >-
+  Fictional order and shipment service: FastAPI JSON API, server-rendered HTML UI
+  (/ui/orders/{id}, data-testid hooks) and PostgreSQL. All data is synthetic.
+adapter: fastapi-postgres
+services:
+  - name: db
+    role: target_database
+    image: postgres:17.5-alpine
+    internal_port: 5432
+    health:
+      kind: pg_ready
+    env:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+    env_keys: [POSTGRES_PASSWORD]
+  - name: api
+    role: backend
+    description: JSON API and HTML UI
+    build:
+      context: .
+      dockerfile: Dockerfile
+    internal_port: 8000
+    health:
+      kind: http_ready
+      path: /healthz
+    env:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: orders
+      DB_USER: orders
+    env_keys: [POSTGRES_PASSWORD]
+    depends_on: [db]
+database:
+  service: db
+  engine: postgresql
+  schema: schema.sql
+  name: orders
+  user: orders
+api_service: api
+ui_service: api
+openapi: openapi.json
+openapi_served_path: /openapi.json
+reference:
+  generator: reference/generate.py
+  seed: 20260417
+  dataset_schema: reference/dataset-schema.json
+  fixture: reference/fixture.json
+  seed_sql: reference/seed.sql
+  trigger: reference/trigger.json
+  rows: 1054
+oracles:
+  - oracle.yaml
+  - oracles/overshipment-ui.yaml
+patches:
+  - patches/fix-overshipment.patch
+runtime:
+  cpu_cores: 2
+  memory_mib: 2048
+  ttl_seconds: 1800
+notes:
+  - The UI is served by the api service (ui_service = api).

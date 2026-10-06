@@ -1,0 +1,17 @@
+[
+  {
+    "id": "null-discount-trigger",
+    "scope_table": "public.invoice_lines",
+    "quantifier": "exists",
+    "description": "an invoice line whose discount is NULL (no discount recorded)",
+    "predicate": {
+      "kind": "is_null",
+      "expr": {
+        "kind": "col",
+        "table": "public.invoice_lines",
+        "column": "discount_cents"
+      }
+    },
+    "negate": false
+  }
+]

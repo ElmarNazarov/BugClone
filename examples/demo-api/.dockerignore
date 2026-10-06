@@ -1,0 +1,6 @@
+# Only runtime sources, the lock file and the OpenAPI document enter the build context.
+*
+!src/
+!package.json
+!package-lock.json
+!openapi.json

@@ -1,0 +1,830 @@
+{
+  "$defs": {
+    "AuthSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "header": {
+          "default": "Authorization",
+          "pattern": "^[A-Za-z][A-Za-z0-9\\-]{0,63}$",
+          "title": "Header",
+          "type": "string"
+        },
+        "issue_command": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenIssueCommand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scheme": {
+          "default": "none",
+          "enum": [
+            "none",
+            "bearer"
+          ],
+          "title": "Scheme",
+          "type": "string"
+        }
+      },
+      "title": "AuthSpec",
+      "type": "object"
+    },
+    "HealthcheckKind": {
+      "enum": [
+        "pg_ready",
+        "mysql_ready",
+        "mongo_ready",
+        "redis_ready",
+        "http_ready",
+        "tcp_ready",
+        "command",
+        "none"
+      ],
+      "title": "HealthcheckKind",
+      "type": "string"
+    },
+    "ManifestBuild": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "default": ".",
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Context",
+          "type": "string"
+        },
+        "dockerfile": {
+          "default": "Dockerfile",
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Dockerfile",
+          "type": "string"
+        }
+      },
+      "title": "ManifestBuild",
+      "type": "object"
+    },
+    "ManifestDatabase": {
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "default": "postgresql",
+          "enum": [
+            "postgresql",
+            "mysql",
+            "sqlite",
+            "mongodb"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "schema": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Schema DDL inside the snapshot",
+          "title": "Schema"
+        },
+        "service": {
+          "pattern": "^[a-z][a-z0-9-]{0,30}$",
+          "title": "Service",
+          "type": "string"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "User"
+        }
+      },
+      "required": [
+        "service"
+      ],
+      "title": "ManifestDatabase",
+      "type": "object"
+    },
+    "ManifestHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "argv": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "argv for kind=command (never a shell string)",
+          "title": "Argv"
+        },
+        "interval_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 60,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interval S"
+        },
+        "kind": {
+          "$ref": "#/$defs/HealthcheckKind",
+          "default": "http_ready"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "HTTP path for http_ready (default /healthz)",
+          "title": "Path"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Defaults to the service internal_port",
+          "title": "Port"
+        },
+        "retries": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retries"
+        },
+        "timeout_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1800,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout S"
+        }
+      },
+      "title": "ManifestHealth",
+      "type": "object"
+    },
+    "ManifestService": {
+      "additionalProperties": false,
+      "properties": {
+        "build": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ManifestBuild"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "command": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "argv override (never a shell string)",
+          "title": "Command"
+        },
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Non-secret literal values only",
+          "title": "Env",
+          "type": "object"
+        },
+        "env_keys": {
+          "description": "Names injected at runtime by the launcher",
+          "items": {
+            "type": "string"
+          },
+          "title": "Env Keys",
+          "type": "array"
+        },
+        "health": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ManifestHealth"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pinned image tag (never 'latest') or digest",
+          "title": "Image"
+        },
+        "internal_port": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Internal Port"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9-]{0,30}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/ServiceRole"
+        },
+        "volumes": {
+          "items": {
+            "$ref": "#/$defs/VolumeSpec"
+          },
+          "title": "Volumes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "role"
+      ],
+      "title": "ManifestService",
+      "type": "object"
+    },
+    "ReferenceDataset": {
+      "additionalProperties": false,
+      "description": "Approved fictional reference dataset shipped with the source (FR-27 baseline).",
+      "properties": {
+        "dataset_schema": {
+          "description": "DatasetSchema JSON (bugclone.dataset-schema.v1)",
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Dataset Schema",
+          "type": "string"
+        },
+        "fixture": {
+          "description": "Fixture JSON (bugclone.fixture.v1)",
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Fixture",
+          "type": "string"
+        },
+        "generator": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Deterministic generator script",
+          "title": "Generator"
+        },
+        "rows": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rows"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        },
+        "seed_sql": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Rendered INSERT script for manual runs",
+          "title": "Seed Sql"
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ScopedPredicate JSON list describing the trigger",
+          "title": "Trigger"
+        }
+      },
+      "required": [
+        "dataset_schema",
+        "fixture"
+      ],
+      "title": "ReferenceDataset",
+      "type": "object"
+    },
+    "RunProfile": {
+      "enum": [
+        "local_trusted",
+        "hardened",
+        "cluster"
+      ],
+      "title": "RunProfile",
+      "type": "string"
+    },
+    "RuntimeSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_egress": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allow Egress",
+          "type": "array"
+        },
+        "cpu_cores": {
+          "default": 4.0,
+          "exclusiveMinimum": 0,
+          "maximum": 64,
+          "title": "Cpu Cores",
+          "type": "number"
+        },
+        "disk_mib": {
+          "default": 20480,
+          "minimum": 256,
+          "title": "Disk Mib",
+          "type": "integer"
+        },
+        "memory_mib": {
+          "default": 8192,
+          "minimum": 128,
+          "title": "Memory Mib",
+          "type": "integer"
+        },
+        "network": {
+          "const": "isolated",
+          "default": "isolated",
+          "title": "Network",
+          "type": "string"
+        },
+        "pids": {
+          "default": 512,
+          "minimum": 16,
+          "title": "Pids",
+          "type": "integer"
+        },
+        "profile": {
+          "$ref": "#/$defs/RunProfile",
+          "default": "local_trusted"
+        },
+        "ttl_seconds": {
+          "default": 3600,
+          "minimum": 30,
+          "title": "Ttl Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "RuntimeSpec",
+      "type": "object"
+    },
+    "ServiceRole": {
+      "enum": [
+        "target_database",
+        "backend",
+        "frontend",
+        "worker",
+        "dependency",
+        "mock",
+        "broker",
+        "cache"
+      ],
+      "title": "ServiceRole",
+      "type": "string"
+    },
+    "SyntheticAccount": {
+      "additionalProperties": false,
+      "properties": {
+        "credential": {
+          "default": "bearer_token",
+          "enum": [
+            "bearer_token",
+            "cookie",
+            "none"
+          ],
+          "title": "Credential",
+          "type": "string"
+        },
+        "display_name": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Display Name"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_\\-]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "role": {
+          "pattern": "^[a-z][a-z0-9_\\-]{0,63}$",
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "role"
+      ],
+      "title": "SyntheticAccount",
+      "type": "object"
+    },
+    "TokenIssueCommand": {
+      "additionalProperties": false,
+      "description": "Trusted seed-time command that mints *test* tokens for the synthetic accounts.\n\nIt runs inside ``service`` after the fixture is loaded and prints a JSON object\n``{\"<account id>\": \"<token>\"}`` on stdout. Tokens are held in memory by the trusted launcher,\ninjected per request for ``actor`` and never stored in specs, logs or capsules.",
+      "properties": {
+        "argv": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        },
+        "output": {
+          "const": "json_account_token_map",
+          "default": "json_account_token_map",
+          "title": "Output",
+          "type": "string"
+        },
+        "service": {
+          "pattern": "^[a-z][a-z0-9-]{0,30}$",
+          "title": "Service",
+          "type": "string"
+        },
+        "timeout_s": {
+          "default": 60,
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "title": "Timeout S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "service",
+        "argv"
+      ],
+      "title": "TokenIssueCommand",
+      "type": "object"
+    },
+    "VolumeSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "ephemeral",
+          "enum": [
+            "ephemeral",
+            "tmpfs"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "mount_path": {
+          "title": "Mount Path",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9-]{0,30}$",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "mount_path"
+      ],
+      "title": "VolumeSpec",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/bugclone.app.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Optional self-description of an application source for BugClone app adapters. Never contains secret values: credentials are runtime-injected env_keys or seed-time test tokens.",
+  "properties": {
+    "adapter": {
+      "description": "App adapter name",
+      "pattern": "^[a-z0-9][a-z0-9_\\-\\.]{0,63}$",
+      "title": "Adapter",
+      "type": "string"
+    },
+    "api_service": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Api Service"
+    },
+    "auth": {
+      "$ref": "#/$defs/AuthSpec"
+    },
+    "database": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ManifestDatabase"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "description": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Description",
+      "type": "string"
+    },
+    "invariants": {
+      "anyOf": [
+        {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "InvariantSpec YAML list (discovery)",
+      "title": "Invariants"
+    },
+    "name": {
+      "pattern": "^[a-z0-9][a-z0-9_\\-\\.]{0,63}$",
+      "title": "Name",
+      "type": "string"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "openapi": {
+      "anyOf": [
+        {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Committed OpenAPI document",
+      "title": "Openapi"
+    },
+    "openapi_served_path": {
+      "anyOf": [
+        {
+          "maxLength": 512,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Where the API serves its OpenAPI",
+      "title": "Openapi Served Path"
+    },
+    "oracles": {
+      "description": "Approved OracleSpec YAML files",
+      "items": {
+        "maxLength": 512,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Oracles",
+      "type": "array"
+    },
+    "patches": {
+      "description": "Known-good patches (demo/benchmark only)",
+      "items": {
+        "maxLength": 512,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Patches",
+      "type": "array"
+    },
+    "reference": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReferenceDataset"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "roles": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Roles",
+      "type": "array"
+    },
+    "runtime": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RuntimeSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "schema_version": {
+      "const": "bugclone.app-manifest.v1",
+      "default": "bugclone.app-manifest.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "services": {
+      "items": {
+        "$ref": "#/$defs/ManifestService"
+      },
+      "minItems": 1,
+      "title": "Services",
+      "type": "array"
+    },
+    "synthetic_accounts": {
+      "items": {
+        "$ref": "#/$defs/SyntheticAccount"
+      },
+      "title": "Synthetic Accounts",
+      "type": "array"
+    },
+    "ui_service": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ui Service"
+    }
+  },
+  "required": [
+    "name",
+    "adapter",
+    "services"
+  ],
+  "title": "BugClone app manifest (bugclone.app.yaml)",
+  "type": "object"
+}

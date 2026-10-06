@@ -1,0 +1,73 @@
+# Approved oracle for defect (b): a re-sent carrier event is processed twice (BugClone OracleSpec v1).
+# The mock carrier callback is sent twice with the same event id, as a retrying carrier would.
+schema_version: bugclone.oracle.v1
+oracle_id: shipment-event-idempotency
+description: >-
+  Invariant shipment-idempotency-v1: a shipment_confirmed event re-sent with the same event id must
+  be applied once. Shipment 30202 (8 units of order 3020, 12 of 20 already delivered) awaits its event.
+requests:
+  get_order:
+    method: GET
+    service: api
+    path: /orders/{order_id}
+    operation_id: get_order
+    actor: operator-01
+  shipment_confirmed:
+    method: POST
+    service: api
+    path: /events/shipment-confirmed
+    operation_id: shipment_confirmed_event
+    actor: operator-01
+    body:
+      event_id: evt-30202
+      shipment_id: 30202
+sql_observations:
+  order_shipped:
+    service: db
+    sql: SELECT shipped_quantity, order_quantity FROM sales_orders WHERE id = 3020
+  event_rows:
+    service: db
+    sql: SELECT COUNT(*)::int AS n FROM shipment_events WHERE event_id = 'evt-30202'
+variables:
+  order_id: 3020
+preconditions:
+  - id: order-open
+    kind: json_field
+    request: get_order
+    path: $.status
+    equals: open
+actions:
+  - kind: http
+    request: shipment_confirmed
+  - kind: http
+    request: shipment_confirmed
+expected:
+  - id: resend-accepted
+    kind: http_status
+    request: shipment_confirmed
+    equals: 200
+  - id: api-shipped-within-order
+    kind: compare
+    left: response.get_order.shipped_quantity
+    operator: le
+    right: response.get_order.order_quantity
+  - id: db-shipped-within-order
+    kind: compare
+    left: sql.order_shipped.$[0].shipped_quantity
+    operator: le
+    right: sql.order_shipped.$[0].order_quantity
+  - id: event-applied-once
+    kind: sql_value
+    observation: event_rows
+    path: $[0].n
+    operator: eq
+    value: 1
+reference_failure:
+  category: invariant_violation
+  predicate: re-sent shipment_confirmed event applied twice (shipped_quantity > order_quantity)
+  operation_id: shipment_confirmed_event
+  failed_check_ids: [api-shipped-within-order, db-shipped-within-order, event-applied-once]
+negative_control:
+  fixture_ref: generated:negative
+  description: same data without a dispatched shipment awaiting its carrier event
+repetitions: 3

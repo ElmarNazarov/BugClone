@@ -1,0 +1,285 @@
+{
+  "schema_version": "bugclone.dataset-schema.v1",
+  "engine": "postgresql",
+  "tables": [
+    {
+      "name": "public.customers",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "segment",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [],
+      "checks": [
+        {
+          "name": "customers_segment_check",
+          "expression": "segment IN ('retail', 'wholesale', 'online')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.customers",
+              "column": "segment"
+            },
+            "values": [
+              "retail",
+              "wholesale",
+              "online"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.orders",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "customer_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "order_date",
+          "type": {
+            "kind": "date",
+            "db_type": "date"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "total_cents",
+          "type": {
+            "kind": "bigint",
+            "db_type": "bigint"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "status",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "orders_customer_id_fkey",
+          "columns": [
+            "customer_id"
+          ],
+          "ref_table": "public.customers",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "orders_total_cents_check",
+          "expression": "total_cents >= 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.orders",
+              "column": "total_cents"
+            },
+            "op": "ge",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        },
+        {
+          "name": "orders_status_check",
+          "expression": "status IN ('pending', 'paid', 'refunded')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.orders",
+              "column": "status"
+            },
+            "values": [
+              "pending",
+              "paid",
+              "refunded"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.payments",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "order_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "amount_cents",
+          "type": {
+            "kind": "bigint",
+            "db_type": "bigint"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "method",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "paid_at",
+          "type": {
+            "kind": "timestamptz",
+            "db_type": "timestamp with time zone"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "payments_order_id_fkey",
+          "columns": [
+            "order_id"
+          ],
+          "ref_table": "public.orders",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "payments_amount_cents_check",
+          "expression": "amount_cents > 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.payments",
+              "column": "amount_cents"
+            },
+            "op": "gt",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        },
+        {
+          "name": "payments_method_check",
+          "expression": "method IN ('card', 'transfer', 'voucher')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.payments",
+              "column": "method"
+            },
+            "values": [
+              "card",
+              "transfer",
+              "voucher"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    }
+  ],
+  "unsupported": []
+}

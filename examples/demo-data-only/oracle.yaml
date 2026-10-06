@@ -1,0 +1,62 @@
+# Approved command oracle for the planted payment double-count defect (BugClone OracleSpec v1).
+# Both commands run inside the `report` tool container against the sandbox database.
+schema_version: bugclone.oracle.v1
+oracle_id: revenue-report-consistency
+description: >-
+  The revenue-per-customer report must equal an independent aggregation of paid orders; an order
+  settled by several payments must be counted once.
+commands:
+  revenue_check:
+    command_id: revenue_check
+    argv: [python, -m, revenue_report, check, --json]
+    service: report
+    timeout_ms: 60000
+    expects_json: true
+  revenue_pytest:
+    command_id: revenue_pytest
+    argv: [python, -m, pytest, -q, tests/test_revenue_report.py]
+    service: report
+    timeout_ms: 120000
+sql_observations:
+  split_payment_orders:
+    service: db
+    sql: >-
+      SELECT COUNT(*)::int AS orders FROM (
+        SELECT o.id FROM orders o JOIN payments p ON p.order_id = o.id
+        WHERE o.status = 'paid' GROUP BY o.id HAVING COUNT(p.id) > 1) AS split
+preconditions:
+  - id: split-payment-present
+    kind: sql_value
+    observation: split_payment_orders
+    path: $[0].orders
+    operator: ge
+    value: 1
+actions:
+  - kind: command
+    command: revenue_check
+  - kind: command
+    command: revenue_pytest
+expected:
+  - id: report-consistent
+    kind: command_json
+    command: revenue_check
+    path: $.mismatch_count
+    operator: eq
+    value: 0
+  - id: check-exit-zero
+    kind: command_exit
+    command: revenue_check
+    equals: 0
+  - id: pytest-oracle-passes
+    kind: command_exit
+    command: revenue_pytest
+    equals: 0
+reference_failure:
+  category: command_failure
+  predicate: revenue report counts a paid order once per payment (REVENUE_MISMATCH)
+  stable_markers: [REVENUE_MISMATCH]
+  failed_check_ids: [report-consistent, check-exit-zero, pytest-oracle-passes]
+negative_control:
+  fixture_ref: generated:negative
+  description: same schema where every paid order has exactly one payment
+repetitions: 3
