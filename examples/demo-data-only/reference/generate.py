@@ -84,11 +84,6 @@ def cmp_check(name: str, table: str, column: str, op: str, value: Any, expressio
     }
 
 
-def opaque_check(name: str, expression: str) -> dict[str, Any]:
-    """Kept as opaque SQL text: numeric (string-encoded) comparisons are not evaluated by the engine."""
-    return {"name": name, "expression": expression, "predicate": None, "supported": False}
-
-
 def in_check(name: str, table: str, column: str, values: list[str]) -> dict[str, Any]:
     quoted = ", ".join(f"'{v}'" for v in values)
     return {
