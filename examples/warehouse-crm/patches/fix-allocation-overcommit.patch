@@ -1,0 +1,16 @@
+diff --git a/app/service.py b/app/service.py
+index 7959a49..577b07b 100644
+--- a/app/service.py
++++ b/app/service.py
+@@ -162,7 +162,10 @@ def confirm_allocation(conn: Conn, principal: Principal, allocation_id: int) ->
+     """Step 2 of 2: turn a reservation into a confirmed allocation of the order."""
+     principal.require(Permission.ALLOCATIONS_WRITE)
+     alloc = _lock_reserved_allocation(conn, allocation_id)
+-    _lock_open_order(conn, alloc["order_id"])
++    order = _lock_open_order(conn, alloc["order_id"])
++    # Re-check under the order lock: other reservations may have been confirmed since this one was made.
++    if order["allocated_quantity"] + alloc["quantity"] > order["order_quantity"]:
++        raise ApiError(409, "ALLOCATION_EXCEEDS_ORDER", "confirming would allocate more than the order quantity")
+     conn.execute("UPDATE allocations SET status = 'confirmed' WHERE id = %s", (allocation_id,))
+     conn.execute(
+         "UPDATE sales_orders SET allocated_quantity = allocated_quantity + %s WHERE id = %s",

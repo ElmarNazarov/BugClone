@@ -1,0 +1,63 @@
+[
+  {
+    "id": "allocation-overcommit-trigger",
+    "scope_table": "public.sales_orders",
+    "quantifier": "exists",
+    "description": "an open order whose reserved plus confirmed allocations exceed the order quantity (released allocations only exist on cancelled orders)",
+    "predicate": {
+      "kind": "and",
+      "args": [
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "col",
+            "table": "public.sales_orders",
+            "column": "status"
+          },
+          "op": "eq",
+          "right": {
+            "kind": "lit",
+            "value": "open"
+          }
+        },
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "agg",
+            "fn": "sum",
+            "table": "public.allocations",
+            "column": "quantity",
+            "via_fk": "allocations_order_id_fkey"
+          },
+          "op": "gt",
+          "right": {
+            "kind": "col",
+            "table": "public.sales_orders",
+            "column": "order_quantity"
+          }
+        }
+      ]
+    },
+    "negate": false
+  },
+  {
+    "id": "pending-shipment-event-trigger",
+    "scope_table": "public.shipments",
+    "quantifier": "exists",
+    "description": "a dispatched shipment still waiting for the carrier's shipment_confirmed event",
+    "predicate": {
+      "kind": "cmp",
+      "left": {
+        "kind": "col",
+        "table": "public.shipments",
+        "column": "status"
+      },
+      "op": "eq",
+      "right": {
+        "kind": "lit",
+        "value": "dispatched"
+      }
+    },
+    "negate": false
+  }
+]

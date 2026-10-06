@@ -1,0 +1,845 @@
+{
+  "schema_version": "bugclone.dataset-schema.v1",
+  "engine": "postgresql",
+  "tables": [
+    {
+      "name": "public.accounts",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "role",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "display_name",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "active",
+          "type": {
+            "kind": "boolean",
+            "db_type": "boolean"
+          },
+          "nullable": false,
+          "default": "literal",
+          "sensitive": false,
+          "default_literal": "true"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [],
+      "checks": [
+        {
+          "name": "accounts_id_check",
+          "expression": "id ~ '^[a-z][a-z0-9_-]{0,31}$'",
+          "predicate": {
+            "kind": "regex",
+            "expr": {
+              "kind": "col",
+              "table": "public.accounts",
+              "column": "id"
+            },
+            "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+            "max_length": 32
+          },
+          "supported": true
+        },
+        {
+          "name": "accounts_role_check",
+          "expression": "role IN ('buyer', 'warehouse_operator', 'test_admin')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.accounts",
+              "column": "role"
+            },
+            "values": [
+              "buyer",
+              "warehouse_operator",
+              "test_admin"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.api_tokens",
+      "columns": [
+        {
+          "name": "token_sha256",
+          "type": {
+            "kind": "char",
+            "db_type": "character(64)",
+            "length": 64
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": true
+        },
+        {
+          "name": "account_id",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "created_at",
+          "type": {
+            "kind": "timestamptz",
+            "db_type": "timestamp with time zone"
+          },
+          "nullable": false,
+          "default": "expression",
+          "sensitive": false
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "timestamptz",
+            "db_type": "timestamp with time zone"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "token_sha256"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "api_tokens_account_id_fkey",
+          "columns": [
+            "account_id"
+          ],
+          "ref_table": "public.accounts",
+          "ref_columns": [
+            "id"
+          ],
+          "on_delete": "CASCADE"
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "public.warehouses",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "code",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [
+        {
+          "name": "warehouses_code_key",
+          "columns": [
+            "code"
+          ]
+        }
+      ],
+      "foreign_keys": [],
+      "checks": []
+    },
+    {
+      "name": "public.products",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "sku",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [
+        {
+          "name": "products_sku_key",
+          "columns": [
+            "sku"
+          ]
+        }
+      ],
+      "foreign_keys": [],
+      "checks": []
+    },
+    {
+      "name": "public.stock_levels",
+      "columns": [
+        {
+          "name": "warehouse_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "product_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "on_hand",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "reserved",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "literal",
+          "sensitive": false,
+          "default_literal": "0"
+        }
+      ],
+      "primary_key": [
+        "warehouse_id",
+        "product_id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "stock_levels_warehouse_id_fkey",
+          "columns": [
+            "warehouse_id"
+          ],
+          "ref_table": "public.warehouses",
+          "ref_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "stock_levels_product_id_fkey",
+          "columns": [
+            "product_id"
+          ],
+          "ref_table": "public.products",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "stock_levels_on_hand_check",
+          "expression": "on_hand >= 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.stock_levels",
+              "column": "on_hand"
+            },
+            "op": "ge",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        },
+        {
+          "name": "stock_levels_reserved_check",
+          "expression": "reserved >= 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.stock_levels",
+              "column": "reserved"
+            },
+            "op": "ge",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.sales_orders",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "identity",
+          "sensitive": false
+        },
+        {
+          "name": "buyer_id",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "product_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "order_quantity",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "allocated_quantity",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "literal",
+          "sensitive": false,
+          "default_literal": "0"
+        },
+        {
+          "name": "shipped_quantity",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "literal",
+          "sensitive": false,
+          "default_literal": "0"
+        },
+        {
+          "name": "status",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "literal",
+          "sensitive": false,
+          "default_literal": "'open'"
+        },
+        {
+          "name": "created_on",
+          "type": {
+            "kind": "date",
+            "db_type": "date"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "sales_orders_buyer_id_fkey",
+          "columns": [
+            "buyer_id"
+          ],
+          "ref_table": "public.accounts",
+          "ref_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "sales_orders_product_id_fkey",
+          "columns": [
+            "product_id"
+          ],
+          "ref_table": "public.products",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "sales_orders_order_quantity_check",
+          "expression": "order_quantity > 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.sales_orders",
+              "column": "order_quantity"
+            },
+            "op": "gt",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        },
+        {
+          "name": "sales_orders_status_check",
+          "expression": "status IN ('open', 'fulfilled', 'cancelled')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.sales_orders",
+              "column": "status"
+            },
+            "values": [
+              "open",
+              "fulfilled",
+              "cancelled"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.allocations",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "identity",
+          "sensitive": false
+        },
+        {
+          "name": "order_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "warehouse_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "quantity",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "status",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "literal",
+          "sensitive": false,
+          "default_literal": "'reserved'"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "allocations_order_id_fkey",
+          "columns": [
+            "order_id"
+          ],
+          "ref_table": "public.sales_orders",
+          "ref_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "allocations_warehouse_id_fkey",
+          "columns": [
+            "warehouse_id"
+          ],
+          "ref_table": "public.warehouses",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "allocations_quantity_check",
+          "expression": "quantity > 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.allocations",
+              "column": "quantity"
+            },
+            "op": "gt",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        },
+        {
+          "name": "allocations_status_check",
+          "expression": "status IN ('reserved', 'confirmed', 'released')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.allocations",
+              "column": "status"
+            },
+            "values": [
+              "reserved",
+              "confirmed",
+              "released"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.shipments",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "identity",
+          "sensitive": false
+        },
+        {
+          "name": "order_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "warehouse_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "quantity",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "status",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "literal",
+          "sensitive": false,
+          "default_literal": "'dispatched'"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "shipments_order_id_fkey",
+          "columns": [
+            "order_id"
+          ],
+          "ref_table": "public.sales_orders",
+          "ref_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "shipments_warehouse_id_fkey",
+          "columns": [
+            "warehouse_id"
+          ],
+          "ref_table": "public.warehouses",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "shipments_quantity_check",
+          "expression": "quantity > 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.shipments",
+              "column": "quantity"
+            },
+            "op": "gt",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        },
+        {
+          "name": "shipments_status_check",
+          "expression": "status IN ('dispatched', 'confirmed')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.shipments",
+              "column": "status"
+            },
+            "values": [
+              "dispatched",
+              "confirmed"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.shipment_events",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "identity",
+          "sensitive": false
+        },
+        {
+          "name": "event_id",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "shipment_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "kind",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "literal",
+          "sensitive": false,
+          "default_literal": "'shipment_confirmed'"
+        },
+        {
+          "name": "received_at",
+          "type": {
+            "kind": "timestamptz",
+            "db_type": "timestamp with time zone"
+          },
+          "nullable": false,
+          "default": "expression",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "shipment_events_shipment_id_fkey",
+          "columns": [
+            "shipment_id"
+          ],
+          "ref_table": "public.shipments",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "shipment_events_kind_check",
+          "expression": "kind IN ('shipment_confirmed')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.shipment_events",
+              "column": "kind"
+            },
+            "values": [
+              "shipment_confirmed"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    }
+  ],
+  "unsupported": []
+}

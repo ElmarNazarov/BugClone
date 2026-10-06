@@ -1,0 +1,24 @@
+diff --git a/app/service.py b/app/service.py
+index 7959a49..b2e0fcb 100644
+--- a/app/service.py
++++ b/app/service.py
+@@ -227,6 +227,19 @@ def record_shipment_confirmed(conn: Conn, principal: Principal, *, event_id: str
+     shipment = conn.execute("SELECT * FROM shipments WHERE id = %s FOR UPDATE", (shipment_id,)).fetchone()
+     if shipment is None:
+         raise ApiError(404, "SHIPMENT_NOT_FOUND", "shipment not found")
++    # Carriers re-send events: a shipment that is already confirmed (by this or an earlier event id)
++    # is acknowledged without being applied again.
++    seen = conn.execute(
++        "SELECT 1 FROM shipment_events WHERE event_id = %s AND shipment_id = %s", (event_id, shipment_id)
++    ).fetchone()
++    if seen is not None or shipment["status"] == "confirmed":
++        return {
++            "event_id": event_id,
++            "shipment_id": shipment_id,
++            "order_id": int(shipment["order_id"]),
++            "processed": False,
++            "duplicate": True,
++        }
+     conn.execute("INSERT INTO shipment_events (event_id, shipment_id) VALUES (%s, %s)", (event_id, shipment_id))
+     conn.execute("UPDATE shipments SET status = 'confirmed' WHERE id = %s", (shipment_id,))
+     conn.execute(

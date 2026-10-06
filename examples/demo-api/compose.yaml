@@ -1,0 +1,47 @@
+# Manual local run of the Demo API (fictional data).
+#
+#   export DEMO_DB_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(16))')"
+#   docker compose up --build
+#   curl -s http://127.0.0.1:18081/invoices/2077/total
+#
+# BugClone itself never runs this file: it launches the services described in bugclone.app.yaml
+# on an isolated sandbox network without published ports or host mounts.
+name: demo-api
+
+services:
+  db:
+    image: postgres:17.5-alpine
+    environment:
+      POSTGRES_DB: invoices
+      POSTGRES_USER: invoices
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD to a random local-only value}
+    volumes:
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./reference/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "invoices", "-d", "invoices"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: .
+    environment:
+      PORT: "3000"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: invoices
+      DB_USER: invoices
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD to a random local-only value}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18081:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

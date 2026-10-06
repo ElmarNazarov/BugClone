@@ -1,0 +1,49 @@
+# Manual local run of the Warehouse CRM (fictional data, synthetic accounts).
+#
+#   export DEMO_DB_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(16))')"
+#   docker compose up --build -d
+#   docker compose exec api python -m app.issue_tokens operator-01 buyer-01   # prints test tokens
+#   curl -s -H "Authorization: Bearer <operator-01 token>" http://127.0.0.1:18082/orders/3015
+#   docker compose down -v
+#
+# BugClone itself never runs this file: it launches the services described in bugclone.app.yaml
+# on an isolated sandbox network without published ports or host mounts.
+name: warehouse-crm
+
+services:
+  db:
+    image: postgres:17.5-alpine
+    environment:
+      POSTGRES_DB: crm
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD to a random local-only value}
+    volumes:
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./reference/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "crm", "-d", "crm"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: .
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: crm
+      DB_USER: crm
+      APP_TEST_MODE: "1"
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD to a random local-only value}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18082:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

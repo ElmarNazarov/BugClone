@@ -1,0 +1,332 @@
+{
+  "schema_version": "bugclone.dataset-schema.v1",
+  "engine": "postgresql",
+  "tables": [
+    {
+      "name": "public.customers",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "country_code",
+          "type": {
+            "kind": "char",
+            "db_type": "character(2)",
+            "length": 2
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [],
+      "checks": [
+        {
+          "name": "customers_country_code_check",
+          "expression": "country_code ~ '^[A-Z]{2}$'",
+          "predicate": {
+            "kind": "regex",
+            "expr": {
+              "kind": "col",
+              "table": "public.customers",
+              "column": "country_code"
+            },
+            "pattern": "^[A-Z]{2}$",
+            "max_length": 2
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.invoices",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "identity",
+          "sensitive": false
+        },
+        {
+          "name": "customer_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "number",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "issued_on",
+          "type": {
+            "kind": "date",
+            "db_type": "date"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "currency",
+          "type": {
+            "kind": "char",
+            "db_type": "character(3)",
+            "length": 3
+          },
+          "nullable": false,
+          "default": "literal",
+          "sensitive": false,
+          "default_literal": "EUR"
+        },
+        {
+          "name": "status",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [
+        {
+          "name": "invoices_number_key",
+          "columns": [
+            "number"
+          ]
+        }
+      ],
+      "foreign_keys": [
+        {
+          "name": "invoices_customer_id_fkey",
+          "columns": [
+            "customer_id"
+          ],
+          "ref_table": "public.customers",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "invoices_status_check",
+          "expression": "status IN ('draft', 'issued', 'paid', 'void')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.invoices",
+              "column": "status"
+            },
+            "values": [
+              "draft",
+              "issued",
+              "paid",
+              "void"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.invoice_lines",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "identity",
+          "sensitive": false
+        },
+        {
+          "name": "invoice_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "line_no",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "description",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "quantity",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "unit_price_cents",
+          "type": {
+            "kind": "bigint",
+            "db_type": "bigint"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "discount_cents",
+          "type": {
+            "kind": "bigint",
+            "db_type": "bigint"
+          },
+          "nullable": true,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [
+        {
+          "name": "invoice_lines_invoice_id_line_no_key",
+          "columns": [
+            "invoice_id",
+            "line_no"
+          ]
+        }
+      ],
+      "foreign_keys": [
+        {
+          "name": "invoice_lines_invoice_id_fkey",
+          "columns": [
+            "invoice_id"
+          ],
+          "ref_table": "public.invoices",
+          "ref_columns": [
+            "id"
+          ],
+          "on_delete": "CASCADE"
+        }
+      ],
+      "checks": [
+        {
+          "name": "invoice_lines_quantity_check",
+          "expression": "quantity > 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.invoice_lines",
+              "column": "quantity"
+            },
+            "op": "gt",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        },
+        {
+          "name": "invoice_lines_unit_price_cents_check",
+          "expression": "unit_price_cents >= 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.invoice_lines",
+              "column": "unit_price_cents"
+            },
+            "op": "ge",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        },
+        {
+          "name": "invoice_lines_discount_cents_check",
+          "expression": "discount_cents >= 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.invoice_lines",
+              "column": "discount_cents"
+            },
+            "op": "ge",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        }
+      ]
+    }
+  ],
+  "unsupported": []
+}
