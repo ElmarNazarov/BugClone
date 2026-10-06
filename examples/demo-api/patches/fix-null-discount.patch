@@ -1,0 +1,31 @@
+diff --git a/src/invoices.js b/src/invoices.js
+index 4ac37b5..79b62a5 100644
+--- a/src/invoices.js
++++ b/src/invoices.js
+@@ -13,7 +13,9 @@ export function computeInvoiceTotal(lines) {
+   for (const line of lines) {
+     const quantity = Number.parseInt(line.quantity, 10);
+     const unitPrice = Number.parseInt(line.unit_price_cents, 10);
+-    const lineDiscount = Number.parseInt(line.discount_cents, 10);
++    // A line without a recorded discount (NULL) has no discount.
++    const lineDiscount =
++      line.discount_cents === null || line.discount_cents === undefined ? 0 : Number.parseInt(line.discount_cents, 10);
+     subtotal += quantity * unitPrice;
+     discount += lineDiscount;
+   }
+diff --git a/test/invoice-total.test.js b/test/invoice-total.test.js
+index 26e1b9c..d2e12c7 100644
+--- a/test/invoice-total.test.js
++++ b/test/invoice-total.test.js
+@@ -35,3 +35,11 @@ test('new line validation keeps a missing discount as null', () => {
+   assert.equal(line.discount_cents, null);
+   assert.throws(() => validateNewLine({ description: '', quantity: 0 }), (err) => err.status === 422);
+ });
++
++test('a NULL discount means no discount', () => {
++  const totals = computeInvoiceTotal([
++    { quantity: 3, unit_price_cents: '700', discount_cents: null },
++    { quantity: 1, unit_price_cents: '300', discount_cents: '50' },
++  ]);
++  assert.equal(totals.total_cents, 2350);
++});
