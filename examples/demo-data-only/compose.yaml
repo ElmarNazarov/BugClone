@@ -1,0 +1,46 @@
+# Manual local run of the data-only demo (fictional data).
+#
+#   export DEMO_DB_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(16))')"
+#   docker compose up --build -d
+#   docker compose exec report python -m revenue_report check      # REVENUE_MISMATCH (bugged)
+#   docker compose exec report python -m pytest -q                 # pytest oracle
+#   docker compose down -v
+#
+# BugClone itself never runs this file: it launches the services described in bugclone.app.yaml
+# on an isolated sandbox network without published ports or host mounts.
+name: demo-data-only
+
+services:
+  db:
+    image: postgres:17.5-alpine
+    environment:
+      POSTGRES_DB: sales
+      POSTGRES_USER: sales
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD to a random local-only value}
+    volumes:
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./reference/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "sales", "-d", "sales"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  report:
+    build: .
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: sales
+      DB_USER: sales
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD to a random local-only value}
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
