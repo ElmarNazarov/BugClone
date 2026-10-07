@@ -1,0 +1,22 @@
+[project]
+name = "bugclone-llm"
+version = "0.9.0"
+description = "BugClone model providers (mock/replay, Ollama, OpenAI-compatible, OpenAI, Anthropic), structured caller and egress guard"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "bugclone-domain",
+  "pydantic>=2.9,<3",
+  "httpx>=0.27,<1",
+  "jsonschema>=4.23,<5",
+]
+
+[tool.uv.sources]
+bugclone-domain = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugclone_llm"]
