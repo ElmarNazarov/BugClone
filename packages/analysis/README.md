@@ -36,7 +36,7 @@ read-only code index; prompt-injection quarantine; review-only fix proposals.
   fields; the trigger is an operation named in the evidence or the unique mutating operation of the same
   resource whose name relates to the predicate fields (`shipped` -> `ship_order`,
   `allocated_quantity` -> `create_allocation`). Repetition words (twice, two-step, again, re-sent,
-  duplicate...) repeat the trigger. The trigger's documented 2xx/409/422 statuses are accepted.
+  duplicate...) repeat the trigger. The trigger's documented 2xx and 400/409/412/422 statuses are accepted.
 * Aggregate/data predicates -> one read-only `SELECT COUNT(*) AS violations ...` per predicate
   (`SqlValueCheck $[0].violations == 0`): same-table comparisons, FK joins, FK-correlated aggregates,
   report views correlated on a shared FK column, global aggregates. Identifiers come only from the
