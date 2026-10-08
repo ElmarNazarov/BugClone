@@ -1,0 +1,6 @@
+# Next.js generated files (never committed)
+.next/
+next-env.d.ts
+coverage/
+*.tsbuildinfo
+node_modules/
