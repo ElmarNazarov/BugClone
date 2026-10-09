@@ -1,0 +1,135 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useRef, useState, type FormEvent } from "react";
+
+import { ErrorView } from "@/components/error-view";
+import { AppLink } from "@/components/link";
+import { Button, DataTable, EmptyState, EnumBadge, LoadMore, Loading, Panel, SelectField, ShortId, Td, TextField } from "@/components/ui";
+import { useI18n } from "@/i18n/provider";
+import { newIdempotencyKey } from "@/lib/api/client";
+import { api } from "@/lib/api/endpoints";
+import { type CaseOut, type DataMode, type RunKind } from "@/lib/api/types";
+import { usePaged } from "@/lib/hooks/use-resource";
+
+export function runHref(runId: string): string {
+  return `/runs/${encodeURIComponent(runId)}`;
+}
+
+const START_KINDS: RunKind[] = ["reproduce", "experiment"];
+const DATA_MODES: DataMode[] = ["synthetic_only", "approved_reference_reduction"];
+
+function StartRun({ value, planId }: { value: CaseOut; planId: string | null }) {
+  const { t, tEnum } = useI18n();
+  const router = useRouter();
+  const [kind, setKind] = useState<RunKind>("reproduce");
+  const [dataMode, setDataMode] = useState<DataMode>(value.data_mode ?? "synthetic_only");
+  const [reason, setReason] = useState("");
+  const [referenceId, setReferenceId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const keyRef = useRef<string | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    keyRef.current ??= newIdempotencyKey();
+    setBusy(true);
+    setError(null);
+    try {
+      const run = await api.startRun(value.id, {
+        idempotency_key: keyRef.current,
+        kind,
+        data_mode: dataMode,
+        plan_id: planId,
+        reason: reason.trim() || null,
+        reference_dataset_artifact_id:
+          dataMode === "approved_reference_reduction" && referenceId.trim() ? referenceId.trim() : null,
+      });
+      keyRef.current = null;
+      router.push(runHref(run.id));
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <div className="grid gap-3 md:grid-cols-3">
+        <SelectField
+          label={t("runs.kind")}
+          value={kind}
+          onChange={(e) => setKind(e.target.value as RunKind)}
+          options={START_KINDS.map((k) => ({ value: k, label: tEnum("runKind", k) }))}
+        />
+        <SelectField
+          label={t("runs.dataMode")}
+          value={dataMode}
+          onChange={(e) => setDataMode(e.target.value as DataMode)}
+          options={DATA_MODES.map((m) => ({ value: m, label: tEnum("dataMode", m) }))}
+        />
+        <TextField label={t("runs.reason")} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </div>
+      {dataMode === "approved_reference_reduction" ? (
+        <TextField
+          label={t("runs.referenceDataset")}
+          help={t("runs.referenceHelp")}
+          value={referenceId}
+          onChange={(e) => setReferenceId(e.target.value)}
+        />
+      ) : null}
+      <Button type="submit" variant="primary" busy={busy} disabled={busy}>
+        {busy ? t("runs.starting") : t("runs.start")}
+      </Button>
+      {error ? <ErrorView error={error} /> : null}
+    </form>
+  );
+}
+
+export function CaseRuns({ value, planId, canRun }: { value: CaseOut; planId: string | null; canRun: boolean }) {
+  const { t, tEnum, formatDateTime } = useI18n();
+  const runs = usePaged(`case-runs:${value.id}`, (cursor, signal) => api.listCaseRuns(value.id, { cursor, signal }));
+  return (
+    <div className="space-y-4">
+      {canRun ? (
+        <Panel title={t("runs.start")}>
+          <StartRun value={value} planId={planId} />
+        </Panel>
+      ) : null}
+      <Panel title={t("runs.title")} actions={<Button variant="ghost" onClick={runs.reload}>{t("common.refresh")}</Button>}>
+        {runs.error ? <ErrorView error={runs.error} onRetry={runs.reload} /> : null}
+        {runs.loading && runs.items.length === 0 ? <Loading /> : null}
+        {!runs.loading && !runs.error && runs.items.length === 0 ? <EmptyState>{t("runs.empty")}</EmptyState> : null}
+        {runs.items.length > 0 ? (
+          <DataTable
+            caption={t("runs.title")}
+            captionHidden
+            headers={[t("common.id"), t("run.kind"), t("run.status"), t("run.verdict"), t("runs.col.stage"), t("run.attempt"), t("common.created")]}
+          >
+            {runs.items.map((run) => (
+              <tr key={run.id}>
+                <Td>
+                  <AppLink href={runHref(run.id)}>
+                    <ShortId value={run.id} />
+                  </AppLink>
+                </Td>
+                <Td>{tEnum("runKind", run.kind)}</Td>
+                <Td>
+                  <EnumBadge kind="runStatus" value={run.status} />
+                </Td>
+                <Td>
+                  <EnumBadge kind="verdict" value={run.verdict ?? null} />
+                </Td>
+                <Td>{tEnum("stage", run.progress?.stage ?? null)}</Td>
+                <Td className="tabular-nums">{run.attempt_no ?? 1}</Td>
+                <Td className="whitespace-nowrap text-muted">{formatDateTime(run.created_at)}</Td>
+              </tr>
+            ))}
+          </DataTable>
+        ) : null}
+        <LoadMore hasMore={runs.hasMore} loading={runs.loading} onClick={runs.loadMore} />
+      </Panel>
+    </div>
+  );
+}
