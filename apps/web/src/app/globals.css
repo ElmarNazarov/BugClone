@@ -1,0 +1,194 @@
+@import "tailwindcss";
+
+/*
+ * Semantic colour tokens. Only these colours exist (the default palette is removed) so every
+ * pairing is reviewed for WCAG 2.1 AA contrast (text >= 4.5:1, UI components >= 3:1) in both themes.
+ */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@theme inline {
+  --color-bg: var(--bc-bg);
+  --color-surface: var(--bc-surface);
+  --color-surface-2: var(--bc-surface-2);
+  --color-fg: var(--bc-fg);
+  --color-muted: var(--bc-muted);
+  --color-subtle: var(--bc-subtle);
+  --color-line: var(--bc-line);
+  --color-control: var(--bc-control);
+  --color-accent: var(--bc-accent);
+  --color-accent-strong: var(--bc-accent-strong);
+  --color-accent-fg: var(--bc-accent-fg);
+  --color-accent-text: var(--bc-accent-text);
+  --color-accent-bg: var(--bc-accent-bg);
+  --color-accent-line: var(--bc-accent-line);
+  --color-neutral-bg: var(--bc-neutral-bg);
+  --color-neutral-fg: var(--bc-neutral-fg);
+  --color-neutral-line: var(--bc-neutral-line);
+  --color-info-bg: var(--bc-info-bg);
+  --color-info-fg: var(--bc-info-fg);
+  --color-info-line: var(--bc-info-line);
+  --color-ok-bg: var(--bc-ok-bg);
+  --color-ok-fg: var(--bc-ok-fg);
+  --color-ok-line: var(--bc-ok-line);
+  --color-warn-bg: var(--bc-warn-bg);
+  --color-warn-fg: var(--bc-warn-fg);
+  --color-warn-line: var(--bc-warn-line);
+  --color-warn-solid: var(--bc-warn-solid);
+  --color-danger-bg: var(--bc-danger-bg);
+  --color-danger-fg: var(--bc-danger-fg);
+  --color-danger-line: var(--bc-danger-line);
+  --color-danger-solid: var(--bc-danger-solid);
+}
+
+:root {
+  color-scheme: light;
+  --bc-bg: #f5f6f8;
+  --bc-surface: #ffffff;
+  --bc-surface-2: #eef0f3;
+  --bc-fg: #111827;
+  --bc-muted: #4b5563;
+  --bc-subtle: #6b7280;
+  --bc-line: #d1d5db;
+  --bc-control: #6b7280;
+  --bc-accent: #1d4ed8;
+  --bc-accent-strong: #1e3a8a;
+  --bc-accent-fg: #ffffff;
+  --bc-accent-text: #1d4ed8;
+  --bc-accent-bg: #e0e7ff;
+  --bc-accent-line: #a5b4fc;
+  --bc-neutral-bg: #f3f4f6;
+  --bc-neutral-fg: #374151;
+  --bc-neutral-line: #d1d5db;
+  --bc-info-bg: #dbeafe;
+  --bc-info-fg: #1e40af;
+  --bc-info-line: #93c5fd;
+  --bc-ok-bg: #dcfce7;
+  --bc-ok-fg: #166534;
+  --bc-ok-line: #86efac;
+  --bc-warn-bg: #fef3c7;
+  --bc-warn-fg: #92400e;
+  --bc-warn-line: #fcd34d;
+  --bc-warn-solid: #b45309;
+  --bc-danger-bg: #fee2e2;
+  --bc-danger-fg: #991b1b;
+  --bc-danger-line: #fca5a5;
+  --bc-danger-solid: #b91c1c;
+  --bc-focus: #2563eb;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bc-bg: #0b0f14;
+  --bc-surface: #111827;
+  --bc-surface-2: #1f2937;
+  --bc-fg: #e5e7eb;
+  --bc-muted: #9ca3af;
+  --bc-subtle: #8b95a5;
+  --bc-line: #374151;
+  --bc-control: #6b7280;
+  --bc-accent: #3b82f6;
+  --bc-accent-strong: #60a5fa;
+  --bc-accent-fg: #0b0f14;
+  --bc-accent-text: #93c5fd;
+  --bc-accent-bg: #1e1b4b;
+  --bc-accent-line: #4338ca;
+  --bc-neutral-bg: #1f2937;
+  --bc-neutral-fg: #d1d5db;
+  --bc-neutral-line: #4b5563;
+  --bc-info-bg: #172554;
+  --bc-info-fg: #bfdbfe;
+  --bc-info-line: #1e40af;
+  --bc-ok-bg: #052e16;
+  --bc-ok-fg: #86efac;
+  --bc-ok-line: #166534;
+  --bc-warn-bg: #451a03;
+  --bc-warn-fg: #fcd34d;
+  --bc-warn-line: #92400e;
+  --bc-warn-solid: #d97706;
+  --bc-danger-bg: #450a0a;
+  --bc-danger-fg: #fca5a5;
+  --bc-danger-line: #991b1b;
+  --bc-danger-solid: #dc2626;
+  --bc-focus: #93c5fd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bc-bg: #0b0f14;
+    --bc-surface: #111827;
+    --bc-surface-2: #1f2937;
+    --bc-fg: #e5e7eb;
+    --bc-muted: #9ca3af;
+    --bc-subtle: #8b95a5;
+    --bc-line: #374151;
+  --bc-control: #6b7280;
+    --bc-accent: #3b82f6;
+    --bc-accent-strong: #60a5fa;
+    --bc-accent-fg: #0b0f14;
+    --bc-accent-text: #93c5fd;
+    --bc-accent-bg: #1e1b4b;
+    --bc-accent-line: #4338ca;
+    --bc-neutral-bg: #1f2937;
+    --bc-neutral-fg: #d1d5db;
+    --bc-neutral-line: #4b5563;
+    --bc-info-bg: #172554;
+    --bc-info-fg: #bfdbfe;
+    --bc-info-line: #1e40af;
+    --bc-ok-bg: #052e16;
+    --bc-ok-fg: #86efac;
+    --bc-ok-line: #166534;
+    --bc-warn-bg: #451a03;
+    --bc-warn-fg: #fcd34d;
+    --bc-warn-line: #92400e;
+    --bc-warn-solid: #d97706;
+    --bc-danger-bg: #450a0a;
+    --bc-danger-fg: #fca5a5;
+    --bc-danger-line: #991b1b;
+    --bc-danger-solid: #dc2626;
+    --bc-focus: #93c5fd;
+  }
+}
+
+@layer base {
+  html {
+    background: var(--bc-bg);
+    color: var(--bc-fg);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100vh;
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+  a {
+    color: var(--bc-accent-text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  :focus-visible {
+    outline: 2px solid var(--bc-focus);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
