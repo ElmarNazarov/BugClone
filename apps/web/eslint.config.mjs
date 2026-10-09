@@ -2,6 +2,8 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+const INTERACTION_HANDLERS = ["onClick", "onMouseDown", "onMouseUp", "onKeyPress", "onKeyDown", "onKeyUp"];
+
 // jsx-a11y is registered by eslint-config-next; the rules below raise its accessibility checks to
 // the WCAG 2.1 AA baseline the UI targets (labels, keyboard access, focus order, roles).
 const a11yRules = {
@@ -26,11 +28,12 @@ const a11yRules = {
   "jsx-a11y/no-autofocus": ["error", { ignoreNonDOM: true }],
   "jsx-a11y/no-distracting-elements": "error",
   "jsx-a11y/no-interactive-element-to-noninteractive-role": "error",
-  "jsx-a11y/no-noninteractive-element-interactions": "error",
+  // Pointer/keyboard handlers only: drag-and-drop zones are an enhancement over a native file input.
+  "jsx-a11y/no-noninteractive-element-interactions": ["error", { handlers: INTERACTION_HANDLERS }],
   "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
   "jsx-a11y/no-noninteractive-tabindex": "error",
   "jsx-a11y/no-redundant-roles": "error",
-  "jsx-a11y/no-static-element-interactions": "error",
+  "jsx-a11y/no-static-element-interactions": ["error", { handlers: INTERACTION_HANDLERS }],
   "jsx-a11y/role-has-required-aria-props": "error",
   "jsx-a11y/role-supports-aria-props": "error",
   "jsx-a11y/scope": "error",

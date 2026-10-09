@@ -56,7 +56,10 @@ function normalize(node, isDefRoot = false) {
 }
 
 function stripMeta(schema) {
-  const { $defs: _defs, $id: _id, $schema: _schema, ...rest } = schema;
+  const rest = { ...schema };
+  delete rest.$defs;
+  delete rest.$id;
+  delete rest.$schema;
   return rest;
 }
 
