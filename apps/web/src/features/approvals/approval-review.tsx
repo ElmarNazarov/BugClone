@@ -56,6 +56,13 @@ export function ApprovalDecisionPanel({
   const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState<string | null>(null);
 
+  if (done) {
+    return (
+      <Notice tone="ok" live>
+        {done}
+      </Notice>
+    );
+  }
   if (approval.status !== "PENDING") {
     return <Notice tone="neutral">{t("approval.notPending", { status: tEnum("approvalStatus", approval.status) })}</Notice>;
   }
@@ -103,11 +110,6 @@ export function ApprovalDecisionPanel({
           {t("approval.reject")}
         </Button>
       </div>
-      {done ? (
-        <Notice tone="ok" live>
-          {done}
-        </Notice>
-      ) : null}
       {error ? <ErrorView error={error} /> : null}
     </div>
   );
