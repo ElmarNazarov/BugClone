@@ -163,7 +163,8 @@ export async function apiFetch(path: string, options: RequestOptions = {}): Prom
       cache: "no-store",
     });
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    // Aborts are not failures (component unmounted / key changed); compare by name across realms.
+    if (options.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
     throw new ApiError(0, "NETWORK_ERROR", "The web server could not be reached.");
   }
   if (!response.ok) {
