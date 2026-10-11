@@ -1,0 +1,161 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { CampaignDetail } from "@/features/discovery/campaign-detail";
+import { buildDiscoverySpec, DiscoveryView } from "@/features/discovery/discovery-view";
+import { regionBox, VisualComparison } from "@/features/cases/visual-comparison";
+import { type CampaignOut, type DiscoverySpec } from "@/lib/api/types";
+import { makeProject } from "@/test/fixtures";
+import { renderInProject, renderUi } from "@/test/render";
+import { api, envelope, http, HttpResponse, page, server } from "@/test/server";
+
+const spec: DiscoverySpec = { project_id: "prj_demo", source_ref: "abc1234", strategies: ["model_based"] };
+
+function campaign(overrides: Partial<CampaignOut> = {}): CampaignOut {
+  return {
+    id: "cmp_1",
+    project_id: "prj_demo",
+    created_at: "2026-12-01T10:00:00Z",
+    created_by: "usr_owner",
+    spec,
+    spec_hash: "d".repeat(64),
+    status: "EXPLORING",
+    episodes_done: 3,
+    actions_done: 120,
+    findings_count: 1,
+    verified_findings: 0,
+    ...overrides,
+  };
+}
+
+describe("discovery lab (§21, graceful degradation)", () => {
+  it("FR-40: shows a clear notice when the API has no discovery routes (404)", async () => {
+    server.use(
+      http.get(api("projects/prj_demo/discovery/campaigns"), () => envelope(404, "NOT_FOUND", "Not Found")),
+      http.get(api("projects/prj_demo/invariants"), () => envelope(404, "NOT_FOUND", "Not Found")),
+    );
+    const user = userEvent.setup();
+    renderInProject(<DiscoveryView />, makeProject());
+    expect(await screen.findByText("Discovery API routes are not available on the connected server yet.")).toBeInTheDocument();
+    expect(screen.getByText("This feature is not available on the connected API yet.")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Invariants" }));
+    expect(await screen.findByText("Discovery API routes are not available on the connected server yet.")).toBeInTheDocument();
+  });
+
+  it("FR-40: builds a bounded discovery spec from the form", () => {
+    expect(
+      buildDiscoverySpec("prj_demo", {
+        sourceRef: " src_1 ",
+        profile: "",
+        strategies: ["model_based"],
+        capabilities: ["ui_actions"],
+        invariants: "inv_1, inv_2",
+        routes: "/orders\n/orders/{id}\n",
+        operations: "",
+        maxWall: 600,
+        maxActions: 100,
+        maxEpisodes: 5,
+        seed: 7,
+      }),
+    ).toEqual({
+      project_id: "prj_demo",
+      mode: "autonomous_discovery",
+      source_ref: "src_1",
+      profile: "local_trusted",
+      strategies: ["model_based"],
+      allowed_capabilities: ["ui_actions"],
+      invariants: ["inv_1", "inv_2"],
+      allowed_routes: ["/orders", "/orders/{id}"],
+      allowed_operations: [],
+      budget: { max_wall_seconds: 600, max_actions: 100, max_episodes: 5 },
+      seed: 7,
+    });
+  });
+
+  it("FR-39: lists campaigns and pauses a running campaign", async () => {
+    let current = campaign();
+    server.use(
+      http.get(api("projects/prj_demo/discovery/campaigns"), () => page([current])),
+      http.get(api("discovery/campaigns/cmp_1"), () => HttpResponse.json(current)),
+      http.get(api("projects/prj_demo"), () => HttpResponse.json(makeProject())),
+      http.get(api("discovery/campaigns/cmp_1/coverage"), () => envelope(404, "NOT_FOUND", "none")),
+      http.get(api("discovery/campaigns/cmp_1/findings"), () =>
+        page([
+          {
+            id: "fnd_1",
+            campaign_id: "cmp_1",
+            status: "CANDIDATE",
+            fingerprint: "fp1",
+            expected: "stock >= 0",
+            actual: "stock = -1",
+            confidence: "LIKELY",
+            occurrence_count: 2,
+          },
+        ]),
+      ),
+      http.post(api("discovery/campaigns/cmp_1/pause"), () => {
+        current = campaign({ status: "PAUSED" });
+        return HttpResponse.json(current);
+      }),
+    );
+    const user = userEvent.setup();
+    const view = renderInProject(<DiscoveryView />, makeProject());
+    const table = await screen.findByRole("table", { name: "Campaigns" });
+    expect(within(table).getByText("Exploring")).toBeInTheDocument();
+    view.unmount();
+
+    renderUi(<CampaignDetail campaignId="cmp_1" />);
+    expect(await screen.findByText("stock = -1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Pause" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument());
+  });
+});
+
+describe("visual comparison (FR-23 visual, TH-17)", () => {
+  it("FR-08: normalizes changed regions from bbox or pixel rectangles", () => {
+    const box = regionBox({ bbox: [0.1, 0.2, 0.5, 0.6] }, null);
+    expect(box).not.toBeNull();
+    for (const [key, value] of Object.entries({ x: 0.1, y: 0.2, w: 0.4, h: 0.4 })) {
+      expect(box![key as keyof NonNullable<typeof box>]).toBeCloseTo(value);
+    }
+    expect(regionBox({ x: 100, y: 50, width: 200, height: 100 }, [1000, 500])).toEqual({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 });
+    expect(regionBox({ x: 1 }, [10, 10])).toBeNull();
+    expect(regionBox({ bbox: [0, 0, 2, 2] }, null)).toBeNull();
+  });
+
+  it("TH-17: shows the comparison with a disclaimer and loads images through short-lived links", async () => {
+    server.use(
+      http.get(api("cases/case_1/visual-comparison"), () =>
+        HttpResponse.json({
+          case_id: "case_1",
+          conclusion: "DIFFERENT",
+          pixel_diff_ratio: 0.042,
+          viewport: [1280, 720],
+          expected_artifact_id: "art_e",
+          actual_artifact_id: "art_a",
+          regions: [{ bbox: [0.1, 0.1, 0.3, 0.2] }],
+          dom_differences: ["button#pay hidden"],
+        }),
+      ),
+      http.post(api("artifacts/:id/download-link"), ({ params }) =>
+        HttpResponse.json({ url: `/api/v1/artifacts/${String(params.id)}/download?sig=s`, expires_at: "2026-12-01T10:05:00Z" }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderUi(<VisualComparison caseId="case_1" />);
+    expect(await screen.findByText("A visual difference alone does not establish a diagnosis.")).toBeInTheDocument();
+    expect(screen.getByText("Different")).toBeInTheDocument();
+    expect(screen.getByText("button#pay hidden")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Load images" }));
+    expect(await screen.findByRole("img", { name: "Expected screenshot" })).toHaveAttribute("src", "/api/proxy/artifacts/art_e/download?sig=s");
+    await user.click(screen.getByLabelText("Overlay"));
+    expect(screen.getByLabelText("Actual image opacity")).toHaveAttribute("aria-valuetext", "50%");
+  });
+
+  it("FR-23: cases without a visual comparison show an empty state", async () => {
+    server.use(http.get(api("cases/case_1/visual-comparison"), () => envelope(404, "NOT_FOUND", "none")));
+    renderUi(<VisualComparison caseId="case_1" />);
+    expect(await screen.findByText("No visual comparison for this case.")).toBeInTheDocument();
+  });
+});
