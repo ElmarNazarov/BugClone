@@ -1,5 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
+import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
+
 import { cleanup } from "@testing-library/react";
 import { createElement, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
@@ -29,6 +31,17 @@ vi.mock("@/components/link", () => ({
     return createElement("a", { href: typeof href === "string" ? href : (href.pathname ?? ""), ...anchor }, children);
   },
 }));
+
+if (typeof window !== "undefined") {
+  // A browser has one FormData/File/Blob implementation; Vitest's jsdom environment mixes jsdom's
+  // classes with Node's fetch (which MSW intercepts) and cannot serialise jsdom 31 Blobs. Use the
+  // Node classes and Node's own Request consistently so multipart uploads are encoded as a browser
+  // would encode them.
+  const NodeFormData = (await new Response(new URLSearchParams("probe=1")).formData()).constructor;
+  const parent: unknown = Object.getPrototypeOf(globalThis.Request);
+  const NodeRequest = typeof parent === "function" && parent.name === "Request" ? parent : globalThis.Request;
+  Object.assign(globalThis, { FormData: NodeFormData, File: NodeFile, Blob: NodeBlob, Request: NodeRequest });
+}
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 

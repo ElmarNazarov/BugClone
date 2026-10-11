@@ -19,3 +19,27 @@ export function page<T extends JsonBodyType>(items: T[], nextCursor: string | nu
 }
 
 export { http, HttpResponse };
+
+export interface MultipartField {
+  value: string;
+  filename: string | null;
+  contentType: string | null;
+}
+
+/** Parses a multipart/form-data request body (text parts only) for assertions in handlers. */
+export async function readMultipart(request: Request): Promise<Record<string, MultipartField>> {
+  const boundary = /boundary=([^;]+)/.exec(request.headers.get("content-type") ?? "")?.[1];
+  if (!boundary) throw new Error("not a multipart request");
+  const fields: Record<string, MultipartField> = {};
+  for (const part of (await request.text()).split(`--${boundary}`)) {
+    const [head, ...body] = part.split("\r\n\r\n");
+    const name = /name="([^"]*)"/.exec(head ?? "")?.[1];
+    if (!name) continue;
+    fields[name] = {
+      value: body.join("\r\n\r\n").replace(/\r\n$/, ""),
+      filename: /filename="([^"]*)"/.exec(head ?? "")?.[1] ?? null,
+      contentType: /content-type:\s*([^\r\n]+)/i.exec(head ?? "")?.[1] ?? null,
+    };
+  }
+  return fields;
+}
