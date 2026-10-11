@@ -1,0 +1,228 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { CapabilitiesView } from "@/features/admin/capabilities-view";
+import { TokensView } from "@/features/admin/tokens-view";
+import { WorkersView } from "@/features/admin/workers-view";
+import { ApprovalsInbox } from "@/features/approvals/approvals-inbox";
+import { AuditLog, localToIso } from "@/features/audit/audit-log";
+import { ProjectSettings, splitList } from "@/features/settings/project-settings";
+import { translate } from "@/i18n/core";
+import { type ProjectPolicy, type TokenCreate } from "@/lib/api/types";
+import { makeApproval, makeCase, makeProject } from "@/test/fixtures";
+import { renderInProject, renderUi } from "@/test/render";
+import { api, envelope, http, HttpResponse, page, server } from "@/test/server";
+
+const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => translate("en", key, params);
+
+describe("approvals inbox (TH-11, FR-26)", () => {
+  it("FR-26: falls back to per-case approvals when the project route is missing and filters pending ones", async () => {
+    server.use(
+      http.get(api("projects/prj_demo/approvals"), () => envelope(404, "NOT_FOUND", "Not Found")),
+      http.get(api("projects/prj_demo/cases"), () => page([makeCase({ id: "case_1" }), makeCase({ id: "case_2", title: "Other" })])),
+      http.get(api("cases/case_1/approvals"), () =>
+        page([makeApproval({ id: "apr_1" }), makeApproval({ id: "apr_old", status: "REJECTED", created_at: "2026-11-01T00:00:00Z" })]),
+      ),
+      http.get(api("cases/case_2/approvals"), () =>
+        page([makeApproval({ id: "apr_exp", case_id: "case_2", expires_at: "2020-01-01T00:00:00Z", approval_type: "EXPORT_CAPSULE" })]),
+      ),
+    );
+    const user = userEvent.setup();
+    renderInProject(<ApprovalsInbox />, makeProject());
+    expect(await screen.findByText(t("approvals.aggregated"))).toBeInTheDocument();
+    const pendingOnly = screen.getByLabelText(t("approvals.pendingOnly"));
+    expect(pendingOnly).toBeChecked();
+    const pending = await screen.findByRole("table", { name: t("approvals.title") });
+    expect(within(pending).getAllByRole("row")).toHaveLength(2);
+    expect(within(pending).getByRole("link", { name: /Approval/ })).toHaveAttribute("href", "/approvals/apr_1");
+
+    await user.click(pendingOnly);
+    const all = screen.getByRole("table", { name: t("approvals.title") });
+    expect(within(all).getAllByRole("row")).toHaveLength(4);
+    expect(within(all).getAllByText("Expired").length).toBeGreaterThan(0);
+    expect(within(all).getAllByText("Rejected").length).toBeGreaterThan(0);
+  });
+
+  it("TH-07: uses the project approvals route when the API offers it", async () => {
+    server.use(http.get(api("projects/prj_demo/approvals"), () => page([makeApproval()])));
+    renderInProject(<ApprovalsInbox />, makeProject());
+    expect(await screen.findByRole("table", { name: t("approvals.title") })).toBeInTheDocument();
+    expect(screen.queryByText(t("approvals.aggregated"))).not.toBeInTheDocument();
+  });
+});
+
+describe("audit log (FR-43)", () => {
+  it("FR-43: lists audit events with decisions and requests an export for a time window", async () => {
+    let exportBody: unknown = null;
+    server.use(
+      http.get(api("projects/prj_demo/audit"), () =>
+        page([
+          { id: "ev1", occurred_at: "2026-12-01T10:00:00Z", operation: "approval.decide", outcome: "allowed", principal_id: "usr_owner", subject_ref: "apr_1", request_id: "req_1" },
+          { id: "ev2", occurred_at: "2026-12-01T10:01:00Z", operation: "capsule.download", outcome: "denied", principal_id: "svc_agent", metadata: { reason: "revoked" } },
+        ]),
+      ),
+      http.post(api("projects/prj_demo/audit-exports"), async ({ request }) => {
+        exportBody = await request.json();
+        return HttpResponse.json({ id: "exp_1" }, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderInProject(<AuditLog />, makeProject());
+    const table = await screen.findByRole("table", { name: t("audit.title") });
+    expect(within(table).getByText("capsule.download")).toBeInTheDocument();
+    expect(within(table).getByText("denied")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(t("audit.since")), "2026-12-01T00:00");
+    await user.click(screen.getByRole("button", { name: t("audit.export") }));
+    expect(await screen.findByText(t("audit.exportRequested"))).toBeInTheDocument();
+    expect(exportBody).toMatchObject({ since: localToIso("2026-12-01T00:00") });
+    expect(localToIso("")).toBeNull();
+  });
+});
+
+describe("project settings (FR-01, NFR-25)", () => {
+  it("FR-01: owners save policy changes with If-Match and see conflicts", async () => {
+    let ifMatch: string | null = null;
+    let body: { policy?: { max_concurrent_runs?: number; external_provider_allowed?: boolean; custom_flag?: string } } | null = null;
+    let conflict = false;
+    server.use(
+      http.get(api("projects/prj_demo/members"), () => page([{ principal_id: "usr_owner", role: "owner", display_name: "Owner" }])),
+      http.patch(api("projects/prj_demo"), async ({ request }) => {
+        ifMatch = request.headers.get("if-match");
+        body = (await request.json()) as typeof body;
+        if (conflict) return envelope(412, "PRECONDITION_FAILED", "Version mismatch");
+        return HttpResponse.json(makeProject({ version: 4 }));
+      }),
+    );
+    const user = userEvent.setup();
+    renderInProject(<ProjectSettings />, makeProject({ policy: { ...makeProject().policy, custom_flag: "keep" } as ProjectPolicy }));
+    const concurrent = await screen.findByLabelText(t("policy.maxConcurrent"));
+    await user.clear(concurrent);
+    await user.type(concurrent, "4");
+    await user.click(screen.getByLabelText(t("policy.externalProvider")));
+    const policyForm = screen.getByLabelText(t("policy.maxConcurrent")).closest("form") as HTMLFormElement;
+    await user.click(within(policyForm).getByRole("button", { name: t("common.save") }));
+    expect(await screen.findByText(t("settings.saved", { version: 4 }))).toBeInTheDocument();
+    expect(ifMatch).toMatch(/3/);
+    expect(body!.policy).toMatchObject({ max_concurrent_runs: 4, external_provider_allowed: true, custom_flag: "keep" });
+
+    conflict = true;
+    await user.click(within(policyForm).getByRole("button", { name: t("common.save") }));
+    expect(await screen.findByText(t("settings.conflict"))).toBeInTheDocument();
+  });
+
+  it("FR-01: non-owners see a read-only policy", async () => {
+    server.use(http.get(api("projects/prj_demo/members"), () => page([])));
+    renderInProject(<ProjectSettings />, makeProject({ my_role: "reviewer" }));
+    expect(await screen.findByText(t("settings.readOnly"))).toBeInTheDocument();
+    expect(screen.getByLabelText(t("policy.maxConcurrent"))).toBeDisabled();
+    expect(screen.queryByText(t("settings.danger"))).not.toBeInTheDocument();
+  });
+
+  it("FR-01: policy list fields split on commas and new lines", () => {
+    expect(splitList(" a.example, b.example\nc ")).toEqual(["a.example", "b.example", "c"]);
+    expect(splitList("")).toEqual([]);
+  });
+});
+
+describe("tokens (FR-47, NFR-25)", () => {
+  it("FR-47: shows a new token exactly once and revokes tokens", async () => {
+    let created: TokenCreate | null = null;
+    let revoked = false;
+    server.use(
+      http.get(api("tokens"), () =>
+        page([{ id: "tok_old", name: "ci", principal_id: "svc_ci", scopes: ["case:read"], expires_at: "2099-01-01T00:00:00Z" }]),
+      ),
+      http.post(api("tokens"), async ({ request }) => {
+        created = (await request.json()) as TokenCreate;
+        return HttpResponse.json(
+          { id: "tok_new", name: "agent", principal_id: "svc_agent", scopes: ["case:read"], expires_at: "2099-01-01T00:00:00Z", token: "bc_secret_value" },
+          { status: 201 },
+        );
+      }),
+      http.delete(api("tokens/tok_old"), () => {
+        revoked = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderUi(<TokensView />);
+    const table = await screen.findByRole("table", { name: t("tokens.title") });
+    await user.type(screen.getByLabelText(new RegExp(t("tokens.name"))), "agent");
+    await user.type(screen.getByLabelText(t("tokens.projects")), "prj_demo, prj_b");
+    await user.click(screen.getByRole("checkbox", { name: "run:read" }));
+    await user.click(screen.getByRole("button", { name: t("tokens.create") }));
+
+    const secret = await screen.findByLabelText(t("tokens.secretLabel"));
+    expect(secret).toHaveValue("bc_secret_value");
+    expect(secret).toHaveAttribute("readonly");
+    expect(created).toMatchObject({ name: "agent", kind: "service", project_ids: ["prj_demo", "prj_b"], scopes: ["case:read"] });
+    expect(within(table).queryByText("bc_secret_value")).not.toBeInTheDocument();
+    expect(within(table).getByText("agent")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: t("common.close") }));
+    expect(screen.queryByDisplayValue("bc_secret_value")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: t("tokens.revoke", { name: "ci" }) }));
+    await waitFor(() => expect(revoked).toBe(true));
+    expect(within(table).getByText(t("tokens.revoked"))).toBeInTheDocument();
+  });
+});
+
+describe("workers and capabilities (FR-46, FR-49)", () => {
+  it("FR-46: shows pools, capacity and unhealthy workers", async () => {
+    const worker = { id: "wrk_1", kind: "docker", pool: "default", heartbeat_age_seconds: 4, state: "unhealthy", reason: "docker daemon unreachable", active_sandboxes: 1, capabilities: ["docker"] };
+    server.use(
+      http.get(api("admin/workers"), () => HttpResponse.json([worker])),
+      http.get(api("worker-pools"), () => HttpResponse.json([{ pool_id: "default", capacity: 4, queue_depth: 2, workers: [worker] }])),
+    );
+    renderUi(<WorkersView />);
+    expect(await screen.findByText("docker daemon unreachable")).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: t("workers.capacity") })).toBeInTheDocument();
+    expect(screen.getByText("4 s ago")).toBeInTheDocument();
+  });
+
+  it("FR-46: a forbidden workers route is reported, not hidden", async () => {
+    server.use(
+      http.get(api("admin/workers"), () => envelope(403, "FORBIDDEN", "operator role required")),
+      http.get(api("worker-pools"), () => envelope(403, "FORBIDDEN", "operator role required")),
+    );
+    renderUi(<WorkersView />);
+    expect(await screen.findByText("operator role required")).toBeInTheDocument();
+  });
+
+  it("FR-49: lists components with remediation and validates an adapter manifest", async () => {
+    let validated: unknown = null;
+    server.use(
+      http.get(api("capabilities"), () =>
+        HttpResponse.json({ tool_version: "0.9.0", components: [{ component: "playwright", level: "unsupported", remediation: "Install browsers" }] }),
+      ),
+      http.get(api("adapters"), () =>
+        HttpResponse.json([{ manifest: { name: "django", kind: "app", version: "1.0.0", features: ["seed"] }, level: "supported", installed: true }]),
+      ),
+      http.post(api("adapters/validate"), async ({ request }) => {
+        validated = await request.json();
+        return HttpResponse.json({ manifest: { name: "x", kind: "app" }, level: "experimental" });
+      }),
+    );
+    const user = userEvent.setup();
+    renderUi(<CapabilitiesView />);
+    expect(await screen.findByText("Install browsers")).toBeInTheDocument();
+    expect(screen.getByText(t("capabilities.toolVersion", { version: "0.9.0" }))).toBeInTheDocument();
+    expect(await screen.findByText("django")).toBeInTheDocument();
+
+    const manifest = screen.getByLabelText(t("adapters.manifest"));
+    await user.clear(manifest);
+    await user.type(manifest, "{{not json");
+    await user.click(screen.getByRole("button", { name: t("adapters.validateButton") }));
+    expect(await screen.findByText(/Invalid JSON/)).toBeInTheDocument();
+    expect(validated).toBeNull();
+
+    await user.clear(manifest);
+    await user.click(manifest);
+    await user.paste('{"name":"x","kind":"app"}');
+    await user.click(screen.getByRole("button", { name: t("adapters.validateButton") }));
+    expect(await screen.findByText(t("adapters.validResult", { level: "experimental" }))).toBeInTheDocument();
+    expect(validated).toEqual({ manifest: { name: "x", kind: "app" } });
+  });
+});
