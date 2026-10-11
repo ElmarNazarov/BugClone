@@ -254,6 +254,7 @@ export const ru: Messages = {
     "Только для локального профиля. Сохраняется снимок `git archive` коммита; код не выполняется.",
   "sources.repoUri": "URI репозитория",
   "sources.commit": "SHA коммита",
+  "sources.commitInvalid": "Укажите полный или сокращённый шестнадцатеричный SHA коммита (7–64 символа).",
   "sources.ref": "Ссылка (ref)",
   "sources.subdir": "Подкаталог приложения",
   "sources.adapter": "Адаптер",

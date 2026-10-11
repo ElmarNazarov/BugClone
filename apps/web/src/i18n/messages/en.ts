@@ -251,6 +251,7 @@ export const en = {
   "sources.repoPathHelp": "Local profile only. A `git archive` snapshot of the commit is stored; no code is executed.",
   "sources.repoUri": "Repository URI",
   "sources.commit": "Commit SHA",
+  "sources.commitInvalid": "Use the full or abbreviated hexadecimal commit SHA (7–64 characters).",
   "sources.ref": "Ref",
   "sources.subdir": "App subdirectory",
   "sources.adapter": "Adapter",

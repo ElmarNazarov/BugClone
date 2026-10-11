@@ -46,7 +46,7 @@ function RegisterSource({ onDone }: { onDone: () => void }) {
   const keyRef = useRef<string | null>(null);
   const set = (name: keyof typeof fields) => (event: { target: { value: string } }) =>
     setFields((prev) => ({ ...prev, [name]: event.target.value }));
-  const commitError = fields.commit && !SHA_RE.test(fields.commit.trim()) ? t("sources.commit") : undefined;
+  const commitError = fields.commit && !SHA_RE.test(fields.commit.trim()) ? t("sources.commitInvalid") : undefined;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
