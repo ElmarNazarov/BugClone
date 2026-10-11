@@ -90,7 +90,7 @@ describe("run timeline (FR-39, T-22, NFR-27)", () => {
 
   it("FR-39: failed runs can be retried with a reason", async () => {
     let retryBody: unknown = null;
-    mockRun(() => makeRun({ status: "FAILED", finished_at: "2026-12-01T10:05:00Z", next_poll_seconds: null }), { reportStatus: 404 });
+    mockRun(() => makeRun({ status: "FAILED", finished_at: "2026-12-01T10:05:00Z" }), { reportStatus: 404 });
     server.use(
       http.post(api("runs/run_1/retry"), async ({ request }) => {
         retryBody = await request.json();
@@ -111,7 +111,7 @@ describe("run timeline (FR-39, T-22, NFR-27)", () => {
 
 describe("verification gate (T-13, T-14, TH-17)", () => {
   it("T-13: VERIFIED only with 3/3 matched fresh runs and a passing negative control", async () => {
-    mockRun(() => makeRun({ status: "COMPLETED", verdict: "VERIFIED_REPRODUCTION", next_poll_seconds: null }));
+    mockRun(() => makeRun({ status: "COMPLETED", verdict: "VERIFIED_REPRODUCTION" }));
     const user = userEvent.setup();
     renderRun();
     await user.click(await screen.findByRole("tab", { name: t("run.tab.verification") }));
@@ -124,18 +124,18 @@ describe("verification gate (T-13, T-14, TH-17)", () => {
   it("T-14: a flaky or finished-but-unverified run is never shown as a success", async () => {
     const report = makeReport({
       verdict: "FLAKY",
-      export_gate: "FAILED",
+      export_gate: "BLOCKED",
       verification: {
         verdict: "FLAKY",
         matched_replays: 2,
         total_replays: 3,
         negative_control: "PASS",
         match_rate: 0.67,
-        outcomes: ["MATCHED_FAILURE", "PASSED", "MATCHED_FAILURE"],
+        outcomes: ["MATCHED_FAILURE", "PASS", "MATCHED_FAILURE"],
         reasons: ["1 of 3 replays did not reproduce the signature"],
       },
     });
-    mockRun(() => makeRun({ status: "COMPLETED", verdict: "FLAKY", next_poll_seconds: null }), { report });
+    mockRun(() => makeRun({ status: "COMPLETED", verdict: "FLAKY" }), { report });
     const user = userEvent.setup();
     renderRun();
     expect(await screen.findByText(t("run.notVerified"))).toBeInTheDocument();
@@ -194,7 +194,7 @@ describe("dataset report (FR-34, FR-35)", () => {
   });
 
   it("FR-35: shows the reduction honestly (best found, unsupported constraints) without raw values", async () => {
-    mockRun(() => makeRun({ status: "COMPLETED", verdict: "CANDIDATE", next_poll_seconds: null }));
+    mockRun(() => makeRun({ status: "COMPLETED", verdict: "CANDIDATE" }));
     server.use(http.get(api("runs/run_1/datasets"), () => HttpResponse.json(dataset)));
     const user = userEvent.setup();
     renderRun();
@@ -211,7 +211,7 @@ describe("dataset report (FR-34, FR-35)", () => {
 
 describe("capsule export and download (FR-36, NFR-25, T-25)", () => {
   it("FR-36: an export that needs approval links straight to the approval review", async () => {
-    mockRun(() => makeRun({ status: "COMPLETED", verdict: "VERIFIED_REPRODUCTION", next_poll_seconds: null }));
+    mockRun(() => makeRun({ status: "COMPLETED", verdict: "VERIFIED_REPRODUCTION" }));
     server.use(
       http.post(api("runs/run_1/capsules"), () =>
         envelope(403, "APPROVAL_REQUIRED", "Export needs approval", { approval_id: "apr_export" }),
@@ -228,7 +228,7 @@ describe("capsule export and download (FR-36, NFR-25, T-25)", () => {
   });
 
   it("NFR-25: downloads go through a short-lived link rewritten to the same-origin proxy", async () => {
-    mockRun(() => makeRun({ status: "COMPLETED", verdict: "VERIFIED_REPRODUCTION", capsule_id: "cap_1", next_poll_seconds: null }));
+    mockRun(() => makeRun({ status: "COMPLETED", verdict: "VERIFIED_REPRODUCTION", capsule_id: "cap_1" }));
     server.use(
       http.get(api("capsules/cap_1"), () =>
         HttpResponse.json({
@@ -259,7 +259,7 @@ describe("capsule export and download (FR-36, NFR-25, T-25)", () => {
   });
 
   it("T-25: revoked capsules and foreign download links are refused", async () => {
-    mockRun(() => makeRun({ status: "COMPLETED", verdict: "VERIFIED_REPRODUCTION", capsule_id: "cap_1", next_poll_seconds: null }));
+    mockRun(() => makeRun({ status: "COMPLETED", verdict: "VERIFIED_REPRODUCTION", capsule_id: "cap_1" }));
     const capsule = {
       id: "cap_1",
       run_id: "run_1",
