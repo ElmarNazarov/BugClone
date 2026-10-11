@@ -10,7 +10,7 @@ import {
   useId,
   useRef,
   useState,
-  type ButtonHTMLAttributes,
+  type ComponentPropsWithRef,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -44,7 +44,7 @@ export function Button({
   busy = false,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; busy?: boolean }) {
+}: ComponentPropsWithRef<"button"> & { variant?: ButtonVariant; busy?: boolean }) {
   return (
     <button
       type={type}

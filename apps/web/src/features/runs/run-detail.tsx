@@ -68,6 +68,15 @@ function CancelRun({ run, onChange }: { run: RunOut; onChange: (r: RunOut) => vo
   const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState(false);
   const keyRef = useRef<string | null>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const opened = useRef(false);
+  // Move focus into the confirmation (onto the safe choice) and back to the trigger when it closes.
+  useEffect(() => {
+    if (confirming) backRef.current?.focus();
+    else if (opened.current) triggerRef.current?.focus();
+    opened.current = confirming;
+  }, [confirming]);
   const cancel = async () => {
     keyRef.current ??= newIdempotencyKey();
     setBusy(true);
@@ -85,7 +94,7 @@ function CancelRun({ run, onChange }: { run: RunOut; onChange: (r: RunOut) => vo
   return (
     <div className="space-y-2">
       {!confirming ? (
-        <Button variant="danger" onClick={() => setConfirming(true)} disabled={done || run.status === "CANCELLING"}>
+        <Button ref={triggerRef} variant="danger" onClick={() => setConfirming(true)} disabled={done || run.status === "CANCELLING"}>
           {t("run.cancel")}
         </Button>
       ) : (
@@ -97,7 +106,7 @@ function CancelRun({ run, onChange }: { run: RunOut; onChange: (r: RunOut) => vo
             <Button variant="danger" onClick={cancel} busy={busy} disabled={busy}>
               {t("run.cancelConfirmButton")}
             </Button>
-            <Button onClick={() => setConfirming(false)} disabled={busy}>
+            <Button ref={backRef} onClick={() => setConfirming(false)} disabled={busy}>
               {t("common.back")}
             </Button>
           </div>
