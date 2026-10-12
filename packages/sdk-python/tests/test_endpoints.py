@@ -1,0 +1,567 @@
+"""Every REST v1 endpoint of the implementation guide §7 is reachable through a typed SDK method."""
+
+from __future__ import annotations
+
+import inspect
+import json
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+import pytest
+import respx
+
+from bugclone_domain.enums import ApprovalType, CaseState, RunKind
+from bugclone_domain.models.api import (
+    AuditExportCreate,
+    CampaignCreate,
+    CasePatch,
+    ExperimentCreate,
+    FindingReview,
+    GithubIssueImport,
+    GithubIssuePublish,
+    IntegrationConfig,
+    InvariantCreate,
+    MemberSet,
+    ProjectPatch,
+    ScheduleCreate,
+    SourceCreate,
+    TokenCreate,
+)
+from bugclone_domain.models.approvals import ApprovalDecision
+from bugclone_domain.models.capsule import CapsuleManifest
+from bugclone_domain.models.discovery import DiscoverySpec, InvariantSpec
+from bugclone_domain.models.oracle import TestPlan
+from bugclone_domain.models.platform import AdapterManifest
+from bugclone_sdk import BugCloneClient
+
+BASE = "http://127.0.0.1:7460"
+API = "/api/v1"
+NOW = "2026-12-20T00:00:00Z"
+
+PLAN = {
+    "plan_id": "pl1",
+    "case_id": "c1",
+    "oracle": {
+        "oracle_id": "overshipment",
+        "requests": {"get_order": {"method": "GET", "path": "/orders/1", "operation_id": "get_order"}},
+        "expected": [{"kind": "http_status", "request": "get_order", "equals": 200}],
+        "reference_failure": {"category": "http_error", "predicate": "status == 500"},
+    },
+}
+
+MANIFEST = CapsuleManifest(
+    capsule_id="cap1",
+    case_id="c1",
+    run_id="r1",
+    created_at=datetime(2026, 12, 20, tzinfo=UTC),
+    tool_version="0.9.0",
+    capsule_variant="SOURCE_REFERENCE",
+    verdict="VERIFIED_REPRODUCTION",
+    source={"kind": "git_revision", "commit": "abc1234"},
+    runtime={},
+    oracle_sha256="sha256:00",
+    verification={"matched_replays": 3, "total_replays": 3, "negative_control": "PASS"},
+    privacy={"gate": "PASSED"},
+    files=[],
+).model_dump(mode="json")
+
+
+@dataclass
+class Case:
+    name: str
+    call: Callable[[BugCloneClient], Awaitable[Any]]
+    method: str
+    path: str
+    response: Any
+    status: int = 200
+    check: Callable[[httpx.Request], None] | None = None
+
+
+def body(request: httpx.Request) -> Any:
+    return json.loads(request.content)
+
+
+def cases(P: Any) -> list[Case]:
+    spec = DiscoverySpec(project_id="p1", source_ref="s1")
+    return [
+        Case("healthz", lambda c: c.healthz(), "GET", "/healthz", P.health),
+        Case("readyz", lambda c: c.readyz(), "GET", "/readyz", P.ready),
+        Case("me", lambda c: c.me(), "GET", f"{API}/me", P.me),
+        Case("create_token", lambda c: c.create_token(TokenCreate(name="ci")), "POST", f"{API}/tokens", P.token, 201),
+        Case("list_tokens", lambda c: c.list_tokens(), "GET", f"{API}/tokens", [P.token]),
+        Case("revoke_token", lambda c: c.revoke_token("t1"), "DELETE", f"{API}/tokens/t1", None, 204),
+        Case(
+            "create_project",
+            lambda c: c.create_project(name="demo"),
+            "POST",
+            f"{API}/projects",
+            P.project,
+            201,
+            lambda r: body(r) == {"name": "demo", "profile": "local_trusted"} or pytest.fail(r.content.decode()),
+        ),
+        Case("list_projects", lambda c: c.list_projects(limit=5), "GET", f"{API}/projects", P.page(P.project)),
+        Case("get_project", lambda c: c.get_project("p1"), "GET", f"{API}/projects/p1", P.project),
+        Case(
+            "update_project",
+            lambda c: c.update_project("p1", ProjectPatch(name="renamed"), version=3),
+            "PATCH",
+            f"{API}/projects/p1",
+            P.project,
+            200,
+            lambda r: (r.headers["If-Match"] == "3" and body(r) == {"name": "renamed"}) or pytest.fail("bad patch"),
+        ),
+        Case("delete_project", lambda c: c.delete_project("p1"), "DELETE", f"{API}/projects/p1", P.approval, 202),
+        Case(
+            "set_member",
+            lambda c: c.set_member("p1", MemberSet(principal_id="u2", role="developer")),
+            "POST",
+            f"{API}/projects/p1/members",
+            P.member,
+        ),
+        Case("list_members", lambda c: c.list_members("p1"), "GET", f"{API}/projects/p1/members", [P.member]),
+        Case(
+            "remove_member", lambda c: c.remove_member("p1", "u2"), "DELETE", f"{API}/projects/p1/members/u2", None, 204
+        ),
+        Case(
+            "create_source",
+            lambda c: c.create_source("p1", SourceCreate(kind="git_revision", repo_path="/repo", commit="abc1234")),
+            "POST",
+            f"{API}/projects/p1/sources",
+            P.source,
+            201,
+        ),
+        Case("list_sources", lambda c: c.list_sources("p1"), "GET", f"{API}/projects/p1/sources", P.page(P.source)),
+        Case("get_source", lambda c: c.get_source("s1"), "GET", f"{API}/sources/s1", P.source),
+        Case(
+            "upload_artifact",
+            lambda c: c.upload_artifact("p1", b"\x89PNG", role="screenshot", filename="e.png"),
+            "POST",
+            f"{API}/projects/p1/artifacts",
+            P.artifact,
+            201,
+        ),
+        Case("get_artifact", lambda c: c.get_artifact("a1"), "GET", f"{API}/artifacts/a1", P.artifact),
+        Case(
+            "create_download_link",
+            lambda c: c.create_download_link("a1"),
+            "POST",
+            f"{API}/artifacts/a1/download-link",
+            P.link,
+        ),
+        Case(
+            "download_artifact",
+            lambda c: c.download_artifact("a1", token="dl"),
+            "GET",
+            f"{API}/artifacts/a1/download",
+            b"bytes",
+        ),
+        Case(
+            "create_case",
+            lambda c: c.create_case("p1", "Overshipment", expected="shipped <= ordered"),
+            "POST",
+            f"{API}/projects/p1/cases",
+            P.case,
+            201,
+            lambda r: (
+                body(r)["expected"] == {"kind": "predicate", "text": "shipped <= ordered"}
+                or pytest.fail("expected predicate missing")
+            ),
+        ),
+        Case(
+            "list_cases",
+            lambda c: c.list_cases("p1", state=CaseState.READY),
+            "GET",
+            f"{API}/projects/p1/cases",
+            P.page(P.case),
+            200,
+            lambda r: r.url.params["state"] == "READY" or pytest.fail("state filter missing"),
+        ),
+        Case("get_case", lambda c: c.get_case("c1"), "GET", f"{API}/cases/c1", P.case),
+        Case(
+            "update_case",
+            lambda c: c.update_case("c1", CasePatch(expected_version=1, title="New")),
+            "PATCH",
+            f"{API}/cases/c1",
+            P.case,
+            200,
+            lambda r: body(r) == {"expected_version": 1, "title": "New"} or pytest.fail("bad case patch"),
+        ),
+        Case("delete_case", lambda c: c.delete_case("c1"), "DELETE", f"{API}/cases/c1", P.approval, 202),
+        Case(
+            "attach_artifact",
+            lambda c: c.attach_artifact("c1", "a1", "screenshot"),
+            "POST",
+            f"{API}/cases/c1/artifacts",
+            P.case_artifact,
+            201,
+        ),
+        Case(
+            "attach", lambda c: c.attach("c1", "a1", "screenshot"), "POST", f"{API}/cases/c1/artifacts", P.case_artifact
+        ),
+        Case(
+            "list_case_artifacts",
+            lambda c: c.list_case_artifacts("c1"),
+            "GET",
+            f"{API}/cases/c1/artifacts",
+            [P.case_artifact],
+        ),
+        Case("analyze_case", lambda c: c.analyze_case("c1"), "POST", f"{API}/cases/c1/analyze", P.analysis),
+        Case("get_analysis", lambda c: c.get_analysis("c1"), "GET", f"{API}/cases/c1/analysis", P.analysis),
+        Case(
+            "list_observations",
+            lambda c: c.list_observations("c1"),
+            "GET",
+            f"{API}/cases/c1/observations",
+            P.page(P.observation),
+        ),
+        Case(
+            "list_hypotheses",
+            lambda c: c.list_hypotheses("c1"),
+            "GET",
+            f"{API}/cases/c1/hypotheses",
+            P.page(P.hypothesis),
+        ),
+        Case(
+            "submit_plan",
+            lambda c: c.submit_plan("c1", TestPlan.model_validate(PLAN)),
+            "POST",
+            f"{API}/cases/c1/plans",
+            P.analysis,
+        ),
+        Case(
+            "start_run",
+            lambda c: c.start_run("c1", data_mode="synthetic_only", idempotency_key="k-1"),
+            "POST",
+            f"{API}/cases/c1/runs",
+            P.run,
+            202,
+            lambda r: (
+                (body(r)["idempotency_key"] == "k-1" == r.headers["Idempotency-Key"])
+                or pytest.fail("idempotency key mismatch")
+            ),
+        ),
+        Case("get_run", lambda c: c.get_run("r1"), "GET", f"{API}/runs/r1", P.run),
+        Case("list_runs", lambda c: c.list_runs("c1"), "GET", f"{API}/cases/c1/runs", P.page(P.run)),
+        Case(
+            "list_run_events",
+            lambda c: c.list_run_events("r1", after=4),
+            "GET",
+            f"{API}/runs/r1/events",
+            [P.event],
+            200,
+            lambda r: r.url.params["after"] == "4" or pytest.fail("after missing"),
+        ),
+        Case("cancel_run", lambda c: c.cancel_run("r1"), "POST", f"{API}/runs/r1/cancel", P.run),
+        Case("retry_run", lambda c: c.retry_run("r1", "flaky infra"), "POST", f"{API}/runs/r1/retry", P.run),
+        Case("get_run_datasets", lambda c: c.get_run_datasets("r1"), "GET", f"{API}/runs/r1/datasets", P.dataset),
+        Case(
+            "list_oracle_results",
+            lambda c: c.list_oracle_results("r1"),
+            "GET",
+            f"{API}/runs/r1/oracle-results",
+            P.page(P.oracle_result),
+        ),
+        Case("get_report", lambda c: c.get_report("r1"), "GET", f"{API}/runs/r1/report", P.report),
+        Case(
+            "list_case_approvals",
+            lambda c: c.list_case_approvals("c1"),
+            "GET",
+            f"{API}/cases/c1/approvals",
+            P.page(P.approval),
+        ),
+        Case("get_approval", lambda c: c.get_approval("ap1"), "GET", f"{API}/approvals/ap1", P.approval),
+        Case(
+            "decide_approval",
+            lambda c: c.decide_approval(
+                "ap1", ApprovalDecision(decision="approve", reviewed_scope_hash="sha256:abcdef0123456789")
+            ),
+            "POST",
+            f"{API}/approvals/ap1/decide",
+            P.approval,
+        ),
+        Case("request_capsule", lambda c: c.request_capsule("r1"), "POST", f"{API}/runs/r1/capsules", P.capsule, 202),
+        Case("get_capsule", lambda c: c.get_capsule("cap1"), "GET", f"{API}/capsules/cap1", P.capsule),
+        Case(
+            "get_capsule_manifest",
+            lambda c: c.get_capsule_manifest("cap1"),
+            "GET",
+            f"{API}/capsules/cap1/manifest",
+            MANIFEST,
+        ),
+        Case(
+            "replay_capsule",
+            lambda c: c.replay_capsule("cap1", source_id="s1"),
+            "POST",
+            f"{API}/capsules/cap1/replays",
+            {**P.run, "kind": RunKind.REPLAY.value},
+            202,
+        ),
+        Case(
+            "verify_fix",
+            lambda c: c.verify_fix("cap1", "s2"),
+            "POST",
+            f"{API}/capsules/cap1/verify-fix",
+            {**P.run, "kind": "verify_fix"},
+            202,
+        ),
+        Case(
+            "import_github_issue",
+            lambda c: c.import_github_issue(GithubIssueImport(project_id="p1", repo="acme/shop", issue_number=7)),
+            "POST",
+            f"{API}/integrations/github/issues/import",
+            P.case,
+        ),
+        Case(
+            "publish_github_issue",
+            lambda c: c.publish_github_issue(
+                GithubIssuePublish(run_id="r1", repo="acme/shop", issue_number=7, idempotency_key="k")
+            ),
+            "POST",
+            f"{API}/integrations/github/issues/publish",
+            {**P.approval, "approval_type": ApprovalType.PUBLISH_ISSUE.value},
+        ),
+        Case(
+            "configure_integration",
+            lambda c: c.configure_integration("p1", "github", IntegrationConfig(secret_ref="env:GITHUB_TOKEN")),
+            "PUT",
+            f"{API}/projects/p1/integrations/github",
+            P.integration,
+        ),
+        Case(
+            "test_integration",
+            lambda c: c.test_integration("p1", "github"),
+            "POST",
+            f"{API}/projects/p1/integrations/github/test",
+            P.integration_test,
+        ),
+        Case(
+            "deliver_webhook",
+            lambda c: c.deliver_webhook("github", b"{}", headers={"X-Hub-Signature-256": "sha256=00"}),
+            "POST",
+            f"{API}/integrations/github/webhooks",
+            {"accepted": True},
+        ),
+        Case("list_workers", lambda c: c.list_workers(), "GET", f"{API}/admin/workers", [P.worker]),
+        Case("list_worker_pools", lambda c: c.list_worker_pools(), "GET", f"{API}/worker-pools", [P.pool]),
+        Case(
+            "get_worker_pool_health",
+            lambda c: c.get_worker_pool_health("default"),
+            "GET",
+            f"{API}/worker-pools/default/health",
+            P.pool,
+        ),
+        Case(
+            "list_audit_events", lambda c: c.list_audit_events("p1"), "GET", f"{API}/projects/p1/audit", P.page(P.audit)
+        ),
+        Case(
+            "create_audit_export",
+            lambda c: c.create_audit_export("p1", AuditExportCreate()),
+            "POST",
+            f"{API}/projects/p1/audit-exports",
+            P.audit_export,
+            202,
+        ),
+        Case("get_capabilities", lambda c: c.get_capabilities(), "GET", f"{API}/capabilities", P.capabilities),
+        Case("list_adapters", lambda c: c.list_adapters(), "GET", f"{API}/adapters", [P.adapter]),
+        Case(
+            "validate_adapter",
+            lambda c: c.validate_adapter(AdapterManifest(kind="app", name="my-adapter", version="1.0.0")),
+            "POST",
+            f"{API}/adapters/validate",
+            P.adapter,
+        ),
+        Case(
+            "create_experiment",
+            lambda c: c.create_experiment("c1", ExperimentCreate(kind="flaky_repeat", idempotency_key="e1")),
+            "POST",
+            f"{API}/cases/c1/experiments",
+            P.experiment,
+            202,
+        ),
+        Case("get_experiment", lambda c: c.get_experiment("x1"), "GET", f"{API}/experiments/x1", P.experiment),
+        Case(
+            "cancel_experiment",
+            lambda c: c.cancel_experiment("x1"),
+            "POST",
+            f"{API}/experiments/x1/cancel",
+            P.experiment,
+        ),
+        Case(
+            "get_visual_comparison",
+            lambda c: c.get_visual_comparison("c1"),
+            "GET",
+            f"{API}/cases/c1/visual-comparison",
+            P.visual,
+        ),
+        Case(
+            "create_fix_proposal",
+            lambda c: c.create_fix_proposal("c1", "r1"),
+            "POST",
+            f"{API}/cases/c1/fix-proposals",
+            P.fix,
+            201,
+        ),
+        Case(
+            "create_campaign",
+            lambda c: c.create_campaign("p1", CampaignCreate(spec=spec, idempotency_key="cm")),
+            "POST",
+            f"{API}/projects/p1/discovery/campaigns",
+            P.campaign,
+            202,
+        ),
+        Case(
+            "list_campaigns",
+            lambda c: c.list_campaigns("p1"),
+            "GET",
+            f"{API}/projects/p1/discovery/campaigns",
+            P.page(P.campaign),
+        ),
+        Case("get_campaign", lambda c: c.get_campaign("cm1"), "GET", f"{API}/discovery/campaigns/cm1", P.campaign),
+        Case(
+            "pause_campaign",
+            lambda c: c.pause_campaign("cm1"),
+            "POST",
+            f"{API}/discovery/campaigns/cm1/pause",
+            P.campaign,
+        ),
+        Case(
+            "resume_campaign",
+            lambda c: c.resume_campaign("cm1"),
+            "POST",
+            f"{API}/discovery/campaigns/cm1/resume",
+            P.campaign,
+        ),
+        Case(
+            "cancel_campaign",
+            lambda c: c.cancel_campaign("cm1"),
+            "POST",
+            f"{API}/discovery/campaigns/cm1/cancel",
+            P.campaign,
+        ),
+        Case(
+            "get_campaign_coverage",
+            lambda c: c.get_campaign_coverage("cm1"),
+            "GET",
+            f"{API}/discovery/campaigns/cm1/coverage",
+            P.coverage,
+        ),
+        Case(
+            "list_campaign_findings",
+            lambda c: c.list_campaign_findings("cm1"),
+            "GET",
+            f"{API}/discovery/campaigns/cm1/findings",
+            P.page(P.finding),
+        ),
+        Case("get_finding", lambda c: c.get_finding("fd1"), "GET", f"{API}/discovery/findings/fd1", P.finding),
+        Case(
+            "review_finding",
+            lambda c: c.review_finding("fd1", FindingReview(decision="confirm_rule")),
+            "POST",
+            f"{API}/discovery/findings/fd1/review",
+            P.finding,
+        ),
+        Case(
+            "reproduce_finding",
+            lambda c: c.reproduce_finding("fd1"),
+            "POST",
+            f"{API}/discovery/findings/fd1/reproduce",
+            P.reproduce,
+            202,
+        ),
+        Case(
+            "list_invariants",
+            lambda c: c.list_invariants("p1"),
+            "GET",
+            f"{API}/projects/p1/invariants",
+            P.page(P.invariant),
+        ),
+        Case(
+            "create_invariant",
+            lambda c: c.create_invariant(
+                "p1",
+                InvariantCreate(
+                    spec=InvariantSpec(invariant_id="no-overship", provenance="USER_APPROVED", scope="api")
+                ),
+            ),
+            "POST",
+            f"{API}/projects/p1/invariants",
+            P.invariant,
+            201,
+        ),
+        Case(
+            "list_schedules",
+            lambda c: c.list_schedules("p1"),
+            "GET",
+            f"{API}/projects/p1/discovery/schedules",
+            P.page(P.schedule),
+        ),
+        Case(
+            "create_schedule",
+            lambda c: c.create_schedule("p1", ScheduleCreate(cron="0 3 * * *", spec=spec)),
+            "POST",
+            f"{API}/projects/p1/discovery/schedules",
+            P.schedule,
+            201,
+        ),
+    ]
+
+
+#: Public methods intentionally not in the table: helpers built on top of the endpoints above,
+#: exercised by dedicated tests (pagination, SSE, waiting, downloads).
+HELPERS = {
+    "paginate",
+    "aclose",
+    "stream_events",
+    "events",
+    "wait_for_run",
+    "wait_for_capsule",
+    "wait_for_campaign",
+    "download_artifact_to",
+    "download_capsule",
+    "base_url",
+}
+
+
+@pytest.fixture
+def endpoint_cases(payloads: Any) -> list[Case]:
+    return cases(payloads)
+
+
+@pytest.mark.req("FR-40", "FR-39", "FR-43", "FR-47")
+async def test_every_endpoint_is_called_with_the_documented_route(
+    client: BugCloneClient, endpoint_cases: list[Case]
+) -> None:
+    for case in endpoint_cases:
+        with respx.mock(assert_all_called=True) as mock:
+            if isinstance(case.response, bytes):
+                response = httpx.Response(case.status, content=case.response)
+            elif case.response is None:
+                response = httpx.Response(case.status)
+            else:
+                response = httpx.Response(case.status, json=case.response)
+            route = mock.route(method=case.method, url=f"{BASE}{case.path}").mock(return_value=response)
+            result = await case.call(client)
+            request = route.calls.last.request
+            assert request.headers["Authorization"].startswith("Bearer "), case.name
+            assert request.headers["X-Request-ID"], case.name
+            if case.method in ("POST", "PUT", "PATCH", "DELETE"):
+                assert request.headers.get("Idempotency-Key"), case.name
+            if case.check is not None:
+                case.check(request)
+            if case.response is not None and not isinstance(case.response, bytes):
+                assert result is not None, case.name
+
+
+@pytest.mark.req("FR-40")
+def test_endpoint_table_covers_every_public_method(payloads: Any) -> None:
+    public = {
+        name
+        for name, member in inspect.getmembers(BugCloneClient)
+        if not name.startswith("_") and (inspect.isfunction(member) or isinstance(member, property))
+    }
+    covered = {c.name for c in cases(payloads)}
+    assert public - covered - HELPERS == set()
+    assert covered <= public
