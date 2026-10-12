@@ -1,0 +1,29 @@
+[project]
+name = "bugclone-cli"
+version = "0.9.0"
+description = "BugClone command-line interface: local runtime management, cases, runs, capsules, replay and discovery"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "bugclone-domain",
+  "bugclone-sdk",
+  "bugclone-capsule",
+  "typer>=0.12,<1",
+  "anyio>=4.4,<5",
+  "pyyaml>=6.0",
+]
+
+[project.scripts]
+bugclone = "bugclone_cli.main:main"
+
+[tool.uv.sources]
+bugclone-domain = { workspace = true }
+bugclone-sdk = { workspace = true }
+bugclone-capsule = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugclone_cli"]
