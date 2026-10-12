@@ -1,0 +1,102 @@
+# bugclone-capsule
+
+Portable Bug Capsule library (`bugclone_capsule`, Master spec §11): writes the capsule directory
+layout, packs it into a deterministic `.bcz`, inspects it **without executing anything** (T-16),
+verifies hashes and the optional Ed25519 signature (TH-12) and extracts it safely (TH-06).
+
+## Public API
+
+```python
+from bugclone_capsule import (
+    CapsuleInputs, CapsuleSigningKey, CapsuleLimits, CapsuleInspection,
+    build_capsule, write_bcz, inspect_capsule, verify_capsule, extract_capsule,
+    sign_manifest, verify_signature, sign_capsule_dir, generate_signing_keypair, ensure_valid,
+)
+
+manifest = build_capsule(out_dir=Path("cap"), inputs=CapsuleInputs(...))       # §11.1 layout + checksums.sha256
+sha256 = write_bcz(Path("cap"), Path("demo.bcz"))                               # deterministic zip
+report = inspect_capsule(Path("demo.bcz"))                                      # never executes content
+report = verify_capsule(Path("demo.bcz"), public_key_pem=pub, expected_manifest_hash=api_hash)
+root = extract_capsule(Path("demo.bcz"), Path("out"))                           # verify, then jailed extraction
+signed = sign_manifest(manifest, private_pem, key_id); ok = verify_signature(signed, public_pem)
+```
+
+`CapsuleInputs` carries **pre-rendered** content: the replay launch template (policy-compiled
+`LaunchManifest`, mapping or YAML text), `AppSpec`, source lock, `schema.sql`, synthetic fixture,
+optional dataset spec, `OracleSpec`, rendered `test_api.py` / `test_ui.spec.ts`
+(`bugclone_oracle.render_*`), negative-control fixture/files, normalized reference signature,
+replay `OracleResult`s, sanitized screenshots, reproduction report and privacy report
+(`bugclone_privacy.leak_gate` output). The library depends only on `bugclone_domain`, so it has no
+dependency on the oracle or privacy packages.
+
+## Layout (§11.1)
+
+```
+manifest.json  README.md  checksums.sha256
+app/resolved-appspec.yaml  app/launch-template.yaml  app/source.lock.json  [app/source.tar.gz]
+fixtures/schema.sql  fixtures/synthetic-data.sql  [fixtures/dataset-spec.json]
+tests/oracle.yaml  [tests/test_api.py]  [tests/test_ui.spec.ts]  [tests/negative-control/*]
+[evidence/normalized-reference.json]  [evidence/replay-results.json]  [evidence/sanitized-screenshots/*]
+reports/reproduction-report.json  reports/privacy-report.json  reports/limitations.md
+```
+
+`manifest.json` lists every payload file (path, sha256, bytes, role, `executable`).
+`checksums.sha256` (`sha256sum` format) lists every file including `manifest.json`. Files the safe
+runner executes or loads into the sandbox (`tests/*`, `fixtures/*`, `app/launch-template.yaml`) are
+flagged `executable: true`; nothing else may carry that flag.
+
+## What inspection / verification checks
+
+Schema version; manifest validity; every file hash and size against the manifest and
+`checksums.sha256`; unlisted, missing and duplicate (case-insensitive) files; required layout files;
+oracle (`tests/oracle.yaml` parsed alias-free, `OracleSpec.spec_hash()` equals `oracle_sha256`);
+source lock vs manifest source; variant consistency (SOURCE_REFERENCE carries no source and needs a
+commit/snapshot; SOURCE_INCLUDED carries `app/source.tar.gz`); dangerous launch settings
+(privileged, host namespaces, host/socket mounts, `cap_add`, devices, unconfined security options);
+privacy gate; verdict claims (VERIFIED needs ≥3/3 matched replays and a passing negative control);
+runtime profile requirements and digest pinning; tool version; non-source payload cap (NFR-10,
+250 MiB). Archive reading rejects traversal/absolute/drive/backslash/reserved names, symlinks and
+special entries, encrypted entries, unsupported compression, too many entries (10 000), oversized
+entries/archives (1 GiB expanded) and suspicious compression ratios; decompressed bytes are counted,
+headers are not trusted. Issue messages carry codes and locations only, never file contents.
+
+## Decisions
+
+* `.bcz` entries live at the archive root (no top-level folder). Entries are sorted, timestamps are
+  1980-01-01, permissions 0644, creator system Unix, no directory entries, no comment/extra fields.
+  The default compression is deflate (zlib default level); with the same zlib implementation the
+  archive hash is reproducible. `write_bcz(..., compression="store")` gives byte-identical archives
+  across zlib implementations. Integrity never depends on the archive bytes: it is anchored on the
+  manifest hash and per-file hashes.
+* The signature is Ed25519 over the UTF-8 bytes of `manifest.manifest_hash()` (`sha256:<hex>` over
+  canonical JSON without `signature`), base64-encoded. Signing does not change the manifest hash.
+* `manifest.oracle_sha256` is `OracleSpec.spec_hash()` (canonical `sha256:<hex>`), not the YAML file
+  hash (that one is in `files`), so a replay can compare it with the approved oracle.
+* `build_capsule` refuses: privacy gate BLOCKED or NOT_RUN (`PolicyDeniedError`), dangerous launch
+  templates (`PolicyDeniedError`), inconsistent variant/source/claims, unsafe names and payloads
+  above `max_payload_bytes` (`ValidationFailedError`), a non-empty output directory (`ConflictError`).
+* `inspect_capsule` never raises for integrity problems; it returns `valid=false` with issues.
+  `extract_capsule` raises `IntegrityError` (details: issue codes) and leaves nothing behind.
+* YAML in capsules is parsed with a SafeLoader that rejects anchors/aliases (alias-expansion bombs).
+* `README.md` and `reports/limitations.md` are generated deterministically; the source-revision
+  requirement, runner profile, negative-control state, privacy gate and the "no formal anonymity"
+  caveat are always stated.
+
+## Contract gaps
+
+* `CapsuleInputs`, `CapsuleInspection`, `CapsuleIssue`, `CapsuleFileStatus`, `CapsuleLimits`,
+  `CapsuleSigningKey` are local models (not in `bugclone_domain`).
+* `CapsuleFile.role` has no value for `checksums.sha256`; inspection reports it with role `checksums`
+  in `CapsuleFileStatus` only (it is never listed in the manifest).
+
+## Limitations
+
+* Symlink rejection of directory capsules is covered by a test that is skipped on hosts where the
+  test user cannot create symlinks (Windows without Developer Mode).
+* Inspection is static: it proves integrity and consistency, not that the replay will reproduce;
+  only the BugClone replay safe runner may execute capsule content.
+
+## Tests
+
+`uv run pytest packages/capsule -q` (requirement markers: FR-36, FR-38, T-16, T-17, T-24, T-29, T-32,
+TH-06, TH-12, TH-17, NFR-10, …).
