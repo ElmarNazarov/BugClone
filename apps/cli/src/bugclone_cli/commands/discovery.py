@@ -1,0 +1,327 @@
+"""Autonomous Bug Discovery (Master spec §21.8): campaigns, findings, coverage, invariants, schedules.
+
+Exit codes of `discover run --wait` and `discover wait` (CI gate): 10 = at least one verified finding,
+12 = candidate findings only (inconclusive), 0 = no findings, 13 = infrastructure failure,
+14 = policy denial or approval pending, 15 = cancelled, budget exhausted or timed out.
+No external issue is ever created automatically.
+"""
+
+from __future__ import annotations
+
+import uuid
+from pathlib import Path
+from typing import Annotated, Any, Literal, cast
+
+import typer
+
+from bugclone_cli.core import AllOpt, CursorOpt, ExpectOpt, JsonFlag, LimitOpt, sub_app
+from bugclone_cli.exit_codes import Expect, campaign_outcome, outcome_name
+from bugclone_cli.helpers import collect_page, load_document, load_model, resolve_project
+from bugclone_cli.state import CliState, fail, finish, get_state, page_table, print_table
+from bugclone_domain.enums import ExitCode
+from bugclone_domain.models.api import (
+    CampaignCreate,
+    CampaignOut,
+    FindingReproduce,
+    FindingReview,
+    InvariantCreate,
+    ScheduleCreate,
+)
+from bugclone_domain.models.discovery import DiscoverySpec, InvariantSpec
+from bugclone_sdk import BugCloneClient
+
+discover_app = sub_app("Autonomous bug discovery campaigns.")
+schedule_app = sub_app("Approved discovery schedules.")
+discover_app.add_typer(schedule_app, name="schedules")
+invariant_app = sub_app("Typed invariant rules (new revisions are reviewed; running campaigns stay frozen).")
+
+CampaignArg = Annotated[str, typer.Argument(help="Campaign id.")]
+FindingArg = Annotated[str, typer.Argument(help="Finding id.")]
+ProjectOpt = Annotated[str, typer.Option("--project", "-p", help="Project id, slug or name.")]
+TimeoutOpt = Annotated[float, typer.Option("--timeout", min=1, help="Seconds to wait (exit 15 when exceeded).")]
+
+ReviewDecision = Literal["confirm_rule", "expected_behavior", "dismiss", "duplicate"]
+
+
+def _campaign_line(c: CampaignOut) -> str:
+    line = (
+        f"campaign {c.id} {c.status.value}: episodes={c.episodes_done} actions={c.actions_done} "
+        f"findings={c.findings_count} verified={c.verified_findings}"
+    )
+    if c.stop_reason:
+        line += f" stop={c.stop_reason}"
+    return line
+
+
+def _human_campaign(c: Any) -> None:
+    typer.echo(_campaign_line(c))
+    if c.pending_approval_id:
+        typer.echo(f"pending approval: bugclone approval review {c.pending_approval_id}")
+
+
+def _emit_gate(st: CliState, campaign: CampaignOut, expect: Expect | None) -> None:
+    code = campaign_outcome(campaign, expect)
+    result = {
+        "campaign": campaign,
+        "outcome": outcome_name(campaign_outcome(campaign, None)),
+        "expect": expect.value if expect else None,
+        "exit_code": int(code),
+    }
+
+    def human(_: Any) -> None:
+        typer.echo(_campaign_line(campaign))
+        typer.echo(f"outcome: {result['outcome']} (exit {int(code)})")
+
+    st.emit(result, human=human)
+    finish(code)
+
+
+async def _wait(st: CliState, c: BugCloneClient, campaign_id: str, limit_s: float, poll: float) -> CampaignOut:
+    campaign = await c.wait_for_campaign(campaign_id, timeout=limit_s, poll_interval=poll)
+    st.progress(_campaign_line(campaign))
+    return campaign
+
+
+@discover_app.command("run", help="Start a discovery campaign from a DiscoverySpec file (YAML/JSON).")
+def discover_run(
+    ctx: typer.Context,
+    project: ProjectOpt,
+    spec: Annotated[Path, typer.Option("--spec", exists=True, dir_okay=False, readable=True)],
+    wait: Annotated[bool, typer.Option("--wait", help="Wait for the campaign and exit with the gate code.")] = False,
+    timeout: TimeoutOpt = 6 * 3600.0,
+    poll: Annotated[float, typer.Option("--poll", min=0.5, help="Polling interval (seconds).")] = 5.0,
+    expect: ExpectOpt = None,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    raw = load_document(spec)
+
+    async def run(c: BugCloneClient) -> CampaignOut:
+        pid = (await resolve_project(c, project)).id
+        data = dict(raw) if isinstance(raw, dict) else raw
+        if isinstance(data, dict):
+            data.setdefault("project_id", pid)
+        discovery_spec = DiscoverySpec.model_validate(data)
+        if discovery_spec.project_id != pid:
+            fail("spec project_id does not match --project", exit_code=ExitCode.INFRA_OR_CONFIG)
+        campaign = await c.create_campaign(pid, CampaignCreate(spec=discovery_spec, idempotency_key=str(uuid.uuid4())))
+        st.progress(_campaign_line(campaign))
+        if campaign.pending_approval_id:
+            st.progress(f"campaign awaits approval: bugclone approval review {campaign.pending_approval_id}")
+        return await _wait(st, c, campaign.id, timeout, poll) if wait else campaign
+
+    campaign = st.call(run)
+    if wait:
+        _emit_gate(st, campaign, expect)
+    else:
+        st.emit(campaign, human=_human_campaign)
+
+
+@discover_app.command("list", help="List campaigns of a project.")
+def discover_list(
+    ctx: typer.Context,
+    project: ProjectOpt,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        pid = (await resolve_project(c, project)).id
+        return await collect_page(c.list_campaigns, pid, all_items=all_, limit=limit, cursor=cursor)
+
+    st.emit(st.call(run), human=page_table(["id", "status", "findings_count", "verified_findings", "created_at"]))
+
+
+@discover_app.command("status", help="Show campaign progress.")
+def discover_status(ctx: typer.Context, campaign_id: CampaignArg, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    st.emit(st.call(lambda c: c.get_campaign(campaign_id)), human=_human_campaign)
+
+
+@discover_app.command("wait", help="Wait for a campaign and exit with the discovery gate code.")
+def discover_wait(
+    ctx: typer.Context,
+    campaign_id: CampaignArg,
+    timeout: TimeoutOpt = 6 * 3600.0,
+    poll: Annotated[float, typer.Option("--poll", min=0.5)] = 5.0,
+    expect: ExpectOpt = None,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    _emit_gate(st, st.call(lambda c: _wait(st, c, campaign_id, timeout, poll)), expect)
+
+
+@discover_app.command("findings", help="List findings of a campaign.")
+def discover_findings(
+    ctx: typer.Context,
+    campaign_id: CampaignArg,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    page = st.call(
+        lambda c: collect_page(c.list_campaign_findings, campaign_id, all_items=all_, limit=limit, cursor=cursor)
+    )
+    st.emit(
+        page, human=page_table(["id", "status", "severity", "invariant_id", "occurrence_count", "expected", "actual"])
+    )
+
+
+@discover_app.command("coverage", help="Measured coverage, unvisited and unsupported areas.")
+def discover_coverage(ctx: typer.Context, campaign_id: CampaignArg, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    coverage = st.call(lambda c: c.get_campaign_coverage(campaign_id))
+
+    def human(value: Any) -> None:
+        print_table(
+            [m.model_dump(mode="json") for m in value.metrics],
+            list(value.metrics[0].model_dump().keys()) if value.metrics else ["metric"],
+        )
+        for item in value.unvisited:
+            typer.echo(f"unvisited: {item}")
+        for item in value.unsupported:
+            typer.echo(f"unsupported: {item}")
+        for note in value.notes:
+            typer.echo(f"note: {note}")
+
+    st.emit(coverage, human=human)
+
+
+def _command(name: str, help_text: str) -> None:
+    def command(ctx: typer.Context, campaign_id: CampaignArg, json_: JsonFlag = False) -> None:
+        st = get_state(ctx, json_)
+        method = getattr(BugCloneClient, f"{name}_campaign")
+        st.emit(st.call(lambda c: method(c, campaign_id)), human=_human_campaign)
+
+    command.__name__ = f"discover_{name}"
+    discover_app.command(name, help=help_text)(command)
+
+
+_command("pause", "Pause a campaign (idempotent).")
+_command("resume", "Resume a paused campaign (idempotent).")
+_command("cancel", "Cancel a campaign (idempotent).")
+
+
+@discover_app.command("finding", help="Show a finding with its evidence references.")
+def discover_finding(ctx: typer.Context, finding_id: FindingArg, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    st.emit(st.call(lambda c: c.get_finding(finding_id)))
+
+
+@discover_app.command("review", help="Record a human review of a finding.")
+def discover_review(
+    ctx: typer.Context,
+    finding_id: FindingArg,
+    decision: Annotated[str, typer.Option("--decision", help="confirm_rule | expected_behavior | dismiss | duplicate")],
+    duplicate_of: Annotated[str | None, typer.Option("--duplicate-of")] = None,
+    comment: Annotated[str | None, typer.Option("--comment")] = None,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    normalized = decision.strip().lower().replace("-", "_")
+    if normalized not in ("confirm_rule", "expected_behavior", "dismiss", "duplicate"):
+        fail(f"unknown decision {decision!r}", exit_code=ExitCode.INFRA_OR_CONFIG)
+    body = FindingReview(decision=cast(ReviewDecision, normalized), duplicate_of=duplicate_of, comment=comment)
+    st.emit(st.call(lambda c: c.review_finding(finding_id, body)))
+
+
+@discover_app.command("reproduce", help="Turn a finding into a case + reproduction run (deduplicated).")
+def discover_reproduce(ctx: typer.Context, finding_id: FindingArg, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    result = st.call(lambda c: c.reproduce_finding(finding_id, FindingReproduce(idempotency_key=str(uuid.uuid4()))))
+    if result.approval_id:
+        st.progress(f"reproduction awaits approval: bugclone approval review {result.approval_id}")
+    st.emit(result)
+
+
+@schedule_app.command("list", help="List discovery schedules.")
+def schedule_list(
+    ctx: typer.Context,
+    project: ProjectOpt,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        pid = (await resolve_project(c, project)).id
+        return await collect_page(c.list_schedules, pid, all_items=all_, limit=limit, cursor=cursor)
+
+    st.emit(st.call(run), human=page_table(["id", "cron", "severity_threshold", "enabled", "approval_status"]))
+
+
+@schedule_app.command("create", help="Create a schedule (it runs only after approval).")
+def schedule_create(
+    ctx: typer.Context,
+    project: ProjectOpt,
+    cron: Annotated[str, typer.Option("--cron", help="Cron expression, e.g. '0 3 * * *'.")],
+    spec: Annotated[Path, typer.Option("--spec", exists=True, dir_okay=False, readable=True)],
+    severity_threshold: Annotated[
+        str, typer.Option("--severity-threshold", help="low | medium | high | critical")
+    ] = "high",
+    disabled: Annotated[bool, typer.Option("--disabled")] = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    raw = load_document(spec)
+
+    async def run(c: BugCloneClient) -> Any:
+        pid = (await resolve_project(c, project)).id
+        data = dict(raw) if isinstance(raw, dict) else raw
+        if isinstance(data, dict):
+            data.setdefault("project_id", pid)
+        body = ScheduleCreate.model_validate(
+            {"cron": cron, "spec": data, "severity_threshold": severity_threshold, "enabled": not disabled}
+        )
+        return await c.create_schedule(pid, body)
+
+    st.emit(st.call(run))
+
+
+# ------------------------------------------------------------------------------------------- invariants
+@invariant_app.command("list", help="List invariant rules of a project.")
+def invariant_list(
+    ctx: typer.Context,
+    project: ProjectOpt,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        pid = (await resolve_project(c, project)).id
+        return await collect_page(c.list_invariants, pid, all_items=all_, limit=limit, cursor=cursor)
+
+    st.emit(st.call(run), human=page_table(["id", "invariant_id", "version", "review_status"]))
+
+
+@invariant_app.command("create", help="Propose an invariant rule from an InvariantSpec file (needs review).")
+def invariant_create(
+    ctx: typer.Context,
+    project: ProjectOpt,
+    file: Annotated[Path, typer.Option("--file", "-f", exists=True, dir_okay=False, readable=True)],
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    spec = load_model(InvariantSpec, file)
+
+    async def run(c: BugCloneClient) -> Any:
+        pid = (await resolve_project(c, project)).id
+        return await c.create_invariant(pid, InvariantCreate(spec=spec))
+
+    st.emit(st.call(run))
+
+
+def register(app: typer.Typer) -> None:
+    app.add_typer(discover_app, name="discover")
+    app.add_typer(discover_app, name="discovery", hidden=True)
+    app.add_typer(invariant_app, name="invariant")
