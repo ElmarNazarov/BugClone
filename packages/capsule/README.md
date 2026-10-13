@@ -8,17 +8,29 @@ verifies hashes and the optional Ed25519 signature (TH-12) and extracts it safel
 
 ```python
 from bugclone_capsule import (
-    CapsuleInputs, CapsuleSigningKey, CapsuleLimits, CapsuleInspection,
-    build_capsule, write_bcz, inspect_capsule, verify_capsule, extract_capsule,
-    sign_manifest, verify_signature, sign_capsule_dir, generate_signing_keypair, ensure_valid,
+    CapsuleInputs,
+    CapsuleSigningKey,
+    CapsuleLimits,
+    CapsuleInspection,
+    build_capsule,
+    write_bcz,
+    inspect_capsule,
+    verify_capsule,
+    extract_capsule,
+    sign_manifest,
+    verify_signature,
+    sign_capsule_dir,
+    generate_signing_keypair,
+    ensure_valid,
 )
 
-manifest = build_capsule(out_dir=Path("cap"), inputs=CapsuleInputs(...))       # §11.1 layout + checksums.sha256
-sha256 = write_bcz(Path("cap"), Path("demo.bcz"))                               # deterministic zip
-report = inspect_capsule(Path("demo.bcz"))                                      # never executes content
+manifest = build_capsule(out_dir=Path("cap"), inputs=CapsuleInputs(...))  # §11.1 layout + checksums.sha256
+sha256 = write_bcz(Path("cap"), Path("demo.bcz"))  # deterministic zip
+report = inspect_capsule(Path("demo.bcz"))  # never executes content
 report = verify_capsule(Path("demo.bcz"), public_key_pem=pub, expected_manifest_hash=api_hash)
-root = extract_capsule(Path("demo.bcz"), Path("out"))                           # verify, then jailed extraction
-signed = sign_manifest(manifest, private_pem, key_id); ok = verify_signature(signed, public_pem)
+root = extract_capsule(Path("demo.bcz"), Path("out"))  # verify, then jailed extraction
+signed = sign_manifest(manifest, private_pem, key_id)
+ok = verify_signature(signed, public_pem)
 ```
 
 `CapsuleInputs` carries **pre-rendered** content: the replay launch template (policy-compiled
