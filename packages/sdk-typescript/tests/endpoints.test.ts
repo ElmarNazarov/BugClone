@@ -1,0 +1,747 @@
+/** Every REST endpoint of guide §7: method, path, body, idempotency key and decoded result. */
+import { describe, expect, it } from "vitest";
+import { BugCloneClient } from "../src/index.js";
+import { API, BASE, FakeFetch, NOW, P, json, makeClient } from "./helpers.js";
+
+type Call = (c: BugCloneClient) => Promise<unknown>;
+
+interface Case {
+  name: string;
+  call: Call;
+  method: string;
+  path: string;
+  status?: number;
+  reply?: unknown;
+  body?: Record<string, unknown> | null;
+  query?: Record<string, string>;
+  /** Body carries `idempotency_key` mirrored from the header. */
+  keyInBody?: boolean;
+}
+
+const finding = {
+  id: "f1",
+  campaign_id: "cm1",
+  fingerprint: "fp",
+  status: "VERIFIED_DEFECT",
+  expected: "a",
+  actual: "b",
+  occurrence_count: 1,
+  confidence: "verified",
+};
+const invariant = {
+  id: "i1",
+  project_id: "p1",
+  invariant_id: "inv",
+  version: 1,
+  spec: { invariant_id: "inv", version: 1, provenance: "USER_APPROVED", scope: "store" },
+  review_status: "PENDING_REVIEW",
+  created_by: "u1",
+  created_at: NOW,
+};
+const schedule = {
+  id: "sc1",
+  project_id: "p1",
+  cron: "0 3 * * *",
+  spec: { project_id: "p1", source_ref: "s1" },
+  severity_threshold: "high",
+  enabled: true,
+  approval_status: "PENDING",
+  created_at: NOW,
+};
+const worker = { id: "w1", pool: "local", kind: "runner", state: "healthy", heartbeat_age_seconds: 1 };
+const manifest = { kind: "app", name: "fastapi-postgres", version: "1.0.0" };
+const source = { id: "s1", project_id: "p1", kind: "git_revision", commit_sha: "a".repeat(40), created_at: NOW };
+const experiment = { id: "e1", case_id: "c1", status: "QUEUED", created_at: NOW };
+
+const CASES: Case[] = [
+  { name: "healthz", call: (c) => c.healthz(), method: "GET", path: "/healthz", reply: { status: "ok" } },
+  { name: "me", call: (c) => c.me(), method: "GET", path: "/api/v1/me", reply: { id: "u1", kind: "user" } },
+  {
+    name: "createToken",
+    call: (c) => c.createToken({ name: "ci", scopes: ["run:read"] }),
+    method: "POST",
+    path: "/api/v1/tokens",
+    status: 201,
+    reply: { id: "t1", principal_id: "u1", name: "ci", scopes: [], expires_at: NOW, token: "x" },
+    body: { name: "ci", scopes: ["run:read"] },
+  },
+  { name: "listTokens", call: (c) => c.listTokens(), method: "GET", path: "/api/v1/tokens", reply: [] },
+  { name: "revokeToken", call: (c) => c.revokeToken("t1"), method: "DELETE", path: "/api/v1/tokens/t1", status: 204 },
+  {
+    name: "createProject",
+    call: (c) => c.createProject({ name: "demo", profile: "local_trusted" }),
+    method: "POST",
+    path: "/api/v1/projects",
+    status: 201,
+    reply: P.project,
+    body: { name: "demo", profile: "local_trusted" },
+  },
+  {
+    name: "listProjects",
+    call: (c) => c.listProjects({ limit: 10, cursor: "n1" }),
+    method: "GET",
+    path: "/api/v1/projects",
+    reply: P.page(P.project),
+    query: { limit: "10", cursor: "n1" },
+  },
+  { name: "getProject", call: (c) => c.getProject("p1"), method: "GET", path: "/api/v1/projects/p1", reply: P.project },
+  {
+    name: "updateProject",
+    call: (c) => c.updateProject("p1", { name: "renamed" }, { version: 3 }),
+    method: "PATCH",
+    path: "/api/v1/projects/p1",
+    reply: P.project,
+    body: { name: "renamed" },
+  },
+  {
+    name: "deleteProject",
+    call: (c) => c.deleteProject("p1"),
+    method: "DELETE",
+    path: "/api/v1/projects/p1",
+    status: 202,
+    reply: { ...P.approval, approval_type: "DELETE_PROJECT" },
+  },
+  {
+    name: "setMember",
+    call: (c) => c.setMember("p1", { principal_id: "u2", role: "developer" }),
+    method: "POST",
+    path: "/api/v1/projects/p1/members",
+    reply: { principal_id: "u2", role: "developer" },
+    body: { principal_id: "u2", role: "developer" },
+  },
+  {
+    name: "listMembers",
+    call: (c) => c.listMembers("p1"),
+    method: "GET",
+    path: "/api/v1/projects/p1/members",
+    reply: [],
+  },
+  {
+    name: "removeMember",
+    call: (c) => c.removeMember("p1", "u2"),
+    method: "DELETE",
+    path: "/api/v1/projects/p1/members/u2",
+    status: 204,
+  },
+  {
+    name: "createSource",
+    call: (c) => c.createSource("p1", { kind: "git_revision", repo_path: "/repo", commit: "a".repeat(40) }),
+    method: "POST",
+    path: "/api/v1/projects/p1/sources",
+    status: 201,
+    reply: source,
+    body: { kind: "git_revision", repo_path: "/repo", commit: "a".repeat(40) },
+  },
+  {
+    name: "listSources",
+    call: (c) => c.listSources("p1"),
+    method: "GET",
+    path: "/api/v1/projects/p1/sources",
+    reply: P.page(source),
+  },
+  { name: "getSource", call: (c) => c.getSource("s1"), method: "GET", path: "/api/v1/sources/s1", reply: source },
+  {
+    name: "getArtifact",
+    call: (c) => c.getArtifact("a1"),
+    method: "GET",
+    path: "/api/v1/artifacts/a1",
+    reply: P.artifact,
+  },
+  {
+    name: "createDownloadLink",
+    call: (c) => c.createDownloadLink("a1"),
+    method: "POST",
+    path: "/api/v1/artifacts/a1/download-link",
+    reply: { url: "/api/v1/artifacts/a1/download?token=x", expires_at: NOW },
+  },
+  {
+    name: "createCase",
+    call: (c) =>
+      c.createCase("p1", { title: "Overshipment", expected: { kind: "predicate", text: "shipped <= ordered" } }),
+    method: "POST",
+    path: "/api/v1/projects/p1/cases",
+    status: 201,
+    reply: P.case,
+    body: { title: "Overshipment", expected: { kind: "predicate", text: "shipped <= ordered" } },
+    keyInBody: true,
+  },
+  {
+    name: "listCases",
+    call: (c) => c.listCases("p1", { state: "READY" }),
+    method: "GET",
+    path: "/api/v1/projects/p1/cases",
+    reply: P.page(P.case),
+    query: { state: "READY" },
+  },
+  { name: "getCase", call: (c) => c.getCase("c1"), method: "GET", path: "/api/v1/cases/c1", reply: P.case },
+  {
+    name: "updateCase",
+    call: (c) => c.updateCase("c1", { title: "New", expected_version: 1 }),
+    method: "PATCH",
+    path: "/api/v1/cases/c1",
+    reply: P.case,
+    body: { title: "New", expected_version: 1 },
+  },
+  {
+    name: "deleteCase",
+    call: (c) => c.deleteCase("c1"),
+    method: "DELETE",
+    path: "/api/v1/cases/c1",
+    status: 202,
+    reply: { ...P.approval, approval_type: "DELETE_CASE" },
+  },
+  {
+    name: "attachArtifact",
+    call: (c) => c.attachArtifact("c1", { artifact_id: "a1", role: "screenshot" }),
+    method: "POST",
+    path: "/api/v1/cases/c1/artifacts",
+    status: 201,
+    reply: { case_id: "c1", artifact: P.artifact, role: "screenshot" },
+    body: { artifact_id: "a1", role: "screenshot" },
+  },
+  {
+    name: "listCaseArtifacts",
+    call: (c) => c.listCaseArtifacts("c1"),
+    method: "GET",
+    path: "/api/v1/cases/c1/artifacts",
+    reply: { items: [], next_cursor: null },
+  },
+  {
+    name: "analyzeCase",
+    call: (c) => c.analyzeCase("c1"),
+    method: "POST",
+    path: "/api/v1/cases/c1/analyze",
+    reply: { case_id: "c1" },
+  },
+  {
+    name: "getAnalysis",
+    call: (c) => c.getAnalysis("c1"),
+    method: "GET",
+    path: "/api/v1/cases/c1/analysis",
+    reply: { case_id: "c1" },
+  },
+  {
+    name: "listObservations",
+    call: (c) => c.listObservations("c1"),
+    method: "GET",
+    path: "/api/v1/cases/c1/observations",
+    reply: P.page(),
+  },
+  {
+    name: "listHypotheses",
+    call: (c) => c.listHypotheses("c1"),
+    method: "GET",
+    path: "/api/v1/cases/c1/hypotheses",
+    reply: P.page(),
+  },
+  {
+    name: "submitPlan",
+    call: (c) => c.submitPlan("c1", { plan: { plan_id: "pl1", case_id: "c1" } as never }),
+    method: "POST",
+    path: "/api/v1/cases/c1/plans",
+    reply: { case_id: "c1" },
+    body: { plan: { plan_id: "pl1", case_id: "c1" } },
+  },
+  {
+    name: "startRun",
+    call: (c) => c.startRun("c1", { data_mode: "synthetic_only" }),
+    method: "POST",
+    path: "/api/v1/cases/c1/runs",
+    status: 202,
+    reply: P.run,
+    body: { data_mode: "synthetic_only" },
+    keyInBody: true,
+  },
+  { name: "getRun", call: (c) => c.getRun("r1"), method: "GET", path: "/api/v1/runs/r1", reply: P.run },
+  { name: "listRuns", call: (c) => c.listRuns("c1"), method: "GET", path: "/api/v1/cases/c1/runs", reply: [P.run] },
+  {
+    name: "listRunEvents",
+    call: (c) => c.listRunEvents("r1", { after: 4 }),
+    method: "GET",
+    path: "/api/v1/runs/r1/events",
+    reply: [P.event(5)],
+    query: { after: "4" },
+  },
+  { name: "cancelRun", call: (c) => c.cancelRun("r1"), method: "POST", path: "/api/v1/runs/r1/cancel", reply: P.run },
+  {
+    name: "retryRun",
+    call: (c) => c.retryRun("r1", "flaky infra"),
+    method: "POST",
+    path: "/api/v1/runs/r1/retry",
+    status: 202,
+    reply: P.run,
+    body: { reason: "flaky infra" },
+    keyInBody: true,
+  },
+  {
+    name: "getRunDatasets",
+    call: (c) => c.getRunDatasets("r1"),
+    method: "GET",
+    path: "/api/v1/runs/r1/datasets",
+    reply: { run_id: "r1" },
+  },
+  {
+    name: "listOracleResults",
+    call: (c) => c.listOracleResults("r1"),
+    method: "GET",
+    path: "/api/v1/runs/r1/oracle-results",
+    reply: P.page(),
+  },
+  {
+    name: "getReport",
+    call: (c) => c.getReport("r1"),
+    method: "GET",
+    path: "/api/v1/runs/r1/report",
+    reply: { run_id: "r1", verdict: "VERIFIED_REPRODUCTION" },
+  },
+  {
+    name: "listCaseApprovals",
+    call: (c) => c.listCaseApprovals("c1", { status: "PENDING" }),
+    method: "GET",
+    path: "/api/v1/cases/c1/approvals",
+    reply: [P.approval],
+    query: { status: "PENDING" },
+  },
+  {
+    name: "getApproval",
+    call: (c) => c.getApproval("ap1"),
+    method: "GET",
+    path: "/api/v1/approvals/ap1",
+    reply: P.approval,
+  },
+  {
+    name: "decideApproval",
+    call: (c) => c.decideApproval("ap1", { decision: "approve", reviewed_scope_hash: "sha256:abc" }),
+    method: "POST",
+    path: "/api/v1/approvals/ap1/decide",
+    reply: { ...P.approval, status: "APPROVED" },
+    body: { decision: "approve", reviewed_scope_hash: "sha256:abc" },
+  },
+  {
+    name: "requestCapsule",
+    call: (c) => c.requestCapsule("r1", { variant: "SOURCE_REFERENCE" }),
+    method: "POST",
+    path: "/api/v1/runs/r1/capsules",
+    status: 202,
+    reply: P.capsule,
+    body: { variant: "SOURCE_REFERENCE" },
+    keyInBody: true,
+  },
+  {
+    name: "getCapsule",
+    call: (c) => c.getCapsule("cap1"),
+    method: "GET",
+    path: "/api/v1/capsules/cap1",
+    reply: P.capsule,
+  },
+  {
+    name: "getCapsuleManifest",
+    call: (c) => c.getCapsuleManifest("cap1"),
+    method: "GET",
+    path: "/api/v1/capsules/cap1/manifest",
+    reply: { schema_version: "bugclone.capsule.v1", capsule_id: "cap1" },
+  },
+  {
+    name: "replayCapsule",
+    call: (c) => c.replayCapsule("cap1", { repetitions: 5 }),
+    method: "POST",
+    path: "/api/v1/capsules/cap1/replays",
+    status: 202,
+    reply: { ...P.run, kind: "replay" },
+    body: { repetitions: 5 },
+    keyInBody: true,
+  },
+  {
+    name: "verifyFix",
+    call: (c) => c.verifyFix("cap1", "s2"),
+    method: "POST",
+    path: "/api/v1/capsules/cap1/verify-fix",
+    status: 202,
+    reply: { ...P.run, kind: "verify_fix" },
+    body: { source_id: "s2" },
+    keyInBody: true,
+  },
+  {
+    name: "importGithubIssue",
+    call: (c) => c.importGithubIssue({ project_id: "p1", repo: "acme/app", issue_number: 12 }),
+    method: "POST",
+    path: "/api/v1/integrations/github/issues/import",
+    status: 201,
+    reply: P.case,
+    body: { project_id: "p1", repo: "acme/app", issue_number: 12 },
+    keyInBody: true,
+  },
+  {
+    name: "publishGithubIssue",
+    call: (c) => c.publishGithubIssue({ run_id: "r1", repo: "acme/app", issue_number: 12 }),
+    method: "POST",
+    path: "/api/v1/integrations/github/issues/publish",
+    status: 202,
+    reply: { ...P.approval, approval_type: "PUBLISH_ISSUE" },
+    body: { run_id: "r1", repo: "acme/app", issue_number: 12 },
+    keyInBody: true,
+  },
+  {
+    name: "configureIntegration",
+    call: (c) => c.configureIntegration("p1", "github", { enabled: true, secret_ref: "env:GITHUB_TOKEN" }),
+    method: "PUT",
+    path: "/api/v1/projects/p1/integrations/github",
+    reply: { project_id: "p1", provider: "github", enabled: true },
+    body: { enabled: true, secret_ref: "env:GITHUB_TOKEN" },
+  },
+  {
+    name: "testIntegration",
+    call: (c) => c.testIntegration("p1", "github"),
+    method: "POST",
+    path: "/api/v1/projects/p1/integrations/github/test",
+    reply: { provider: "github", ok: true, detail: "ok" },
+  },
+  { name: "listWorkers", call: (c) => c.listWorkers(), method: "GET", path: "/api/v1/admin/workers", reply: [worker] },
+  {
+    name: "listWorkerPools",
+    call: (c) => c.listWorkerPools(),
+    method: "GET",
+    path: "/api/v1/worker-pools",
+    reply: [{ pool_id: "local", workers: [worker] }],
+  },
+  {
+    name: "getWorkerPoolHealth",
+    call: (c) => c.getWorkerPoolHealth("local"),
+    method: "GET",
+    path: "/api/v1/worker-pools/local/health",
+    reply: { pool_id: "local", workers: [worker] },
+  },
+  {
+    name: "listAuditEvents",
+    call: (c) => c.listAuditEvents("p1", { limit: 5 }),
+    method: "GET",
+    path: "/api/v1/projects/p1/audit",
+    reply: P.page(),
+    query: { limit: "5" },
+  },
+  {
+    name: "createAuditExport",
+    call: (c) => c.createAuditExport("p1", { since: "2026-12-01T00:00:00Z" }),
+    method: "POST",
+    path: "/api/v1/projects/p1/audit-exports",
+    status: 202,
+    reply: { id: "x1", status: "QUEUED" },
+    body: { since: "2026-12-01T00:00:00Z" },
+  },
+  {
+    name: "getCapabilities",
+    call: (c) => c.getCapabilities(),
+    method: "GET",
+    path: "/api/v1/capabilities",
+    reply: { tool_version: "0.9.0", components: [] },
+  },
+  {
+    name: "listAdapters",
+    call: (c) => c.listAdapters(),
+    method: "GET",
+    path: "/api/v1/adapters",
+    reply: [{ manifest, installed: true }],
+  },
+  {
+    name: "validateAdapter",
+    call: (c) => c.validateAdapter(manifest as never),
+    method: "POST",
+    path: "/api/v1/adapters/validate",
+    reply: { manifest, level: "supported" },
+    body: { manifest },
+  },
+  {
+    name: "createExperiment",
+    call: (c) => c.createExperiment("c1", { kind: "cross_browser", browsers: ["firefox"] }),
+    method: "POST",
+    path: "/api/v1/cases/c1/experiments",
+    status: 202,
+    reply: experiment,
+    body: { kind: "cross_browser", browsers: ["firefox"] },
+    keyInBody: true,
+  },
+  {
+    name: "getExperiment",
+    call: (c) => c.getExperiment("e1"),
+    method: "GET",
+    path: "/api/v1/experiments/e1",
+    reply: experiment,
+  },
+  {
+    name: "cancelExperiment",
+    call: (c) => c.cancelExperiment("e1"),
+    method: "POST",
+    path: "/api/v1/experiments/e1/cancel",
+    reply: { ...experiment, status: "CANCELLING" },
+  },
+  {
+    name: "getVisualComparison",
+    call: (c) => c.getVisualComparison("c1"),
+    method: "GET",
+    path: "/api/v1/cases/c1/visual-comparison",
+    reply: { case_id: "c1" },
+  },
+  {
+    name: "createFixProposal",
+    call: (c) => c.createFixProposal("c1", "r1"),
+    method: "POST",
+    path: "/api/v1/cases/c1/fix-proposals",
+    status: 201,
+    reply: { id: "fp1", case_id: "c1" },
+    body: { run_id: "r1" },
+    keyInBody: true,
+  },
+  {
+    name: "createCampaign",
+    call: (c) => c.createCampaign("p1", { project_id: "p1", source_ref: "s1" } as never),
+    method: "POST",
+    path: "/api/v1/projects/p1/discovery/campaigns",
+    status: 202,
+    reply: P.campaign,
+    body: { spec: { project_id: "p1", source_ref: "s1" } },
+    keyInBody: true,
+  },
+  {
+    name: "listCampaigns",
+    call: (c) => c.listCampaigns("p1"),
+    method: "GET",
+    path: "/api/v1/projects/p1/discovery/campaigns",
+    reply: P.page(P.campaign),
+  },
+  {
+    name: "getCampaign",
+    call: (c) => c.getCampaign("cm1"),
+    method: "GET",
+    path: "/api/v1/discovery/campaigns/cm1",
+    reply: P.campaign,
+  },
+  {
+    name: "pauseCampaign",
+    call: (c) => c.pauseCampaign("cm1"),
+    method: "POST",
+    path: "/api/v1/discovery/campaigns/cm1/pause",
+    reply: { ...P.campaign, status: "PAUSED" },
+  },
+  {
+    name: "resumeCampaign",
+    call: (c) => c.resumeCampaign("cm1"),
+    method: "POST",
+    path: "/api/v1/discovery/campaigns/cm1/resume",
+    reply: P.campaign,
+  },
+  {
+    name: "cancelCampaign",
+    call: (c) => c.cancelCampaign("cm1"),
+    method: "POST",
+    path: "/api/v1/discovery/campaigns/cm1/cancel",
+    reply: { ...P.campaign, status: "CANCELLING" },
+  },
+  {
+    name: "getCampaignCoverage",
+    call: (c) => c.getCampaignCoverage("cm1"),
+    method: "GET",
+    path: "/api/v1/discovery/campaigns/cm1/coverage",
+    reply: { campaign_id: "cm1" },
+  },
+  {
+    name: "listCampaignFindings",
+    call: (c) => c.listCampaignFindings("cm1"),
+    method: "GET",
+    path: "/api/v1/discovery/campaigns/cm1/findings",
+    reply: P.page(finding),
+  },
+  {
+    name: "getFinding",
+    call: (c) => c.getFinding("f1"),
+    method: "GET",
+    path: "/api/v1/discovery/findings/f1",
+    reply: finding,
+  },
+  {
+    name: "reviewFinding",
+    call: (c) => c.reviewFinding("f1", { decision: "confirm_rule" }),
+    method: "POST",
+    path: "/api/v1/discovery/findings/f1/review",
+    reply: finding,
+    body: { decision: "confirm_rule" },
+  },
+  {
+    name: "reproduceFinding",
+    call: (c) => c.reproduceFinding("f1"),
+    method: "POST",
+    path: "/api/v1/discovery/findings/f1/reproduce",
+    status: 202,
+    reply: { finding_id: "f1", run_id: "r2", deduplicated: true },
+    body: {},
+    keyInBody: true,
+  },
+  {
+    name: "listInvariants",
+    call: (c) => c.listInvariants("p1"),
+    method: "GET",
+    path: "/api/v1/projects/p1/invariants",
+    reply: P.page(invariant),
+  },
+  {
+    name: "createInvariant",
+    call: (c) => c.createInvariant("p1", { spec: invariant.spec as never }),
+    method: "POST",
+    path: "/api/v1/projects/p1/invariants",
+    status: 201,
+    reply: invariant,
+    body: { spec: invariant.spec },
+  },
+  {
+    name: "listSchedules",
+    call: (c) => c.listSchedules("p1"),
+    method: "GET",
+    path: "/api/v1/projects/p1/discovery/schedules",
+    reply: P.page(schedule),
+  },
+  {
+    name: "createSchedule",
+    call: (c) => c.createSchedule("p1", { cron: "0 3 * * *", spec: schedule.spec as never }),
+    method: "POST",
+    path: "/api/v1/projects/p1/discovery/schedules",
+    status: 201,
+    reply: schedule,
+    body: { cron: "0 3 * * *", spec: schedule.spec },
+  },
+];
+
+/** Methods covered by dedicated tests (streaming, polling, files, helpers). */
+const SPECIAL = new Set([
+  "constructor",
+  "toString",
+  "paginate",
+  "readyz",
+  "uploadArtifact",
+  "downloadArtifact",
+  "downloadArtifactTo",
+  "downloadCapsule",
+  "attach",
+  "streamEvents",
+  "events",
+  "waitForRun",
+  "waitForCapsule",
+  "waitForCampaign",
+  "deliverWebhook",
+]);
+
+describe("REST endpoints (guide §7)", () => {
+  it.each(CASES)("$name → $method $path", async (spec) => {
+    const fake = new FakeFetch();
+    const status = spec.status ?? 200;
+    fake.on(
+      spec.method,
+      spec.path,
+      spec.reply === undefined ? new Response(null, { status }) : json(spec.reply, status),
+    );
+    const client = makeClient(fake);
+    const result = await spec.call(client);
+    expect(fake.calls).toHaveLength(1);
+    const call = fake.calls[0]!;
+    expect(call.method).toBe(spec.method);
+    expect(`${call.url.origin}${call.url.pathname}`).toBe(`${BASE}${spec.path}`);
+    expect(call.headers.get("authorization")).toBe("Bearer t-test");
+    expect(call.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/u);
+    for (const [key, value] of Object.entries(spec.query ?? {})) expect(call.url.searchParams.get(key)).toBe(value);
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(spec.method)) {
+      expect(call.headers.get("idempotency-key")).toMatch(/^[0-9a-f-]{36}$/u);
+    } else {
+      expect(call.headers.get("idempotency-key")).toBeNull();
+    }
+    if (spec.body !== undefined && spec.body !== null) {
+      const sent = JSON.parse(call.body) as Record<string, unknown>;
+      expect(sent).toMatchObject(spec.body);
+      if (spec.keyInBody) expect(sent["idempotency_key"]).toBe(call.headers.get("idempotency-key"));
+      else expect(sent).not.toHaveProperty("idempotency_key");
+      expect(call.headers.get("content-type")).toBe("application/json");
+    }
+    if (spec.reply === undefined) expect(result).toBeUndefined();
+    else if (Array.isArray(spec.reply) && !Array.isArray(result)) {
+      // A bare JSON array is accepted where the contract says Page[T].
+      expect(result).toEqual({ items: spec.reply, next_cursor: null });
+    } else if (!Array.isArray(spec.reply) && Array.isArray(result)) {
+      // A Page envelope is accepted where the contract says list[T].
+      expect(result).toEqual((spec.reply as { items: unknown[] }).items);
+    } else expect(result).toEqual(spec.reply);
+  });
+
+  it("covers every public client method", () => {
+    const methods = Object.getOwnPropertyNames(BugCloneClient.prototype).filter(
+      (name) => typeof (BugCloneClient.prototype as unknown as Record<string, unknown>)[name] === "function",
+    );
+    const publicMethods = methods.filter(
+      (name) => !["get", "post", "poll", "campaignCommand", "downloadTarget", "downloadStream"].includes(name),
+    );
+    const covered = new Set([...CASES.map((c) => c.name), ...SPECIAL]);
+    expect(publicMethods.filter((name) => !covered.has(name))).toEqual([]);
+    expect(publicMethods.length).toBeGreaterThanOrEqual(85);
+  });
+
+  it("uses the If-Match header for optimistic concurrency", async () => {
+    const fake = new FakeFetch();
+    fake.on("PATCH", "/api/v1/projects/p1", json(P.project));
+    await makeClient(fake).updateProject("p1", { name: "x" }, { version: 7 });
+    expect(fake.calls[0]!.headers.get("if-match")).toBe("7");
+  });
+
+  it("explicit idempotency keys win over body keys and are mirrored", async () => {
+    const fake = new FakeFetch();
+    const route = fake.on("POST", "/api/v1/cases/c1/runs", json(P.run, 202));
+    const client = makeClient(fake);
+    await client.startRun("c1", { idempotency_key: "from-body" });
+    await client.startRun("c1", { idempotency_key: "from-body" }, { idempotencyKey: "ci-42" });
+    expect(route.calls[0]!.headers.get("idempotency-key")).toBe("from-body");
+    expect(JSON.parse(route.calls[1]!.body)).toMatchObject({ idempotency_key: "ci-42" });
+    expect(route.calls[1]!.headers.get("idempotency-key")).toBe("ci-42");
+  });
+
+  it("encodes ids as single path segments and rejects blank ids", async () => {
+    const fake = new FakeFetch();
+    fake.on("GET", /\/api\/v1\/runs\/.+/u, json(P.run));
+    const client = makeClient(fake);
+    await client.getRun("../admin?x=1");
+    expect(fake.calls[0]!.url.pathname).toBe("/api/v1/runs/..%2Fadmin%3Fx%3D1");
+    await expect(client.getRun(" ")).rejects.toThrow(/identifier/u);
+    await expect(client.listProjects({ limit: 1000 })).rejects.toThrow(/limit/u);
+  });
+
+  it("attach resolves the role from the artifact when omitted", async () => {
+    const fake = new FakeFetch();
+    fake.on("GET", "/api/v1/artifacts/a1", json(P.artifact));
+    const route = fake.on("POST", "/api/v1/cases/c1/artifacts", json({ case_id: "c1", artifact: P.artifact }, 201));
+    await makeClient(fake).attach("c1", "a1");
+    expect(JSON.parse(route.calls[0]!.body)).toEqual({ artifact_id: "a1", role: "screenshot" });
+  });
+
+  it("readyz returns the 503 body instead of throwing", async () => {
+    const fake = new FakeFetch();
+    fake.on("GET", "/readyz", json({ ready: false, dependencies: { db: false } }, 503));
+    const ready = await makeClient(fake).readyz();
+    expect(ready.ready).toBe(false);
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it("deliverWebhook relays bytes verbatim and is never retried", async () => {
+    const fake = new FakeFetch();
+    const route = fake.on("POST", "/api/v1/integrations/github/webhooks", new Response(null, { status: 502 }));
+    const client = makeClient(fake);
+    await expect(
+      client.deliverWebhook("github", '{"a":1}', { headers: { "X-Hub-Signature-256": "sha256=ff" } }),
+    ).rejects.toThrow();
+    expect(route.calls).toHaveLength(1);
+    fake.on("POST", "/api/v1/integrations/github/webhooks", new Response(null, { status: 202 }));
+    const ack = await client.deliverWebhook("github", '{"a":1}', { headers: { "X-Hub-Signature-256": "sha256=ff" } });
+    expect(ack).toEqual({ accepted: true });
+    const last = fake.calls.at(-1)!;
+    expect(last.body).toBe('{"a":1}');
+    expect(last.headers.get("x-hub-signature-256")).toBe("sha256=ff");
+    expect(last.headers.get("content-type")).toBe("application/json");
+  });
+
+  it("works against the default API URL", () => {
+    expect(new BugCloneClient({ token: "x", fetch: new FakeFetch().fetch }).baseUrl).toBe(API.replace("/api/v1", ""));
+  });
+});

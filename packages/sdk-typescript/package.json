@@ -1,0 +1,46 @@
+{
+  "name": "@bugclone/sdk",
+  "version": "0.9.0",
+  "description": "Typed TypeScript client for the BugClone REST API v1 (Node.js and server runtimes).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "format": "prettier --write src tests scripts vitest.config.ts",
+    "lint": "tsc -p tsconfig.json --noEmit && prettier --check src tests scripts vitest.config.ts && node scripts/generate-types.mjs --check",
+    "test": "vitest run",
+    "generate:types": "node scripts/generate-types.mjs",
+    "check:types": "node scripts/generate-types.mjs --check"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "json-schema-to-typescript": "^16.0.0",
+    "prettier": "^3.9.6",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "prettier": {
+    "printWidth": 120,
+    "trailingComma": "all",
+    "endOfLine": "lf"
+  }
+}

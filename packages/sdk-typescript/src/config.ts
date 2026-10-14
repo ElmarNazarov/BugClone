@@ -1,0 +1,112 @@
+/**
+ * Client configuration (implementation guide §4), mirroring the Python SDK:
+ *
+ * - `BUGCLONE_API_URL` (default `http://127.0.0.1:7460`)
+ * - `BUGCLONE_TOKEN` or the file `{BUGCLONE_HOME}/token` (written by `bugclone init`)
+ * - `BUGCLONE_HOME` (default `~/.bugclone`)
+ * - `BUGCLONE_ALLOW_INSECURE_HTTP=1` permits plain HTTP to non-loopback hosts
+ *
+ * Environment and file lookups only happen in Node-like runtimes.
+ */
+import { ValidationFailedError } from "./errors.js";
+
+export const DEFAULT_API_URL = "http://127.0.0.1:7460";
+export const API_PREFIX = "/api/v1";
+export const MAX_TOKEN_FILE_BYTES = 64 * 1024;
+const TRUE_VALUES = new Set(["1", "true", "yes", "on"]);
+
+export function env(name: string): string | undefined {
+  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+  const value = proc?.env?.[name];
+  return value === undefined || value.trim() === "" ? undefined : value;
+}
+
+/** True in a browser-like runtime (a DOM with `window` and `document`). */
+export function isBrowserRuntime(): boolean {
+  const g = globalThis as { window?: unknown; document?: unknown };
+  return typeof g.window !== "undefined" && typeof g.document !== "undefined";
+}
+
+/** API origin without trailing slash and without the `/api/v1` prefix. */
+export function resolveApiUrl(explicit?: string): string {
+  let url = (explicit ?? env("BUGCLONE_API_URL") ?? DEFAULT_API_URL).trim().replace(/\/+$/u, "");
+  if (url.endsWith(API_PREFIX)) url = url.slice(0, -API_PREFIX.length);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new ValidationFailedError("API URL must be an absolute http(s) URL");
+  }
+  if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.hostname) {
+    throw new ValidationFailedError("API URL must be an absolute http(s) URL");
+  }
+  if (parsed.username || parsed.password) throw new ValidationFailedError("API URL must not embed credentials");
+  if (parsed.search || parsed.hash || url.includes("?") || url.includes("#")) {
+    throw new ValidationFailedError("API URL must not contain a query or fragment");
+  }
+  return url;
+}
+
+/** `{BUGCLONE_HOME}`: explicit value, then the environment, then `~/.bugclone`. */
+export async function bugcloneHome(explicit?: string): Promise<string | undefined> {
+  if (explicit) return explicit;
+  const fromEnv = env("BUGCLONE_HOME");
+  if (fromEnv) return fromEnv;
+  try {
+    const os = await import("node:os");
+    const path = await import("node:path");
+    return path.join(os.homedir(), ".bugclone");
+  } catch {
+    return undefined;
+  }
+}
+
+/** Read `{home}/token` (Node only); undefined when missing, oversized or unreadable. */
+export async function readTokenFile(home: string): Promise<string | undefined> {
+  try {
+    const fs = await import("node:fs/promises");
+    const path = await import("node:path");
+    const file = path.join(home, "token");
+    const info = await fs.stat(file);
+    if (!info.isFile() || info.size > MAX_TOKEN_FILE_BYTES) return undefined;
+    const token = (await fs.readFile(file, "utf8")).trim();
+    return token || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Token precedence: explicit argument, `BUGCLONE_TOKEN`, then `{BUGCLONE_HOME}/token`. */
+export async function resolveToken(explicit?: string | null, home?: string): Promise<string | undefined> {
+  if (explicit !== undefined && explicit !== null) return explicit.trim() || undefined;
+  const fromEnv = env("BUGCLONE_TOKEN");
+  if (fromEnv) return fromEnv.trim();
+  if (isBrowserRuntime()) return undefined;
+  const dir = await bugcloneHome(home);
+  return dir === undefined ? undefined : readTokenFile(dir);
+}
+
+export function isLoopbackHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/gu, "");
+  if (h === "localhost" || h === "localhost.localdomain" || h.endsWith(".localhost")) return true;
+  if (h === "::1" || h === "0:0:0:0:0:0:0:1") return true;
+  if (/^::ffff:127\./u.test(h)) return true;
+  const parts = h.split(".");
+  return parts.length === 4 && parts[0] === "127" && parts.every((p) => /^\d{1,3}$/u.test(p) && Number(p) <= 255);
+}
+
+export function insecureHttpAllowed(explicit?: boolean): boolean {
+  if (explicit !== undefined) return explicit;
+  return TRUE_VALUES.has((env("BUGCLONE_ALLOW_INSECURE_HTTP") ?? "").trim().toLowerCase());
+}
+
+/** Refuse plain HTTP to non-loopback hosts unless explicitly allowed (FR-47, NFR-25). */
+export function checkTransportSecurity(url: string, allowInsecureHttp?: boolean): void {
+  const parsed = new URL(url);
+  if (parsed.protocol === "http:" && !isLoopbackHost(parsed.hostname) && !insecureHttpAllowed(allowInsecureHttp)) {
+    throw new ValidationFailedError(
+      "refusing plain HTTP to a non-loopback API host; use https:// or set BUGCLONE_ALLOW_INSECURE_HTTP=1 " +
+        "for a trusted private network",
+    );
+  }
+}
