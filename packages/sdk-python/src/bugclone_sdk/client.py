@@ -1,0 +1,1364 @@
+"""Async BugClone REST client (Master spec §10.3; REST table in implementation guide §7).
+
+Every endpoint of the REST v1 table has a typed method. Responses are parsed into
+``bugclone_domain.models.api`` DTOs; errors become typed exceptions (``bugclone_sdk.errors``).
+Mutations carry an ``Idempotency-Key`` (generated when not supplied and reused across retries);
+idempotent calls are retried with exponential backoff; non-idempotent calls are never retried
+silently. Long-running work returns job handles (``RunOut``, ``CapsuleOut``, ``CampaignOut``);
+``stream_events`` follows a run over SSE and resumes with ``Last-Event-ID``.
+"""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import nullcontext
+from pathlib import Path
+from types import TracebackType
+from typing import IO, Any, Self, TypeVar
+from urllib.parse import quote, urlsplit
+
+import anyio
+import httpx
+from anyio import sleep as _sleep
+from pydantic import BaseModel, TypeAdapter, ValidationError
+
+from bugclone_domain.enums import (
+    ApprovalStatus,
+    ArtifactRole,
+    CampaignStatus,
+    CapsuleVariant,
+    CapsuleVerificationState,
+    CaseCategory,
+    CaseState,
+    DataMode,
+    RunEventType,
+    RunKind,
+    RunProfile,
+)
+from bugclone_domain.errors import ValidationFailedError
+from bugclone_domain.models.api import (
+    AdapterOut,
+    AdapterValidateRequest,
+    AnalysisOut,
+    ApprovalOut,
+    ArtifactOut,
+    AuditEventOut,
+    AuditExportCreate,
+    CampaignCreate,
+    CampaignOut,
+    CapabilitiesOut,
+    CapsuleCreate,
+    CapsuleOut,
+    CaseArtifactOut,
+    CaseAttach,
+    CaseCreate,
+    CaseOut,
+    CasePatch,
+    CoverageOut,
+    DatasetOut,
+    DownloadLinkOut,
+    ExperimentCreate,
+    ExperimentOut,
+    FindingOut,
+    FindingReproduce,
+    FindingReview,
+    FixProposalCreate,
+    FixProposalOut,
+    GithubIssueImport,
+    GithubIssuePublish,
+    HealthOut,
+    IntegrationConfig,
+    IntegrationOut,
+    IntegrationTestOut,
+    InvariantCreate,
+    InvariantOut,
+    MemberOut,
+    MemberSet,
+    Page,
+    PlanSubmit,
+    ProjectCreate,
+    ProjectOut,
+    ProjectPatch,
+    ReadyOut,
+    ReplayRequest,
+    ReportOut,
+    RunCreate,
+    RunEventOut,
+    RunOut,
+    RunRetry,
+    ScheduleCreate,
+    ScheduleOut,
+    SourceCreate,
+    SourceOut,
+    TokenCreate,
+    TokenOut,
+    VerifyFixRequest,
+    VisualComparisonOut,
+    WorkerOut,
+    WorkerPoolOut,
+)
+from bugclone_domain.models.approvals import ApprovalDecision
+from bugclone_domain.models.capsule import CapsuleManifest
+from bugclone_domain.models.case import PredicateText
+from bugclone_domain.models.common import Budgets
+from bugclone_domain.models.discovery import DiscoverySpec, InvariantSpec
+from bugclone_domain.models.evidence import Hypothesis, Observation
+from bugclone_domain.models.oracle import OracleResult, TestPlan
+from bugclone_domain.models.platform import AdapterManifest
+from bugclone_domain.state import is_campaign_terminal, is_run_terminal
+from bugclone_sdk._http import RetryPolicy, Transport
+from bugclone_sdk.config import API_PREFIX, check_transport_security, resolve_api_url, resolve_token
+from bugclone_sdk.errors import (
+    ApprovalRequired,
+    BugCloneAPIError,
+    Conflict,
+    ConnectionFailed,
+    Gone,
+    InvalidResponse,
+    ServerError,
+    ServerUnavailable,
+)
+from bugclone_sdk.models import AuditExportOut, FindingReproduceOut, MeOut, WebhookAck
+from bugclone_sdk.sse import aiter_sse
+
+T = TypeVar("T")
+
+DEFAULT_TIMEOUT = httpx.Timeout(30.0, connect=5.0)
+SSE_READ_TIMEOUT = 75.0
+DEFAULT_MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
+_CHUNK = 1024 * 1024
+
+_ADAPTERS: dict[Any, TypeAdapter[Any]] = {}
+
+
+def _adapter(tp: Any) -> TypeAdapter[Any]:
+    adapter = _ADAPTERS.get(tp)
+    if adapter is None:
+        adapter = _ADAPTERS[tp] = TypeAdapter(tp)
+    return adapter
+
+
+def _summary(exc: ValidationError) -> str:
+    items = exc.errors(include_input=False, include_url=False)
+    parts = [f"{'.'.join(str(p) for p in i.get('loc', ()))}: {i.get('msg', 'invalid')}" for i in items[:3]]
+    return "; ".join(parts) + (f" (+{len(items) - 3} more)" if len(items) > 3 else "")
+
+
+def _json(response: httpx.Response) -> Any:
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise InvalidResponse(
+            "API response is not JSON",
+            status_code=response.status_code,
+            request_id=response.headers.get("X-Request-ID"),
+        ) from exc
+
+
+def _validate(tp: Any, payload: Any, response: httpx.Response) -> Any:
+    try:
+        return _adapter(tp).validate_python(payload)
+    except ValidationError as exc:
+        name = getattr(tp, "__name__", str(tp))
+        raise InvalidResponse(
+            f"API response does not match {name}: {_summary(exc)}",
+            status_code=response.status_code,
+            request_id=response.headers.get("X-Request-ID"),
+        ) from exc
+
+
+def _decode[T](tp: type[T], response: httpx.Response) -> T:
+    return _validate(tp, _json(response), response)  # type: ignore[no-any-return]
+
+
+def _decode_list[T](item: type[T], response: httpx.Response) -> list[T]:
+    """Accept a JSON array or a ``Page`` object (the REST table does not fix every list shape)."""
+    payload = _json(response)
+    if isinstance(payload, dict) and isinstance(payload.get("items"), list):
+        payload = payload["items"]
+    return _validate(list[item], payload, response)  # type: ignore[valid-type,no-any-return]
+
+
+def _decode_page[T](item: type[T], response: httpx.Response) -> Page[T]:
+    payload = _json(response)
+    if isinstance(payload, list):
+        payload = {"items": payload, "next_cursor": None}
+    return _validate(Page[item], payload, response)  # type: ignore[valid-type,no-any-return]
+
+
+def _seg(value: str) -> str:
+    """Encode one path segment; ids are opaque and must never alter the route."""
+    text = str(value)
+    if not text or text.strip() != text:
+        raise ValidationFailedError("identifier must be a non-empty string without surrounding whitespace")
+    return quote(text, safe="")
+
+
+def _page_params(limit: int | None, cursor: str | None) -> dict[str, Any]:
+    if limit is not None and not 1 <= limit <= 100:
+        raise ValidationFailedError("limit must be between 1 and 100")
+    return {"limit": limit, "cursor": cursor}
+
+
+def _create_body(body: BaseModel) -> dict[str, Any]:
+    return body.model_dump(mode="json", exclude_none=True)
+
+
+def _patch_body(body: BaseModel) -> dict[str, Any]:
+    return body.model_dump(mode="json", exclude_unset=True)
+
+
+def _with_key[M: BaseModel](body: M, explicit: str | None) -> tuple[M, str]:
+    """Pick the idempotency key (explicit > body field > generated) and mirror it into the body field."""
+    current = getattr(body, "idempotency_key", None)
+    key = explicit or current or Transport.new_key()
+    if "idempotency_key" in type(body).model_fields and current != key:
+        body = body.model_copy(update={"idempotency_key": key})
+    return body, key
+
+
+def _predicate(value: str | PredicateText | None) -> PredicateText | None:
+    if value is None or isinstance(value, PredicateText):
+        return value
+    return PredicateText(text=value)
+
+
+class BugCloneClient:
+    """Typed async client. Use as ``async with BugCloneClient() as client: ...``.
+
+    ``base_url`` defaults to ``BUGCLONE_API_URL`` (``http://127.0.0.1:7460``); ``token`` defaults to
+    ``BUGCLONE_TOKEN`` or ``{BUGCLONE_HOME}/token``. TLS certificates are always validated (pass a CA
+    bundle path as ``verify`` for private CAs); plain HTTP to non-loopback hosts is refused unless
+    ``allow_insecure_http`` (or ``BUGCLONE_ALLOW_INSECURE_HTTP=1``).
+    """
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        token: str | None = None,
+        *,
+        home: str | os.PathLike[str] | None = None,
+        timeout: httpx.Timeout | float = DEFAULT_TIMEOUT,
+        retry: RetryPolicy | None = None,
+        verify: bool | str = True,
+        allow_insecure_http: bool | None = None,
+        http_client: httpx.AsyncClient | None = None,
+        user_agent: str | None = None,
+    ) -> None:
+        if verify is False:
+            raise ValidationFailedError("TLS certificate validation cannot be disabled; pass a CA bundle path")
+        url = resolve_api_url(base_url)
+        check_transport_security(url, allow_insecure_http=allow_insecure_http)
+        self._t = Transport(
+            url,
+            resolve_token(token, home=home),
+            timeout=timeout,
+            retry=retry or RetryPolicy(),
+            verify=verify,
+            http_client=http_client,
+            user_agent=user_agent,
+        )
+
+    @property
+    def base_url(self) -> str:
+        return self._t.base_url
+
+    def __repr__(self) -> str:
+        return f"BugCloneClient(base_url={self._t.base_url!r})"
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
+    ) -> None:
+        await self.aclose()
+
+    async def aclose(self) -> None:
+        """Close the underlying HTTP connection pool."""
+        await self._t.aclose()
+
+    # ---------------------------------------------------------------------------------- generic helpers
+    async def paginate(self, fetch: Callable[..., Awaitable[Page[T]]], *args: Any, **kwargs: Any) -> AsyncIterator[T]:
+        """Iterate every item of a cursor-paginated list method, e.g. ``paginate(client.list_cases, pid)``."""
+        cursor: str | None = kwargs.pop("cursor", None)
+        seen: set[str] = set()
+        while True:
+            page = await fetch(*args, cursor=cursor, **kwargs)
+            for item in page.items:
+                yield item
+            if not page.next_cursor or page.next_cursor in seen:
+                return
+            seen.add(page.next_cursor)
+            cursor = page.next_cursor
+
+    # ---------------------------------------------------------------------------------- health / identity
+    async def healthz(self) -> HealthOut:
+        """``GET /healthz``: process liveness."""
+        return _decode(HealthOut, await self._t.request("GET", "/healthz"))
+
+    async def readyz(self) -> ReadyOut:
+        """``GET /readyz``: readiness; a 503 carrying ``ReadyOut`` is returned (``ready=false``), not raised."""
+        response = await self._t.request("GET", "/readyz", ok_statuses=frozenset({503}), retryable=False)
+        if response.status_code == 503:
+            try:
+                return ReadyOut.model_validate(response.json())
+            except (ValueError, ValidationError):
+                return ReadyOut(ready=False)
+        return _decode(ReadyOut, response)
+
+    async def me(self) -> MeOut:
+        """``GET /me``: the authenticated principal and its roles."""
+        return _decode(MeOut, await self._t.request("GET", f"{API_PREFIX}/me"))
+
+    # ---------------------------------------------------------------------------------- tokens
+    async def create_token(self, body: TokenCreate, *, idempotency_key: str | None = None) -> TokenOut:
+        """``POST /tokens``. The plaintext ``token`` is returned exactly once."""
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/tokens", json=_create_body(body), idempotency_key=idempotency_key
+        )
+        return _decode(TokenOut, response)
+
+    async def list_tokens(self) -> list[TokenOut]:
+        """``GET /tokens``."""
+        return _decode_list(TokenOut, await self._t.request("GET", f"{API_PREFIX}/tokens"))
+
+    async def revoke_token(self, token_id: str) -> None:
+        """``DELETE /tokens/{id}``."""
+        await self._t.request("DELETE", f"{API_PREFIX}/tokens/{_seg(token_id)}")
+
+    # ---------------------------------------------------------------------------------- projects
+    async def create_project(
+        self,
+        body: ProjectCreate | None = None,
+        *,
+        name: str | None = None,
+        slug: str | None = None,
+        profile: RunProfile | None = None,
+        idempotency_key: str | None = None,
+    ) -> ProjectOut:
+        """``POST /projects``. Pass a ``ProjectCreate`` or ``name=``/``slug=``/``profile=``."""
+        if body is None:
+            if not name:
+                raise ValidationFailedError("project name is required")
+            fields: dict[str, Any] = {"name": name, "slug": slug}
+            if profile is not None:
+                fields["profile"] = profile
+            body = ProjectCreate.model_validate({k: v for k, v in fields.items() if v is not None})
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/projects", json=_create_body(body), idempotency_key=idempotency_key
+        )
+        return _decode(ProjectOut, response)
+
+    async def list_projects(self, *, limit: int | None = None, cursor: str | None = None) -> Page[ProjectOut]:
+        """``GET /projects`` (accessible projects only)."""
+        response = await self._t.request("GET", f"{API_PREFIX}/projects", params=_page_params(limit, cursor))
+        return _decode_page(ProjectOut, response)
+
+    async def get_project(self, project_id: str) -> ProjectOut:
+        """``GET /projects/{id}``."""
+        return _decode(ProjectOut, await self._t.request("GET", f"{API_PREFIX}/projects/{_seg(project_id)}"))
+
+    async def update_project(
+        self, project_id: str, body: ProjectPatch, *, version: int, idempotency_key: str | None = None
+    ) -> ProjectOut:
+        """``PATCH /projects/{id}`` with ``If-Match: <version>`` (409 ``VersionConflict`` when stale)."""
+        response = await self._t.request(
+            "PATCH",
+            f"{API_PREFIX}/projects/{_seg(project_id)}",
+            json=_patch_body(body),
+            headers={"If-Match": str(version)},
+            idempotency_key=idempotency_key,
+        )
+        return _decode(ProjectOut, response)
+
+    async def delete_project(self, project_id: str, *, idempotency_key: str | None = None) -> ApprovalOut:
+        """``DELETE /projects/{id}`` → 202 with the DELETE_PROJECT approval a human must decide."""
+        response = await self._t.request(
+            "DELETE", f"{API_PREFIX}/projects/{_seg(project_id)}", idempotency_key=idempotency_key
+        )
+        return _decode(ApprovalOut, response)
+
+    async def set_member(self, project_id: str, body: MemberSet, *, idempotency_key: str | None = None) -> MemberOut:
+        """``POST /projects/{id}/members``."""
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/projects/{_seg(project_id)}/members",
+            json=_create_body(body),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(MemberOut, response)
+
+    async def list_members(self, project_id: str) -> list[MemberOut]:
+        """``GET /projects/{id}/members``."""
+        return _decode_list(
+            MemberOut, await self._t.request("GET", f"{API_PREFIX}/projects/{_seg(project_id)}/members")
+        )
+
+    async def remove_member(self, project_id: str, principal_id: str) -> None:
+        """``DELETE /projects/{id}/members/{principal}``."""
+        await self._t.request("DELETE", f"{API_PREFIX}/projects/{_seg(project_id)}/members/{_seg(principal_id)}")
+
+    # ---------------------------------------------------------------------------------- sources
+    async def create_source(
+        self, project_id: str, body: SourceCreate, *, idempotency_key: str | None = None
+    ) -> SourceOut:
+        """``POST /projects/{id}/sources`` (git revision snapshot; no code is executed)."""
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/projects/{_seg(project_id)}/sources",
+            json=_create_body(body),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(SourceOut, response)
+
+    async def list_sources(
+        self, project_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> Page[SourceOut]:
+        """``GET /projects/{id}/sources``."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/projects/{_seg(project_id)}/sources", params=_page_params(limit, cursor)
+        )
+        return _decode_page(SourceOut, response)
+
+    async def get_source(self, source_id: str) -> SourceOut:
+        """``GET /sources/{id}``."""
+        return _decode(SourceOut, await self._t.request("GET", f"{API_PREFIX}/sources/{_seg(source_id)}"))
+
+    # ---------------------------------------------------------------------------------- artifacts
+    async def upload_artifact(
+        self,
+        project_id: str,
+        file: str | os.PathLike[str] | bytes | IO[bytes],
+        *,
+        role: ArtifactRole | str,
+        media_type: str | None = None,
+        filename: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> ArtifactOut:
+        """``POST /projects/{id}/artifacts`` (multipart). The server quarantines, validates and scans it.
+
+        ``file`` may be a path, raw bytes or a binary file object. Paths and seekable objects are
+        re-read on retry; non-seekable streams are sent once (never retried).
+        """
+        role_value = ArtifactRole(role).value
+        retryable = True
+        if isinstance(file, (bytes, bytearray)):
+            data = bytes(file)
+            name = filename or "upload.bin"
+
+            def opener() -> tuple[IO[bytes] | bytes, Callable[[], None]]:
+                return data, lambda: None
+
+        elif isinstance(file, (str, os.PathLike)):
+            path = Path(file)
+            if not await anyio.Path(path).is_file():
+                raise ValidationFailedError("upload path is not a regular file")
+            name = filename or path.name
+
+            def opener() -> tuple[IO[bytes] | bytes, Callable[[], None]]:
+                fh = open(path, "rb")  # closed by the cleanup callback after each attempt
+                return fh, fh.close
+
+        else:
+            stream = file
+            name = filename or Path(getattr(stream, "name", "upload.bin")).name
+            seekable = bool(getattr(stream, "seekable", lambda: False)())
+            start = stream.tell() if seekable else 0
+            retryable = seekable
+
+            def opener() -> tuple[IO[bytes] | bytes, Callable[[], None]]:
+                if seekable:
+                    stream.seek(start)
+                return stream, lambda: None
+
+        part_type = media_type or mimetypes.guess_type(name)[0] or "application/octet-stream"
+        cleanups: list[Callable[[], None]] = []
+
+        def body() -> dict[str, Any]:
+            while cleanups:
+                cleanups.pop()()
+            content, cleanup = opener()
+            cleanups.append(cleanup)
+            form: dict[str, str] = {"role": role_value}
+            if media_type:
+                form["media_type"] = media_type
+            return {"files": {"file": (name, content, part_type)}, "data": form}
+
+        try:
+            response = await self._t.request(
+                "POST",
+                f"{API_PREFIX}/projects/{_seg(project_id)}/artifacts",
+                body=body,
+                idempotency_key=idempotency_key,
+                retryable=None if retryable else False,
+            )
+        finally:
+            while cleanups:
+                cleanups.pop()()
+        return _decode(ArtifactOut, response)
+
+    async def get_artifact(self, artifact_id: str) -> ArtifactOut:
+        """``GET /artifacts/{id}`` (sanitized metadata)."""
+        return _decode(ArtifactOut, await self._t.request("GET", f"{API_PREFIX}/artifacts/{_seg(artifact_id)}"))
+
+    async def create_download_link(self, artifact_id: str, *, idempotency_key: str | None = None) -> DownloadLinkOut:
+        """``POST /artifacts/{id}/download-link`` → short-lived signed link."""
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/artifacts/{_seg(artifact_id)}/download-link", idempotency_key=idempotency_key
+        )
+        return _decode(DownloadLinkOut, response)
+
+    def _download_target(self, artifact_id: str, token: str | None, link: DownloadLinkOut | None) -> dict[str, Any]:
+        if token is not None:
+            return {"path": f"{API_PREFIX}/artifacts/{_seg(artifact_id)}/download", "params": {"token": token}}
+        assert link is not None
+        parts = urlsplit(link.url)
+        if parts.scheme or parts.netloc:
+            base = urlsplit(self._t.base_url)
+            if (parts.scheme, parts.netloc) != (base.scheme, base.netloc):
+                raise ValidationFailedError("download link points to another origin; refusing to send credentials")
+            return {"path": "", "absolute_url": link.url}
+        if not link.url.startswith("/"):
+            raise InvalidResponse("download link is not an absolute path")
+        return {"path": link.url}
+
+    async def _download_stream(
+        self, artifact_id: str, token: str | None, sink: Callable[[bytes], Awaitable[Any]], max_bytes: int
+    ) -> int:
+        link = None if token is not None else await self.create_download_link(artifact_id)
+        target = self._download_target(artifact_id, token, link)
+        total = 0
+        async with self._t.stream(
+            "GET",
+            target["path"],
+            params=target.get("params"),
+            absolute_url=target.get("absolute_url"),
+            headers={"Accept": "*/*"},
+        ) as response:
+            async for chunk in response.aiter_bytes(_CHUNK):
+                total += len(chunk)
+                if total > max_bytes:
+                    raise ValidationFailedError("download exceeds the configured size limit")
+                await sink(chunk)
+        return total
+
+    async def download_artifact(
+        self, artifact_id: str, *, token: str | None = None, max_bytes: int = DEFAULT_MAX_DOWNLOAD_BYTES
+    ) -> bytes:
+        """``GET /artifacts/{id}/download?token=`` into memory (a download link is created when no token)."""
+        chunks: list[bytes] = []
+
+        async def collect(chunk: bytes) -> None:
+            chunks.append(chunk)
+
+        await self._download_stream(artifact_id, token, collect, max_bytes)
+        return b"".join(chunks)
+
+    async def download_artifact_to(
+        self,
+        artifact_id: str,
+        dest: str | os.PathLike[str],
+        *,
+        token: str | None = None,
+        max_bytes: int = DEFAULT_MAX_DOWNLOAD_BYTES,
+        overwrite: bool = False,
+    ) -> Path:
+        """Stream an artifact to ``dest`` (written to ``<dest>.part`` then renamed)."""
+        target = anyio.Path(dest)
+        if await target.exists() and not overwrite:
+            raise ValidationFailedError("destination exists; pass overwrite=True to replace it")
+        await target.parent.mkdir(parents=True, exist_ok=True)
+        part = target.with_name(target.name + ".part")
+        try:
+            async with await anyio.open_file(part, "wb") as fh:
+                await self._download_stream(artifact_id, token, fh.write, max_bytes)
+            await part.replace(target)
+        finally:
+            if await part.exists():
+                await part.unlink()
+        return Path(target)
+
+    # ---------------------------------------------------------------------------------- cases
+    async def create_case(
+        self,
+        project_id: str,
+        title: str | CaseCreate,
+        expected: str | PredicateText | None = None,
+        observed: str | PredicateText | None = None,
+        source_id: str | None = None,
+        *,
+        description: str | None = None,
+        category: CaseCategory | None = None,
+        data_mode: DataMode | None = None,
+        run_profile: RunProfile | None = None,
+        budgets: Budgets | None = None,
+        external_provider_allowed: bool | None = None,
+        idempotency_key: str | None = None,
+    ) -> CaseOut:
+        """``POST /projects/{id}/cases``. Pass a ``CaseCreate`` or the title and predicates directly."""
+        if isinstance(title, CaseCreate):
+            body = title
+        else:
+            fields: dict[str, Any] = {
+                "title": title,
+                "expected": _predicate(expected),
+                "observed": _predicate(observed),
+                "source_id": source_id,
+                "description": description,
+                "category": category,
+                "data_mode": data_mode,
+                "run_profile": run_profile,
+                "budgets": budgets,
+                "external_provider_allowed": external_provider_allowed,
+            }
+            body = CaseCreate.model_validate({k: v for k, v in fields.items() if v is not None})
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/projects/{_seg(project_id)}/cases", json=_create_body(body), idempotency_key=key
+        )
+        return _decode(CaseOut, response)
+
+    async def list_cases(
+        self,
+        project_id: str,
+        *,
+        state: CaseState | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> Page[CaseOut]:
+        """``GET /projects/{id}/cases?state=``."""
+        params = {**_page_params(limit, cursor), "state": state}
+        response = await self._t.request("GET", f"{API_PREFIX}/projects/{_seg(project_id)}/cases", params=params)
+        return _decode_page(CaseOut, response)
+
+    async def get_case(self, case_id: str) -> CaseOut:
+        """``GET /cases/{id}``."""
+        return _decode(CaseOut, await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}"))
+
+    async def update_case(self, case_id: str, body: CasePatch, *, idempotency_key: str | None = None) -> CaseOut:
+        """``PATCH /cases/{id}`` (``expected_version`` guards against lost updates)."""
+        response = await self._t.request(
+            "PATCH", f"{API_PREFIX}/cases/{_seg(case_id)}", json=_patch_body(body), idempotency_key=idempotency_key
+        )
+        return _decode(CaseOut, response)
+
+    async def delete_case(self, case_id: str, *, idempotency_key: str | None = None) -> ApprovalOut:
+        """``DELETE /cases/{id}`` → 202 with the DELETE_CASE approval a human must decide."""
+        response = await self._t.request(
+            "DELETE", f"{API_PREFIX}/cases/{_seg(case_id)}", idempotency_key=idempotency_key
+        )
+        return _decode(ApprovalOut, response)
+
+    async def attach_artifact(
+        self,
+        case_id: str,
+        body: CaseAttach | str,
+        role: ArtifactRole | str | None = None,
+        *,
+        locator: dict[str, Any] | None = None,
+        idempotency_key: str | None = None,
+    ) -> CaseArtifactOut:
+        """``POST /cases/{id}/artifacts``. ``body`` is a ``CaseAttach`` or an artifact id; the role
+        defaults to the artifact's own role."""
+        if isinstance(body, str):
+            resolved_role = ArtifactRole(role) if role is not None else (await self.get_artifact(body)).role
+            body = CaseAttach(artifact_id=body, role=resolved_role, locator=locator)
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/cases/{_seg(case_id)}/artifacts",
+            json=_create_body(body),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(CaseArtifactOut, response)
+
+    async def attach(self, case_id: str, artifact_id: str, role: ArtifactRole | str | None = None) -> CaseArtifactOut:
+        """Shorthand for :meth:`attach_artifact` (§10.3 example)."""
+        return await self.attach_artifact(case_id, artifact_id, role)
+
+    async def list_case_artifacts(self, case_id: str) -> list[CaseArtifactOut]:
+        """``GET /cases/{id}/artifacts``."""
+        return _decode_list(
+            CaseArtifactOut, await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}/artifacts")
+        )
+
+    async def analyze_case(self, case_id: str, *, idempotency_key: str | None = None) -> AnalysisOut:
+        """``POST /cases/{id}/analyze``: observations, hypotheses, missing inputs and a proposed plan."""
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/cases/{_seg(case_id)}/analyze", idempotency_key=idempotency_key
+        )
+        return _decode(AnalysisOut, response)
+
+    async def get_analysis(self, case_id: str) -> AnalysisOut:
+        """``GET /cases/{id}/analysis``."""
+        return _decode(AnalysisOut, await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}/analysis"))
+
+    async def list_observations(
+        self, case_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> Page[Observation]:
+        """``GET /cases/{id}/observations``."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/cases/{_seg(case_id)}/observations", params=_page_params(limit, cursor)
+        )
+        return _decode_page(Observation, response)
+
+    async def list_hypotheses(
+        self, case_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> Page[Hypothesis]:
+        """``GET /cases/{id}/hypotheses``."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/cases/{_seg(case_id)}/hypotheses", params=_page_params(limit, cursor)
+        )
+        return _decode_page(Hypothesis, response)
+
+    async def submit_plan(
+        self, case_id: str, plan: PlanSubmit | TestPlan, *, idempotency_key: str | None = None
+    ) -> AnalysisOut:
+        """``POST /cases/{id}/plans``: submit a human-written plan; a LAUNCH_PLAN approval is requested."""
+        body = plan if isinstance(plan, PlanSubmit) else PlanSubmit(plan=plan)
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/cases/{_seg(case_id)}/plans",
+            json=_create_body(body),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(AnalysisOut, response)
+
+    # ---------------------------------------------------------------------------------- runs
+    async def start_run(
+        self,
+        case_id: str,
+        body: RunCreate | None = None,
+        *,
+        kind: RunKind | None = None,
+        data_mode: DataMode | str | None = None,
+        plan_id: str | None = None,
+        profile: RunProfile | None = None,
+        budgets: Budgets | None = None,
+        reference_dataset_artifact_id: str | None = None,
+        reason: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> RunOut:
+        """``POST /cases/{id}/runs`` → 202 ``RunOut`` job handle (same key + same request → same run)."""
+        if body is None:
+            fields: dict[str, Any] = {
+                "kind": kind,
+                "data_mode": DataMode(data_mode) if data_mode is not None else None,
+                "plan_id": plan_id,
+                "profile": profile,
+                "budgets": budgets,
+                "reference_dataset_artifact_id": reference_dataset_artifact_id,
+                "reason": reason,
+                "idempotency_key": idempotency_key or Transport.new_key(),
+            }
+            body = RunCreate.model_validate({k: v for k, v in fields.items() if v is not None})
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/cases/{_seg(case_id)}/runs", json=_create_body(body), idempotency_key=key
+        )
+        return _decode(RunOut, response)
+
+    async def get_run(self, run_id: str) -> RunOut:
+        """``GET /runs/{id}``: status, verdict, progress, budget, waiting reasons."""
+        return _decode(RunOut, await self._t.request("GET", f"{API_PREFIX}/runs/{_seg(run_id)}"))
+
+    async def list_runs(self, case_id: str, *, limit: int | None = None, cursor: str | None = None) -> Page[RunOut]:
+        """``GET /cases/{id}/runs``."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/cases/{_seg(case_id)}/runs", params=_page_params(limit, cursor)
+        )
+        return _decode_page(RunOut, response)
+
+    async def list_run_events(self, run_id: str, *, after: int = 0) -> list[RunEventOut]:
+        """``GET /runs/{id}/events?after=N`` (JSON): events with ``seq > after``."""
+        response = await self._t.request("GET", f"{API_PREFIX}/runs/{_seg(run_id)}/events", params={"after": after})
+        return _decode_list(RunEventOut, response)
+
+    async def stream_events(
+        self,
+        run_id: str,
+        *,
+        after: int | None = None,
+        follow: bool = True,
+        max_reconnects: int = 10,
+        reconnect_delay: float = 1.0,
+    ) -> AsyncIterator[RunEventOut]:
+        """Follow ``GET /runs/{id}/events`` over SSE, yielding events with ``seq > after`` in order.
+
+        Disconnects are resumed with ``Last-Event-ID`` (NFR-04) and duplicates are dropped. If the
+        resume cursor expired (HTTP 409/410) the client catches up through the JSON endpoint
+        (``?after=N``) and continues. A server answering with JSON instead of SSE is polled. The
+        iterator ends after a ``run_terminal`` event, or when the server closes the stream and
+        ``follow`` is false.
+        """
+        last = after
+        failures = 0
+        delay = reconnect_delay
+        path = f"{API_PREFIX}/runs/{_seg(run_id)}/events"
+        while True:
+            headers = {"Accept": "text/event-stream", "Cache-Control": "no-cache"}
+            if last is not None:
+                headers["Last-Event-ID"] = str(last)
+            polled = False
+            try:
+                async with self._t.stream(
+                    "GET", path, headers=headers, stream_timeout=httpx.Timeout(30.0, connect=5.0, read=SSE_READ_TIMEOUT)
+                ) as response:
+                    if "text/event-stream" not in response.headers.get("content-type", ""):
+                        polled = True
+                        raw = await response.aread()
+                        try:
+                            payload = json.loads(raw)
+                        except ValueError as exc:
+                            raise InvalidResponse("run events response is neither SSE nor JSON") from exc
+                        if isinstance(payload, dict) and isinstance(payload.get("items"), list):
+                            payload = payload["items"]
+                        events = _validate(list[RunEventOut], payload, response)
+                        for event in sorted(events, key=lambda e: e.seq):
+                            if last is None or event.seq > last:
+                                last = event.seq
+                                yield event
+                                if event.event_type == RunEventType.RUN_TERMINAL:
+                                    return
+                    else:
+                        async for sse in aiter_sse(response.aiter_lines()):
+                            if sse.retry is not None:
+                                delay = max(0.1, sse.retry / 1000)
+                            if not sse.data:
+                                continue
+                            try:
+                                event = RunEventOut.model_validate_json(sse.data)
+                            except ValidationError as exc:
+                                raise InvalidResponse(f"malformed run event: {_summary(exc)}") from exc
+                            failures = 0
+                            if last is not None and event.seq <= last:
+                                continue
+                            last = event.seq
+                            yield event
+                            if event.event_type == RunEventType.RUN_TERMINAL:
+                                return
+            except (Gone, Conflict):
+                if last is None:
+                    raise
+                polled = True
+                for event in await self.list_run_events(run_id, after=last):
+                    if event.seq > last:
+                        last = event.seq
+                        yield event
+                        if event.event_type == RunEventType.RUN_TERMINAL:
+                            return
+            except (httpx.TransportError, ConnectionFailed, ServerUnavailable, ServerError):
+                failures += 1
+                if failures > max_reconnects:
+                    raise ServerUnavailable("run event stream lost; reconnect attempts exhausted") from None
+                await _sleep(delay)
+                continue
+            if not follow:
+                return
+            run = await self.get_run(run_id)
+            if is_run_terminal(run.status):
+                # The stream closed without a terminal event (e.g. retention): catch up and stop.
+                for event in await self.list_run_events(run_id, after=last or 0):
+                    if last is None or event.seq > last:
+                        last = event.seq
+                        yield event
+                return
+            await _sleep(max(0.5, min(run.next_poll_seconds, 30)) if polled else delay)
+
+    def events(self, run_id: str, *, from_sequence: int = 0, follow: bool = True) -> AsyncIterator[RunEventOut]:
+        """§10.3 spelling of :meth:`stream_events`: ``async for event in client.events(run_id, from_sequence=0)``."""
+        return self.stream_events(run_id, after=from_sequence, follow=follow)
+
+    async def cancel_run(self, run_id: str, *, idempotency_key: str | None = None) -> RunOut:
+        """``POST /runs/{id}/cancel``: idempotent acknowledgement; the actual state changes asynchronously."""
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/runs/{_seg(run_id)}/cancel", idempotency_key=idempotency_key
+        )
+        return _decode(RunOut, response)
+
+    async def retry_run(self, run_id: str, body: RunRetry | str, *, idempotency_key: str | None = None) -> RunOut:
+        """``POST /runs/{id}/retry``. ``body`` is a ``RunRetry`` or a reason string."""
+        if isinstance(body, str):
+            body = RunRetry(reason=body, idempotency_key=idempotency_key or Transport.new_key())
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/runs/{_seg(run_id)}/retry", json=_create_body(body), idempotency_key=key
+        )
+        return _decode(RunOut, response)
+
+    async def get_run_datasets(self, run_id: str) -> DatasetOut:
+        """``GET /runs/{id}/datasets``: candidate metrics (never raw values)."""
+        return _decode(DatasetOut, await self._t.request("GET", f"{API_PREFIX}/runs/{_seg(run_id)}/datasets"))
+
+    async def list_oracle_results(
+        self, run_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> Page[OracleResult]:
+        """``GET /runs/{id}/oracle-results``."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/runs/{_seg(run_id)}/oracle-results", params=_page_params(limit, cursor)
+        )
+        return _decode_page(OracleResult, response)
+
+    async def get_report(self, run_id: str) -> ReportOut:
+        """``GET /runs/{id}/report``: scoped reproduction report."""
+        return _decode(ReportOut, await self._t.request("GET", f"{API_PREFIX}/runs/{_seg(run_id)}/report"))
+
+    async def wait_for_run(
+        self,
+        run_id: str,
+        *,
+        timeout: float | None = None,  # noqa: ASYNC109 - polling helper bounds itself with anyio.fail_after
+        poll_interval: float | None = None,
+        stop_on: Callable[[RunOut], bool] | None = None,
+    ) -> RunOut:
+        """Poll until the run is terminal (or ``stop_on(run)``); raises ``TimeoutError`` after ``timeout``."""
+        with anyio.fail_after(timeout) if timeout is not None else nullcontext():
+            while True:
+                run = await self.get_run(run_id)
+                if is_run_terminal(run.status) or (stop_on is not None and stop_on(run)):
+                    return run
+                delay = poll_interval if poll_interval is not None else max(0.5, min(run.next_poll_seconds, 30))
+                await _sleep(delay)
+
+    # ---------------------------------------------------------------------------------- approvals
+    async def list_case_approvals(self, case_id: str, *, status: ApprovalStatus | None = None) -> list[ApprovalOut]:
+        """``GET /cases/{id}/approvals`` (pending actions with scope hash and expiry)."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/cases/{_seg(case_id)}/approvals", params={"status": status}
+        )
+        return _decode_list(ApprovalOut, response)
+
+    async def get_approval(self, approval_id: str) -> ApprovalOut:
+        """``GET /approvals/{id}``."""
+        return _decode(ApprovalOut, await self._t.request("GET", f"{API_PREFIX}/approvals/{_seg(approval_id)}"))
+
+    async def decide_approval(
+        self, approval_id: str, body: ApprovalDecision, *, idempotency_key: str | None = None
+    ) -> ApprovalOut:
+        """``POST /approvals/{id}/decide``: human decision bound to the reviewed scope hash.
+
+        Service principals are always refused by the server; the CLI only calls this after an
+        interactive review.
+        """
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/approvals/{_seg(approval_id)}/decide",
+            json=_create_body(body),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(ApprovalOut, response)
+
+    # ---------------------------------------------------------------------------------- capsules
+    async def request_capsule(
+        self,
+        run_id: str,
+        body: CapsuleCreate | None = None,
+        *,
+        variant: CapsuleVariant | None = None,
+        include_source: bool | None = None,
+        idempotency_key: str | None = None,
+    ) -> CapsuleOut:
+        """``POST /runs/{id}/capsules`` → 202 ``CapsuleOut``; may raise ``ApprovalRequired``."""
+        if body is None:
+            fields: dict[str, Any] = {
+                "variant": variant,
+                "include_source": include_source,
+                "idempotency_key": idempotency_key or Transport.new_key(),
+            }
+            body = CapsuleCreate.model_validate({k: v for k, v in fields.items() if v is not None})
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/runs/{_seg(run_id)}/capsules", json=_create_body(body), idempotency_key=key
+        )
+        return _decode(CapsuleOut, response)
+
+    async def get_capsule(self, capsule_id: str) -> CapsuleOut:
+        """``GET /capsules/{id}``: manifest/status, verified digest, artifact id."""
+        return _decode(CapsuleOut, await self._t.request("GET", f"{API_PREFIX}/capsules/{_seg(capsule_id)}"))
+
+    async def get_capsule_manifest(self, capsule_id: str) -> CapsuleManifest:
+        """``GET /capsules/{id}/manifest``."""
+        response = await self._t.request("GET", f"{API_PREFIX}/capsules/{_seg(capsule_id)}/manifest")
+        return _decode(CapsuleManifest, response)
+
+    async def wait_for_capsule(
+        self,
+        capsule_id: str,
+        *,
+        timeout: float | None = None,  # noqa: ASYNC109 - polling helper bounds itself with anyio.fail_after
+        poll_interval: float = 2.0,
+    ) -> CapsuleOut:
+        """Poll until the capsule has an artifact, is blocked/revoked, or waits for an approval."""
+        with anyio.fail_after(timeout) if timeout is not None else nullcontext():
+            while True:
+                capsule = await self.get_capsule(capsule_id)
+                if (
+                    capsule.artifact_id
+                    or capsule.pending_approval_id
+                    or capsule.revoked
+                    or capsule.verification_state == CapsuleVerificationState.BLOCKED
+                ):
+                    return capsule
+                await _sleep(poll_interval)
+
+    async def download_capsule(self, capsule_id: str, dest: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
+        """Download a ready capsule ``.bcz`` (raises ``ApprovalRequired`` while export approval is pending)."""
+        capsule = await self.get_capsule(capsule_id)
+        if capsule.pending_approval_id:
+            raise ApprovalRequired(
+                "capsule export requires human approval",
+                status_code=403,
+                details={"approval_id": capsule.pending_approval_id},
+            )
+        if capsule.revoked:
+            raise Conflict("capsule was revoked", status_code=409)
+        if not capsule.artifact_id:
+            raise Conflict("capsule is not ready yet", status_code=409)
+        return await self.download_artifact_to(capsule.artifact_id, dest, overwrite=overwrite)
+
+    async def replay_capsule(
+        self,
+        capsule_id: str,
+        body: ReplayRequest | None = None,
+        *,
+        profile: RunProfile | None = None,
+        source_id: str | None = None,
+        repetitions: int | None = None,
+        idempotency_key: str | None = None,
+    ) -> RunOut:
+        """``POST /capsules/{id}/replays`` → 202 new replay run."""
+        if body is None:
+            fields: dict[str, Any] = {
+                "profile": profile,
+                "source_id": source_id,
+                "repetitions": repetitions,
+                "idempotency_key": idempotency_key or Transport.new_key(),
+            }
+            body = ReplayRequest.model_validate({k: v for k, v in fields.items() if v is not None})
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/capsules/{_seg(capsule_id)}/replays", json=_create_body(body), idempotency_key=key
+        )
+        return _decode(RunOut, response)
+
+    async def verify_fix(
+        self, capsule_id: str, body: VerifyFixRequest | str, *, idempotency_key: str | None = None
+    ) -> RunOut:
+        """``POST /capsules/{id}/verify-fix`` → 202 run comparing an approved patched source."""
+        if isinstance(body, str):
+            body = VerifyFixRequest(source_id=body, idempotency_key=idempotency_key or Transport.new_key())
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/capsules/{_seg(capsule_id)}/verify-fix", json=_create_body(body), idempotency_key=key
+        )
+        return _decode(RunOut, response)
+
+    # ---------------------------------------------------------------------------------- integrations
+    async def import_github_issue(self, body: GithubIssueImport, *, idempotency_key: str | None = None) -> CaseOut:
+        """``POST /integrations/github/issues/import`` → case draft."""
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/integrations/github/issues/import", json=_create_body(body), idempotency_key=key
+        )
+        return _decode(CaseOut, response)
+
+    async def publish_github_issue(
+        self, body: GithubIssuePublish, *, idempotency_key: str | None = None
+    ) -> ApprovalOut:
+        """``POST /integrations/github/issues/publish`` → PUBLISH_ISSUE approval (nothing is posted before it)."""
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/integrations/github/issues/publish", json=_create_body(body), idempotency_key=key
+        )
+        return _decode(ApprovalOut, response)
+
+    async def configure_integration(
+        self, project_id: str, provider: str, body: IntegrationConfig, *, idempotency_key: str | None = None
+    ) -> IntegrationOut:
+        """``PUT /projects/{id}/integrations/{provider}`` (secrets only as references)."""
+        response = await self._t.request(
+            "PUT",
+            f"{API_PREFIX}/projects/{_seg(project_id)}/integrations/{_seg(provider)}",
+            json=_create_body(body),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(IntegrationOut, response)
+
+    async def test_integration(
+        self, project_id: str, provider: str, *, idempotency_key: str | None = None
+    ) -> IntegrationTestOut:
+        """``POST /projects/{id}/integrations/{provider}/test``."""
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/projects/{_seg(project_id)}/integrations/{_seg(provider)}/test",
+            idempotency_key=idempotency_key,
+        )
+        return _decode(IntegrationTestOut, response)
+
+    async def deliver_webhook(
+        self, provider: str, payload: bytes, *, headers: Mapping[str, str], content_type: str = "application/json"
+    ) -> WebhookAck:
+        """``POST /integrations/{provider}/webhooks``: relay a provider webhook verbatim (signature headers
+        included). Never retried: the provider owns redelivery."""
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/integrations/{_seg(provider)}/webhooks",
+            body=lambda: {"content": payload},
+            headers={**headers, "Content-Type": content_type},
+            retryable=False,
+        )
+        if not response.content:
+            return WebhookAck(accepted=True)
+        return _decode(WebhookAck, response)
+
+    # ---------------------------------------------------------------------------------- operators / audit
+    async def list_workers(self) -> list[WorkerOut]:
+        """``GET /admin/workers``."""
+        return _decode_list(WorkerOut, await self._t.request("GET", f"{API_PREFIX}/admin/workers"))
+
+    async def list_worker_pools(self) -> list[WorkerPoolOut]:
+        """``GET /worker-pools``."""
+        return _decode_list(WorkerPoolOut, await self._t.request("GET", f"{API_PREFIX}/worker-pools"))
+
+    async def get_worker_pool_health(self, pool_id: str) -> WorkerPoolOut:
+        """``GET /worker-pools/{id}/health``."""
+        response = await self._t.request("GET", f"{API_PREFIX}/worker-pools/{_seg(pool_id)}/health")
+        return _decode(WorkerPoolOut, response)
+
+    async def list_audit_events(
+        self, project_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> Page[AuditEventOut]:
+        """``GET /projects/{id}/audit``."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/projects/{_seg(project_id)}/audit", params=_page_params(limit, cursor)
+        )
+        return _decode_page(AuditEventOut, response)
+
+    async def create_audit_export(
+        self, project_id: str, body: AuditExportCreate | None = None, *, idempotency_key: str | None = None
+    ) -> AuditExportOut:
+        """``POST /projects/{id}/audit-exports``."""
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/projects/{_seg(project_id)}/audit-exports",
+            json=_create_body(body or AuditExportCreate()),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(AuditExportOut, response)
+
+    # ---------------------------------------------------------------------------------- capabilities / adapters
+    async def get_capabilities(self) -> CapabilitiesOut:
+        """``GET /capabilities``."""
+        return _decode(CapabilitiesOut, await self._t.request("GET", f"{API_PREFIX}/capabilities"))
+
+    async def list_adapters(self) -> list[AdapterOut]:
+        """``GET /adapters``."""
+        return _decode_list(AdapterOut, await self._t.request("GET", f"{API_PREFIX}/adapters"))
+
+    async def validate_adapter(
+        self, body: AdapterValidateRequest | AdapterManifest, *, idempotency_key: str | None = None
+    ) -> AdapterOut:
+        """``POST /adapters/validate``."""
+        request = body if isinstance(body, AdapterValidateRequest) else AdapterValidateRequest(manifest=body)
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/adapters/validate", json=_create_body(request), idempotency_key=idempotency_key
+        )
+        return _decode(AdapterOut, response)
+
+    # ---------------------------------------------------------------------------------- experiments / fixes / visual
+    async def create_experiment(
+        self, case_id: str, body: ExperimentCreate, *, idempotency_key: str | None = None
+    ) -> ExperimentOut:
+        """``POST /cases/{id}/experiments``."""
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/cases/{_seg(case_id)}/experiments", json=_create_body(body), idempotency_key=key
+        )
+        return _decode(ExperimentOut, response)
+
+    async def get_experiment(self, experiment_id: str) -> ExperimentOut:
+        """``GET /experiments/{id}``."""
+        return _decode(ExperimentOut, await self._t.request("GET", f"{API_PREFIX}/experiments/{_seg(experiment_id)}"))
+
+    async def cancel_experiment(self, experiment_id: str, *, idempotency_key: str | None = None) -> ExperimentOut:
+        """``POST /experiments/{id}/cancel``."""
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/experiments/{_seg(experiment_id)}/cancel", idempotency_key=idempotency_key
+        )
+        return _decode(ExperimentOut, response)
+
+    async def get_visual_comparison(self, case_id: str) -> VisualComparisonOut:
+        """``GET /cases/{id}/visual-comparison``."""
+        response = await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}/visual-comparison")
+        return _decode(VisualComparisonOut, response)
+
+    async def create_fix_proposal(
+        self, case_id: str, body: FixProposalCreate | str, *, idempotency_key: str | None = None
+    ) -> FixProposalOut:
+        """``POST /cases/{id}/fix-proposals`` (review-only diff). ``body`` may be a run id."""
+        if isinstance(body, str):
+            body = FixProposalCreate(run_id=body, idempotency_key=idempotency_key or Transport.new_key())
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/cases/{_seg(case_id)}/fix-proposals", json=_create_body(body), idempotency_key=key
+        )
+        return _decode(FixProposalOut, response)
+
+    # ---------------------------------------------------------------------------------- discovery
+    async def create_campaign(
+        self, project_id: str, body: CampaignCreate | DiscoverySpec, *, idempotency_key: str | None = None
+    ) -> CampaignOut:
+        """``POST /projects/{id}/discovery/campaigns`` (spec validated; may wait for START_DISCOVERY approval)."""
+        if isinstance(body, DiscoverySpec):
+            body = CampaignCreate(spec=body, idempotency_key=idempotency_key or Transport.new_key())
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/projects/{_seg(project_id)}/discovery/campaigns",
+            json=_create_body(body),
+            idempotency_key=key,
+        )
+        return _decode(CampaignOut, response)
+
+    async def list_campaigns(
+        self, project_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> Page[CampaignOut]:
+        """``GET /projects/{id}/discovery/campaigns``."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/projects/{_seg(project_id)}/discovery/campaigns", params=_page_params(limit, cursor)
+        )
+        return _decode_page(CampaignOut, response)
+
+    async def get_campaign(self, campaign_id: str) -> CampaignOut:
+        """``GET /discovery/campaigns/{id}``."""
+        response = await self._t.request("GET", f"{API_PREFIX}/discovery/campaigns/{_seg(campaign_id)}")
+        return _decode(CampaignOut, response)
+
+    async def _campaign_command(self, campaign_id: str, command: str, idempotency_key: str | None) -> CampaignOut:
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/discovery/campaigns/{_seg(campaign_id)}/{command}", idempotency_key=idempotency_key
+        )
+        return _decode(CampaignOut, response)
+
+    async def pause_campaign(self, campaign_id: str, *, idempotency_key: str | None = None) -> CampaignOut:
+        """``POST /discovery/campaigns/{id}/pause``."""
+        return await self._campaign_command(campaign_id, "pause", idempotency_key)
+
+    async def resume_campaign(self, campaign_id: str, *, idempotency_key: str | None = None) -> CampaignOut:
+        """``POST /discovery/campaigns/{id}/resume``."""
+        return await self._campaign_command(campaign_id, "resume", idempotency_key)
+
+    async def cancel_campaign(self, campaign_id: str, *, idempotency_key: str | None = None) -> CampaignOut:
+        """``POST /discovery/campaigns/{id}/cancel``."""
+        return await self._campaign_command(campaign_id, "cancel", idempotency_key)
+
+    async def get_campaign_coverage(self, campaign_id: str) -> CoverageOut:
+        """``GET /discovery/campaigns/{id}/coverage``."""
+        response = await self._t.request("GET", f"{API_PREFIX}/discovery/campaigns/{_seg(campaign_id)}/coverage")
+        return _decode(CoverageOut, response)
+
+    async def list_campaign_findings(
+        self, campaign_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> Page[FindingOut]:
+        """``GET /discovery/campaigns/{id}/findings``."""
+        response = await self._t.request(
+            "GET",
+            f"{API_PREFIX}/discovery/campaigns/{_seg(campaign_id)}/findings",
+            params=_page_params(limit, cursor),
+        )
+        return _decode_page(FindingOut, response)
+
+    async def get_finding(self, finding_id: str) -> FindingOut:
+        """``GET /discovery/findings/{id}``."""
+        return _decode(FindingOut, await self._t.request("GET", f"{API_PREFIX}/discovery/findings/{_seg(finding_id)}"))
+
+    async def review_finding(
+        self, finding_id: str, body: FindingReview, *, idempotency_key: str | None = None
+    ) -> FindingOut:
+        """``POST /discovery/findings/{id}/review``."""
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/discovery/findings/{_seg(finding_id)}/review",
+            json=_create_body(body),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(FindingOut, response)
+
+    async def reproduce_finding(
+        self, finding_id: str, body: FindingReproduce | None = None, *, idempotency_key: str | None = None
+    ) -> FindingReproduceOut:
+        """``POST /discovery/findings/{id}/reproduce`` → deduplicated case/run handle or approval."""
+        body = body or FindingReproduce(idempotency_key=idempotency_key or Transport.new_key())
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/discovery/findings/{_seg(finding_id)}/reproduce",
+            json=_create_body(body),
+            idempotency_key=key,
+        )
+        return _decode(FindingReproduceOut, response)
+
+    async def wait_for_campaign(
+        self,
+        campaign_id: str,
+        *,
+        timeout: float | None = None,  # noqa: ASYNC109 - polling helper bounds itself with anyio.fail_after
+        poll_interval: float = 5.0,
+    ) -> CampaignOut:
+        """Poll until the campaign is terminal, paused or waiting for approval/input."""
+        waiting = {CampaignStatus.PAUSED, CampaignStatus.WAITING_APPROVAL, CampaignStatus.WAITING_INPUT}
+        with anyio.fail_after(timeout) if timeout is not None else nullcontext():
+            while True:
+                campaign = await self.get_campaign(campaign_id)
+                if is_campaign_terminal(campaign.status) or campaign.status in waiting:
+                    return campaign
+                await _sleep(poll_interval)
+
+    async def list_invariants(
+        self, project_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> Page[InvariantOut]:
+        """``GET /projects/{id}/invariants``."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/projects/{_seg(project_id)}/invariants", params=_page_params(limit, cursor)
+        )
+        return _decode_page(InvariantOut, response)
+
+    async def create_invariant(
+        self, project_id: str, body: InvariantCreate | InvariantSpec, *, idempotency_key: str | None = None
+    ) -> InvariantOut:
+        """``POST /projects/{id}/invariants`` (a new reviewed revision; running campaigns stay frozen)."""
+        request = body if isinstance(body, InvariantCreate) else InvariantCreate(spec=body)
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/projects/{_seg(project_id)}/invariants",
+            json=_create_body(request),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(InvariantOut, response)
+
+    async def list_schedules(
+        self, project_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> Page[ScheduleOut]:
+        """``GET /projects/{id}/discovery/schedules``."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/projects/{_seg(project_id)}/discovery/schedules", params=_page_params(limit, cursor)
+        )
+        return _decode_page(ScheduleOut, response)
+
+    async def create_schedule(
+        self, project_id: str, body: ScheduleCreate, *, idempotency_key: str | None = None
+    ) -> ScheduleOut:
+        """``POST /projects/{id}/discovery/schedules`` (approved scoped schedule)."""
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/projects/{_seg(project_id)}/discovery/schedules",
+            json=_create_body(body),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(ScheduleOut, response)
+
+
+__all__ = ["BugCloneAPIError", "BugCloneClient"]

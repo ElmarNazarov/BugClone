@@ -1,0 +1,316 @@
+"""Projects, members, sources, artifacts, tokens and identity."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+
+from bugclone_cli.core import AllOpt, CursorOpt, JsonFlag, LimitOpt, sub_app
+from bugclone_cli.helpers import collect_page, infer_role, parse_enum, parse_run_profile, resolve_project
+from bugclone_cli.state import fail, get_state, page_table, print_table
+from bugclone_domain.enums import ExitCode, PrincipalKind, Role, Scope, SourceKind
+from bugclone_domain.models.api import MemberSet, ProjectPatch, SourceCreate, TokenCreate
+from bugclone_sdk import BugCloneClient
+
+ProjectArg = Annotated[str, typer.Argument(help="Project id, slug or name.")]
+ProjectOpt = Annotated[str, typer.Option("--project", "-p", help="Project id, slug or name.")]
+
+project_app = sub_app("Projects and membership.")
+member_app = sub_app("Project members.")
+project_app.add_typer(member_app, name="member")
+source_app = sub_app("Source snapshots (git revisions; nothing is executed on import).")
+artifact_app = sub_app("Evidence artifacts (uploads are quarantined, validated and scanned).")
+token_app = sub_app("Service tokens (the plaintext value is shown once).")
+
+
+# ------------------------------------------------------------------------------------------- projects
+@project_app.command("create", help="Create a project.")
+def project_create(
+    ctx: typer.Context,
+    name: Annotated[str, typer.Option("--name", help="Display name.")],
+    slug: Annotated[str | None, typer.Option("--slug")] = None,
+    profile: Annotated[str | None, typer.Option("--profile", help="local-trusted | hardened | cluster")] = None,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    run_profile = parse_run_profile(profile)
+    project = st.call(lambda c: c.create_project(name=name, slug=slug, profile=run_profile))
+    st.emit(project)
+
+
+@project_app.command("list", help="List accessible projects.")
+def project_list(
+    ctx: typer.Context, limit: LimitOpt = None, cursor: CursorOpt = None, all_: AllOpt = False, json_: JsonFlag = False
+) -> None:
+    st = get_state(ctx, json_)
+    page = st.call(lambda c: collect_page(c.list_projects, all_items=all_, limit=limit, cursor=cursor))
+    st.emit(page, human=page_table(["id", "slug", "name", "status", "my_role"]))
+
+
+@project_app.command("show", help="Show a project.")
+def project_show(ctx: typer.Context, project: ProjectArg, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    st.emit(st.call(lambda c: resolve_project(c, project)))
+
+
+@project_app.command("update", help="Rename a project (optimistic concurrency via its version).")
+def project_update(
+    ctx: typer.Context,
+    project: ProjectArg,
+    name: Annotated[str, typer.Option("--name")],
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        current = await resolve_project(c, project)
+        return await c.update_project(current.id, ProjectPatch(name=name), version=current.version)
+
+    st.emit(st.call(run))
+
+
+@project_app.command("delete", help="Request project deletion (a human must approve it).")
+def project_delete(ctx: typer.Context, project: ProjectArg, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        return await c.delete_project((await resolve_project(c, project)).id)
+
+    approval = st.call(run)
+    st.progress(f"deletion requested; review it with: bugclone approval review {approval.id}")
+    st.emit(approval)
+
+
+@member_app.command("list", help="List project members.")
+def member_list(ctx: typer.Context, project: ProjectArg, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        return {"items": await c.list_members((await resolve_project(c, project)).id)}
+
+    st.emit(st.call(run), human=page_table(["principal_id", "role", "additional_scopes"]))
+
+
+@member_app.command("set", help="Add a member or change its role.")
+def member_set(
+    ctx: typer.Context,
+    project: ProjectArg,
+    principal: Annotated[str, typer.Option("--principal", help="Principal id.")],
+    role: Annotated[str, typer.Option("--role", help="owner | developer | reviewer | operator | agent")],
+    scope: Annotated[list[str] | None, typer.Option("--scope", help="Additional scope (repeatable).")] = None,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    body = MemberSet(
+        principal_id=principal,
+        role=parse_enum(Role, role, "role"),
+        additional_scopes=[parse_enum(Scope, s, "scope") for s in scope or []],
+    )
+
+    async def run(c: BugCloneClient) -> Any:
+        return await c.set_member((await resolve_project(c, project)).id, body)
+
+    st.emit(st.call(run))
+
+
+@member_app.command("remove", help="Remove a member.")
+def member_remove(
+    ctx: typer.Context,
+    project: ProjectArg,
+    principal: Annotated[str, typer.Option("--principal")],
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> None:
+        await c.remove_member((await resolve_project(c, project)).id, principal)
+
+    st.call(run)
+    st.emit({"project": project, "principal_id": principal, "removed": True})
+
+
+# ------------------------------------------------------------------------------------------- sources
+@source_app.command("add", help="Register a git revision (local repository path or remote URI).")
+def source_add(
+    ctx: typer.Context,
+    project: ProjectOpt,
+    repo: Annotated[Path | None, typer.Option("--repo", help="Local git checkout.")] = None,
+    repo_uri: Annotated[str | None, typer.Option("--repo-uri", help="Remote repository URI.")] = None,
+    commit: Annotated[str | None, typer.Option("--commit", help="Exact commit SHA.")] = None,
+    ref: Annotated[str | None, typer.Option("--ref", help="Branch or tag (resolved to a commit).")] = None,
+    subdir: Annotated[str | None, typer.Option("--subdir")] = None,
+    kind: Annotated[
+        str, typer.Option("--kind", help="git-revision | workspace-snapshot | github | gitlab")
+    ] = "git-revision",
+    include_uncommitted: Annotated[bool, typer.Option("--include-uncommitted")] = False,
+    license_note: Annotated[str | None, typer.Option("--license-note")] = None,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    if repo is None and repo_uri is None:
+        fail("pass --repo or --repo-uri", exit_code=ExitCode.INFRA_OR_CONFIG)
+    if repo is not None and not repo.is_dir():
+        fail(f"{repo} is not a directory", exit_code=ExitCode.INFRA_OR_CONFIG)
+    body = SourceCreate(
+        kind=parse_enum(SourceKind, kind, "source kind"),
+        repo_path=str(repo.resolve()) if repo is not None else None,
+        repo_uri=repo_uri,
+        commit=commit,
+        ref=ref,
+        subdir=subdir,
+        include_uncommitted=include_uncommitted,
+        license_note=license_note,
+    )
+
+    async def run(c: BugCloneClient) -> Any:
+        return await c.create_source((await resolve_project(c, project)).id, body)
+
+    st.emit(st.call(run))
+
+
+@source_app.command("list", help="List sources of a project.")
+def source_list(
+    ctx: typer.Context,
+    project: ProjectOpt,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        pid = (await resolve_project(c, project)).id
+        return await collect_page(c.list_sources, pid, all_items=all_, limit=limit, cursor=cursor)
+
+    st.emit(st.call(run), human=page_table(["id", "kind", "commit_sha", "repo_uri_redacted", "created_at"]))
+
+
+@source_app.command("show", help="Show a source.")
+def source_show(ctx: typer.Context, source_id: str, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    st.emit(st.call(lambda c: c.get_source(source_id)))
+
+
+# ------------------------------------------------------------------------------------------- artifacts
+@artifact_app.command("upload", help="Upload an evidence file to a project.")
+def artifact_upload(
+    ctx: typer.Context,
+    file: Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True)],
+    project: ProjectOpt,
+    role: Annotated[str | None, typer.Option("--role", help="Artifact role (inferred from the extension).")] = None,
+    media_type: Annotated[str | None, typer.Option("--media-type")] = None,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    artifact_role = infer_role(file, role)
+
+    async def run(c: BugCloneClient) -> Any:
+        pid = (await resolve_project(c, project)).id
+        return await c.upload_artifact(pid, file, role=artifact_role, media_type=media_type)
+
+    st.emit(st.call(run))
+
+
+@artifact_app.command("show", help="Show sanitized artifact metadata.")
+def artifact_show(ctx: typer.Context, artifact_id: str, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    st.emit(st.call(lambda c: c.get_artifact(artifact_id)))
+
+
+@artifact_app.command("download", help="Download an artifact through a short-lived signed link.")
+def artifact_download(
+    ctx: typer.Context,
+    artifact_id: str,
+    output: Annotated[Path, typer.Option("--output", "-o", help="Destination file.")],
+    overwrite: Annotated[bool, typer.Option("--overwrite")] = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    path = st.call(lambda c: c.download_artifact_to(artifact_id, output, overwrite=overwrite))
+    st.emit({"artifact_id": artifact_id, "path": str(path), "bytes": path.stat().st_size})
+
+
+@artifact_app.command("link", help="Create a short-lived signed download link.")
+def artifact_link(ctx: typer.Context, artifact_id: str, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    st.emit(st.call(lambda c: c.create_download_link(artifact_id)))
+
+
+# ------------------------------------------------------------------------------------------- tokens
+@token_app.command("create", help="Create a service token; its plaintext value is printed once.")
+def token_create(
+    ctx: typer.Context,
+    name: Annotated[str, typer.Option("--name")],
+    scope: Annotated[list[str] | None, typer.Option("--scope", help="Scope (repeatable), e.g. run:read.")] = None,
+    project: Annotated[list[str] | None, typer.Option("--project", help="Project id (repeatable).")] = None,
+    role: Annotated[str | None, typer.Option("--role")] = None,
+    kind: Annotated[str | None, typer.Option("--kind", help="user | service")] = None,
+    expires_in_days: Annotated[int | None, typer.Option("--expires-in-days", min=1)] = None,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    fields: dict[str, Any] = {
+        "name": name,
+        "scopes": [parse_enum(Scope, s, "scope") for s in scope or []],
+        "project_ids": list(project or []),
+    }
+    if role:
+        fields["role"] = parse_enum(Role, role, "role")
+    if kind:
+        fields["kind"] = parse_enum(PrincipalKind, kind, "principal kind")
+    if expires_in_days:
+        fields["expires_in_days"] = expires_in_days
+    token = st.call(lambda c: c.create_token(TokenCreate.model_validate(fields)))
+
+    def human(value: Any) -> None:
+        typer.echo("store this token now; it will not be shown again", err=True)
+        typer.echo(value.token or "")
+        typer.echo(
+            f"id={value.id} scopes={','.join(s.value for s in value.scopes)} expires={value.expires_at}", err=True
+        )
+
+    st.emit(token, human=human)
+
+
+@token_app.command("list", help="List tokens (values are never shown).")
+def token_list(ctx: typer.Context, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    tokens = st.call(lambda c: c.list_tokens())
+    rows = [t.model_copy(update={"token": None}) for t in tokens]
+    st.emit({"items": rows}, human=page_table(["id", "name", "principal_id", "expires_at", "revoked_at"]))
+
+
+@token_app.command("revoke", help="Revoke a token.")
+def token_revoke(ctx: typer.Context, token_id: str, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    st.call(lambda c: c.revoke_token(token_id))
+    st.emit({"id": token_id, "revoked": True})
+
+
+# ------------------------------------------------------------------------------------------- identity
+def me(ctx: typer.Context, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    st.emit(st.call(lambda c: c.me()))
+
+
+def capabilities(ctx: typer.Context, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    caps = st.call(lambda c: c.get_capabilities())
+
+    def human(value: Any) -> None:
+        typer.echo(f"tool version {value.tool_version}")
+        print_table([c.model_dump(mode="json") for c in value.components], ["component", "level", "detail"])
+
+    st.emit(caps, human=human)
+
+
+def register(app: typer.Typer) -> None:
+    app.add_typer(project_app, name="project")
+    app.add_typer(source_app, name="source")
+    app.add_typer(artifact_app, name="artifact")
+    app.add_typer(token_app, name="token")
+    app.command("me", help="Show the authenticated principal and its roles.")(me)
+    app.command("capabilities", help="Show server-side capability levels.")(capabilities)

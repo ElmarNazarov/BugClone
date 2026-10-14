@@ -1,0 +1,22 @@
+[project]
+name = "bugclone-capsule"
+version = "0.9.0"
+description = "BugClone Portable Bug Capsule: deterministic .bcz build, inspection, verification, signing and safe extraction"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "bugclone-domain",
+  "pydantic>=2.9,<3",
+  "pyyaml>=6.0",
+  "cryptography>=43",
+]
+
+[tool.uv.sources]
+bugclone-domain = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugclone_capsule"]
