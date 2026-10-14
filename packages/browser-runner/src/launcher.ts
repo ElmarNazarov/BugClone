@@ -33,6 +33,26 @@ export const BROWSER_REMEDIATION =
   `run the plan inside the bugclone/browser-runner image (Playwright ${PLAYWRIGHT_VERSION} browsers in /ms-playwright); ` +
   "browsers are never installed on the host by BugClone";
 
+export const LAUNCH_REMEDIATION =
+  "the browser executable is present but did not start: give the container a writable tmpfs at /tmp " +
+  "(HOME points there in the image), at least 1 GiB of memory, and keep the default seccomp profile";
+
+/**
+ * Playwright launch errors carry the useful cause in the browser's stderr ("Browser logs"); keep the
+ * first line plus up to two distinct stderr lines, redacted and bounded.
+ */
+export function summarizeLaunchError(err: unknown): string {
+  const head = sanitizeErrorMessage(err);
+  const raw = err instanceof Error ? err.message : "";
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*-\s*/, "").trim())
+    .filter((l) => /\[err\]/.test(l) && !/running in headless mode/i.test(l))
+    .map((l) => l.replace(/^\[pid=\d+\]\[err\]\s*/, ""));
+  const unique = [...new Set(lines)].slice(-2).map((l) => sanitizeErrorMessage(l, 160));
+  return unique.length ? `${head} (${unique.join("; ")})` : head;
+}
+
 export function createPlaywrightLauncher(): BrowserLauncher {
   return {
     async launch(name: BrowserName, timeoutMs: number): Promise<LaunchedBrowser> {
@@ -116,8 +136,8 @@ export async function probeBrowsers(opts: { launch: boolean; timeoutMs?: number 
         available: false,
         version: null,
         executable_present: true,
-        error: `browser_launch_failed: ${sanitizeErrorMessage(err)}`,
-        remediation: BROWSER_REMEDIATION,
+        error: `browser_launch_failed: ${summarizeLaunchError(err)}`,
+        remediation: LAUNCH_REMEDIATION,
       });
     }
   }

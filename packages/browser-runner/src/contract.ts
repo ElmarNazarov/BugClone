@@ -153,6 +153,21 @@ export const KNOWN_PLAN_KEYS = new Set([
   "run_timeout_ms",
 ]);
 
+/** Keys of the domain `UiObservation` in schema order; checked against /schemas by a drift test. */
+export const UI_OBSERVATION_KEYS = [
+  "phase",
+  "action_index",
+  "step_index",
+  "action",
+  "ok",
+  "error",
+  "text",
+  "visible",
+  "url",
+  "screenshot_ref",
+  "browser",
+] as const;
+
 /** Mirror of `bugclone_domain.models.oracle.UiObservation` (strict: exactly these keys). */
 export interface UiObservation {
   phase: Phase;
