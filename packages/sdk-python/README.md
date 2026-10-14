@@ -8,8 +8,9 @@ from bugclone_sdk import BugCloneClient, ApprovalRequired
 
 async with BugCloneClient() as client:  # BUGCLONE_API_URL, BUGCLONE_TOKEN or {BUGCLONE_HOME}/token
     project = await client.create_project(name="shop")
-    case = await client.create_case(project.id, "Overshipment", expected="shipped <= ordered",
-                                    observed="Shipped 18 / Ordered 15")
+    case = await client.create_case(
+        project.id, "Overshipment", expected="shipped <= ordered", observed="Shipped 18 / Ordered 15"
+    )
     artifact = await client.upload_artifact(project.id, "screenshot.png", role="screenshot")
     await client.attach(case.id, artifact.id)
     run = await client.start_run(case.id, data_mode="synthetic_only")
