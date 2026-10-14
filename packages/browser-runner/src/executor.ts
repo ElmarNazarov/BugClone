@@ -34,7 +34,13 @@ import {
   type UiStep,
 } from "./contract.js";
 import { storeArtifact } from "./io.js";
-import { BROWSER_REMEDIATION, type BrowserLauncher, type LaunchedBrowser } from "./launcher.js";
+import {
+  BROWSER_REMEDIATION,
+  LAUNCH_REMEDIATION,
+  summarizeLaunchError,
+  type BrowserLauncher,
+  type LaunchedBrowser,
+} from "./launcher.js";
 import { buildContextOptions, sessionKey, type DeviceDescriptor } from "./profile.js";
 import { redactText, redactUrl, sanitizeErrorMessage, truncate } from "./redact.js";
 import { describeSelector, primaryCandidate, resolveSelector } from "./selectors.js";
@@ -387,7 +393,8 @@ export class PlanExecutor {
       slot = { ok: true, launched };
       this.result.browsers[name] = launched.version;
     } catch (err) {
-      const msg = `${name}: ${sanitizeErrorMessage(err)}; remediation: ${BROWSER_REMEDIATION}`;
+      const missing = /Executable doesn't exist|executable.*not (found|installed)/i.test(err instanceof Error ? err.message : "");
+      const msg = `${name}: ${summarizeLaunchError(err)}; remediation: ${missing ? BROWSER_REMEDIATION : LAUNCH_REMEDIATION}`;
       slot = { ok: false, error: msg };
       this.result.infra.browser_available = false;
       addInfraError(this.result, `browser_unavailable: ${msg}`);
