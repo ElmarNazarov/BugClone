@@ -97,10 +97,30 @@ export function buildContextOptions(
   return { options, session, notes };
 }
 
-export function launchOptionsFor(browser: BrowserName): { args: string[]; headless: true } {
+export interface LaunchOptions {
+  headless: true;
+  args: string[];
+  channel?: string;
+  firefoxUserPrefs?: Record<string, string | number | boolean>;
+}
+
+/**
+ * Launch options per engine.
+ *
+ * Sandbox service names are single-label hosts (`web`, `api`, `app`). Some of them are top-level
+ * domains on the browsers' built-in HSTS preload lists (e.g. `web`, `app`, `dev`), which makes
+ * Chromium and Firefox silently upgrade `http://web:3000` to HTTPS and fail. Firefox gets the
+ * preload list disabled by pref; Chromium runs as the full Chrome-for-Testing build in new headless
+ * mode (`channel: "chromium"`), which honours the managed `HSTSPolicyBypassList` policy written by
+ * {@link writeChromiumHstsPolicy} (the headless shell ignores policies).
+ */
+export function launchOptionsFor(browser: BrowserName): LaunchOptions {
   if (browser === "chromium") {
     // /dev/shm is 64 MiB in default Docker containers; Chromium must not rely on it.
-    return { headless: true, args: ["--disable-dev-shm-usage", "--disable-gpu", "--no-first-run"] };
+    return { headless: true, channel: "chromium", args: ["--disable-dev-shm-usage", "--disable-gpu", "--no-first-run"] };
+  }
+  if (browser === "firefox") {
+    return { headless: true, args: [], firefoxUserPrefs: { "network.stricttransportsecurity.preloadlist": false } };
   }
   return { headless: true, args: [] };
 }

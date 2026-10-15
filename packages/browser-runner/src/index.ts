@@ -7,3 +7,4 @@ export { buildContextOptions, launchOptionsFor, sessionKey } from "./profile.js"
 export { redactUrl, redactText, sanitizeErrorMessage, isSecretKey } from "./redact.js";
 export { resolveSelector, buildCandidates, describeSelector } from "./selectors.js";
 export { main } from "./cli.js";
+export { singleLabelHosts, writeChromiumHstsPolicy, hstsHint, POLICY_DIR_ENV } from "./hsts.js";
