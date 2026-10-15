@@ -17,8 +17,17 @@
 
 ARG PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.66.1-noble
 
+# ------------------------------------------------------------------------------------------ base
+# Chrome for Testing reads managed policies from /etc/opt/chrome_for_testing/policies/managed. The
+# directory is a symlink into the runner's writable HOME so the runner can exempt the plan's
+# single-label service hosts (e.g. `web`, an HSTS-preloaded TLD) from forced HTTPS upgrades.
+FROM ${PLAYWRIGHT_IMAGE} AS base
+RUN mkdir -p /etc/opt/chrome_for_testing/policies \
+    && ln -s /tmp/pwuser/chromium-policies /etc/opt/chrome_for_testing/policies/managed
+ENV BUGCLONE_CHROMIUM_POLICY_DIR=/tmp/pwuser/chromium-policies
+
 # ------------------------------------------------------------------------------------------ build
-FROM ${PLAYWRIGHT_IMAGE} AS build
+FROM base AS build
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false \
     NPM_CONFIG_FUND=false \
     NPM_CONFIG_AUDIT=false \
@@ -43,7 +52,7 @@ USER pwuser
 CMD ["sh", "-c", "npx vitest run && npx vitest run --config vitest.browsers.config.ts"]
 
 # ------------------------------------------------------------------------------------------ runtime
-FROM ${PLAYWRIGHT_IMAGE} AS runtime
+FROM base AS runtime
 LABEL org.opencontainers.image.title="bugclone/browser-runner" \
       org.opencontainers.image.description="BugClone Playwright UiAction executor (/in/ui-plan.json -> /out/ui-result.json)" \
       org.opencontainers.image.licenses="Apache-2.0" \
