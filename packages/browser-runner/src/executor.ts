@@ -33,6 +33,7 @@ import {
   type UiResult,
   type UiStep,
 } from "./contract.js";
+import { POLICY_DIR_ENV, hstsHint, singleLabelHosts, writeChromiumHstsPolicy } from "./hsts.js";
 import { storeArtifact } from "./io.js";
 import {
   BROWSER_REMEDIATION,
@@ -228,7 +229,7 @@ export function classifyError(err: unknown): { code: ErrorCode; message: string 
 }
 
 function formatError(code: ErrorCode, message: string): string {
-  return truncate(`${code}: ${message}`, LIMITS.errorChars + 32).text;
+  return truncate(`${code}: ${message}`, LIMITS.errorChars * 2).text;
 }
 
 interface StepOutcome {
@@ -381,10 +382,30 @@ export class PlanExecutor {
   }
 
   // ------------------------------------------------------------------------------------ sessions
+  private async prepareEngine(name: BrowserName): Promise<void> {
+    if (name !== "chromium") return;
+    const hosts = singleLabelHosts([...Object.values(this.plan.base_urls), ...this.plan.allow_origins]);
+    if (hosts.length === 0) return;
+    try {
+      const res = await writeChromiumHstsPolicy(hosts);
+      if (res.written) {
+        addNote(this.result, `chromium: HSTS preload bypass policy applied for sandbox hosts ${hosts.join(", ")}`);
+      } else {
+        addNote(
+          this.result,
+          `chromium: no managed-policy directory (${POLICY_DIR_ENV}); single-label hosts on the HSTS preload list will be forced to HTTPS`,
+        );
+      }
+    } catch (err) {
+      addNote(this.result, `chromium: could not write the HSTS bypass policy: ${sanitizeErrorMessage(err)}`);
+    }
+  }
+
   private async getBrowser(name: BrowserName): Promise<BrowserSlot> {
     const existing = this.browsers.get(name);
     if (existing) return existing;
     let slot: BrowserSlot;
+    await this.prepareEngine(name);
     try {
       const launched = await withHardTimeout(
         this.opts.launcher.launch(name, this.opts.browserLaunchTimeoutMs ?? 60_000),
@@ -625,6 +646,11 @@ export class PlanExecutor {
       if (step.action === "goto" && session.blockedCount > blockedBefore && code !== "timeout") {
         code = "egress_blocked";
         message = "navigation left the approved sandbox origins";
+      }
+      if (step.action === "goto" && code === "navigation_failed" && step.url) {
+        const base = this.plan.base_urls[item.action.service];
+        const hint = base ? hstsHint(joinServiceUrl(base, step.url), message) : null;
+        if (hint) message = `${message} (${hint})`;
       }
       if (code === "timeout" && this.now() >= this.runDeadline) {
         code = "deadline_exceeded";
