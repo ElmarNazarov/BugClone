@@ -1,0 +1,67 @@
+# syntax=docker/dockerfile:1.7
+#
+# bugclone/browser-runner — Playwright executor for BugClone UiActions.
+#
+# Build context = repository root:
+#   docker build -f infrastructure/runner-images/browser-runner/Dockerfile -t bugclone/browser-runner:dev .
+#
+# The base image tag is pinned to the exact playwright-core version in
+# packages/browser-runner/package.json so the bundled Chromium/Firefox/WebKit builds match the
+# protocol the library speaks (digest pinning happens in release, Master spec §5.3).
+#
+# Runtime contract (implementation guide §6): reads /in/ui-plan.json, writes /out/ui-result.json and
+# screenshots under the plan's artifacts_dir (default /out/artifacts). Runs as the non-root
+# `pwuser` (uid 1001). HOME points into /tmp, so with a read-only root filesystem a single writable
+# tmpfs at /tmp is enough for all three engines (Firefox needs a writable HOME); /out must be
+# writable by uid 1001.
+
+ARG PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.66.1-noble
+
+# ------------------------------------------------------------------------------------------ build
+FROM ${PLAYWRIGHT_IMAGE} AS build
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false \
+    NPM_CONFIG_FUND=false \
+    NPM_CONFIG_AUDIT=false \
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+WORKDIR /opt/bugclone/packages/browser-runner
+COPY packages/browser-runner/package.json ./
+# Direct dependencies are pinned exactly in package.json; no lifecycle scripts are executed.
+RUN npm install --ignore-scripts --no-package-lock
+COPY packages/browser-runner/tsconfig.json packages/browser-runner/tsconfig.build.json \
+     packages/browser-runner/vitest.config.ts packages/browser-runner/vitest.browsers.config.ts ./
+COPY packages/browser-runner/src ./src
+COPY packages/browser-runner/test ./test
+RUN npx tsc -p tsconfig.build.json
+
+# ------------------------------------------------------------------------------------------ test
+# Real-browser suite (Chromium, Firefox, WebKit) + unit tests, run as the unprivileged user:
+#   docker build --target test -t bctest-browser-runner-test:dev -f ... . && docker run --rm bctest-browser-runner-test:dev
+FROM build AS test
+COPY schemas /opt/bugclone/schemas
+RUN chown -R pwuser:pwuser /opt/bugclone
+USER pwuser
+CMD ["sh", "-c", "npx vitest run && npx vitest run --config vitest.browsers.config.ts"]
+
+# ------------------------------------------------------------------------------------------ runtime
+FROM ${PLAYWRIGHT_IMAGE} AS runtime
+LABEL org.opencontainers.image.title="bugclone/browser-runner" \
+      org.opencontainers.image.description="BugClone Playwright UiAction executor (/in/ui-plan.json -> /out/ui-result.json)" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.bugclone.component="browser-runner" \
+      org.bugclone.playwright-version="1.66.1"
+ENV NODE_ENV=production \
+    NPM_CONFIG_UPDATE_NOTIFIER=false \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+WORKDIR /opt/bugclone/browser-runner
+COPY packages/browser-runner/package.json ./
+RUN npm install --omit=dev --ignore-scripts --no-package-lock \
+    && npm cache clean --force \
+    && mkdir -p /in /out/artifacts \
+    && chown -R pwuser:pwuser /out
+COPY --from=build /opt/bugclone/packages/browser-runner/dist ./dist
+# Set after the npm steps so that no root-owned files end up in the runtime HOME.
+ENV HOME=/tmp/pwuser
+USER pwuser
+ENTRYPOINT ["node", "dist/cli.js"]
+CMD ["--plan", "/in/ui-plan.json", "--out", "/out/ui-result.json"]
