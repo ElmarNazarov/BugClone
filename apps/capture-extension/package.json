@@ -1,0 +1,28 @@
+{
+  "name": "@bugclone/capture-extension",
+  "version": "0.9.0",
+  "private": true,
+  "description": "BugClone Capture: opt-in MV3 browser extension (Chromium + Firefox) that records redacted evidence bundles",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:chromium": "node scripts/build.mjs --target chromium",
+    "build:firefox": "node scripts/build.mjs --target firefox",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "esbuild": "0.28.2",
+    "happy-dom": "21.0.4",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
