@@ -133,11 +133,25 @@ const INDICATOR_ID = "bugclone-capture-indicator";
   });
 
   // ------------------------------------------------------------------ user steps (trusted events only)
-  const inputTimers = new WeakMap<Element, number>();
+  // One input step per field edit burst, stamped with the time of the last edit. Pending bursts are
+  // flushed before a click/submit so steps stay in the order the user performed them. The value
+  // itself is never read.
+  const pendingInputs = new Map<Element, { timer: number; at: number }>();
+  const flushInput = (el: Element): void => {
+    const p = pendingInputs.get(el);
+    if (!p) return;
+    window.clearTimeout(p.timer);
+    pendingInputs.delete(el);
+    enqueue(userStep("input", el, location.href, { ...ctx(), now: () => p.at }));
+  };
+  const flushAllInputs = (): void => {
+    for (const el of [...pendingInputs.keys()]) flushInput(el);
+  };
   document.addEventListener(
     "click",
     (e) => {
       if (!e.isTrusted || st.state !== "recording" || isOwnUi(e.target)) return;
+      flushAllInputs();
       const el = interactiveTarget(e.target);
       if (el) enqueue(userStep("click", el, location.href, ctx()));
     },
@@ -147,16 +161,9 @@ const INDICATOR_ID = "bugclone-capture-indicator";
     if (!e.isTrusted || st.state !== "recording" || isOwnUi(e.target)) return;
     const el = e.target as Element | null;
     if (!el || !el.tagName) return;
-    const prev = inputTimers.get(el);
-    if (prev !== undefined) window.clearTimeout(prev);
-    // one event per field edit burst; the value itself is never read
-    inputTimers.set(
-      el,
-      window.setTimeout(() => {
-        inputTimers.delete(el);
-        enqueue(userStep("input", el, location.href, ctx()));
-      }, 700),
-    );
+    const prev = pendingInputs.get(el);
+    if (prev) window.clearTimeout(prev.timer);
+    pendingInputs.set(el, { timer: window.setTimeout(() => flushInput(el), 700), at: Date.now() });
   };
   document.addEventListener("input", onInput, true);
   document.addEventListener(
@@ -173,6 +180,7 @@ const INDICATOR_ID = "bugclone-capture-indicator";
     "submit",
     (e) => {
       if (!e.isTrusted || st.state !== "recording") return;
+      flushAllInputs();
       const form = e.target as Element | null;
       if (form) enqueue(userStep("submit", form, location.href, ctx()));
     },
@@ -180,7 +188,10 @@ const INDICATOR_ID = "bugclone-capture-indicator";
   );
   window.addEventListener("popstate", () => enqueue({ kind: "event", event: navigationDraft(location.href, ctx()) }));
   window.addEventListener("hashchange", () => enqueue({ kind: "event", event: navigationDraft(location.href, ctx()) }));
-  window.addEventListener("pagehide", () => flush());
+  window.addEventListener("pagehide", () => {
+    flushAllInputs();
+    flush();
+  });
 
   // ------------------------------------------------------------------ commands from the background
   api.runtime.onMessage.addListener((msg: ContentCommand, _sender, sendResponse) => {
@@ -201,6 +212,7 @@ const INDICATOR_ID = "bugclone-capture-indicator";
         return false;
       }
       case "content/state": {
+        if (st.state !== "recording") flushAllInputs();
         st.state = msg.state;
         tellHook(st.state === "recording" ? "enable" : "disable");
         if (st.state !== "recording") flush();
