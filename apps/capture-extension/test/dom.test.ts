@@ -102,11 +102,12 @@ describe("FT-07 TH-05 §12.2 masked DOM snapshot", () => {
   });
 
   it("replaces iframes, canvas and media with placeholders", () => {
-    const { html: out } = snap(`<body><iframe name="embed-secret" title="payments frame"></iframe><canvas></canvas><video src="/v.mp4"></video></body>`);
+    const { html: out } = snap(`<body><iframe srcdoc="&lt;p&gt;frame secret&lt;/p&gt;" name="embed-secret" title="payments frame"></iframe><canvas></canvas><video src="/v.mp4"></video></body>`);
     expect(out).toContain('data-bugclone-omitted="iframe"');
     expect(out).toContain('data-bugclone-omitted="canvas"');
     expect(out).toContain('data-bugclone-omitted="video"');
     expect(out).not.toContain("embed-secret");
+    expect(out).not.toContain("frame secret");
     expect(out).not.toContain("payments frame");
   });
 
