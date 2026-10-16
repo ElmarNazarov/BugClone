@@ -98,8 +98,31 @@ export function accessibleName(el: Element): string {
     return collapse(el.getAttribute("placeholder") ?? el.getAttribute("title") ?? "");
   }
   if (tag === "img") return collapse(el.getAttribute("alt") ?? "");
+  // name from content only for roles that allow it (a form or list is not named by its text)
+  const role = implicitRole(el);
+  if (role && !NAME_FROM_CONTENT.has(role)) return "";
   return collapse((el as HTMLElement).innerText ?? el.textContent ?? "");
 }
+
+const NAME_FROM_CONTENT = new Set([
+  "button",
+  "link",
+  "heading",
+  "tab",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "checkbox",
+  "radio",
+  "switch",
+  "cell",
+  "columnheader",
+  "rowheader",
+  "treeitem",
+  "tooltip",
+  "listitem",
+]);
 
 export function cssEscape(value: string): string {
   return value.replace(/["\\]/g, "\\$&").replace(/[\n\r]/g, " ");
