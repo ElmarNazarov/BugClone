@@ -110,6 +110,18 @@ describe("FR-06 EvidenceBundle export (.bugclone-evidence.json with hash refs)",
     );
   });
 
+  it("orders events chronologically regardless of arrival order", async () => {
+    const s = newSession();
+    appendItems(s, [clickItem(900), networkItem(50), consoleItem(400)], ORIGIN, T0 + 1000);
+    transition(s, "stopped", T0 + 1001);
+    const out = await buildExport(s, emptySelection(), { now: new Date(T0), recorderVersion: "0.9.0" });
+    expect(out.bundle.events.map((e) => [e.relative_ms, e.type])).toEqual([
+      [50, "network"],
+      [400, "console_error"],
+      [900, "click"],
+    ]);
+  });
+
   it("exports an empty but valid bundle when everything was removed", async () => {
     const s = newSession();
     transition(s, "stopped", T0 + 1);

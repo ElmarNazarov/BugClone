@@ -161,6 +161,9 @@ export async function buildExport(
     events.push({ ...ev, artifact_refs: refs });
   }
 
+  // chronological order (arrival order differs: debounced inputs, buffered resource timings)
+  events.sort((a, b) => a.relative_ms - b.relative_ms || a.event_id.localeCompare(b.event_id));
+
   const excludedNetwork = s.network.length - network.length;
   const excludedConsole = s.console.length - consoleRecords.length;
   const artifacts: EvidenceBundleArtifact[] = files.map((f) => ({
