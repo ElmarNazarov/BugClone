@@ -64,6 +64,15 @@ describe("FR-23 §12.2 locator candidates (role/testid first, no values)", () =>
     expect(interactiveTarget(d.getElementById("icon"))!.tagName).toBe("BUTTON");
     expect(accessibleName(d.querySelector("button")!)).toBe("* Delete");
   });
+
+  it("does not name containers by their content (forms, lists, regions)", () => {
+    const d = doc(`<form id="f"><label for="n">Name</label><input id="n"><button>Save</button></form>
+      <form aria-label="Checkout"></form><ul><li>one</li></ul>`);
+    expect(locatorCandidates(d.getElementById("f")!)).toEqual(["role=form", "css=#f"]);
+    expect(locatorCandidates(d.querySelectorAll("form")[1]!)[0]).toBe('role=form[name="Checkout"]');
+    expect(accessibleName(d.querySelector("ul")!)).toBe("");
+    expect(accessibleName(d.querySelector("li")!)).toBe("one");
+  });
 });
 
 describe("FT-07 TH-05 hook payload processing", () => {
