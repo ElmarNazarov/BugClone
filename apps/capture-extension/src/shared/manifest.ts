@@ -51,14 +51,16 @@ export function buildManifest(target: Target, version: string): Manifest {
     ...base,
     background: { scripts: ["background.js"] },
     browser_specific_settings: {
+      // 140 (ESR) / 142 (Android): first versions with built-in data collection consent
       gecko: {
         id: GECKO_ID,
-        strict_min_version: "128.0",
+        strict_min_version: "140.0",
         data_collection_permissions: {
           required: ["none"],
           optional: ["websiteActivity", "websiteContent"],
         },
       },
+      gecko_android: { strict_min_version: "142.0" },
     },
   };
 }

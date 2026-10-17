@@ -12,7 +12,7 @@ import { deflateSync } from "node:zlib";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-const TARGETS = { chromium: ["chrome121"], firefox: ["firefox128"] };
+const TARGETS = { chromium: ["chrome121"], firefox: ["firefox140"] };
 const ENTRIES = {
   background: "src/background/index.ts",
   content: "src/content/index.ts",
