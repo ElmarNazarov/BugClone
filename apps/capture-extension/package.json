@@ -14,10 +14,12 @@
     "build:firefox": "node scripts/build.mjs --target firefox",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "tsc -p tsconfig.json --noEmit",
+    "lint:firefox": "node scripts/build.mjs --target firefox && addons-linter dist/firefox",
     "test": "vitest run"
   },
   "devDependencies": {
     "@types/chrome": "0.3.10",
+    "addons-linter": "10.18.0",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "esbuild": "0.28.2",

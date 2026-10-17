@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +34,8 @@ describe("FP-08 §12.2 minimal-permission MV3 manifests", () => {
     expect(c).not.toHaveProperty("browser_specific_settings");
     expect(f.background).toEqual({ scripts: ["background.js"] });
     expect(f.browser_specific_settings).toMatchObject({
-      gecko: { id: GECKO_ID, strict_min_version: "128.0", data_collection_permissions: { required: ["none"] } },
+      gecko: { id: GECKO_ID, strict_min_version: "140.0", data_collection_permissions: { required: ["none"] } },
+      gecko_android: { strict_min_version: "142.0" },
     });
     const strip = (m: Record<string, unknown>) => {
       const { background: _b, browser_specific_settings: _s, minimum_chrome_version: _v, ...rest } = m;
@@ -106,6 +108,15 @@ describe("FP-08 build output for Chromium and Firefox", () => {
     // compiles stand-alone (as the browser does with func.toString())
     expect(() => new Function(`return (${fn});`)()).not.toThrow();
   });
+
+  it("passes Mozilla's addons-linter without errors or warnings", () => {
+    const pkgJson = createRequire(import.meta.url).resolve("addons-linter/package.json");
+    const bin = join(dirname(pkgJson), "bin", "addons-linter");
+    const raw = execFileSync(process.execPath, [bin, join(out, "firefox"), "--output", "json"], { cwd: root, stdio: "pipe" }).toString();
+    const result = JSON.parse(raw) as { summary: { errors: number; warnings: number }; errors: unknown[]; warnings: unknown[] };
+    expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([]);
+  }, 60_000);
 
   it("compiles target-specific code paths at build time", () => {
     // Firefox-only data collection consent is dead code in the Chromium bundle
