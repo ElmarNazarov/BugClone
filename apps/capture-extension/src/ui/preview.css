@@ -1,0 +1,13 @@
+body { padding: 16px 24px 96px; }
+header { margin-bottom: 8px; }
+section { margin-bottom: 18px; }
+.scroll { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+td.mono { word-break: break-all; }
+tr.excluded td:not(:first-child) { opacity: 0.4; text-decoration: line-through; }
+#redactions { margin: 0; padding-left: 18px; }
+.artifact { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+.artifact.excluded { opacity: 0.45; }
+.artifact canvas { max-width: 100%; height: auto; border: 1px solid var(--border); cursor: crosshair; display: block; margin-top: 8px; }
+.artifact iframe { width: 100%; height: 420px; border: 1px solid var(--border); background: #fff; margin-top: 8px; }
+footer { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--border); padding: 10px 24px; }
+footer p { margin: 6px 0 0; }
