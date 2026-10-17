@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>BugClone Capture - Review &amp; export</title>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="preview.css">
+</head>
+<body>
+  <header>
+    <h1>Review capture before export</h1>
+    <p id="summary" class="muted"></p>
+    <p id="warning" class="error" role="alert"></p>
+  </header>
+  <main id="content" class="hidden">
+    <section aria-labelledby="h-redactions">
+      <h2 id="h-redactions">Redactions applied</h2>
+      <p class="muted">Already applied before anything was stored. Untick items below to remove them from the export;
+        draw rectangles on screenshots to black out more.</p>
+      <ul id="redactions"></ul>
+    </section>
+    <section aria-labelledby="h-events">
+      <h2 id="h-events">Steps &amp; events <span id="events-count" class="muted"></span></h2>
+      <div class="scroll"><table id="events"><thead><tr>
+        <th scope="col">Include</th><th scope="col">Time</th><th scope="col">Type</th>
+        <th scope="col">Locator / URL pattern</th><th scope="col">Method</th><th scope="col">Status</th><th scope="col">Error</th>
+      </tr></thead><tbody></tbody></table></div>
+    </section>
+    <section aria-labelledby="h-network">
+      <h2 id="h-network">Network requests <span id="network-count" class="muted"></span></h2>
+      <p class="muted">Summaries only: no headers, cookies or bodies.</p>
+      <div class="scroll"><table id="network"><thead><tr>
+        <th scope="col">Include</th><th scope="col">Time</th><th scope="col">Kind</th><th scope="col">Method</th>
+        <th scope="col">URL (redacted)</th><th scope="col">Status</th><th scope="col">Duration</th>
+      </tr></thead><tbody></tbody></table></div>
+    </section>
+    <section aria-labelledby="h-console">
+      <h2 id="h-console">Console errors <span id="console-count" class="muted"></span></h2>
+      <div class="scroll"><table id="console"><thead><tr>
+        <th scope="col">Include</th><th scope="col">Time</th><th scope="col">Class</th><th scope="col">Message (masked)</th><th scope="col">Source</th>
+      </tr></thead><tbody></tbody></table></div>
+    </section>
+    <section aria-labelledby="h-artifacts">
+      <h2 id="h-artifacts">Screenshots &amp; DOM snapshots</h2>
+      <div id="artifacts"></div>
+    </section>
+  </main>
+  <footer id="actions" class="hidden">
+    <div class="row">
+      <button id="download-json" type="button">Download bundle (.json)</button>
+      <button id="download-zip" class="primary" type="button">Download bundle + artifacts (.zip)</button>
+      <button id="upload" type="button">Upload to BugClone</button>
+      <button id="discard" type="button">Discard capture</button>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+  </footer>
+  <script src="preview.js"></script>
+</body>
+</html>
