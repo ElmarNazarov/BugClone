@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>BugClone Capture</title>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <h1>BugClone Capture</h1>
+    <p id="origin" class="mono"></p>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div id="idle" class="hidden">
+      <p class="muted">Nothing is recorded until you start. Only this tab and this origin are captured;
+        input values, cookies, headers and bodies are never recorded.</p>
+      <button id="start" class="primary" type="button">Start recording this tab</button>
+    </div>
+    <div id="active" class="hidden">
+      <div class="row">
+        <button id="pause" type="button">Pause</button>
+        <button id="resume" type="button">Resume</button>
+        <button id="stop" class="primary" type="button">Stop</button>
+      </div>
+      <div class="row spaced">
+        <button id="marker" type="button" title="Mark the moment the bug happened">Mark bug moment</button>
+        <button id="screenshot" type="button" title="Form fields are blacked out automatically">Screenshot</button>
+        <button id="dom" type="button" title="Masked HTML of the visible page">DOM snapshot</button>
+      </div>
+    </div>
+    <div id="stopped" class="hidden">
+      <div class="row">
+        <button id="review" class="primary" type="button">Review &amp; export</button>
+        <button id="discard" type="button">Discard</button>
+      </div>
+    </div>
+    <dl id="counts" class="hidden"></dl>
+    <p id="message" role="alert"></p>
+    <p class="row footer"><button id="options" type="button">Upload settings</button></p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
