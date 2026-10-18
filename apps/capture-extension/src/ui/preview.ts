@@ -322,6 +322,34 @@ async function onUpload(): Promise<void> {
   }
 }
 
+/**
+ * Firefox built-in data collection consent: captured website activity/content leaves the browser
+ * only on upload, so consent is asked here (synchronously inside the click, as Firefox requires).
+ * Browsers without that consent API have nothing to ask.
+ */
+function requestUploadConsent(): Promise<boolean> {
+  if (__TARGET__ !== "firefox") return Promise.resolve(true);
+  try {
+    return api.permissions
+      .request({ data_collection: ["websiteActivity", "websiteContent"] } as chrome.permissions.Permissions)
+      .catch(() => true);
+  } catch {
+    return Promise.resolve(true);
+  }
+}
+
+function onUploadClick(): void {
+  requestUploadConsent()
+    .then((granted) => {
+      if (!granted) {
+        status("Upload cancelled: the browser's data sharing consent was declined. Nothing was sent.", "error");
+        return;
+      }
+      return onUpload();
+    })
+    .catch(() => status("The export could not be prepared.", "error"));
+}
+
 async function onDiscard(): Promise<void> {
   const r = await send({ type: "session/discard", tab_id: tabId });
   if (!r.ok) {
@@ -372,7 +400,7 @@ async function init(): Promise<void> {
   if (!uploadConfigured(settings)) upload.title = "Configure the BugClone API in the extension settings to upload";
   $("download-json").addEventListener("click", guard(onDownloadJson));
   $("download-zip").addEventListener("click", guard(onDownloadZip));
-  $("upload").addEventListener("click", guard(onUpload));
+  $("upload").addEventListener("click", onUploadClick);
   $("discard").addEventListener("click", guard(onDiscard));
 }
 

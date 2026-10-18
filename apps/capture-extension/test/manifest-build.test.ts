@@ -120,7 +120,7 @@ describe("FP-08 build output for Chromium and Firefox", () => {
 
   it("compiles target-specific code paths at build time", () => {
     // Firefox-only data collection consent is dead code in the Chromium bundle
-    expect(readFileSync(join(out, "firefox", "popup.js"), "utf8")).toContain("data_collection");
-    expect(readFileSync(join(out, "chromium", "popup.js"), "utf8")).not.toContain("data_collection");
+    expect(readFileSync(join(out, "firefox", "preview.js"), "utf8")).toContain("data_collection");
+    expect(readFileSync(join(out, "chromium", "preview.js"), "utf8")).not.toContain("data_collection");
   });
 });
