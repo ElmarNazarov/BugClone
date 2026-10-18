@@ -87,17 +87,9 @@ async function act(msg: BackgroundRequest, okText = ""): Promise<void> {
   }
 }
 
-async function requestOriginAccess(origin: string): Promise<boolean> {
-  const origins = [`${origin}/*`];
-  if (__TARGET__ === "firefox") {
-    // Firefox built-in data consent; older versions reject the unknown key -> origins only.
-    try {
-      return await api.permissions.request({ origins, data_collection: ["websiteActivity", "websiteContent"] } as chrome.permissions.Permissions);
-    } catch {
-      /* fall through */
-    }
-  }
-  return api.permissions.request({ origins });
+/** Host access for exactly the recorded origin (recording itself stays local to the browser). */
+function requestOriginAccess(origin: string): Promise<boolean> {
+  return api.permissions.request({ origins: [`${origin}/*`] });
 }
 
 async function start(): Promise<void> {
