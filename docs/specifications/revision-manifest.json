@@ -1,0 +1,26 @@
+{
+  "document": "docs/specifications/technical-specification.md",
+  "title": "BugClone technical specification (Master)",
+  "revision": "2.2-draft",
+  "revision_date": "2026-12-19",
+  "commit": "31304a9a5d90ec07ccbcad9990c15934f4df39de",
+  "sha256": "ba1494fa0cdf0d50f593645c86e796d7f38394dd7d4d7e59f0a1413bca8f2481",
+  "digest_normalization": "sha256 over UTF-8 bytes with CRLF normalized to LF",
+  "approved": false,
+  "approved_by": null,
+  "approved_at": null,
+  "conflict_rule": "Master > Constitution > feature spec > plan/contracts > tasks/code; conflicts are recorded as blockers and resolved by RFC/ADR (§20.1, §20.7)",
+  "scope": "Stages 0-29: core (§1-18) and full product (§19-21); SDD (§20) applies to all stages",
+  "ids": {
+    "G": 8,
+    "FR": 49,
+    "NFR": 30,
+    "T": 32,
+    "TH": 17,
+    "FP": 32,
+    "FT": 27,
+    "BD": 24,
+    "DT": 18,
+    "SDD": 12
+  }
+}
