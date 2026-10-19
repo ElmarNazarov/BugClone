@@ -1,0 +1,47 @@
+# Decision register and open contract gaps
+
+This register records decisions taken while turning the Master specification
+(`technical-specification.md`, revision 2.2-draft) into SDD artifacts, and the contract gaps that
+must be closed by the owning packages. Levels follow Master §20.7: **D0** editorial, **D1** technical
+choice inside the requirements, **D2** change of scope, threshold, privacy, license or public
+contract (maintainer approval required), **D3** contradiction or impossibility (blocker).
+
+Long-lived architectural decisions are written as ADRs in [`docs/adr/`](../adr/README.md).
+
+## Decisions
+
+| ID | Level | Decision | Rationale | Reference |
+|---|---|---|---|---|
+| DEC-001 | D1 | `specs/requirements.yaml` and `specs/traceability.yaml` live next to the feature specs in `specs/` instead of `docs/specifications/`. | Keeps the machine-readable indexes with the specs they reference; `docs/specifications/` keeps the Master and its revision manifest. | Master §20.3, §20.4 |
+| DEC-002 | D1 | The Master digest is SHA-256 over UTF-8 bytes with CRLF normalized to LF. | Git checkouts on Windows may convert line endings; the digest must be platform-independent. | [revision-manifest.json](revision-manifest.json) |
+| DEC-003 | D1 | Revision 2.2-draft is baselined with `approved: false`. `spec-check` warns, `spec-release-check` fails until a maintainer approves. | SDD-01: a draft is never treated as approved by itself. | SDD-01 |
+| DEC-004 | D1 | Scope `core` = G, FR, NFR, T, TH and SDD (except SDD-11); scope `full` = FP, FT, BD, DT and SDD-11. | Core is stages 0-17 (§1-18); the full product adds stages 18-29 (§19, §21); SDD-11 is a stage 29 gate. | Master §16, §19, §21 |
+| DEC-005 | D1 | Feature groups follow the §16.3 matrix, the §19.6 stage traces and the §21.11 discovery feature names; NFR and TH get dedicated features (014, 015) so every ID has an owner. | SDD-02 requires 100% mapping to a feature spec. | Master §16.3, §19.6, §21.11 |
+| DEC-006 | D1 | Tests are linked to requirements statically: `@pytest.mark.req("ID", ...)` with literal arguments, `// req: ID` in Rust, `[ID]` in TypeScript test titles. | Allows `check_traceability.py` to work without importing or executing test code. | SDD-02, SDD-08 |
+| DEC-007 | D1 | A test-verified requirement counts as covered when one of its acceptance groups (T/FT/DT) has a test; the report distinguishes direct coverage from coverage via acceptance. | Acceptance groups are the verification unit of §14.4, §19.7 and §21.9. | Master §20.4 |
+| DEC-008 | D1 | On hosts where Windows Application Control blocks console-script launchers (`pytest.exe`), tests run as `uv run python -m pytest`. | Observed on the reference host (os error 4551); see ADR 0010. | ADR 0010 |
+| DEC-009 | D1 | Local compose binds every published port to 127.0.0.1 and mounts the Docker socket only into the worker. | Trusted-local mode; remote access requires the team overlay with TLS (Caddy) and OIDC. | NFR-25, TH-03, ADR 0004 |
+| DEC-010 | D1 | The Helm chart does not run sandboxes inside the cluster. The worker targets a dedicated runner host through `DOCKER_HOST` (TLS); a Kubernetes-native sandbox executor is not implemented and is reported as unsupported. | Privileged pods or a mounted node socket would break the restricted PodSecurity baseline. | FP-26, ADR 0004 |
+| DEC-011 | D1 | Temporal in the team overlay uses `temporalio/auto-setup` (pinned) with a dedicated PostgreSQL. Production operators may replace it with a managed or Helm-deployed Temporal cluster. | Smallest reproducible team setup; the image is documented as development-grade upstream. | ADR 0003 |
+| DEC-012 | D1 | Container base images and GitHub Actions are pinned (image tags with patch versions, actions by commit SHA). Dependabot proposes updates. | NFR-26 supply chain; "never latest". | NFR-26, TH-10 |
+| DEC-013 | D1 | Grafana dashboards and Prometheus alert rules reference the metric names listed in `docs/operator-guide.md`; services must emit them through OpenTelemetry. | The metric contract is not yet in `packages/domain` (see gap GAP-03). | FR-44 |
+
+## Contract gaps
+
+Gaps are requests to the owning package; they are not resolved here.
+
+| ID | Owner | Gap | Impact | Proposed resolution |
+|---|---|---|---|---|
+| GAP-01 | packages/domain | `OracleSpec` accepts shorthand string value references (`response.get_order.shipped`) through a before-validator, but the exported JSON Schema only allows the object form. | YAML oracles valid for the model fail schema-only validation by third-party tools. | Export a `oneOf` with the shorthand pattern, or document that schema validation applies to the normalized form. `check_contract_drift.py` validates the normalized dump meanwhile. |
+| GAP-02 | apps/web | The web image needs Next.js `output: "standalone"`. | Without it the Dockerfile falls back to `next start` with full `node_modules`. | Set `output: "standalone"` in `apps/web/next.config.*`. |
+| GAP-03 | apps/api, workers/orchestrator | Metric names used by dashboards and alerts (`bugclone_runs_total`, `bugclone_run_duration_seconds`, `bugclone_queue_depth`, `bugclone_worker_up`, `bugclone_sandboxes_active`, `bugclone_verdicts_total`) are not yet defined in a shared contract. | Dashboards stay empty until emitted. | Add a metrics contract module and emit through the OTel SDK. |
+| GAP-04 | mcp/server | The container needs a Streamable HTTP entry point: `python -m bugclone_mcp serve --transport streamable-http --host 0.0.0.0 --port 7462`. | The MCP image command assumes this CLI. | Provide the entry point with the same flags (guide §4). |
+| GAP-05 | apps/api, migrations | Compose and Helm run `alembic -c migrations/alembic.ini upgrade head`; the Alembic configuration location must match. | Migration job fails if the path differs. | Keep `migrations/alembic.ini` or update the infra command. |
+| GAP-06 | root (integrator) | `AGENTS.md` (SDD-06) and `README.md` are root files owned by the integrator; the proposed `AGENTS.md` content is in [`.specify/memory/agents.md`](../../.specify/memory/agents.md). | `spec-check` warns until `AGENTS.md` exists. | Copy the proposed content to the repository root. |
+| GAP-07 | root (integrator) | The `justfile` runs `uv run pytest`, which Application Control blocks on the reference Windows host. | `just test` fails on that host. | Use `uv run python -m pytest` in recipes (ADR 0010). |
+
+## Change log
+
+| Date | Change |
+|---|---|
+| 2026-12-20 | Initial register for revision 2.2-draft. |
