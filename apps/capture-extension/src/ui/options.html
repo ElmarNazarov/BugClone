@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>BugClone Capture - Settings</title>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <h1>BugClone Capture settings</h1>
+    <p class="muted">Uploading is optional. Without an API URL, captures can only be exported as files.
+      The extension gets network access to the configured API origin only after you allow it.</p>
+    <form id="form" novalidate>
+      <label for="api_base_url">BugClone API URL</label>
+      <input id="api_base_url" type="url" placeholder="http://127.0.0.1:7460" autocomplete="off" spellcheck="false">
+      <p class="field-error error" data-for="api_base_url"></p>
+
+      <label for="api_token">API token</label>
+      <input id="api_token" type="password" autocomplete="off" spellcheck="false">
+      <p class="muted small">Stored only in this browser profile's extension storage. Sent only to the API URL above.</p>
+      <p class="field-error error" data-for="api_token"></p>
+
+      <label for="project_id">Project id</label>
+      <input id="project_id" type="text" autocomplete="off" spellcheck="false">
+      <p class="field-error error" data-for="project_id"></p>
+
+      <label for="case_id">Case id (optional: attach uploads to this case)</label>
+      <input id="case_id" type="text" autocomplete="off" spellcheck="false">
+      <p class="field-error error" data-for="case_id"></p>
+
+      <label for="session_ttl_minutes">Discard an unexported capture after (minutes of inactivity)</label>
+      <input id="session_ttl_minutes" type="number" min="5" max="240" step="1">
+      <p class="field-error error" data-for="session_ttl_minutes"></p>
+
+      <label class="inline"><input id="capture_json_shape" type="checkbox">
+        Record the JSON <em>shape</em> (keys and value types, never values) of same-origin API responses</label>
+
+      <div class="row actions">
+        <button class="primary" type="submit">Save</button>
+        <button id="clear" type="button">Remove upload settings</button>
+      </div>
+      <p id="message" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>
