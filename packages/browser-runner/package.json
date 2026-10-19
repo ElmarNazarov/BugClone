@@ -1,0 +1,41 @@
+{
+  "name": "@bugclone/browser-runner",
+  "version": "0.9.0",
+  "private": true,
+  "description": "Playwright executor for BugClone UiActions; runs inside the bugclone/browser-runner Docker image",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "bugclone-browser-runner": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:browsers": "vitest run --config vitest.browsers.config.ts"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

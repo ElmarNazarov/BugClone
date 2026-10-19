@@ -1,0 +1,14 @@
+# Build context is the repository root; only the browser-runner sources and the contract schemas
+# are sent to the daemon (never .git, .env*, keys, node_modules or local state).
+*
+!packages/browser-runner/package.json
+!packages/browser-runner/tsconfig.json
+!packages/browser-runner/tsconfig.build.json
+!packages/browser-runner/vitest.config.ts
+!packages/browser-runner/vitest.browsers.config.ts
+!packages/browser-runner/src/**
+!packages/browser-runner/test/**
+!schemas/*.json
+**/node_modules
+**/dist
+**/.env*

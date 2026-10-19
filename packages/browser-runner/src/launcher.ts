@@ -1,0 +1,145 @@
+/**
+ * Browser launching through playwright-core (never downloads browsers; inside the image the
+ * Playwright-matched builds live in PLAYWRIGHT_BROWSERS_PATH=/ms-playwright).
+ */
+import { existsSync } from "node:fs";
+
+import type { Browser } from "playwright-core";
+
+import { BROWSER_NAMES, PLAYWRIGHT_VERSION, type BrowserName } from "./contract.js";
+import { launchOptionsFor, type DeviceDescriptor } from "./profile.js";
+import { sanitizeErrorMessage } from "./redact.js";
+
+export interface LaunchedBrowser {
+  browser: Browser;
+  version: string;
+}
+
+export interface BrowserLauncher {
+  launch(name: BrowserName, timeoutMs: number): Promise<LaunchedBrowser>;
+  devices(): Promise<Record<string, DeviceDescriptor>>;
+}
+
+type PlaywrightModule = typeof import("playwright-core");
+
+let cached: PlaywrightModule | null = null;
+
+async function loadPlaywright(): Promise<PlaywrightModule> {
+  cached ??= await import("playwright-core");
+  return cached;
+}
+
+export const BROWSER_REMEDIATION =
+  `run the plan inside the bugclone/browser-runner image (Playwright ${PLAYWRIGHT_VERSION} browsers in /ms-playwright); ` +
+  "browsers are never installed on the host by BugClone";
+
+export const LAUNCH_REMEDIATION =
+  "the browser executable is present but did not start: give the container a writable tmpfs at /tmp " +
+  "(HOME points there in the image), at least 1 GiB of memory, and keep the default seccomp profile";
+
+/**
+ * Playwright launch errors carry the useful cause in the browser's stderr ("Browser logs"); keep the
+ * first line plus up to two distinct stderr lines, redacted and bounded.
+ */
+export function summarizeLaunchError(err: unknown): string {
+  const head = sanitizeErrorMessage(err);
+  const raw = err instanceof Error ? err.message : "";
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*-\s*/, "").trim())
+    .filter((l) => /\[err\]/.test(l) && !/running in headless mode/i.test(l))
+    .map((l) => l.replace(/^\[pid=\d+\]\[err\]\s*/, ""));
+  const unique = [...new Set(lines)].slice(-2).map((l) => sanitizeErrorMessage(l, 160));
+  return unique.length ? `${head} (${unique.join("; ")})` : head;
+}
+
+export function createPlaywrightLauncher(): BrowserLauncher {
+  return {
+    async launch(name: BrowserName, timeoutMs: number): Promise<LaunchedBrowser> {
+      const pw = await loadPlaywright();
+      const browser = await pw[name].launch({ ...launchOptionsFor(name), timeout: timeoutMs });
+      return { browser, version: browser.version() };
+    },
+    async devices(): Promise<Record<string, DeviceDescriptor>> {
+      const pw = await loadPlaywright();
+      return pw.devices as Record<string, DeviceDescriptor>;
+    },
+  };
+}
+
+export interface ProbeEntry {
+  browser: BrowserName;
+  available: boolean;
+  version: string | null;
+  executable_present: boolean;
+  error: string | null;
+  remediation: string | null;
+}
+
+export interface ProbeReport {
+  runner: string;
+  playwright_version: string;
+  browsers: ProbeEntry[];
+}
+
+/** Capability probe used by the runner launcher's preflight (`node dist/cli.js --probe`). */
+export async function probeBrowsers(opts: { launch: boolean; timeoutMs?: number } = { launch: true }): Promise<ProbeReport> {
+  const entries: ProbeEntry[] = [];
+  let pw: PlaywrightModule | null = null;
+  let loadError: string | null = null;
+  try {
+    pw = await loadPlaywright();
+  } catch (err) {
+    loadError = sanitizeErrorMessage(err);
+  }
+  for (const name of BROWSER_NAMES) {
+    if (!pw) {
+      entries.push({
+        browser: name,
+        available: false,
+        version: null,
+        executable_present: false,
+        error: `playwright_unavailable: ${loadError ?? "unknown"}`,
+        remediation: BROWSER_REMEDIATION,
+      });
+      continue;
+    }
+    let executablePresent = false;
+    try {
+      executablePresent = existsSync(pw[name].executablePath());
+    } catch {
+      executablePresent = false;
+    }
+    if (!executablePresent) {
+      entries.push({
+        browser: name,
+        available: false,
+        version: null,
+        executable_present: false,
+        error: "browser_unavailable: executable not installed",
+        remediation: BROWSER_REMEDIATION,
+      });
+      continue;
+    }
+    if (!opts.launch) {
+      entries.push({ browser: name, available: true, version: null, executable_present: true, error: null, remediation: null });
+      continue;
+    }
+    try {
+      const browser = await pw[name].launch({ ...launchOptionsFor(name), timeout: opts.timeoutMs ?? 60_000 });
+      const version = browser.version();
+      await browser.close();
+      entries.push({ browser: name, available: true, version, executable_present: true, error: null, remediation: null });
+    } catch (err) {
+      entries.push({
+        browser: name,
+        available: false,
+        version: null,
+        executable_present: true,
+        error: `browser_launch_failed: ${summarizeLaunchError(err)}`,
+        remediation: LAUNCH_REMEDIATION,
+      });
+    }
+  }
+  return { runner: "@bugclone/browser-runner", playwright_version: PLAYWRIGHT_VERSION, browsers: entries };
+}
