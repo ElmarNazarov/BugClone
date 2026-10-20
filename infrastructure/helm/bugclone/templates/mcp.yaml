@@ -1,0 +1,94 @@
+{{- if .Values.mcp.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "bugclone.fullname" . }}-mcp
+  labels:
+    {{- include "bugclone.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  replicas: {{ .Values.mcp.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "bugclone.selectorLabels" (dict "ctx" . "component" "mcp") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "bugclone.labels" . | nindent 8 }}
+        app.kubernetes.io/component: mcp
+    spec:
+      serviceAccountName: {{ include "bugclone.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "bugclone.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: mcp
+          image: {{ include "bugclone.image" (dict "ctx" . "repository" .Values.mcp.image.repository) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["python", "-m", "bugclone_mcp", "serve", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "{{ .Values.mcp.port }}"]
+          ports:
+            - name: http
+              containerPort: {{ .Values.mcp.port }}
+              protocol: TCP
+          env:
+            - name: BUGCLONE_API_URL
+              value: {{ printf "http://%s-api:%v" (include "bugclone.fullname" .) .Values.api.port | quote }}
+            - name: BUGCLONE_PUBLIC_URL
+              value: {{ .Values.publicUrl | quote }}
+            - name: BUGCLONE_MCP_ALLOWED_ORIGINS
+              value: {{ .Values.publicUrl | quote }}
+            - name: BUGCLONE_TELEMETRY
+              value: {{ .Values.config.telemetry | quote }}
+          securityContext:
+            {{- include "bugclone.containerSecurityContext" . | nindent 12 }}
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 15
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.mcp.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+      {{- with .Values.mcp.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.mcp.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.mcp.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "bugclone.fullname" . }}-mcp
+  labels:
+    {{- include "bugclone.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "bugclone.selectorLabels" (dict "ctx" . "component" "mcp") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.mcp.port }}
+      targetPort: http
+      protocol: TCP
+{{- end }}
