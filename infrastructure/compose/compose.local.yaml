@@ -1,0 +1,157 @@
+# BugClone local single-user stack (trusted-local mode).
+#
+#   docker compose -f infrastructure/compose/compose.local.yaml up -d
+#   docker compose -f infrastructure/compose/compose.local.yaml --profile mcp up -d   # + MCP over HTTP
+#
+# Security model (docs/security-model.md, ADR 0004):
+# * every published port binds to 127.0.0.1 only; nothing is reachable from the network;
+# * the Docker socket is mounted into the `worker` service ONLY. Whoever controls the worker
+#   container controls the host Docker daemon (root-equivalent). This is acceptable only on a
+#   single-user workstation; use compose.team.yaml with a dedicated runner host for shared setups;
+# * sandboxes created by the worker run on internal networks without egress (FR-12, NFR-23).
+#
+# Images are built locally (`just build-images`) or pulled with explicit tags; never `latest`.
+
+name: bugclone
+
+x-bugclone-env: &bugclone-env
+  BUGCLONE_HOME: /var/lib/bugclone
+  BUGCLONE_HOME_VOLUME: bugclone-home
+  BUGCLONE_DATABASE_URL: postgresql+asyncpg://bugclone:${BUGCLONE_DB_PASSWORD:-bugclone}@metadata-db:5432/bugclone
+  BUGCLONE_ARTIFACT_BACKEND: fs
+  BUGCLONE_WORKFLOW_BACKEND: local
+  BUGCLONE_LLM_PROVIDER: ${BUGCLONE_LLM_PROVIDER:-mock}
+  BUGCLONE_LLM_BASE_URL: ${BUGCLONE_LLM_BASE_URL:-}
+  BUGCLONE_LLM_MODEL: ${BUGCLONE_LLM_MODEL:-}
+  BUGCLONE_LLM_API_KEY_REF: ${BUGCLONE_LLM_API_KEY_REF:-}
+  BUGCLONE_RUNNER_IMAGE: ${BUGCLONE_RUNNER_IMAGE:-bugclone/runner:dev}
+  BUGCLONE_BROWSER_IMAGE: ${BUGCLONE_BROWSER_IMAGE:-bugclone/browser-runner:dev}
+  BUGCLONE_TELEMETRY: ${BUGCLONE_TELEMETRY:-off}
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=256m,mode=1777"]
+  restart: unless-stopped
+
+services:
+  metadata-db:
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_DB: bugclone
+      POSTGRES_USER: bugclone
+      POSTGRES_PASSWORD: ${BUGCLONE_DB_PASSWORD:-bugclone}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - metadata-db:/var/lib/postgresql/data
+    networks: [metadata]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bugclone", "-d", "bugclone"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 256m
+    restart: unless-stopped
+
+  migrate:
+    image: ${BUGCLONE_API_IMAGE:-bugclone/api:dev}
+    command: ["alembic", "-c", "migrations/alembic.ini", "upgrade", "head"]
+    environment:
+      <<: *bugclone-env
+    networks: [metadata]
+    depends_on:
+      metadata-db:
+        condition: service_healthy
+    <<: *hardening
+    restart: "no"
+
+  api:
+    image: ${BUGCLONE_API_IMAGE:-bugclone/api:dev}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/api.Dockerfile
+    environment:
+      <<: *bugclone-env
+    ports:
+      - "127.0.0.1:${BUGCLONE_API_PORT:-7460}:7460"
+    volumes:
+      - bugclone-home:/var/lib/bugclone
+    networks: [default, metadata]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    <<: *hardening
+
+  worker:
+    image: ${BUGCLONE_WORKER_IMAGE:-bugclone/worker:dev}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/worker.Dockerfile
+    environment:
+      <<: *bugclone-env
+      DOCKER_CONFIG: /tmp/.docker
+    volumes:
+      - bugclone-home:/var/lib/bugclone
+      # Trusted-local only: the worker is the single component allowed to drive the Docker daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+    # Group owning the socket on the daemon host: 0 on Docker Desktop; on Linux use
+    # BUGCLONE_DOCKER_GID=$(getent group docker | cut -d: -f3).
+    group_add:
+      - "${BUGCLONE_DOCKER_GID:-0}"
+    networks: [default, metadata]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    <<: *hardening
+
+  web:
+    image: ${BUGCLONE_WEB_IMAGE:-bugclone/web:dev}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/web.Dockerfile
+    environment:
+      BUGCLONE_API_URL: http://api:7460
+    ports:
+      - "127.0.0.1:${BUGCLONE_WEB_PORT:-7461}:7461"
+    networks: [default]
+    depends_on:
+      api:
+        condition: service_started
+    <<: *hardening
+    # Next.js may write its fetch/image cache; the root filesystem stays read-only.
+    tmpfs:
+      - "/tmp:size=256m,mode=1777"
+      - "/app/.next/cache:size=256m,uid=1000,gid=1000"
+      - "/app/apps/web/.next/cache:size=256m,uid=1000,gid=1000"
+
+  mcp:
+    profiles: [mcp]
+    image: ${BUGCLONE_MCP_IMAGE:-bugclone/mcp:dev}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/mcp.Dockerfile
+    environment:
+      BUGCLONE_API_URL: http://api:7460
+      BUGCLONE_TELEMETRY: ${BUGCLONE_TELEMETRY:-off}
+    ports:
+      - "127.0.0.1:${BUGCLONE_MCP_PORT:-7462}:7462"
+    networks: [default]
+    depends_on:
+      api:
+        condition: service_started
+    <<: *hardening
+
+networks:
+  default:
+    name: bugclone-local
+  metadata:
+    name: bugclone-metadata
+    internal: true
+
+volumes:
+  metadata-db:
+    name: bugclone-metadata-db
+  bugclone-home:
+    name: bugclone-home
