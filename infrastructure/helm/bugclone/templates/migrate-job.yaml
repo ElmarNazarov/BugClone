@@ -1,0 +1,56 @@
+{{- if .Values.migrations.enabled }}
+# Alembic migrations. Runs after install (the database Secret must exist first) and before every
+# upgrade, so new pods only start against a migrated schema. Pods of a fresh install report
+# not-ready until the job has finished.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "bugclone.fullname" . }}-migrate-{{ .Release.Revision }}
+  labels:
+    {{- include "bugclone.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: post-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "bugclone.labels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "bugclone.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "bugclone.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "bugclone.image" (dict "ctx" . "repository" .Values.api.image.repository) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["alembic", "-c", "migrations/alembic.ini", "upgrade", "head"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "bugclone.fullname" . }}-config
+          env:
+            {{- include "bugclone.env" . | nindent 12 }}
+          securityContext:
+            {{- include "bugclone.containerSecurityContext" . | nindent 12 }}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+{{- end }}
