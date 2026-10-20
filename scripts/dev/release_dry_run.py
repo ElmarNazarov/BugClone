@@ -43,6 +43,7 @@ _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)
 _CHANGELOG_RE = re.compile(r"^##\s+\[([^\]]+)\](.*)$")
 _TOOL_VERSION_RE = re.compile(r"^TOOL_VERSION(?:\s*:\s*[A-Za-z_\[\], ]+)?\s*=\s*['\"]([^'\"]+)['\"]", re.MULTILINE)
 _FROM_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?", re.IGNORECASE | re.MULTILINE)
+_ARG_IMAGE_RE = re.compile(r"^\s*ARG\s+([A-Z0-9_]*IMAGE)=(\S+)\s*$", re.MULTILINE)
 _ENV_DEFAULT_RE = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*:?-([^}]+)\}$")
 
 
@@ -222,19 +223,20 @@ def _image_problem(ref: str) -> str | None:
     return None
 
 
-def _walk_images(node: object, found: list[str]) -> None:
+def _walk_images(node: object, found: list[str], default_tag: str | None = None) -> None:
+    """Collect ``image:`` references; Helm-style ``{repository, tag}`` maps inherit ``default_tag``."""
     if isinstance(node, dict):
         image = node.get("image")
         if isinstance(image, str):
             found.append(image)
         elif isinstance(image, dict) and isinstance(image.get("repository"), str):
-            tag = image.get("tag")
-            found.append(f"{image['repository']}:{tag}" if tag not in (None, "") else image["repository"])
+            tag = image.get("tag") or default_tag
+            found.append(f"{image['repository']}:{tag}" if tag else image["repository"])
         for value in node.values():
-            _walk_images(value, found)
+            _walk_images(value, found, default_tag)
     elif isinstance(node, list):
         for value in node:
-            _walk_images(value, found)
+            _walk_images(value, found, default_tag)
 
 
 class _TaggedLoader(yaml.SafeLoader):
@@ -260,6 +262,7 @@ def check_images(root: Path, report: ReleaseReport) -> None:
         text = dockerfile.read_text(encoding="utf-8")
         stages: set[str] = set()
         refs: list[str] = []
+        refs.extend(match.group(2) for match in _ARG_IMAGE_RE.finditer(text))
         for match in _FROM_RE.finditer(text):
             image, alias = match.group(1), match.group(2)
             if image.lower() != "scratch" and image not in stages and "$" not in image:
@@ -280,7 +283,11 @@ def check_images(root: Path, report: ReleaseReport) -> None:
             continue
         found: list[str] = []
         try:
-            _walk_images(yaml.load(path.read_text(encoding="utf-8"), Loader=_TaggedLoader), found)  # noqa: S506
+            data = yaml.load(path.read_text(encoding="utf-8"), Loader=_TaggedLoader)  # noqa: S506
+            # Helm charts: a top-level ``image.tag`` applies to every ``{repository}`` entry.
+            root_image = data.get("image") if isinstance(data, dict) else None
+            default_tag = root_image.get("tag") if isinstance(root_image, dict) else None
+            _walk_images(data, found, default_tag if isinstance(default_tag, str) else None)
         except yaml.YAMLError as exc:
             report.errors.append(f"{path.relative_to(root).as_posix()}: invalid YAML ({type(exc).__name__})")
             continue
