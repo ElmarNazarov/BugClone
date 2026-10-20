@@ -1,0 +1,78 @@
+# Docker-based suites: integration (PostgreSQL, sandboxes), infrastructure validation (compose,
+# Helm, Prometheus, Caddy, OpenTelemetry Collector), security and reliability drills, end-to-end
+# demos. Runs on main, nightly and on demand; pull requests run the fast suites in ci.yml.
+name: integration
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  docker-suites:
+    name: Docker integration, security and reliability
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: uv sync --all-packages --locked
+      - name: Build images
+        run: uv run python scripts/dev/build_images.py
+      - name: Integration and Docker tests
+        run: uv run python -m pytest -q -m "integration or docker" -rs
+      - name: Security tests
+        run: uv run python -m pytest -q -m security -rs
+      - name: Reliability drills
+        run: uv run python -m pytest -q -m reliability -rs
+
+  e2e:
+    name: End-to-end demos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    needs: docker-suites
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: uv sync --all-packages --locked
+      - name: Build images
+        run: uv run python scripts/dev/build_images.py
+      - name: End-to-end tests
+        run: uv run python -m pytest -q -m e2e -rs
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-evidence
+          path: |
+            test-results/
+            benchmarks/results/
+          if-no-files-found: ignore
+          retention-days: 14

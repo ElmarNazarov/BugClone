@@ -1,0 +1,63 @@
+# Release dry run (Master §17, NFR-26). Verifies versions, changelog, contract drift, image pins and
+# produces the lockfile-derived dependency inventory. This workflow never publishes, tags, pushes
+# or signs anything; publishing is a separate, maintainer-approved step.
+name: release-dry-run
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version to check (X.Y.Z); defaults to package.json"
+        required: false
+        type: string
+      final:
+        description: "Treat an Unreleased CHANGELOG entry as an error"
+        required: false
+        type: boolean
+        default: false
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  dry-run:
+    name: Release preconditions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --all-packages --locked
+      - name: Release dry run
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_FINAL: ${{ inputs.final }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          args=()
+          if [ "$REF_TYPE" = "tag" ]; then args+=(--version "${REF_NAME#v}" --final); fi
+          if [ -n "$INPUT_VERSION" ]; then args+=(--version "$INPUT_VERSION"); fi
+          if [ "$INPUT_FINAL" = "true" ]; then args+=(--final); fi
+          uv run python scripts/dev/release_dry_run.py "${args[@]}"
+      - name: Spec release gate
+        run: uv run python scripts/spec/check_traceability.py --release --scope core
+      - name: Upload dependency inventory
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-inventory
+          path: build/release/
+          if-no-files-found: warn
+          retention-days: 30

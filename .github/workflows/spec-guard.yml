@@ -1,0 +1,55 @@
+# SDD spec guard (Master §20.6, SDD-08): runs on every pull request that touches requirements,
+# specifications, contracts or tests, and reports traceability coverage.
+name: spec-guard
+
+on:
+  pull_request:
+    paths:
+      - "docs/specifications/**"
+      - "specs/**"
+      - ".specify/**"
+      - "scripts/spec/**"
+      - "schemas/**"
+      - "packages/domain/**"
+      - "**/tests/**"
+      - "tests/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Spec check
+        run: uv run python scripts/spec/validate.py
+      - name: Traceability (JSON report)
+        run: |
+          mkdir -p build
+          uv run python scripts/spec/check_traceability.py --json > build/traceability.json
+          uv run python scripts/spec/check_traceability.py
+      - name: Contract drift
+        run: uv run python scripts/spec/check_contract_drift.py
+      - name: Upload traceability report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: traceability
+          path: build/traceability.json
+          if-no-files-found: warn
+          retention-days: 30
