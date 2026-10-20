@@ -12,7 +12,7 @@ Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [c
 
 ## Contracts
 
-REST resources `/v1/projects`, `/v1/cases`, `/v1/sources`, `/v1/audit-events`, `/v1/tokens` with cursor pagination, RFC 9457 problem details and `Idempotency-Key`; DTOs exported to `schemas/api/`.
+REST resources under `/api/v1`: `/projects`, `/projects/{id}/members`, `/projects/{id}/sources`, `/projects/{id}/cases`, `/projects/{id}/audit`, `/tokens`, with cursor pagination, the `ErrorEnvelope` error model and `Idempotency-Key`; DTOs exported to `schemas/api/`.
 
 ## Data model
 
@@ -24,7 +24,7 @@ Object lookups are always scoped by project; unknown and forbidden objects are i
 
 ## Failure handling
 
-401 for missing/expired/revoked tokens, 403/404 for scope violations, 409 for idempotency conflicts, 422 for validation; deletion failures leave a resumable deletion job and a partial receipt.
+401 for missing/expired/revoked tokens, 404 for inaccessible resources (never revealing cross-project existence), 403 `APPROVAL_REQUIRED` for pending approvals, 409 for idempotency conflicts, 422 for validation; deletion failures leave a resumable deletion job and a partial receipt.
 
 ## Test strategy
 

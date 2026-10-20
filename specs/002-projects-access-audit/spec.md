@@ -21,7 +21,7 @@ Provides projects, memberships and roles, case creation, Git source registration
 
 **In scope**
 
-- Project, Membership, Role (Owner, Maintainer, Reviewer, Operator, Viewer, Auditor) and permission checks (§4.1, §8.4)
+- Projects, memberships and the roles of Master §3.1 (Owner, Developer/QA, Reviewer, Operator, Agent service principal) with server-side checks on every request
 - Case creation with expected/actual, category, source commit and run profile (FR-02)
 - Manual Git checkout import pinned to repo identity and commit (FR-07)
 - Audit events without raw secrets; retention classes and deletion receipts (FR-43, §10.5)
@@ -52,7 +52,7 @@ Provides projects, memberships and roles, case creation, Git source registration
 
 ### S1. Isolation by ID (FR-01, T-01)
 
-- **Given** a viewer of project A
+- **Given** a member of project A
 - **When** requests a case, download, SSE stream or MCP resource of project B by a guessed ID
 - **Then** the API answers 404/403 and discloses nothing
 
@@ -98,7 +98,7 @@ for non-test verification methods, by evidence recorded in `specs/requirements.y
 
 ## Clarifications
 
-- **Q:** Which roles may approve sandbox launches?
-  **A:** Owner and Maintainer by default; Reviewer may approve verdict reviews only (§8.4).
+- **Q:** Who may decide approvals?
+  **A:** Humans holding the approve right (Owner, or Reviewer with the separate approve permission); service principals never decide approvals (§3.1).
 - **Q:** What does parity mean for the Web UI?
   **A:** Every core operation in the §4.6 matrix is reachable; bulk admin may be CLI-only and is documented.
