@@ -1,0 +1,27 @@
+# Code owners (SDD-10: independent review). Team handles are placeholders for the maintainers'
+# organization; replace them when the repository is published. Later rules take precedence.
+
+*                                   @bugclone/maintainers
+
+# Requirements, specifications and governance
+/docs/specifications/               @bugclone/spec-owners
+/specs/                             @bugclone/spec-owners
+/.specify/                          @bugclone/spec-owners
+/scripts/spec/                      @bugclone/spec-owners
+
+# Public contracts
+/packages/domain/                   @bugclone/contract-owners
+/schemas/                           @bugclone/contract-owners
+
+# Security boundaries
+/workers/runner-launcher/           @bugclone/security
+/packages/privacy/                  @bugclone/security
+/packages/capsule/                  @bugclone/security
+/mcp/server/                        @bugclone/security
+/SECURITY.md                        @bugclone/security
+/docs/security-model.md             @bugclone/security
+
+# Delivery and infrastructure
+/.github/                           @bugclone/release
+/infrastructure/                    @bugclone/release
+/scripts/dev/                       @bugclone/release
