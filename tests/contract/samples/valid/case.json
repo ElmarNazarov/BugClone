@@ -1,0 +1,17 @@
+{
+  "schema_version": "bugclone.case.v1",
+  "case_id": "0193f1c2-7a10-7c3e-9b2a-4d5e6f708192",
+  "project_id": "0193f1c2-7a10-7c3e-9b2a-4d5e6f708100",
+  "title": "Overshipment: shipped quantity exceeds ordered quantity",
+  "description": "Order 1042 shows Shipped 18 / Ordered 15 after two partial shipments.",
+  "category": "ui_api_data",
+  "expected": {"kind": "predicate", "text": "shipped <= ordered"},
+  "observed": {"kind": "text", "text": "The order page shows Shipped 18 / Ordered 15"},
+  "source": {"kind": "git_revision", "commit": "3f2a9c1d"},
+  "artifacts": [
+    {"artifact_id": "0193f1c2-7a10-7c3e-9b2a-4d5e6f7081aa", "role": "screenshot"}
+  ],
+  "data_mode": "synthetic_only",
+  "run_profile": "local_trusted",
+  "external_provider_allowed": false
+}

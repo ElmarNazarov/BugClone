@@ -1,0 +1,36 @@
+# Approved oracle for the planted overshipment defect. Value references use the shorthand
+# form "response.<request>.<field>", normalised by the domain model.
+oracle_id: overshipment
+requests:
+  get_order:
+    method: GET
+    path: /orders/{order_id}
+    operation_id: get_order
+  ship_order:
+    method: POST
+    path: /orders/{order_id}/ship
+    operation_id: ship_order
+    body:
+      quantity: 3
+variables:
+  order_id: 1
+preconditions:
+  - kind: http_status
+    request: get_order
+    equals: 200
+actions:
+  - kind: http
+    request: ship_order
+expected:
+  - kind: compare
+    id: rule-1
+    left: response.get_order.shipped
+    operator: le
+    right: response.get_order.ordered
+reference_failure:
+  category: invariant_violation
+  predicate: shipped > ordered
+  stable_markers: [order_shipment_total]
+  operation_id: ship_order
+negative_control:
+  fixture_ref: generated:negative
