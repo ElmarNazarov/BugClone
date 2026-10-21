@@ -1,7 +1,7 @@
 {
   "uid": "bugclone-operations",
   "title": "BugClone / Operations",
-  "description": "Worker health, capacity, sandboxes, cleanup and telemetry pipeline.",
+  "description": "Worker heartbeats, sandboxes, cleanup, policy denials, model budget and telemetry pipeline.",
   "tags": [
     "bugclone",
     "operations"
@@ -27,8 +27,8 @@
     {
       "id": 1,
       "type": "timeseries",
-      "title": "Worker health",
-      "description": "1 = healthy heartbeat, 0 = unhealthy (bugclone_worker_up).",
+      "title": "Worker heartbeat age",
+      "description": "Seconds since each worker's last heartbeat; above 60 s the worker is considered unhealthy.",
       "datasource": {
         "type": "prometheus",
         "uid": "bugclone-prometheus"
@@ -45,7 +45,7 @@
             "type": "prometheus",
             "uid": "bugclone-prometheus"
           },
-          "expr": "max by (worker_id) (bugclone_worker_up)",
+          "expr": "max by (worker_id) (bugclone_worker_heartbeat_age_seconds)",
           "legendFormat": "{{worker_id}}",
           "refId": "A",
           "range": true
@@ -53,7 +53,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "s",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 1,
@@ -78,8 +78,8 @@
     {
       "id": 2,
       "type": "timeseries",
-      "title": "Worker capacity vs active sandboxes",
-      "description": "Configured concurrent runs vs provisioned sandboxes (NFR-05, NFR-13).",
+      "title": "Active sandboxes",
+      "description": "Provisioned sandboxes over time (NFR-05, NFR-13).",
       "datasource": {
         "type": "prometheus",
         "uid": "bugclone-prometheus"
@@ -96,19 +96,9 @@
             "type": "prometheus",
             "uid": "bugclone-prometheus"
           },
-          "expr": "sum(bugclone_worker_capacity)",
-          "legendFormat": "capacity",
+          "expr": "sum(bugclone_active_sandboxes)",
+          "legendFormat": "active",
           "refId": "A",
-          "range": true
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "bugclone-prometheus"
-          },
-          "expr": "sum(bugclone_sandboxes_active)",
-          "legendFormat": "active sandboxes",
-          "refId": "B",
           "range": true
         }
       ],
@@ -190,7 +180,7 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Sandbox cleanup failures",
+      "title": "Cleanup failures",
       "description": "Failed sandbox cleanups (TH-14); any value deserves investigation.",
       "datasource": {
         "type": "prometheus",
@@ -208,7 +198,7 @@
             "type": "prometheus",
             "uid": "bugclone-prometheus"
           },
-          "expr": "sum(increase(bugclone_sandbox_cleanup_failures_total[$__rate_interval]))",
+          "expr": "sum(increase(bugclone_cleanup_failures_total[$__rate_interval]))",
           "legendFormat": "failures",
           "refId": "A",
           "range": true
@@ -241,6 +231,108 @@
     {
       "id": 5,
       "type": "timeseries",
+      "title": "Sandbox policy denials",
+      "description": "Launch requests rejected by the policy compiler, by rule (FR-11).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bugclone-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bugclone-prometheus"
+          },
+          "expr": "sum by (rule) (increase(bugclone_sandbox_denials_total[$__rate_interval]))",
+          "legendFormat": "{{rule}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Model tokens",
+      "description": "LLM token usage against budgets (NFR-14).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bugclone-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bugclone-prometheus"
+          },
+          "expr": "sum by (direction) (increase(bugclone_model_tokens_total[$__rate_interval]))",
+          "legendFormat": "{{direction}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
       "title": "Telemetry pipeline",
       "description": "Scrape health of the collector and the BugClone metrics endpoint.",
       "datasource": {
@@ -249,7 +341,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 16,
+        "y": 24,
         "w": 12,
         "h": 8
       },
@@ -290,7 +382,7 @@
       }
     },
     {
-      "id": 6,
+      "id": 8,
       "type": "timeseries",
       "title": "Collector accepted vs refused metric points",
       "description": "OpenTelemetry Collector receiver throughput.",
@@ -300,7 +392,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 16,
+        "y": 24,
         "w": 12,
         "h": 8
       },
