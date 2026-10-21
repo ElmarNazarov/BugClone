@@ -38,4 +38,7 @@ ENV PATH=/opt/venv/bin:$PATH \
 WORKDIR /home/bugclone
 USER bugclone:bugclone
 EXPOSE 7462
+# The MCP protocol defines no health endpoint; liveness = the Streamable HTTP port accepts connections.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+    CMD ["python", "-c", "import socket; socket.create_connection(('127.0.0.1', 7462), timeout=4).close()"]
 CMD ["python", "-m", "bugclone_mcp", "serve", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "7462"]
