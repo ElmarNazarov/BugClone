@@ -91,8 +91,8 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Healthy workers",
-      "description": "Workers reporting a healthy heartbeat (bugclone_worker_up).",
+      "title": "Oldest worker heartbeat",
+      "description": "Age of the stalest worker heartbeat (bugclone_worker_heartbeat_age_seconds).",
       "datasource": {
         "type": "prometheus",
         "uid": "bugclone-prometheus"
@@ -109,25 +109,29 @@
             "type": "prometheus",
             "uid": "bugclone-prometheus"
           },
-          "expr": "sum(bugclone_worker_up)",
-          "legendFormat": "workers",
+          "expr": "max(bugclone_worker_heartbeat_age_seconds)",
+          "legendFormat": "age",
           "refId": "A",
           "range": true
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "s",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "green",
                 "value": null
               },
               {
-                "color": "green",
-                "value": 1
+                "color": "yellow",
+                "value": 30
+              },
+              {
+                "color": "red",
+                "value": 60
               }
             ]
           }
@@ -153,7 +157,7 @@
       "id": 3,
       "type": "stat",
       "title": "Active sandboxes",
-      "description": "Sandboxes currently provisioned (bugclone_sandboxes_active).",
+      "description": "Sandboxes currently provisioned (bugclone_active_sandboxes).",
       "datasource": {
         "type": "prometheus",
         "uid": "bugclone-prometheus"
@@ -170,7 +174,7 @@
             "type": "prometheus",
             "uid": "bugclone-prometheus"
           },
-          "expr": "sum(bugclone_sandboxes_active)",
+          "expr": "sum(bugclone_active_sandboxes)",
           "legendFormat": "sandboxes",
           "refId": "A",
           "range": true
@@ -274,8 +278,8 @@
     {
       "id": 5,
       "type": "timeseries",
-      "title": "Runs by terminal status",
-      "description": "Rate of runs reaching a terminal status.",
+      "title": "Runs by outcome",
+      "description": "Rate of finished runs by outcome (verdict or terminal status).",
       "datasource": {
         "type": "prometheus",
         "uid": "bugclone-prometheus"
@@ -292,8 +296,8 @@
             "type": "prometheus",
             "uid": "bugclone-prometheus"
           },
-          "expr": "sum by (status) (rate(bugclone_runs_total[$__rate_interval]))",
-          "legendFormat": "{{status}}",
+          "expr": "sum by (outcome) (rate(bugclone_runs_total[$__rate_interval]))",
+          "legendFormat": "{{outcome}}",
           "refId": "A",
           "range": true
         }
@@ -324,9 +328,9 @@
     },
     {
       "id": 6,
-      "type": "timeseries",
-      "title": "Verdicts",
-      "description": "Verdicts assigned by the verification gate (oracle only, ADR 0007).",
+      "type": "bargauge",
+      "title": "Verdict ratio (24h)",
+      "description": "Share of VERIFIED / CANDIDATE / NO_REPRO / INFRA_ERROR outcomes. Verdicts come from the oracle only (ADR 0007).",
       "datasource": {
         "type": "prometheus",
         "uid": "bugclone-prometheus"
@@ -343,34 +347,29 @@
             "type": "prometheus",
             "uid": "bugclone-prometheus"
           },
-          "expr": "sum by (verdict) (increase(bugclone_verdicts_total[$__rate_interval]))",
-          "legendFormat": "{{verdict}}",
+          "expr": "sum by (outcome) (increase(bugclone_runs_total[24h])) / ignoring(outcome) group_left sum(increase(bugclone_runs_total[24h]))",
+          "legendFormat": "{{outcome}}",
           "refId": "A",
           "range": true
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never"
-          }
+          "unit": "percentunit"
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "showUnfilled": true
       }
     },
     {
@@ -436,9 +435,9 @@
     },
     {
       "id": 8,
-      "type": "bargauge",
-      "title": "Verdict distribution (24h)",
-      "description": "Share of verdicts over the last 24 hours.",
+      "type": "timeseries",
+      "title": "Oracle executions by outcome",
+      "description": "Oracle evaluations (bugclone_oracle_runs_total).",
       "datasource": {
         "type": "prometheus",
         "uid": "bugclone-prometheus"
@@ -455,29 +454,34 @@
             "type": "prometheus",
             "uid": "bugclone-prometheus"
           },
-          "expr": "sum by (verdict) (increase(bugclone_verdicts_total[24h]))",
-          "legendFormat": "{{verdict}}",
+          "expr": "sum by (outcome) (rate(bugclone_oracle_runs_total[$__rate_interval]))",
+          "legendFormat": "{{outcome}}",
           "refId": "A",
           "range": true
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "ops",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
         },
         "overrides": []
       },
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
         },
-        "displayMode": "gradient",
-        "orientation": "horizontal",
-        "showUnfilled": true
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       }
     }
   ]
