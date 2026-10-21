@@ -1,0 +1,130 @@
+# Autonomous discovery
+
+Discovery explores an application you are authorized to test — **without a bug report** — looking
+for observable violations of behaviour you have agreed on: invariants, API contracts, state
+transitions, existing tests. Confirmed findings are handed to the reproduction engine, which
+reduces them, verifies them in fresh sandboxes and packages a Bug Capsule. The normative definition
+is Master §21 (BD-01–BD-24, DT-01–DT-18).
+
+Discovery never targets third-party sites or production, never guesses credentials, bypasses
+authentication or exploits vulnerabilities. Autonomy means choosing experiments **within the
+approved plan**, not unrestricted access.
+
+## What you provide
+
+* An authorized source revision and a runtime profile (for example PostgreSQL + Chromium in
+  Compose).
+* Synthetic actor profiles (for example `buyer` and `warehouse_operator`) with test accounts only.
+* Allowed capabilities: UI actions, REST operations from the OpenAPI contract, read-only store
+  observation, approved event and fault scenarios, device actions.
+* Invariants — typed predicates with provenance. Only `USER_APPROVED`, `VERSIONED_CONTRACT` or
+  `EXISTING_TEST` invariants can support a verified defect; `AI_PROPOSED` rules need human approval
+  first (`APPROVE_INVARIANT`).
+* Strategies and a budget.
+
+## Discovery spec
+
+```yaml
+version: 1
+mode: autonomous_discovery
+project_id: demo-store
+source_ref: authorized-demo-commit
+profile: compose-pg-chromium
+policy_ref: synthetic-lab-default
+actor_profiles: [buyer, warehouse_operator]
+allowed_capabilities: [ui_actions, rest_contract, store_observation]
+invariants: [allocation-lte-order-v1, shipment-idempotency-v1]
+strategies: [model_based, boundary_values, coverage_guided]
+budget:
+  max_wall_seconds: 1800
+  max_actions: 100
+  max_episodes: 10
+  max_parallel_sessions: 2
+  max_llm_calls: 10
+  max_storage_mib: 256
+seed: 10482
+```
+
+The schema is `schemas/discovery-spec.v1.json`. The budget values above are the defaults for small
+demo profiles; operators and project Owners set hard caps that a spec cannot exceed. Starting a
+campaign requires a `START_DISCOVERY` approval.
+
+Strategies: `model_based`, `boundary_values`, `coverage_guided`, `property_based`,
+`functional_fuzz`, `multi_actor`, `async_fault`, `differential`, `metamorphic`, `ai_guided`.
+
+## How a campaign runs
+
+1. **Validate** scope, contracts, roles, fixtures and budget; provision a fresh, isolated
+   environment and check its health.
+2. **Build a capability registry** from approved navigation and API contracts. Page text and source
+   content are data, never instructions.
+3. **Explore**: keep a frontier of action/state pairs, rank unexplored transitions and roles, break
+   ties with the seed. A model, if enabled, may propose bounded action sequences; the policy checks
+   every action. Unknown targets, cross-origin requests, real endpoints, shell or SQL expressions
+   are rejected before execution.
+4. **Observe and evaluate** only the invariants whose preconditions hold. A symptom without an
+   applicable rule is recorded as an observation, not a violation.
+5. **Track coverage** with canonical state fingerprints (volatile timestamps and IDs excluded).
+6. **Stop** when the goal is met, the frontier or budget is exhausted, progress stalls, policy
+   denies, or the campaign is cancelled.
+7. **Verify candidates**: replay the original sequence in a fresh runtime, reduce inputs, state and
+   actions under the oracle, then run strict verification (3 independent fresh runs plus a negative
+   control). Only then is a finding `VERIFIED_DEFECT`, linked to a case with
+   `VERIFIED_REPRODUCTION`.
+8. **Export** capsules through the normal privacy gate and approvals; nothing is published
+   externally without a human decision.
+
+Campaign states: `DRAFT → VALIDATING → WAITING_APPROVAL → QUEUED → PROVISIONING → EXPLORING →
+TRIAGING → VERIFYING → COMPLETED`, plus `WAITING_INPUT`, `PAUSED`, `CANCELLING` and the terminal
+states `CANCELLED`, `FAILED`, `BUDGET_EXHAUSTED`, `POLICY_DENIED`. A terminal campaign can still
+contain verified findings; `BUDGET_EXHAUSTED` is not an all-clear.
+
+## Findings
+
+| Status | Meaning |
+|---|---|
+| `OBSERVATION` | Something noteworthy without an applicable approved rule. |
+| `NEEDS_ORACLE_REVIEW` | A possible violation of an unapproved or AI-proposed rule; needs human review. |
+| `CANDIDATE` | Violation of an approved rule, not yet strictly verified. |
+| `VERIFIED_DEFECT` | Linked case verified (3/3 fresh runs plus negative control under a valid oracle). |
+| `DUPLICATE` | Same fingerprint as another finding; occurrences are kept. |
+| `EXPECTED_BEHAVIOR` | For example an expected 4xx or an authorized role denial. |
+| `INFRA_ERROR`, `FLAKY`, `INCONCLUSIVE` | Not a defect claim. |
+| `DISMISSED` | Reviewed and dismissed by a person. |
+
+Findings are grouped by project, revision, oracle and version, normalized failure signature and
+profile fingerprint. Grouping is not a root-cause claim; reviewers can split and merge groups.
+
+## Coverage
+
+Coverage reports actions, states, transitions, endpoints and roles against the **known** universe
+(the declared contracts and discovered capabilities), with the measurement source and exclusions.
+DOM and HTTP coverage are not code coverage; line or branch coverage appears only for instrumented
+applications and is otherwise reported as unknown.
+
+**Zero findings never means the application is free of defects.** It means no approved rule was
+violated within the explored scope and budget.
+
+## Interfaces
+
+* CLI: `bugclone discover run|status|findings|coverage|cancel|reproduce` ([CLI](cli.md#discovery)).
+* REST: `/projects/{id}/discovery/campaigns`, `/discovery/campaigns/{id}` with `pause`, `resume`,
+  `cancel`, `coverage` and `findings`, `/discovery/findings/{id}` with `review` and `reproduce`,
+  `/projects/{id}/invariants`, `/projects/{id}/discovery/schedules` ([API](api.md#endpoints)).
+* MCP tools: `start_discovery`, `get_discovery_status`, `list_discovery_findings`,
+  `get_discovery_coverage`, `review_discovery_finding`, `reproduce_discovery_finding`,
+  `cancel_discovery`.
+* Web UI **Discovery Lab**: campaign wizard, exploration dashboard (state graph, timeline, coverage,
+  remaining budget), findings inbox, rules studio and CI/schedule configuration.
+
+Scheduled and CI campaigns run only against approved synthetic environments; a schedule does not
+authorize production access, network egress or model calls by itself.
+
+## Example: warehouse CRM
+
+The fictional `examples/warehouse-crm` application has buyer, warehouse operator and test admin
+roles and two planted defects that discovery should find without being told about them: allocation
+in two steps can make `allocated_quantity` exceed `order_quantity`, and a re-sent
+`confirm_shipment` event is processed twice. Both violate approved invariants
+(`allocated_quantity <= order_quantity`, idempotent shipment confirmation), are verified in fresh
+sandboxes and end up as replayable capsules.
