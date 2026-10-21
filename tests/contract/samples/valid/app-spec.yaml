@@ -1,0 +1,27 @@
+# AppSpec for the fictional demo order system (FastAPI + PostgreSQL).
+schema_version: bugclone.app.v1
+source:
+  commit: 3f2a9c1d
+adapter: fastapi-postgres
+services:
+  - name: api
+    role: backend
+    internal_port: 8000
+    depends_on: [db]
+    env:
+      APP_ENV: test
+    env_keys: [DATABASE_URL]
+  - name: db
+    role: target_database
+    internal_port: 5432
+api_service: api
+database_service: db
+openapi_path: /openapi.json
+schema_sql_path: schema.sql
+synthetic_accounts: [buyer]
+runtime:
+  profile: local_trusted
+  network: isolated
+  cpu_cores: 2
+  memory_mib: 2048
+  ttl_seconds: 1800
