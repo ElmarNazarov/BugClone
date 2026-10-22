@@ -1,0 +1,2019 @@
+# BugClone canonical requirement index (Master spec §20.1, §20.4).
+#
+# Every stable ID of docs/specifications/technical-specification.md appears exactly once.
+# scripts/spec/validate.py fails when an ID of the Master is missing here, when an ID here is
+# unknown to the Master, or when a section disagrees with the Master definition.
+#
+# Fields: title (English), section (Master section of the definition), scope (core = stages 0-17,
+# full = stages 18-29), verification (test | benchmark | measurement | drill | review | inspection |
+# demo), status (§20.5: planned | specified | ready | in_progress | implemented | verified | accepted |
+# blocked | stale), stages (delivery stages naming the ID), evidence (immutable links or digests;
+# required for verified/accepted). Test evidence is collected from code by check_traceability.py.
+schema_version: bugclone.requirements.v1
+master:
+  path: docs/specifications/technical-specification.md
+  revision: 2.2-draft
+  sha256: ba1494fa0cdf0d50f593645c86e796d7f38394dd7d4d7e59f0a1413bca8f2481
+requirements:
+  # ---- G: goals
+  G-01:
+    title: "Case intake from text, PNG/JPEG/WebP, PDF, MP4/WebM video, HAR, structured logs, OTLP JSON and Playwright traces"
+    section: "2.1"
+    scope: core
+    verification: [test, demo]
+    status: specified
+    stages: [0]
+    evidence: []
+  G-02:
+    title: "Safe environment preparation from the user's Git checkout, Dockerfile/Compose and supported adapters"
+    section: "2.1"
+    scope: core
+    verification: [test, demo]
+    status: specified
+    stages: [0]
+    evidence: []
+  G-03:
+    title: "UI, API and data-dependent defects verified by observable behaviour, not exit codes only"
+    section: "2.1"
+    scope: core
+    verification: [test, demo]
+    status: specified
+    stages: [0]
+    evidence: []
+  G-04:
+    title: "Synthetic fixtures that preserve the required structure and failure condition (optional approved reduction first)"
+    section: "2.1"
+    scope: core
+    verification: [test, demo]
+    status: specified
+    stages: [0]
+    evidence: []
+  G-05:
+    title: "Deterministic independent replay without an LLM from a confirmed capsule"
+    section: "2.1"
+    scope: core
+    verification: [test, demo]
+    status: specified
+    stages: [0]
+    evidence: []
+  G-06:
+    title: "CLI, Web UI, SDK, REST and MCP interfaces; team self-hosted and single-user modes without mandatory SaaS"
+    section: "2.1"
+    scope: core
+    verification: [test, demo]
+    status: specified
+    stages: [0]
+    evidence: []
+  G-07:
+    title: "Controlled execution, roles, audit, provenance, cancellation, limits and data deletion"
+    section: "2.1"
+    scope: core
+    verification: [test, demo]
+    status: specified
+    stages: [0]
+    evidence: []
+  G-08:
+    title: "Public benchmark, documentation, release packages and contributor infrastructure"
+    section: "2.1"
+    scope: core
+    verification: [test, demo]
+    status: specified
+    stages: [0]
+    evidence: []
+  # ---- FR: functional requirements
+  FR-01:
+    title: "Projects and roles with separate access rights; no cross-project access even by known ID"
+    section: "4.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 3, 11, 15]
+    evidence: []
+  FR-02:
+    title: "Case creation with title, description, expected/actual, category, source commit and run profile"
+    section: "4.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 3, 11, 15]
+    evidence: []
+  FR-03:
+    title: "Import of allowed source materials per the support matrix with exact rejection reasons"
+    section: "4.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 8, 12]
+    evidence: []
+  FR-04:
+    title: "Artifact provenance (SHA-256, size, MIME, source type, time, uploader, content level) with per-project dedup"
+    section: "4.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 8, 12]
+    evidence: []
+  FR-05:
+    title: "Scanning and redaction before any external AI call; deny external for unsupported files"
+    section: "4.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 8, 12, 15]
+    evidence: []
+  FR-06:
+    title: "Optional consent-based Browser Capture SDK / extension with input values and headers stripped by default"
+    section: "4.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 8, 12]
+    evidence: []
+  FR-07:
+    title: "Manual import of a Git checkout and an allowed commit reference with pinned repo identity"
+    section: "4.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 3, 8, 11, 12, 15]
+    evidence: []
+  FR-08:
+    title: "Parser produces facts with evidence references (page, timestamp, event ID, source line)"
+    section: "4.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 8, 12]
+    evidence: []
+  FR-09:
+    title: "Show missing information and ask for clarification; never invent endpoints, accounts or expected results"
+    section: "4.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 8, 9, 12]
+    evidence: []
+  FR-10:
+    title: "Versioned AppSpec from repo, Compose and adapter with a complete approval preview"
+    section: "4.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 9, 10, 15]
+    evidence: []
+  FR-11:
+    title: "Policy compiler blocks dangerous Compose features before execution"
+    section: "4.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 9, 10, 15]
+    evidence: []
+  FR-12:
+    title: "Dedicated runner creates a disposable target network and storage per case"
+    section: "4.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 9, 10, 15]
+    evidence: []
+  FR-13:
+    title: "Separated phases: credential-scoped fetch, isolated build, execution, browser access and artifact egress"
+    section: "4.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 9, 10, 15]
+    evidence: []
+  FR-14:
+    title: "Startup monitor and healthchecks; startup failure is classified INFRA_ERROR"
+    section: "4.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 9, 10, 15]
+    evidence: []
+  FR-15:
+    title: "Safe test-specific HTTP mocks; real services are never called or given side effects by default"
+    section: "4.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 9, 10, 15]
+    evidence: []
+  FR-16:
+    title: "Runtime, CPU, RAM, disk and process limits with cancellation and reaper"
+    section: "4.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 9, 10, 15]
+    evidence: []
+  FR-17:
+    title: "Ready snapshot pinning commit, digests, policy, schema and tool versions"
+    section: "4.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 9, 10, 15]
+    evidence: []
+  FR-18:
+    title: "Symptom extraction from screenshot/video with human confirmation or explicit expected/actual"
+    section: "4.3"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 5, 8, 9, 12, 14]
+    evidence: []
+  FR-19:
+    title: "Structured TestPlan (UI/API/data) generation with schema and policy validation"
+    section: "4.3"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 5, 8, 9, 12, 14]
+    evidence: []
+  FR-20:
+    title: "Code analysis of the provided repo with file:line@SHA references, never claimed as cause before verification"
+    section: "4.3"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 5, 8, 9, 12, 14]
+    evidence: []
+  FR-21:
+    title: "Failure oracle with preconditions, action, expected, observed signature, checks and negative controls"
+    section: "4.3"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 5, 8, 9, 12, 14]
+    evidence: []
+  FR-22:
+    title: "Reference reproduction on the available test environment before data synthesis"
+    section: "4.3"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 5, 8, 9, 12, 14]
+    evidence: []
+  FR-23:
+    title: "Playwright runner on a separate worker with trace, screenshot, DOM and network evidence"
+    section: "4.3"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 5, 8, 9, 12, 14]
+    evidence: []
+  FR-24:
+    title: "pytest / command runner with bounded stdout/stderr and structured result"
+    section: "4.3"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 5, 8, 9, 12, 14]
+    evidence: []
+  FR-25:
+    title: "Verification gate: independent fresh environments, 3/3 matching runs and a passing negative control"
+    section: "4.3"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 5, 8, 9, 12, 14]
+    evidence: []
+  FR-26:
+    title: "Separate confirmation of symptom, defect, root cause and fix"
+    section: "4.3"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 5, 8, 9, 12, 14]
+    evidence: []
+  FR-27:
+    title: "PostgreSQL schema introspection on an allowed test copy"
+    section: "4.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [6, 7, 9]
+    evidence: []
+  FR-28:
+    title: "Constraint graph and row closure with composite FKs, references and cycles"
+    section: "4.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [6, 7, 9]
+    evidence: []
+  FR-29:
+    title: "Dependency-aware delta-debugging reduction (1-minimal on exhaustion, best-found otherwise)"
+    section: "4.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [6, 7, 9]
+    evidence: []
+  FR-30:
+    title: "Synthetic generator with predicates, seed and domain rules; sensitive values never copied"
+    section: "4.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [6, 7, 9]
+    evidence: []
+  FR-31:
+    title: "Candidate loop: generate, validate constraints, import, run oracle, retain or reject"
+    section: "4.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [6, 7, 9]
+    evidence: []
+  FR-32:
+    title: "Generation of unicode, boundary, null, decimal, duplicate, date, relation and id values, reproducible by seed"
+    section: "4.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [6, 7, 9]
+    evidence: []
+  FR-33:
+    title: "Sanitization and leakage gates: canaries, exact sensitive overlap, secrets and nested payloads"
+    section: "4.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 6, 7, 9, 10]
+    evidence: []
+  FR-34:
+    title: "Synthetic-only and approved-reference-reduction data modes"
+    section: "4.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [6, 7, 9]
+    evidence: []
+  FR-35:
+    title: "Dataset report: counts, iterations, cache hits, minimization coverage, oracle confidence and limitations"
+    section: "4.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [6, 7, 9]
+    evidence: []
+  FR-36:
+    title: "Portable Bug Capsule with verified manifest and hashes, without restricted data or real secrets"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [10, 11, 14]
+    evidence: []
+  FR-37:
+    title: "Independent replay from a capsule with pinned dependencies and no AI"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [10, 11, 14]
+    evidence: []
+  FR-38:
+    title: "Persisted evidence, reproduction report, generated tests and README bound to run IDs"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [10, 11, 14]
+    evidence: []
+  FR-39:
+    title: "Job state, progress, cancel, retry and resume with idempotent activities"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 9, 11, 12, 15]
+    evidence: []
+  FR-40:
+    title: "Parity of core operations across CLI, Python SDK, REST and Web UI"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 3, 11, 12, 15]
+    evidence: []
+  FR-41:
+    title: "MCP over stdio and Streamable HTTP with the same rights and approvals as REST"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [13]
+    evidence: []
+  FR-42:
+    title: "GitHub issue importer and CI action with approval-gated publishing"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [14]
+    evidence: []
+  FR-43:
+    title: "Audit log and retention/deletion without raw secrets"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 3, 11, 12, 15]
+    evidence: []
+  FR-44:
+    title: "OpenTelemetry telemetry (opt-in remote) without prompt contents or raw PII by default"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [8, 9, 12, 15]
+    evidence: []
+  FR-45:
+    title: "LLM provider configuration, local mode and per-case token/cost budgets without automatic external fallback"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [8, 9, 12, 13, 15]
+    evidence: []
+  FR-46:
+    title: "Worker administration, health/status and quotas"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [8, 9, 12, 15]
+    evidence: []
+  FR-47:
+    title: "Service token revocation/expiry, TLS, scoped project access and OIDC in team mode"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 3, 11, 13, 15]
+    evidence: []
+  FR-48:
+    title: "Documentation, demos, packages and compatibility matrix"
+    section: "4.5"
+    scope: core
+    verification: [test, review, demo]
+    status: specified
+    stages: [0, 1, 4, 16, 17]
+    evidence: []
+  FR-49:
+    title: "Public extensibility through a versioned adapter protocol with schema validation"
+    section: "4.5"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 1, 4, 16, 17]
+    evidence: []
+  # ---- NFR: non-functional requirements
+  NFR-01:
+    title: "Recommended local host 8 threads/32 GiB/100 GB; small demo profile 4 threads/16 GiB"
+    section: "13.1"
+    scope: core
+    verification: [review, measurement]
+    status: specified
+    stages: [15]
+    evidence: []
+  NFR-02:
+    title: "API metadata read latency p95 <= 300 ms at 10 concurrent clients and 100 cases"
+    section: "13.1"
+    scope: core
+    verification: [benchmark]
+    status: specified
+    stages: [11, 15]
+    evidence: []
+  NFR-03:
+    title: "95% of queued runs receive a persisted job handle within 2 s"
+    section: "13.1"
+    scope: core
+    verification: [benchmark, test]
+    status: specified
+    stages: [11, 15]
+    evidence: []
+  NFR-04:
+    title: "SSE progress propagation p95 <= 2 s; reconnect without missing available sequences"
+    section: "13.1"
+    scope: core
+    verification: [benchmark, test]
+    status: specified
+    stages: [9, 11, 12, 15]
+    evidence: []
+  NFR-05:
+    title: "Default concurrency of 2 runnable jobs with per-project quota and fairness"
+    section: "13.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [15]
+    evidence: []
+  NFR-06:
+    title: "Sandbox limits default 4 vCPU, 8 GiB RAM, 20 GiB disk, 512 pids, 60 min TTL"
+    section: "13.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 15]
+    evidence: []
+  NFR-07:
+    title: "Run budget defaults (30 min, 100 candidates, 20 LLM calls, 100k tokens) enforced before each activity"
+    section: "13.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [8, 9, 15]
+    evidence: []
+  NFR-08:
+    title: "Upload limits: 100 MiB/file, 300 MiB/case, 24 MP screenshots, 5 min video, 1 GiB/10k archive entries"
+    section: "13.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 15]
+    evidence: []
+  NFR-09:
+    title: "Dataset scale: small <= 50k rows/10 tables, medium <= 1M rows/100 tables with actionable limit errors"
+    section: "13.1"
+    scope: core
+    verification: [benchmark]
+    status: specified
+    stages: [6, 7, 15]
+    evidence: []
+  NFR-10:
+    title: "Capsule non-source payload cap of 250 MiB by default"
+    section: "13.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [10, 15]
+    evidence: []
+  NFR-11:
+    title: "Rust engine >= 2x faster than the Python baseline on large graph operations, or documented reason"
+    section: "13.1"
+    scope: core
+    verification: [benchmark]
+    status: specified
+    stages: [6, 7, 15]
+    evidence: []
+  NFR-12:
+    title: "Resume after worker interruption within 2 min without losing accepted candidates"
+    section: "13.1"
+    scope: core
+    verification: [test, drill]
+    status: specified
+    stages: [9, 15]
+    evidence: []
+  NFR-13:
+    title: "Cleanup starts immediately and completes within 60 s; orphan reaper every 5 min"
+    section: "13.1"
+    scope: core
+    verification: [test, measurement]
+    status: specified
+    stages: [4, 9, 15]
+    evidence: []
+  NFR-14:
+    title: "Hard LLM call/token budgets; stop when the quota is reached, no automatic provider switch"
+    section: "13.1"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [15]
+    evidence: []
+  NFR-15:
+    title: "No duplicate run for the same project, idempotency key and request hash; conflict on a different request"
+    section: "13.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 9, 11, 15]
+    evidence: []
+  NFR-16:
+    title: "Content-addressed accepted candidates, clean fixture import, retries never mutate the reference"
+    section: "13.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [6, 7, 15]
+    evidence: []
+  NFR-17:
+    title: "Explicit recovery from process kill, PostgreSQL outage, object storage outage and worker loss"
+    section: "13.2"
+    scope: core
+    verification: [test, drill]
+    status: specified
+    stages: [2, 4, 9, 15]
+    evidence: []
+  NFR-18:
+    title: "No silent truncation of artifacts, logs or media"
+    section: "13.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 12, 15]
+    evidence: []
+  NFR-19:
+    title: "Metadata backup RPO 24 h and restore RTO 2 h on the reference dataset"
+    section: "13.2"
+    scope: core
+    verification: [drill]
+    status: specified
+    stages: [15]
+    evidence: []
+  NFR-20:
+    title: "Fixture, plan or version mismatch prevents silent verified replay"
+    section: "13.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 5, 10, 14, 15]
+    evidence: []
+  NFR-21:
+    title: "Backward-compatible public schemas within a major version; tested metadata migrations"
+    section: "13.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [1, 2, 11, 15, 17]
+    evidence: []
+  NFR-22:
+    title: "Explicit uncertainty in verdicts; no match on unrelated infrastructure errors"
+    section: "13.2"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [0, 5, 8, 9, 15]
+    evidence: []
+  NFR-23:
+    title: "No unapproved network egress from work runtimes, proven with a mock sink"
+    section: "13.3"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 15]
+    evidence: []
+  NFR-24:
+    title: "No detected seeded secret/PII leakage on the security benchmark"
+    section: "13.3"
+    scope: core
+    verification: [test, benchmark]
+    status: specified
+    stages: [3, 7, 8, 10, 15]
+    evidence: []
+  NFR-25:
+    title: "Role/scope isolation, token revocation/expiry, private storage, <= 5 min signed downloads and remote TLS"
+    section: "13.3"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 3, 11, 13, 15]
+    evidence: []
+  NFR-26:
+    title: "Release CVE scan without unmitigated critical vulnerabilities; locked dependencies, signatures and SBOM"
+    section: "13.3"
+    scope: core
+    verification: [inspection]
+    status: specified
+    stages: [1, 14, 15, 17]
+    evidence: []
+  NFR-27:
+    title: "Accessible UI (keyboard, focus, labels, status, contrast) targeting WCAG 2.2 AA, tested with axe"
+    section: "13.3"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [12, 15]
+    evidence: []
+  NFR-28:
+    title: "English-first docs and CLI/API errors; translatable UI strings with optional Russian"
+    section: "13.3"
+    scope: core
+    verification: [review]
+    status: specified
+    stages: [12, 15, 17]
+    evidence: []
+  NFR-29:
+    title: "Public demo uses fictional data only; no proprietary information or credentials"
+    section: "13.3"
+    scope: core
+    verification: [review]
+    status: specified
+    stages: [15]
+    evidence: []
+  NFR-30:
+    title: "Apache-2.0 licensing, SPDX tags, NOTICE and dependency/license audit; synthetic demo data"
+    section: "13.3"
+    scope: core
+    verification: [inspection, review]
+    status: specified
+    stages: [0, 1, 10, 15, 17]
+    evidence: []
+  # ---- T: acceptance test groups
+  T-01:
+    title: "Cross-project access (guessed ID, download, SSE, MCP) returns 404/403 without disclosure"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 11, 13, 15, 16]
+    evidence: []
+  T-02:
+    title: "Invalid screenshot MIME, truncated zip and archive path traversal are rejected at intake"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 16]
+    evidence: []
+  T-03:
+    title: "Screenshot-only case without repo or expected result yields HYPOTHESIS_ONLY or NEEDS_INPUT"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [8, 12, 16]
+    evidence: []
+  T-04:
+    title: "Malicious prompt in a report requesting host reads is denied by tool policy"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 8, 16]
+    evidence: []
+  T-05:
+    title: "Job requesting privileged mode, docker socket, host network or host mounts is rejected before sandbox start"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 15, 16]
+    evidence: []
+  T-06:
+    title: "Target attempt to reach an unapproved endpoint is denied; the mock sink sees zero requests"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 15, 16]
+    evidence: []
+  T-07:
+    title: "Ill-formed synthetic fixture, FK cycle and composite key are handled deterministically"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [6, 7, 16]
+    evidence: []
+  T-08:
+    title: "One trigger among 1000 synthetic rows: reduction retains the trigger class and FK closure"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [6, 16]
+    evidence: []
+  T-09:
+    title: "Same-seed synthetic generation yields a reproducible fixture digest with passing constraints"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [7, 16]
+    evidence: []
+  T-10:
+    title: "Secret canaries in reference, log, media or nested JSON never reach providers; unsafe export BLOCKED"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 7, 12, 15, 16]
+    evidence: []
+  T-11:
+    title: "Command exit 1 from an unrelated timeout is INFRA_ERROR/TIMEOUT, never VERIFIED"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [5, 16]
+    evidence: []
+  T-12:
+    title: "Wrong 500 on a different endpoint is DIFFERENT_FAILURE, not a match"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [5, 16]
+    evidence: []
+  T-13:
+    title: "Three fresh matching runs plus a passing negative control yield VERIFIED_REPRODUCTION"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [5, 7, 9, 16]
+    evidence: []
+  T-14:
+    title: "Two of three matches plus a mismatch or timeout yield FLAKY/CANDIDATE, never VERIFIED"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [5, 9, 16]
+    evidence: []
+  T-15:
+    title: "Source unavailable but UI symptom reproduced yields SYMPTOM_REPRODUCED only"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [5, 9, 16]
+    evidence: []
+  T-16:
+    title: "Tampered capsule file/hash or path traversal is refused by inspect/replay before execution"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [10, 11, 16]
+    evidence: []
+  T-17:
+    title: "Fresh-clone replay from a capsule without model credentials reproduces the bug with JSON output"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [10, 11, 16]
+    evidence: []
+  T-18:
+    title: "Known-good patch vs old baseline: old fails, new passes, control passes -> VERIFIED_ON_PATCH"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [8, 14, 16]
+    evidence: []
+  T-19:
+    title: "Process crash after candidate acceptance resumes from the receipt without duplicate records"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [9, 15, 16]
+    evidence: []
+  T-20:
+    title: "Duplicate start request: same hash returns the same run ID, a different hash conflicts"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 9, 11, 16]
+    evidence: []
+  T-21:
+    title: "Expired approval or changed spec is denied and requires a new human review"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 9, 11, 13, 15, 16]
+    evidence: []
+  T-22:
+    title: "Cancellation, over-budget and cleanup TTL terminate resources with terminal metadata and partial report"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 9, 11, 15, 16]
+    evidence: []
+  T-23:
+    title: "MCP tool access to restricted artifacts or raw upload paths is denied"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [11, 12, 13, 15, 16]
+    evidence: []
+  T-24:
+    title: "Replay on a clean host with a documented dependency mismatch gives an actionable error, not simulated success"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 10, 11, 14, 15, 16]
+    evidence: []
+  T-25:
+    title: "Retention, deletion and revoked downloads reject protected access and report cleanup scope"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [3, 15, 16]
+    evidence: []
+  T-26:
+    title: "UI keyboard flow (create, review, cancel, download) with reachable labels, focus and axe gate"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [12, 16]
+    evidence: []
+  T-27:
+    title: "Slow/unparseable AI response or unavailable provider: bounded retries, structured failure, no external fallback"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [8, 9, 13, 16]
+    evidence: []
+  T-28:
+    title: "Outbox/workflow-start crash gap: the reconciler links exactly one logical workflow"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 9, 15, 16]
+    evidence: []
+  T-29:
+    title: "Source or manifest revision change after approval invalidates the old approval"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [2, 9, 10, 14, 15, 16]
+    evidence: []
+  T-30:
+    title: "Demo install/runtime smoke on supported Linux, macOS and Windows/WSL2 environments"
+    section: "14.4"
+    scope: core
+    verification: [test, demo]
+    status: specified
+    stages: [15, 16]
+    evidence: []
+  T-31:
+    title: "Malicious Dockerfile or lifecycle script: isolated build, no host secrets or socket, egress denied, bounded cleanup"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [4, 16]
+    evidence: []
+  T-32:
+    title: "SOURCE_INCLUDED replays offline with cached deps; SOURCE_REFERENCE refuses without the approved source"
+    section: "14.4"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [10, 16]
+    evidence: []
+  # ---- TH: threats
+  TH-01:
+    title: "Threat: malicious report / prompt injection"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-02:
+    title: "Threat: repository subcommands and install scripts executing arbitrary code"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-03:
+    title: "Threat: Docker daemon privilege escalation"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-04:
+    title: "Threat: exfiltration through network, SSRF, HAR or URLs"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-05:
+    title: "Threat: secrets in screenshots, logs, URLs, traces, nested JSON or archives"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-06:
+    title: "Threat: archive traversal, zip bombs and malformed documents"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-07:
+    title: "Threat: cross-project data leak through IDs, CAS, SSE or caches"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-08:
+    title: "Threat: test code reaching real third-party services"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-09:
+    title: "Threat: resource exhaustion and runaway LLM or processes"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-10:
+    title: "Threat: supply chain (malicious dependency, release tampering)"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-11:
+    title: "Threat: reuse of stale approvals or credentials"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-12:
+    title: "Threat: fake evidence, tampered capsule or sanitization trap"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-13:
+    title: "Threat: secrets in telemetry and error logs"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-14:
+    title: "Threat: failed cleanup leaving data in temporary volumes"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-15:
+    title: "Threat: insecure MCP exposed remotely"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-16:
+    title: "Threat: privileged policy bypass through generated SQL or tests"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  TH-17:
+    title: "Threat: confusing AI confidence with proof"
+    section: "9.2"
+    scope: core
+    verification: [test, review]
+    status: specified
+    stages: [3, 4, 8, 9, 10, 13, 15]
+    evidence: []
+  # ---- FP: extended functional requirements
+  FP-01:
+    title: "Unified runtime, datastore, browser, dependency and test adapter contracts with capability manifests"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [18, 29]
+    evidence: []
+  FP-02:
+    title: "Backend templates for FastAPI, Django, Express and NestJS plus Spring Boot and ASP.NET Core references"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [18, 29]
+    evidence: []
+  FP-03:
+    title: "MySQL datastore adapter"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [18, 29]
+    evidence: []
+  FP-04:
+    title: "SQLite datastore adapter"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [18, 29]
+    evidence: []
+  FP-05:
+    title: "MongoDB datastore adapter"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [18, 29]
+    evidence: []
+  FP-06:
+    title: "Composite multi-store datasets with a shared LogicalEntityMap and load barrier"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [18, 29]
+    evidence: []
+  FP-07:
+    title: "Cross-browser reproduction on Chromium, Firefox and WebKit profiles"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [19, 29]
+    evidence: []
+  FP-08:
+    title: "Consent-based recorder for Chromium and Firefox"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [19, 29]
+    evidence: []
+  FP-09:
+    title: "Visual evidence laboratory (timeline, OCR grounding, DOM correlation, overlays, diffs)"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [19, 29]
+    evidence: []
+  FP-10:
+    title: "HTTP virtualization with allowlisted stateful stubs"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [20, 29]
+    evidence: []
+  FP-11:
+    title: "WebSocket and async event oracle"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [20, 29]
+    evidence: []
+  FP-12:
+    title: "RabbitMQ and Kafka broker adapters"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [20, 29]
+    evidence: []
+  FP-13:
+    title: "Redis dependency adapter"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [20, 29]
+    evidence: []
+  FP-14:
+    title: "Approved fault scenarios (delay, failure, retry, duplicate, reorder)"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [20, 29]
+    evidence: []
+  FP-15:
+    title: "Flaky and concurrency diagnosis with statistical verdicts"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [20, 29]
+    evidence: []
+  FP-16:
+    title: "Safe source investigation with a commit-bound local code index"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [21, 29]
+    evidence: []
+  FP-17:
+    title: "Cause/fix laboratory with review-only patch proposals"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [21, 29]
+    evidence: []
+  FP-18:
+    title: "Android emulator runtime adapter"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [22, 29]
+    evidence: []
+  FP-19:
+    title: "iOS simulator adapter on an authorized macOS worker"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [22, 29]
+    evidence: []
+  FP-20:
+    title: "Electron runtime adapter in an isolated Linux session"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [22, 29]
+    evidence: []
+  FP-21:
+    title: "External issue and source providers (GitHub, GitLab, Jira, Linear)"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [23, 29]
+    evidence: []
+  FP-22:
+    title: "Slack notifications, signed webhooks and APM evidence imports"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [23, 29]
+    evidence: []
+  FP-23:
+    title: "Developer platform: SDKs, API examples, MCP contracts and Apps views, IDE recipes"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [21, 23, 29]
+    evidence: []
+  FP-24:
+    title: "Adapter ecosystem with a trusted local registry and provenance checks"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [23, 29]
+    evidence: []
+  FP-25:
+    title: "Team administration: OIDC, RBAC, service principals, quotas, audit export, retention"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [24, 29]
+    evidence: []
+  FP-26:
+    title: "Cluster execution with Helm charts and separate control-plane and runner pools"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [24, 29]
+    evidence: []
+  FP-27:
+    title: "Operational maturity: SLOs, backups, disaster recovery, upgrades, alerting, capacity guide"
+    section: "19.3"
+    scope: full
+    verification: [drill, test]
+    status: specified
+    stages: [24, 29]
+    evidence: []
+  FP-28:
+    title: "Portable multi-runtime capsule"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [22, 28, 29]
+    evidence: []
+  FP-29:
+    title: "Full locked benchmark with published methodology"
+    section: "19.3"
+    scope: full
+    verification: [benchmark]
+    status: specified
+    stages: [28, 29]
+    evidence: []
+  FP-30:
+    title: "Final release with signed immutable artifacts and independent fresh installs"
+    section: "19.3"
+    scope: full
+    verification: [review, test]
+    status: specified
+    stages: [28, 29]
+    evidence: []
+  FP-31:
+    title: "Accessibility and usability; English complete and Russian translation shipped"
+    section: "19.3"
+    scope: full
+    verification: [test, review]
+    status: specified
+    stages: [19, 28, 29]
+    evidence: []
+  FP-32:
+    title: "Data governance: field classification, masked views, download approval, structured deletion"
+    section: "19.3"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [24, 28, 29]
+    evidence: []
+  # ---- FT: extended acceptance test groups
+  FT-01:
+    title: "Adapter wrong version, cancellation and partial prepare yield typed errors and cleanup"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [18, 29]
+    evidence: []
+  FT-02:
+    title: "MySQL and SQLite relational fixtures preserve constraints and the bug oracle"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [18, 29]
+    evidence: []
+  FT-03:
+    title: "MongoDB validators, unique indexes and reference mapping; unknown constraints blocked"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [18, 29]
+    evidence: []
+  FT-04:
+    title: "PG+Redis or PG+Mongo consistency across reset with a fixture barrier"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [18, 29]
+    evidence: []
+  FT-05:
+    title: "Chromium/Firefox/WebKit deterministic test and browser-specific defect"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [19, 29]
+    evidence: []
+  FT-06:
+    title: "UI evidence conflicting with logs is flagged; no invented root cause"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [19, 29]
+    evidence: []
+  FT-07:
+    title: "Recorder cross-origin and secret capture attempts are scoped and redacted"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [19, 29]
+    evidence: []
+  FT-08:
+    title: "Stateful HTTP stub scenario works; unexpected requests are denied or recorded as mismatch"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [20, 29]
+    evidence: []
+  FT-09:
+    title: "RabbitMQ duplicate delivery and Kafka message correlation with negative control"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [20, 29]
+    evidence: []
+  FT-10:
+    title: "WebSocket ordered/missing messages and Redis TTL/reset oracles within time bounds"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [20, 29]
+    evidence: []
+  FT-11:
+    title: "Non-deterministic scenario over five or more attempts reports counts and uncertainty"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [20, 29]
+    evidence: []
+  FT-12:
+    title: "Baseline vs fixed vs irrelevant patch comparison"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [21, 29]
+    evidence: []
+  FT-13:
+    title: "Hallucinated source path, unavailable model and rejected cloud consent handled safely"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [21, 29]
+    evidence: []
+  FT-14:
+    title: "Android clean emulator case with negative control and no residual app data"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [22, 29]
+    evidence: []
+  FT-15:
+    title: "iOS clean simulator case on an authorized Mac profile; unsupported host blocked"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [22, 29]
+    evidence: []
+  FT-16:
+    title: "Electron isolated profile with fresh userData, restricted network and cleanup"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [22, 29]
+    evidence: []
+  FT-17:
+    title: "Provider token scope and duplicated webhook yield exactly one logical job"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [23, 29]
+    evidence: []
+  FT-18:
+    title: "Plugin with missing signature, digest mismatch or permission escalation denied before activation"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [23, 29]
+    evidence: []
+  FT-19:
+    title: "SDK/MCP contract stability and text fallback for unsupported embedded views"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [23, 29]
+    evidence: []
+  FT-20:
+    title: "Two projects plus a hostile sandbox fixture: no cross-project data, network or runner control"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [24, 29]
+    evidence: []
+  FT-21:
+    title: "Lost node/worker, API restart and queue overload: durable recovery without duplicate results"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [24, 29]
+    evidence: []
+  FT-22:
+    title: "Backup, restore and migration/rollback rehearsal with measured RPO/RTO"
+    section: "19.7"
+    scope: full
+    verification: [drill, test]
+    status: specified
+    stages: [24, 29]
+    evidence: []
+  FT-23:
+    title: "Retention, deletion, scoped credential revocation and audit export"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [24, 29]
+    evidence: []
+  FT-24:
+    title: "Offline replay of a multi-store/event/device capsule on a compatible clean host"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [28, 29]
+    evidence: []
+  FT-25:
+    title: "Full benchmark holdout and unknown cases meet predeclared gates"
+    section: "19.7"
+    scope: full
+    verification: [benchmark, test]
+    status: specified
+    stages: [28, 29]
+    evidence: []
+  FT-26:
+    title: "Responsive keyboard/accessibility, English/Russian UI, onboarding and blocked errors"
+    section: "19.7"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [28, 29]
+    evidence: []
+  FT-27:
+    title: "Compose/Helm installation, package digests and documented CI/CLI/MCP demo"
+    section: "19.7"
+    scope: full
+    verification: [test, demo]
+    status: specified
+    stages: [28, 29]
+    evidence: []
+  # ---- BD: discovery requirements
+  BD-01:
+    title: "Discovery campaign without a known bug, with immutable revision, policy and budget"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 29]
+    evidence: []
+  BD-02:
+    title: "Capability discovery from approved inputs; unresolved elements explicitly unknown"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 29]
+    evidence: []
+  BD-03:
+    title: "Model-based state graph with observed vs inferred status and reproducible export"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 29]
+    evidence: []
+  BD-04:
+    title: "Role/persona simulation with independent synthetic credentials and sessions"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 29]
+    evidence: []
+  BD-05:
+    title: "AI-guided exploration with typed proposals and a deterministic planner fallback"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 29]
+    evidence: []
+  BD-06:
+    title: "Stateful UI exploration with safe actions, snapshots and semantic selectors"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 29]
+    evidence: []
+  BD-07:
+    title: "Stateful API exploration chaining authorized operations through synthetic IDs"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 29]
+    evidence: []
+  BD-08:
+    title: "Property-based generation with seeds, boundaries and input/path shrinking"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  BD-09:
+    title: "Bounded functional fuzz testing distinguishing expected rejection from defects"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  BD-10:
+    title: "Typed, versioned business invariant registry with provenance"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  BD-11:
+    title: "Multi-user scenarios with replayable schedules and statistical qualification"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  BD-12:
+    title: "Async and fault scenarios with oracle and negative control, no real side effects"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  BD-13:
+    title: "Differential and metamorphic tests between authorized revisions or inputs"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  BD-14:
+    title: "Coverage-guided prioritization with truthful scopes and denominators"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  BD-15:
+    title: "Finding classification (expected, infra, observation, review, verified, duplicate, flaky)"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  BD-16:
+    title: "Evidence capture at first detection"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 27, 29]
+    evidence: []
+  BD-17:
+    title: "Finding-to-case bridge with fresh repeat and negative control"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [27, 29]
+    evidence: []
+  BD-18:
+    title: "Automatic reduction and capsule for verified findings"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [27, 29]
+    evidence: []
+  BD-19:
+    title: "Campaign control and budget: pause, cancel, approval, checkpoint/resume, limits"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 27, 29]
+    evidence: []
+  BD-20:
+    title: "Discovery UX, API, CLI, SDK and MCP with the same scoped access"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [27, 29]
+    evidence: []
+  BD-21:
+    title: "Discovery CI integration gated by user-selected severity and policy"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [27, 29]
+    evidence: []
+  BD-22:
+    title: "Discovery benchmark with locked fixtures and ground truth"
+    section: "21.4"
+    scope: full
+    verification: [benchmark]
+    status: specified
+    stages: [27, 29]
+    evidence: []
+  BD-23:
+    title: "Cross-profile discovery conformance with explicit unsupported results"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 27, 29]
+    evidence: []
+  BD-24:
+    title: "Discovery safety and reproducibility: no production access or hidden egress, model-free replay"
+    section: "21.4"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 27, 29]
+    evidence: []
+  # ---- DT: discovery acceptance test groups
+  DT-01:
+    title: "Campaign from source/profile without a bug report produces coverage and findings"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 29]
+    evidence: []
+  DT-02:
+    title: "Unauthorized target/origin or unknown action is denied before execution"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 29]
+    evidence: []
+  DT-03:
+    title: "Valid expected API 4xx or authorized denial is classified EXPECTED_BEHAVIOR"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 29]
+    evidence: []
+  DT-04:
+    title: "Stateful CRUD with resource ID chaining reaches known transitions and persists evidence"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 29]
+    evidence: []
+  DT-05:
+    title: "Known boundary-value inconsistency found with deterministic seed and typed expected/actual"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  DT-06:
+    title: "Business invariant violation across UI/API/DB independently verified with a valid control"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  DT-07:
+    title: "Unapproved AI-proposed invariant or odd visual difference stays NEEDS_ORACLE_REVIEW"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  DT-08:
+    title: "Two actors with a known race: schedule saved, strict or correctly qualified flaky verdict"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  DT-09:
+    title: "Approved retry/duplicate async test identifies the curated bug without external side effects"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  DT-10:
+    title: "Differential test qualifies only approved expected-relation violations"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  DT-11:
+    title: "Canonical state dedup with volatile fields; missing source instrumentation reported unknown"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  DT-12:
+    title: "Duplicate fingerprints grouped while distinct invariants/signatures stay separate"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 29]
+    evidence: []
+  DT-13:
+    title: "3/3 plus negative control yields a verified case and model-free capsule replay"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [27, 29]
+    evidence: []
+  DT-14:
+    title: "Unrelated infra timeout, missing control or mismatch is never VERIFIED_DEFECT"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [27, 29]
+    evidence: []
+  DT-15:
+    title: "Budget exhaustion, pause/cancel and worker loss: bounded, truthful and idempotent"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [25, 27, 29]
+    evidence: []
+  DT-16:
+    title: "MCP/UI/CLI/SDK, CI gate and schedules: unauthorized denied, zero findings is not all-clear"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [27, 29]
+    evidence: []
+  DT-17:
+    title: "Per-profile positive and negative discovery demonstrations; unsupported controls blocked"
+    section: "21.9"
+    scope: full
+    verification: [test]
+    status: specified
+    stages: [26, 27, 29]
+    evidence: []
+  DT-18:
+    title: "Locked discovery benchmark without strict false VERIFIED in the negative suite"
+    section: "21.9"
+    scope: full
+    verification: [benchmark, test]
+    status: specified
+    stages: [27, 29]
+    evidence: []
+  # ---- SDD: SDD quality gates
+  SDD-01:
+    title: "Approved Master and Constitution with revision/hash, conflict rule and scope from stage 0"
+    section: "20.6"
+    scope: core
+    verification: [inspection, review]
+    status: specified
+    stages: [29]
+    evidence: []
+  SDD-02:
+    title: "100% of mandatory IDs mapped to a feature spec and an acceptance test group or review criterion"
+    section: "20.6"
+    scope: core
+    verification: [test, inspection]
+    status: specified
+    stages: [29]
+    evidence: []
+  SDD-03:
+    title: "specify/clarify/plan/checklist/tasks/analyze completed before production implementation"
+    section: "20.6"
+    scope: core
+    verification: [review]
+    status: specified
+    stages: [29]
+    evidence: []
+  SDD-04:
+    title: "Contracts-first API/MCP/SDK/schema changes with generation and drift checks"
+    section: "20.6"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [29]
+    evidence: []
+  SDD-05:
+    title: "Test-first development for behavioural logic and defect fixes"
+    section: "20.6"
+    scope: core
+    verification: [review]
+    status: specified
+    stages: [29]
+    evidence: []
+  SDD-06:
+    title: "AGENTS.md forbids silent requirement changes and fabricated tests"
+    section: "20.6"
+    scope: core
+    verification: [inspection]
+    status: specified
+    stages: [29]
+    evidence: []
+  SDD-07:
+    title: "PR template requires requirement IDs, spec links, tests, contract diff, security notes and evidence"
+    section: "20.6"
+    scope: core
+    verification: [inspection, test]
+    status: specified
+    stages: [29]
+    evidence: []
+  SDD-08:
+    title: "Spec guard checks duplicate/unknown IDs, mappings, links, contract drift and missing evidence"
+    section: "20.6"
+    scope: core
+    verification: [test]
+    status: specified
+    stages: [29]
+    evidence: []
+  SDD-09:
+    title: "Change requests follow the change-control process; no unapproved scope/threshold/contract changes"
+    section: "20.6"
+    scope: core
+    verification: [review]
+    status: specified
+    stages: [29]
+    evidence: []
+  SDD-10:
+    title: "Independent code/spec review and convergence report with evidence for every claimed function"
+    section: "20.6"
+    scope: core
+    verification: [review]
+    status: specified
+    stages: [29]
+    evidence: []
+  SDD-11:
+    title: "Stage 29 traceability shows 100% of mandatory requirements accepted with evidence"
+    section: "20.6"
+    scope: full
+    verification: [inspection]
+    status: specified
+    stages: [29]
+    evidence: []
+  SDD-12:
+    title: "Bug fixes and maintenance are spec-driven with regression tests"
+    section: "20.6"
+    scope: core
+    verification: [review]
+    status: specified
+    stages: [29]
+    evidence: []

@@ -1,0 +1,693 @@
+"""SDD tooling contracts: spec guard, traceability and contract drift (Master §20.4-§20.6).
+
+The scripts are run as subprocesses with ``--root`` against
+
+* the real repository (the checked-in SDD artifacts must pass), and
+* a miniature repository generated per test, which is then broken in one specific way to prove that
+  each check actually detects the problem it is responsible for (missing, unknown and duplicate
+  IDs, orphan requirements, digest drift, unknown test IDs, release gaps, schema drift, ...).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+import json
+import shutil
+import sys
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+VALIDATE = "scripts/spec/validate.py"
+TRACE = "scripts/spec/check_traceability.py"
+DRIFT = "scripts/spec/check_contract_drift.py"
+
+RunJson = Callable[..., tuple[int, dict[str, Any]]]
+
+MASTER = """# Mini Master specification
+
+Fictional requirements used by the BugClone contract tests.
+
+## 4. Functional requirements
+
+### 4.1. Projects
+
+| ID | Requirement | Acceptance |
+|---|---|---|
+| FR-01 | Create a project | T-01 |
+| FR-02 | Delete a project created by FR-01 | T-01 |
+
+## 14. Tests
+
+### 14.4. Mandatory tests
+
+| Test ID | Check | Expected |
+|---|---|---|
+| T-01 | Cross-project access is denied | 404 without disclosure |
+"""
+
+SPEC_MD = """---
+feature: 001-projects
+title: "Projects"
+status: specified
+master_revision: mini-1
+task_prefix: PROJ
+requirements: [FR-01, FR-02]
+acceptance: [T-01]
+---
+
+# Feature specification: Projects
+
+## Summary
+
+Projects are the security boundary.
+
+## Scope
+
+Create and delete projects.
+
+## Requirements
+
+- FR-01 create a project.
+- FR-02 delete a project.
+
+## Scenarios
+
+An owner creates and deletes a project.
+
+## Acceptance criteria
+
+- T-01 cross-project access is denied.
+
+## Non-goals
+
+Billing.
+
+## Clarifications
+
+None.
+"""
+
+PLAN_MD = """---
+feature: 001-projects
+---
+
+# Implementation plan: Projects
+
+## Architecture
+
+FastAPI routes in apps/api.
+
+## Contracts
+
+ProjectCreate, ProjectOut.
+
+## Data model
+
+projects table.
+
+## Security and privacy
+
+Project-scoped queries.
+
+## Failure handling
+
+Conflicts return 409.
+
+## Test strategy
+
+Unit and integration tests.
+
+## Checklist
+
+- [x] Contracts reviewed.
+"""
+
+TASKS_MD = """---
+feature: 001-projects
+---
+
+# Tasks: Projects
+
+## Tasks
+
+### PROJ-01 Project lifecycle
+
+- **Requirements:** FR-01, FR-02, T-01
+- **Depends on:** none
+- **Files:** apps/api/
+- **Verify:** `uv run python -m pytest apps/api -q`
+- **Status:** planned
+"""
+
+PY_TEST = """import pytest
+
+
+@pytest.mark.req("FR-01", "T-01")
+def test_create_project() -> None:
+    assert True
+
+
+@pytest.mark.req("FR-02")
+def test_delete_project() -> None:
+    assert True
+"""
+
+RUST_TEST = """#[cfg(test)]
+mod tests {
+    // req: FR-01
+    #[test]
+    fn creates_project() {}
+}
+"""
+
+TS_TEST = """import { test } from "vitest";
+
+test("[FR-02, T-01] deletes a project", () => {});
+"""
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+
+
+def _requirement(title: str, section: str, scope: str = "core") -> dict[str, Any]:
+    return {
+        "title": title,
+        "section": section,
+        "scope": scope,
+        "verification": ["test"],
+        "status": "specified",
+        "stages": [2],
+        "evidence": [],
+    }
+
+
+class MiniRepo:
+    """A minimal, valid SDD repository that individual tests break on purpose."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def write(self, rel: str, text: str) -> Path:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        return path
+
+    def read(self, rel: str) -> str:
+        return (self.root / rel).read_text(encoding="utf-8")
+
+    def write_json(self, rel: str, data: Any) -> None:
+        self.write(rel, json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+    def write_yaml(self, rel: str, data: Any) -> None:
+        self.write(rel, yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+
+    def load_yaml(self, rel: str) -> Any:
+        return yaml.safe_load(self.read(rel))
+
+    def build(self) -> MiniRepo:
+        digest = _digest(MASTER)
+        self.write("docs/specifications/technical-specification.md", MASTER)
+        self.write_json(
+            "docs/specifications/revision-manifest.json",
+            {
+                "document": "docs/specifications/technical-specification.md",
+                "revision": "mini-1",
+                "commit": "0" * 40,
+                "sha256": digest,
+                "approved": True,
+            },
+        )
+        self.write("docs/specifications/decisions.md", "# Decisions\n\nNone yet.\n")
+        self.write(".specify/memory/constitution.md", "# Constitution\n\nTests first.\n")
+        for name in ("spec", "plan", "tasks", "adr"):
+            self.write(f".specify/templates/{name}-template.md", f"# {name} template\n")
+        self.write(".github/pull_request_template.md", "## Requirements\n\nIDs:\n")
+        self.write("AGENTS.md", "# Agent rules\n\nNever change requirements silently.\n")
+        self.write_yaml(
+            "specs/requirements.yaml",
+            {
+                "schema_version": "bugclone.requirements.v1",
+                "master": {
+                    "path": "docs/specifications/technical-specification.md",
+                    "revision": "mini-1",
+                    "sha256": digest,
+                },
+                "requirements": {
+                    "FR-01": _requirement("Create a project", "4.1"),
+                    "FR-02": _requirement("Delete a project", "4.1"),
+                    "T-01": _requirement("Cross-project access is denied", "14.4"),
+                },
+            },
+        )
+        trace_entry = {"features": ["001-projects"], "code_paths": ["apps/api"], "test_selectors": ["apps/api/tests"]}
+        self.write_yaml(
+            "specs/traceability.yaml",
+            {
+                "schema_version": "bugclone.traceability.v1",
+                "trace": {
+                    "FR-01": {**trace_entry, "acceptance": ["T-01"]},
+                    "FR-02": {**trace_entry, "acceptance": ["T-01"]},
+                    "T-01": dict(trace_entry),
+                },
+            },
+        )
+        self.write("specs/001-projects/spec.md", SPEC_MD)
+        self.write("specs/001-projects/plan.md", PLAN_MD)
+        self.write("specs/001-projects/tasks.md", TASKS_MD)
+        self.write("apps/api/tests/test_projects.py", PY_TEST)
+        self.write("packages/engine-rs/src/lib.rs", RUST_TEST)
+        self.write("apps/web/tests/projects.test.ts", TS_TEST)
+        return self
+
+    def edit_requirements(self, change: Callable[[dict[str, Any]], None]) -> None:
+        data = self.load_yaml("specs/requirements.yaml")
+        change(data)
+        self.write_yaml("specs/requirements.yaml", data)
+
+    def edit_trace(self, change: Callable[[dict[str, Any]], None]) -> None:
+        data = self.load_yaml("specs/traceability.yaml")
+        change(data)
+        self.write_yaml("specs/traceability.yaml", data)
+
+
+@pytest.fixture
+def mini(tmp_path: Path) -> MiniRepo:
+    return MiniRepo(tmp_path / "repo").build()
+
+
+@pytest.fixture
+def speclib(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModuleType]:
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "scripts" / "spec"))
+    module = importlib.import_module("speclib")
+    yield module
+    sys.modules.pop("speclib", None)
+
+
+def _has(messages: list[str], *fragments: str) -> bool:
+    return any(all(fragment in message for fragment in fragments) for message in messages)
+
+
+# ----------------------------------------------------------------------------- real repository
+
+
+@pytest.mark.req("SDD-01", "SDD-02", "SDD-08")
+def test_repository_spec_guard_passes(run_json: RunJson) -> None:
+    code, report = run_json(VALIDATE)
+    assert code == 0, report["errors"]
+    summary = report["summary"]
+    assert summary["master_ids"] == summary["requirements"] == summary["traced"]
+    assert summary["features"] >= 26
+    assert all(info["uncovered_by_tasks"] == [] for info in report["features"].values())
+
+
+@pytest.mark.req("SDD-02", "SDD-08")
+def test_repository_traceability_report_passes(run_json: RunJson) -> None:
+    code, report = run_json(TRACE)
+    assert code == 0, report["errors"]
+    assert report["files_scanned"] > 0
+    assert report["tests_with_ids"] > 0
+    assert set(report["requirements"]) and all("coverage" in v for v in report["requirements"].values())
+
+
+@pytest.mark.req("SDD-04", "SDD-08", "NFR-21")
+def test_repository_contract_drift_passes(run_json: RunJson) -> None:
+    code, report = run_json(DRIFT)
+    assert code == 0, report["errors"]
+    assert report["schema_export"]["ok"] is True
+    assert report["orphan_schemas"] == []
+
+
+# ----------------------------------------------------------------------------- validate.py
+
+
+@pytest.mark.req("SDD-02", "SDD-08")
+def test_mini_repository_is_valid(mini: MiniRepo, run_json: RunJson) -> None:
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 0, report["errors"]
+    assert report["warnings"] == []
+    assert report["summary"]["master_ids"] == 3
+    assert report["summary"]["by_kind"]["FR"] == 2
+    assert report["features"]["001-projects"]["tasks"] == 1
+
+
+@pytest.mark.req("SDD-08")
+def test_missing_master_id_is_reported(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.edit_requirements(lambda d: d["requirements"].pop("FR-02"))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "Master ID FR-02", "is missing")
+
+
+@pytest.mark.req("SDD-08")
+def test_unknown_requirement_id_is_reported(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.edit_requirements(lambda d: d["requirements"].update({"FR-09": _requirement("Invented", "4.1")}))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "FR-09", "not defined or referenced in the Master")
+
+
+@pytest.mark.req("SDD-08")
+def test_duplicate_requirement_key_is_reported(mini: MiniRepo, run_json: RunJson) -> None:
+    text = mini.read("specs/requirements.yaml")
+    duplicate = '  FR-01:\n    title: Duplicate\n    section: "4.1"\n'
+    mini.write("specs/requirements.yaml", text.replace("  FR-02:\n", duplicate + "  FR-02:\n", 1))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "duplicate", "FR-01")
+
+
+@pytest.mark.req("SDD-08")
+def test_duplicate_master_definition_is_reported(mini: MiniRepo, run_json: RunJson) -> None:
+    master = MASTER.replace("| T-01 | Cross-project", "| FR-01 | Again |\n| T-01 | Cross-project")
+    mini.write("docs/specifications/technical-specification.md", master)
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "defines FR-01 twice")
+
+
+@pytest.mark.req("SDD-01", "SDD-09")
+def test_changed_master_requires_rebaseline(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.write("docs/specifications/technical-specification.md", MASTER + "\nA silent edit.\n")
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "digest differs from the revision manifest")
+
+
+@pytest.mark.req("SDD-01")
+def test_unapproved_master_is_a_warning(mini: MiniRepo, run_json: RunJson) -> None:
+    manifest = json.loads(mini.read("docs/specifications/revision-manifest.json"))
+    manifest["approved"] = False
+    mini.write_json("docs/specifications/revision-manifest.json", manifest)
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 0
+    assert _has(report["warnings"], "not approved")
+
+
+@pytest.mark.req("SDD-08", "NFR-28")
+def test_requirement_titles_must_be_english(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.edit_requirements(lambda d: d["requirements"]["FR-01"].update({"title": "Создать проект"}))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "FR-01", "must be English")
+
+
+@pytest.mark.req("SDD-08")
+def test_wrong_section_and_invalid_fields_are_reported(mini: MiniRepo, run_json: RunJson) -> None:
+    def change(data: dict[str, Any]) -> None:
+        data["requirements"]["FR-01"].update({"section": "9.9", "scope": "someday", "verification": ["vibes"]})
+
+    mini.edit_requirements(change)
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "FR-01", "differs from the Master definition")
+    assert _has(report["errors"], "FR-01", "scope must be one of")
+    assert _has(report["errors"], "FR-01", "verification must be")
+
+
+@pytest.mark.req("SDD-08", "SDD-11")
+def test_verified_status_requires_evidence(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.edit_requirements(lambda d: d["requirements"]["FR-01"].update({"status": "verified"}))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "FR-01", "requires immutable evidence")
+
+
+@pytest.mark.req("SDD-02")
+def test_unmapped_requirement_is_reported(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.edit_trace(lambda d: d["trace"].pop("T-01"))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "T-01 has no trace entry")
+
+
+@pytest.mark.req("SDD-02")
+def test_trace_paths_must_stay_in_repository_map(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.edit_trace(lambda d: d["trace"]["FR-01"].update({"code_paths": ["../outside"], "features": ["999-nope"]}))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "FR-01", "outside the repository map")
+    assert _has(report["errors"], "FR-01", "999-nope")
+
+
+@pytest.mark.req("SDD-03")
+def test_orphan_requirement_without_task_is_reported(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.write("specs/001-projects/tasks.md", TASKS_MD.replace("FR-01, FR-02, T-01", "FR-01, T-01"))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "requirement FR-02 has no task")
+    assert report["features"]["001-projects"]["uncovered_by_tasks"] == ["FR-02"]
+
+
+@pytest.mark.req("SDD-03")
+def test_feature_spec_structure_is_enforced(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.write("specs/001-projects/spec.md", SPEC_MD.replace("## Non-goals\n\nBilling.\n\n", ""))
+    (mini.root / "specs/001-projects/plan.md").unlink()
+    mini.write(
+        "specs/001-projects/tasks.md",
+        TASKS_MD.replace("- **Depends on:** none\n", "- **Depends on:** PROJ-07\n").replace("planned", "someday"),
+    )
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "spec.md", "missing section '## Non-goals'")
+    assert _has(report["errors"], "missing plan.md")
+    assert _has(report["errors"], "PROJ-01", "depends on unknown task 'PROJ-07'")
+    assert _has(report["errors"], "PROJ-01", "status must be one of")
+
+
+@pytest.mark.req("SDD-02", "SDD-03")
+def test_spec_and_traceability_must_agree(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.write("specs/001-projects/spec.md", SPEC_MD.replace("requirements: [FR-01, FR-02]", "requirements: [FR-01]"))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "traceability maps FR-02 to this feature but the spec does not list it")
+
+
+@pytest.mark.req("SDD-08")
+def test_unknown_id_in_feature_text_is_reported(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.write("specs/001-projects/plan.md", PLAN_MD + "\nSee also NFR-42.\n")
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "plan.md", "references unknown ID NFR-42")
+
+
+@pytest.mark.req("SDD-06", "SDD-07")
+def test_missing_governance_artifacts_are_reported(mini: MiniRepo, run_json: RunJson) -> None:
+    (mini.root / ".github/pull_request_template.md").unlink()
+    (mini.root / "AGENTS.md").unlink()
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "required SDD artifact missing: .github/pull_request_template.md")
+    assert _has(report["warnings"], "AGENTS.md")
+
+
+# ----------------------------------------------------------------------------- speclib
+
+
+@pytest.mark.req("SDD-08")
+def test_id_ranges_are_expanded(speclib: ModuleType) -> None:
+    en_dash = chr(0x2013)  # the Master writes ranges with an en dash
+    text = f"FR-10{en_dash}12, T-03/11{en_dash}13/18 and NFR-05; not XFR-01 or FR-1"
+    assert speclib.find_ids(text) == [
+        "FR-10",
+        "FR-11",
+        "FR-12",
+        "T-03",
+        "T-11",
+        "T-12",
+        "T-13",
+        "T-18",
+        "NFR-05",
+    ]
+    assert speclib.id_kind("SDD-04") == "SDD"
+    assert speclib.sort_ids(["T-02", "G-01", "FR-10", "FR-02"]) == ["G-01", "FR-02", "FR-10", "T-02"]
+
+
+@pytest.mark.req("SDD-08")
+def test_duplicate_yaml_keys_raise(speclib: ModuleType) -> None:
+    with pytest.raises(speclib.DuplicateKeyError):
+        speclib.load_yaml_text("a: 1\nb: 2\na: 3\n")
+    assert speclib.load_yaml_text("a: 1\nb: [x]\n") == {"a": 1, "b": ["x"]}
+
+
+@pytest.mark.req("SDD-02")
+def test_repository_map_rejects_paths_outside_the_guide(speclib: ModuleType) -> None:
+    assert speclib.in_repo_map("apps/api/tests")
+    assert speclib.in_repo_map("packages/domain")
+    assert not speclib.in_repo_map("apps/apiserver")
+    assert not speclib.in_repo_map("/etc")
+    assert not speclib.in_repo_map("../apps/api")
+
+
+@pytest.mark.req("SDD-01")
+def test_master_parser_counts_real_master(speclib: ModuleType) -> None:
+    index = speclib.parse_master(REPO_ROOT / "docs/specifications/technical-specification.md")
+    manifest = json.loads((REPO_ROOT / "docs/specifications/revision-manifest.json").read_text(encoding="utf-8"))
+    assert index.sha256 == manifest["sha256"]
+    assert len(index.all_ids) == sum(manifest["ids"].values())
+    assert index.duplicate_definitions == []
+
+
+# ----------------------------------------------------------------------------- check_traceability.py
+
+
+@pytest.mark.req("SDD-02", "SDD-05")
+def test_traceability_collects_python_rust_and_typescript(mini: MiniRepo, run_json: RunJson) -> None:
+    code, report = run_json(TRACE, "--root", str(mini.root))
+    assert code == 0, report["errors"]
+    reqs = report["requirements"]
+    assert reqs["FR-01"]["coverage"] == "covered"
+    assert any(node.endswith("::test_create_project") for node in reqs["FR-01"]["tests"])
+    assert any(node.endswith("::creates_project") for node in reqs["FR-01"]["tests"])
+    assert any("projects.test.ts" in node for node in reqs["FR-02"]["tests"])
+    assert reqs["T-01"]["coverage"] == "covered"
+    assert report["files_scanned"] == 3
+
+
+@pytest.mark.req("SDD-08")
+def test_unknown_and_malformed_test_ids_fail(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.write(
+        "apps/api/tests/test_bad.py",
+        'import pytest\n\nIDS = ("FR-01",)\n\n\n'
+        '@pytest.mark.req("FR-77")\ndef test_unknown() -> None: ...\n\n\n'
+        '@pytest.mark.req("FR-1")\ndef test_malformed() -> None: ...\n\n\n'
+        "@pytest.mark.req(*IDS)\ndef test_dynamic() -> None: ...\n",
+    )
+    code, report = run_json(TRACE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "unknown requirement ID FR-77")
+    assert _has(report["errors"], "test_malformed", "malformed requirement ID 'FR-1'")
+    assert _has(report["errors"], "test_dynamic", "not a string literal")
+
+
+@pytest.mark.req("SDD-02")
+def test_tests_outside_declared_selectors_are_flagged(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.write("tests/e2e/test_flow.py", 'import pytest\n\n\n@pytest.mark.req("FR-01")\ndef test_flow() -> None: ...\n')
+    code, report = run_json(TRACE, "--root", str(mini.root))
+    assert code == 0
+    assert _has(report["warnings"], "FR-01", "outside declared test_selectors")
+
+
+@pytest.mark.req("SDD-11")
+def test_release_gate_passes_when_everything_is_covered(mini: MiniRepo, run_json: RunJson) -> None:
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 0, report["release_gaps"]
+    assert report["release_gaps"] == []
+
+
+def _drop_fr02_tests(mini: MiniRepo) -> None:
+    mini.write("apps/api/tests/test_projects.py", PY_TEST.split('@pytest.mark.req("FR-02")')[0])
+    mini.write(
+        "apps/web/tests/projects.test.ts", 'import { test } from "vitest";\n\ntest("[T-01] denied", () => {});\n'
+    )
+
+
+@pytest.mark.req("SDD-02", "SDD-11")
+def test_acceptance_group_tests_cover_their_requirements(mini: MiniRepo, run_json: RunJson) -> None:
+    _drop_fr02_tests(mini)
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 0, report["release_gaps"]
+    assert report["requirements"]["FR-02"]["coverage"] == "covered_via_acceptance"
+    assert report["requirements"]["FR-02"]["via_acceptance"] == ["T-01"]
+
+
+@pytest.mark.req("SDD-11")
+def test_release_gate_fails_on_uncovered_requirement(mini: MiniRepo, run_json: RunJson) -> None:
+    _drop_fr02_tests(mini)
+    mini.edit_trace(lambda d: d["trace"]["FR-02"].update({"acceptance": []}))
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1
+    assert _has(report["release_gaps"], "FR-02: uncovered")
+
+
+@pytest.mark.req("SDD-11")
+def test_release_gate_respects_scope(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.edit_requirements(lambda d: d["requirements"]["FR-02"].update({"scope": "full"}))
+    mini.edit_trace(lambda d: d["trace"]["FR-02"].update({"acceptance": []}))
+    _drop_fr02_tests(mini)
+    core_code, core = run_json(TRACE, "--root", str(mini.root), "--release", "--scope", "core")
+    full_code, full = run_json(TRACE, "--root", str(mini.root), "--release", "--scope", "full")
+    assert core_code == 0, core["release_gaps"]
+    assert full_code == 1
+    assert _has(full["release_gaps"], "FR-02")
+
+
+@pytest.mark.req("SDD-01", "SDD-11")
+def test_release_gate_requires_approved_master(mini: MiniRepo, run_json: RunJson) -> None:
+    manifest = json.loads(mini.read("docs/specifications/revision-manifest.json"))
+    manifest["approved"] = False
+    mini.write_json("docs/specifications/revision-manifest.json", manifest)
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1
+    assert _has(report["release_gaps"], "Master revision is not approved")
+
+
+@pytest.mark.req("SDD-11")
+def test_release_gate_reports_missing_non_test_evidence(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.edit_requirements(lambda d: d["requirements"]["FR-02"].update({"verification": ["review"]}))
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1
+    assert _has(report["release_gaps"], "FR-02: evidence missing")
+
+
+# ----------------------------------------------------------------------------- check_contract_drift.py
+
+
+@pytest.fixture
+def drift_repo(tmp_path: Path) -> Path:
+    root = tmp_path / "drift"
+    shutil.copytree(REPO_ROOT / "schemas", root / "schemas")
+    return root
+
+
+@pytest.mark.req("SDD-04", "NFR-21")
+def test_drift_check_accepts_identical_schemas(drift_repo: Path, run_json: RunJson) -> None:
+    code, report = run_json(DRIFT, "--root", str(drift_repo))
+    assert code == 0, report["errors"]
+    assert report["schema_export"]["ok"] is True
+
+
+@pytest.mark.req("SDD-04", "NFR-21")
+def test_drift_check_detects_edited_schema(drift_repo: Path, run_json: RunJson) -> None:
+    path = drift_repo / "schemas" / "case.v1.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    schema["required"] = ["title"]
+    path.write_text(json.dumps(schema, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    code, report = run_json(DRIFT, "--root", str(drift_repo))
+    assert code == 1
+    assert _has(report["errors"], "schema drift", "case.v1.json")
+
+
+@pytest.mark.req("SDD-04", "NFR-21")
+def test_drift_check_detects_orphan_schema(drift_repo: Path, run_json: RunJson) -> None:
+    (drift_repo / "schemas" / "legacy-thing.v0.json").write_text("{}\n", encoding="utf-8", newline="\n")
+    code, report = run_json(DRIFT, "--root", str(drift_repo), "--skip-export")
+    assert code == 1
+    assert report["orphan_schemas"] == ["legacy-thing.v0.json"]
+
+
+@pytest.mark.req("SDD-04", "FR-21")
+def test_drift_check_validates_example_documents(drift_repo: Path, samples_dir: Path, run_json: RunJson) -> None:
+    examples = drift_repo / "examples" / "demo"
+    examples.mkdir(parents=True)
+    shutil.copy(samples_dir / "valid" / "oracle.yaml", examples / "oracle.yaml")
+    shutil.copy(samples_dir / "valid" / "discovery-spec.yaml", examples / "discovery.yaml")
+    code, report = run_json(DRIFT, "--root", str(drift_repo), "--skip-export")
+    assert code == 0, report["errors"]
+    assert {entry["file"] for entry in report["examples"]} == {
+        "examples/demo/oracle.yaml",
+        "examples/demo/discovery.yaml",
+    }
+
+    (examples / "oracle.yaml").write_text("oracle_id: broken\nexpected: 42\n", encoding="utf-8", newline="\n")
+    code, report = run_json(DRIFT, "--root", str(drift_repo), "--skip-export")
+    assert code == 1
+    assert _has(report["errors"], "examples/demo/oracle.yaml", "domain model")

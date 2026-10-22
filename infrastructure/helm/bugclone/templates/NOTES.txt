@@ -1,0 +1,39 @@
+BugClone {{ .Chart.AppVersion }} has been deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+{{- if .Values.ingress.enabled }}
+
+Web UI:  https://{{ .Values.ingress.host }}/
+API:     https://{{ .Values.ingress.host }}/api/v1
+MCP:     https://{{ .Values.ingress.host }}/mcp
+{{- else }}
+
+No Ingress is configured. For a local check:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "bugclone.fullname" . }}-web {{ .Values.web.port }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "bugclone.fullname" . }}-api {{ .Values.api.port }}
+Remote access must go through TLS (ingress.enabled=true with ingress.tlsSecret).
+{{- end }}
+
+Pod security: label the namespace for the restricted Pod Security Standard:
+  kubectl label namespace {{ .Release.Namespace }} pod-security.kubernetes.io/enforce=restricted
+
+{{- if .Values.worker.enabled }}
+{{- if not .Values.worker.runner.dockerHost }}
+
+WARNING: worker.runner.dockerHost is empty. The worker cannot create sandboxes and every run will
+report BLOCKED (no Docker runner host). Configure a dedicated runner host with TLS:
+  --set worker.runner.dockerHost=tcp://runner-host:2376 --set worker.runner.tlsSecret=<secret>
+and allow it in networkPolicy.externalEgress. Kubernetes-native sandboxes are not supported.
+{{- end }}
+{{- end }}
+
+{{- if and (eq .Values.artifacts.backend "fs") .Values.artifacts.persistence.enabled }}
+
+Artifacts use a shared filesystem volume ({{ join ", " .Values.artifacts.persistence.accessModes }}). API and worker pods on
+different nodes need a ReadWriteMany storage class; otherwise use artifacts.backend=s3.
+{{- end }}
+
+{{- if .Values.postgresql.enabled }}
+
+The bundled PostgreSQL is intended for evaluation. Use a managed PostgreSQL with backups and
+point-in-time recovery for production (docs/operator-guide.md, NFR-19).
+{{- end }}

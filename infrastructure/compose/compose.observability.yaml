@@ -1,0 +1,95 @@
+# BugClone observability overlay: OpenTelemetry Collector, Prometheus and Grafana (FR-44).
+#
+#   GF_ADMIN_PASSWORD=... docker compose \
+#     -f infrastructure/compose/compose.local.yaml -f infrastructure/compose/compose.observability.yaml up -d
+#
+# Telemetry stays on this host: services export OTLP to the collector, which deletes sensitive
+# attributes (infrastructure/compose/otel-collector.yaml) and exposes metrics to Prometheus. Nothing is
+# sent to a remote backend unless an operator adds an exporter (opt-in, Master §13).
+# Prometheus (9090) and Grafana (3000) bind to 127.0.0.1 only.
+
+x-otel-env: &otel-env
+  BUGCLONE_TELEMETRY: local
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+  OTEL_METRIC_EXPORT_INTERVAL: "15000"
+
+services:
+  api:
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: bugclone-api
+    networks: [default, metadata, observability]
+
+  worker:
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: bugclone-worker
+    networks: [default, metadata, observability]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    networks: [observability]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+      - --web.listen-address=:9090
+    volumes:
+      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks: [default, observability]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.4.17
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GF_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:?set GF_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SERVER_HTTP_ADDR: 0.0.0.0
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    volumes:
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [default, observability]
+    depends_on:
+      prometheus:
+        condition: service_started
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+networks:
+  observability:
+    name: bugclone-observability
+    internal: true
+
+volumes:
+  prometheus-data:
+    name: bugclone-prometheus-data
+  grafana-data:
+    name: bugclone-grafana-data

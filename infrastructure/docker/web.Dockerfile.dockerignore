@@ -1,0 +1,47 @@
+# Build context filter for web.Dockerfile (BuildKit reads <Dockerfile>.dockerignore).
+# Keep secrets, VCS data, local state, dependencies and build outputs out of the image context.
+.git
+.github
+.claude
+.bugclone
+.venv
+**/.venv
+**/node_modules
+**/target
+**/.next
+**/dist
+build
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/*.p12
+**/*.bcz
+docs
+specs
+.specify
+tests
+**/tests
+benchmarks/cases
+benchmarks/results
+examples
+
+# The web build only needs the pnpm workspace and the exported API schemas.
+apps/api
+apps/cli
+workers
+adapters
+mcp
+benchmarks
+migrations
+scripts
+infrastructure
+packages/*
+!packages/sdk-typescript
+!packages/browser-runner

@@ -1,0 +1,52 @@
+# BugClone documentation
+
+BugClone is a local-first platform that turns a bug report — screenshots, logs, traces, a
+description and an authorized source revision — into a **verified, minimal, replayable Bug
+Capsule**: an isolated environment, a synthetic dataset, an executable test and an oracle that
+proves the same failure happens again. It can also discover unknown defects in an application you
+own and check whether a proposed fix really removes a reproduced failure.
+
+BugClone never claims a reproduction because a model says so. Verdicts come from an oracle that
+runs in fresh sandboxes with a negative control (see [Concepts](concepts.md#verdicts)).
+
+## Start here
+
+| If you want to… | Read |
+|---|---|
+| Install BugClone and reproduce the demo bug in a few minutes | [Getting started](getting-started.md) ([на русском](ru/quickstart.md)) |
+| Understand cases, runs, oracles, verdicts and capsules | [Concepts](concepts.md) |
+| Use the command line | [CLI reference](cli.md) |
+| Integrate over HTTP or build a client | [REST API](api.md) |
+| Run BugClone for a team, with Temporal, Helm and monitoring | [Operator guide](operator-guide.md) |
+| Know what BugClone protects against, and what it does not | [Security model](security-model.md) |
+| Share or replay a Bug Capsule | [Capsule format](capsule-format.md) |
+| Explore an application without a bug report | [Autonomous discovery](discovery.md) |
+| Measure BugClone on curated cases | [Benchmark](benchmark.md) |
+| Fix a failing installation or run | [Troubleshooting](troubleshooting.md) |
+
+## Three modes, one product
+
+* **Reproduce** — from a report and evidence to a verified case and capsule.
+* **Verify fix** — compare a reproduced case against an authorized patch or revision.
+* **Discover** — explore an authorized test environment under explicit invariants and budgets;
+  confirmed findings flow into the same reproduction engine.
+
+## Interfaces
+
+All interfaces share one REST API (`/api/v1`) and one permission model:
+
+* `bugclone` CLI — stable `--json` output and CI-friendly exit codes ([CLI](cli.md)).
+* Web UI on port 7461 — cases, approvals, evidence, run timeline, discovery lab.
+* Python and TypeScript SDKs — typed clients generated from the OpenAPI contract.
+* MCP server — `bugclone mcp serve --transport stdio` locally, Streamable HTTP at `/mcp` for teams.
+
+## Project documents
+
+* [Master technical specification](specifications/technical-specification.md) (Russian, normative)
+  and the [implementation guide](architecture/implementation-guide.md).
+* [Requirement decisions and contract gaps](specifications/decisions.md).
+* [Architecture decision records](adr/README.md).
+* [Contributing](../CONTRIBUTING.md), [Security policy](../SECURITY.md),
+  [Code of conduct](../CODE_OF_CONDUCT.md), [Changelog](../CHANGELOG.md).
+
+BugClone is licensed under the [Apache License 2.0](../LICENSE).

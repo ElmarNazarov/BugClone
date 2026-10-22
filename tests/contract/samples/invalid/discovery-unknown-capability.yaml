@@ -1,0 +1,4 @@
+version: 1
+project_id: demo-store
+source_ref: authorized-demo-commit
+allowed_capabilities: [ui_actions, shell_commands]
