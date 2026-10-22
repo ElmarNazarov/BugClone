@@ -1,0 +1,19 @@
+# DiscoverySpec v1 example from Master section 21.6.
+version: 1
+mode: autonomous_discovery
+project_id: demo-store
+source_ref: authorized-demo-commit
+profile: compose-pg-chromium
+policy_ref: synthetic-lab-default
+actor_profiles: [buyer, warehouse_operator]
+allowed_capabilities: [ui_actions, rest_contract, store_observation]
+invariants: [allocation-lte-order-v1, shipment-idempotency-v1]
+strategies: [model_based, boundary_values, coverage_guided]
+budget:
+  max_wall_seconds: 1800
+  max_actions: 100
+  max_episodes: 10
+  max_parallel_sessions: 2
+  max_llm_calls: 10
+  max_storage_mib: 256
+seed: 10482

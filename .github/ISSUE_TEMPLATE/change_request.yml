@@ -1,0 +1,54 @@
+name: Change request (requirements, thresholds, contracts)
+description: Propose a change to the Master specification, a threshold, a privacy rule, a licence or a public contract (SDD-09)
+labels: [change-request, spec]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Change control follows Master §20.7. D2 changes (scope, thresholds, privacy, licences,
+        public contracts) need explicit maintainer approval before any implementation. D3 issues
+        (contradictions or impossible requirements) are recorded as blockers with evidence.
+  - type: dropdown
+    id: level
+    attributes:
+      label: Decision level
+      options:
+        - D1 — technical choice inside the requirements
+        - D2 — scope / threshold / privacy / licence / public contract
+        - D3 — contradiction or impossibility (blocker)
+    validations:
+      required: true
+  - type: input
+    id: ids
+    attributes:
+      label: Affected requirement IDs
+      placeholder: NFR-02, FR-25
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: Current text and source
+      description: Quote the Master section (number) and the current requirement.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Proposed change
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and rationale
+      description: Measurements, failing tests, reproduction or external constraints.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: Affected feature specs, contracts, tests, documentation, migrations and users.
+    validations:
+      required: true

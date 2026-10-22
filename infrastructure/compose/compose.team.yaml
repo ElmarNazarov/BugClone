@@ -1,0 +1,164 @@
+# BugClone team overlay: Temporal workflow backend, TLS reverse proxy (Caddy) and OIDC.
+#
+#   docker compose --env-file infrastructure/compose/team.env \
+#     -f infrastructure/compose/compose.local.yaml -f infrastructure/compose/compose.team.yaml up -d
+#
+# Requires Docker Compose >= 2.24 (`!reset`). Copy team.env.example to team.env (git-ignored location
+# outside the repository is recommended) and fill every required value; `docker compose` refuses to
+# start while one is missing.
+#
+# Differences from the local stack:
+# * API, web and MCP publish no host ports; Caddy terminates TLS on 80/443 and routes /api, /mcp and
+#   the web UI. Temporal UI stays on 127.0.0.1:8233 (reach it through an SSH tunnel).
+# * Workflows run on Temporal (`temporal-worker`); Temporal and its database live on an internal
+#   network. `temporalio/auto-setup` is a convenience image for small teams; larger deployments
+#   should use the Helm chart with an operator-managed Temporal cluster (ADR 0003).
+# * Authentication uses OIDC; every secret comes from the environment, never from this file.
+# * The worker still drives a Docker daemon. For shared servers point DOCKER_HOST at a dedicated
+#   runner host over TLS instead of mounting the local socket (docs/operator-guide.md).
+
+x-team-env: &team-env
+  BUGCLONE_DATABASE_URL: postgresql+asyncpg://bugclone:${BUGCLONE_DB_PASSWORD:?set BUGCLONE_DB_PASSWORD}@metadata-db:5432/bugclone
+  BUGCLONE_WORKFLOW_BACKEND: temporal
+  BUGCLONE_TEMPORAL_ADDRESS: temporal:7233
+  BUGCLONE_PUBLIC_URL: https://${BUGCLONE_DOMAIN:?set BUGCLONE_DOMAIN}
+  BUGCLONE_OIDC_ISSUER: ${BUGCLONE_OIDC_ISSUER:?set BUGCLONE_OIDC_ISSUER}
+  BUGCLONE_OIDC_AUDIENCE: ${BUGCLONE_OIDC_AUDIENCE:?set BUGCLONE_OIDC_AUDIENCE}
+  BUGCLONE_OIDC_JWKS_URL: ${BUGCLONE_OIDC_JWKS_URL:?set BUGCLONE_OIDC_JWKS_URL}
+
+services:
+  metadata-db:
+    environment:
+      POSTGRES_PASSWORD: ${BUGCLONE_DB_PASSWORD:?set BUGCLONE_DB_PASSWORD}
+
+  migrate:
+    environment:
+      <<: *team-env
+
+  api:
+    environment:
+      <<: *team-env
+      FORWARDED_ALLOW_IPS: "*"
+    ports: !reset []
+    networks: [default, metadata, temporal]
+    depends_on:
+      temporal:
+        condition: service_healthy
+
+  worker:
+    command: ["python", "-m", "bugclone_orchestrator", "temporal-worker"]
+    environment:
+      <<: *team-env
+    networks: [default, metadata, temporal]
+    depends_on:
+      temporal:
+        condition: service_healthy
+
+  web:
+    environment:
+      BUGCLONE_PUBLIC_URL: https://${BUGCLONE_DOMAIN:?set BUGCLONE_DOMAIN}
+    ports: !reset []
+
+  mcp:
+    profiles: !reset []
+    environment:
+      BUGCLONE_PUBLIC_URL: https://${BUGCLONE_DOMAIN:?set BUGCLONE_DOMAIN}
+      BUGCLONE_MCP_ALLOWED_ORIGINS: https://${BUGCLONE_DOMAIN:?set BUGCLONE_DOMAIN}
+    ports: !reset []
+
+  temporal-db:
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - temporal-db:/var/lib/postgresql/data
+    networks: [temporal]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "temporal"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  temporal:
+    image: temporalio/auto-setup:1.29.7
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD}
+      POSTGRES_SEEDS: temporal-db
+      DEFAULT_NAMESPACE: bugclone
+      DEFAULT_NAMESPACE_RETENTION: 72h
+    networks: [temporal]
+    depends_on:
+      temporal-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "temporal:7233"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  temporal-ui:
+    image: temporalio/ui:2.61.0
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_DEFAULT_NAMESPACE: bugclone
+      TEMPORAL_CORS_ORIGINS: http://127.0.0.1:8233
+    ports:
+      - "127.0.0.1:8233:8080"
+    networks: [default, temporal]
+    depends_on:
+      temporal:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.10.2
+    environment:
+      BUGCLONE_DOMAIN: ${BUGCLONE_DOMAIN:?set BUGCLONE_DOMAIN}
+      BUGCLONE_TLS: ${BUGCLONE_TLS:-internal}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [default]
+    depends_on:
+      api:
+        condition: service_started
+      web:
+        condition: service_started
+      mcp:
+        condition: service_started
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    restart: unless-stopped
+
+networks:
+  temporal:
+    name: bugclone-temporal
+    internal: true
+
+volumes:
+  temporal-db:
+    name: bugclone-temporal-db
+  caddy-data:
+    name: bugclone-caddy-data
+  caddy-config:
+    name: bugclone-caddy-config

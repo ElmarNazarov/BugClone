@@ -1,0 +1,15 @@
+# Grafana dashboard provisioning: loads the JSON dashboards mounted at /var/lib/grafana/dashboards
+# (infrastructure/grafana/dashboards in the repository).
+apiVersion: 1
+
+providers:
+  - name: bugclone
+    orgId: 1
+    folder: BugClone
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

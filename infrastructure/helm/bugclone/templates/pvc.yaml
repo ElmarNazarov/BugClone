@@ -1,0 +1,19 @@
+{{- if and (eq .Values.artifacts.backend "fs") .Values.artifacts.persistence.enabled (not .Values.artifacts.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "bugclone.artifactsClaimName" . }}
+  labels:
+    {{- include "bugclone.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    {{- toYaml .Values.artifacts.persistence.accessModes | nindent 4 }}
+  {{- with .Values.artifacts.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.artifacts.persistence.size }}
+{{- end }}

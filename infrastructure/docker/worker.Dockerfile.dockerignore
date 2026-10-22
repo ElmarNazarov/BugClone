@@ -1,0 +1,33 @@
+# Build context filter for worker.Dockerfile (BuildKit reads <Dockerfile>.dockerignore).
+# Keep secrets, VCS data, local state, dependencies and build outputs out of the image context.
+.git
+.github
+.claude
+.bugclone
+.venv
+**/.venv
+**/node_modules
+**/target
+**/.next
+**/dist
+build
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/*.p12
+**/*.bcz
+docs
+specs
+.specify
+tests
+**/tests
+benchmarks/cases
+benchmarks/results
+examples

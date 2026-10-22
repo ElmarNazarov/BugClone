@@ -1,0 +1,92 @@
+# Alerting rules for BugClone (Master §12.4; FR-44, FR-46, NFR-13, FP-27). Metric names follow the
+# Master metric list with the `bugclone_` prefix (docs/operator-guide.md). Thresholds are starting
+# points for the reference profile; alerts are suggestions to the operator, never auto-remediation.
+
+groups:
+  - name: bugclone-availability
+    rules:
+      - alert: BugCloneTelemetryPipelineDown
+        expr: up{job="otel-collector"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: OpenTelemetry Collector is not reachable
+          description: Prometheus cannot scrape the collector; BugClone metrics are not being received.
+
+      - alert: BugCloneWorkerHeartbeatStale
+        expr: max by (worker_id) (bugclone_worker_heartbeat_age_seconds) > 60
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "BugClone worker {{ $labels.worker_id }} stopped sending heartbeats"
+          description: The worker heartbeat is older than 60 seconds; queued runs may not progress.
+
+      - alert: BugCloneNoWorkerMetrics
+        expr: absent(bugclone_worker_heartbeat_age_seconds)
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: No BugClone worker reports heartbeats
+          description: No worker heartbeat metric was received for 10 minutes.
+
+  - name: bugclone-runs
+    rules:
+      - alert: BugCloneQueueBacklog
+        expr: max(bugclone_queue_depth) > 20
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: BugClone run queue is growing
+          description: "More than 20 runs have been queued for 15 minutes (current: {{ $value }})."
+
+      - alert: BugCloneHighInfraErrorRate
+        expr: |
+          sum(rate(bugclone_runs_total{outcome="INFRA_ERROR"}[30m]))
+            / clamp_min(sum(rate(bugclone_runs_total[30m])), 1e-9) > 0.25
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: Many runs end with INFRA_ERROR
+          description: More than 25% of runs in the last 30 minutes ended with INFRA_ERROR; check sandboxes and images.
+
+      - alert: BugCloneSlowRuns
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(bugclone_run_duration_seconds_bucket[1h]))) > 1800
+        for: 1h
+        labels:
+          severity: info
+        annotations:
+          summary: p95 run duration above the 30 minute budget
+          description: The default run budget is 30 minutes (NFR-07); runs are hitting the limit.
+
+  - name: bugclone-sandboxes
+    rules:
+      - alert: BugCloneCleanupFailures
+        expr: sum(increase(bugclone_cleanup_failures_total[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Sandbox cleanup failed
+          description: At least one sandbox cleanup failed in the last hour; orphaned resources may remain beyond the TTL (TH-14, NFR-13).
+
+      - alert: BugCloneSandboxesWithoutRuns
+        expr: max(bugclone_active_sandboxes) > 0 and sum(increase(bugclone_runs_total[2h])) == 0 and max(bugclone_queue_depth) == 0
+        for: 2h
+        labels:
+          severity: warning
+        annotations:
+          summary: Sandboxes remain while no runs are active
+          description: Sandboxes exist although no run finished or waited for two hours; check the orphan reaper.
+
+      - alert: BugCloneSandboxDenialsSpike
+        expr: sum(increase(bugclone_sandbox_denials_total[15m])) > 20
+        labels:
+          severity: info
+        annotations:
+          summary: Many sandbox launches were denied by policy
+          description: More than 20 launch requests were denied in 15 minutes; review recent AppSpecs for hostile or misconfigured inputs (FR-11, TH-03).

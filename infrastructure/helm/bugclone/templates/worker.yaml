@@ -1,0 +1,95 @@
+{{- if .Values.worker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "bugclone.fullname" . }}-worker
+  labels:
+    {{- include "bugclone.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  replicas: {{ .Values.worker.replicaCount }}
+  strategy:
+    # Workflows are durable; a replaced worker resumes from activity receipts (FR-39, NFR-12).
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "bugclone.selectorLabels" (dict "ctx" . "component" "worker") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "bugclone.labels" . | nindent 8 }}
+        app.kubernetes.io/component: worker
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "bugclone.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 120
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "bugclone.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: worker
+          image: {{ include "bugclone.image" (dict "ctx" . "repository" .Values.worker.image.repository) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - python
+            - -m
+            - bugclone_orchestrator
+            - {{ if eq .Values.config.workflowBackend "temporal" }}temporal-worker{{ else }}worker{{ end }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "bugclone.fullname" . }}-config
+          env:
+            {{- include "bugclone.env" . | nindent 12 }}
+            - name: BUGCLONE_WORKER_CONCURRENCY
+              value: {{ .Values.worker.concurrency | quote }}
+            - name: BUGCLONE_RUNNER_MODE
+              value: {{ .Values.worker.runner.mode | quote }}
+            - name: DOCKER_CONFIG
+              value: /tmp/.docker
+            {{- if .Values.worker.runner.dockerHost }}
+            - name: DOCKER_HOST
+              value: {{ .Values.worker.runner.dockerHost | quote }}
+            {{- end }}
+            {{- if .Values.worker.runner.tlsSecret }}
+            - name: DOCKER_TLS_VERIFY
+              value: "1"
+            - name: DOCKER_CERT_PATH
+              value: /etc/bugclone/docker-tls
+            {{- end }}
+          securityContext:
+            {{- include "bugclone.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "bugclone.homeMounts" . | nindent 12 }}
+            {{- if .Values.worker.runner.tlsSecret }}
+            - name: docker-tls
+              mountPath: /etc/bugclone/docker-tls
+              readOnly: true
+            {{- end }}
+      volumes:
+        {{- include "bugclone.homeVolume" . | nindent 8 }}
+        {{- if .Values.worker.runner.tlsSecret }}
+        - name: docker-tls
+          secret:
+            secretName: {{ .Values.worker.runner.tlsSecret }}
+            defaultMode: 0440
+        {{- end }}
+      {{- with .Values.worker.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

@@ -1,0 +1,41 @@
+name: Feature request
+description: Propose a capability that fits the existing requirements
+labels: [enhancement, triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Features are delivered spec-first (Master §20). If your idea changes scope, thresholds,
+        privacy rules, licences or public contracts, use the **Change request** form instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what blocks you today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: Observable behaviour, interfaces affected (CLI, Web, REST, SDK, MCP) and examples.
+    validations:
+      required: true
+  - type: input
+    id: requirements
+    attributes:
+      label: Related requirement IDs
+      description: IDs from specs/requirements.yaml this feature implements or extends.
+      placeholder: FR-41, BD-20
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How would we verify it? (tests, demo, measurement)
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security and privacy considerations
+      description: Effects on sandboxing, egress, approvals, secrets or retention.

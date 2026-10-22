@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "bugclone.fullname" . }}-config
+  labels:
+    {{- include "bugclone.labels" . | nindent 4 }}
+data:
+  BUGCLONE_PUBLIC_URL: {{ .Values.publicUrl | quote }}
+  BUGCLONE_ARTIFACT_BACKEND: {{ .Values.artifacts.backend | quote }}
+  {{- if eq .Values.artifacts.backend "s3" }}
+  BUGCLONE_S3_ENDPOINT: {{ .Values.artifacts.s3.endpoint | quote }}
+  BUGCLONE_S3_BUCKET: {{ .Values.artifacts.s3.bucket | quote }}
+  BUGCLONE_S3_REGION: {{ .Values.artifacts.s3.region | quote }}
+  {{- end }}
+  BUGCLONE_WORKFLOW_BACKEND: {{ .Values.config.workflowBackend | quote }}
+  {{- if eq .Values.config.workflowBackend "temporal" }}
+  BUGCLONE_TEMPORAL_ADDRESS: {{ required "config.temporalAddress is required when config.workflowBackend=temporal" .Values.config.temporalAddress | quote }}
+  {{- end }}
+  BUGCLONE_TELEMETRY: {{ .Values.config.telemetry | quote }}
+  {{- if .Values.config.otelExporterEndpoint }}
+  OTEL_EXPORTER_OTLP_ENDPOINT: {{ .Values.config.otelExporterEndpoint | quote }}
+  {{- end }}
+  BUGCLONE_LLM_PROVIDER: {{ .Values.config.llm.provider | quote }}
+  BUGCLONE_LLM_BASE_URL: {{ .Values.config.llm.baseUrl | quote }}
+  BUGCLONE_LLM_MODEL: {{ .Values.config.llm.model | quote }}
+  BUGCLONE_LLM_API_KEY_REF: {{ .Values.config.llm.apiKeyRef | quote }}
+  BUGCLONE_OIDC_ISSUER: {{ .Values.config.oidc.issuer | quote }}
+  BUGCLONE_OIDC_AUDIENCE: {{ .Values.config.oidc.audience | quote }}
+  BUGCLONE_OIDC_JWKS_URL: {{ .Values.config.oidc.jwksUrl | quote }}
+  BUGCLONE_RUNNER_IMAGE: {{ .Values.config.runnerImage | quote }}
+  BUGCLONE_BROWSER_IMAGE: {{ .Values.config.browserImage | quote }}

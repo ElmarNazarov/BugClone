@@ -1,0 +1,22 @@
+{
+  "schema_version": "bugclone.evidence-bundle.v1",
+  "created_at": "2026-12-19T10:00:00Z",
+  "recorder": "bugclone-capture",
+  "recorder_version": "0.9.0",
+  "browser": "chromium",
+  "origin_allowlist": ["http://127.0.0.1:8000"],
+  "events": [
+    {"event_id": "e1", "relative_ms": 0, "type": "navigation", "url_pattern": "/ui/orders/{id}"},
+    {"event_id": "e2", "relative_ms": 850, "type": "click", "locator_candidates": ["[data-testid=ship-button]"]},
+    {"event_id": "e3", "relative_ms": 1200, "type": "network", "method": "POST", "status": 200, "url_pattern": "/orders/{id}/ship"}
+  ],
+  "artifacts": [
+    {
+      "name": "order-page.png",
+      "sha256": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
+      "media_type": "image/png",
+      "bytes": 48213
+    }
+  ],
+  "redactions": ["query:token"]
+}

@@ -1,0 +1,88 @@
+# BugClone team-mode reverse proxy (compose.team.yaml).
+#
+# * TLS for every request: BUGCLONE_TLS=internal uses Caddy's local CA (distribute its root
+#   certificate to clients); set BUGCLONE_TLS to an e-mail address to obtain ACME certificates.
+# * Routes: /api/* and /healthz -> api:7460, /mcp* -> mcp:7462, everything else -> web:7461.
+# * Server-Sent Events (/api/v1/runs/{id}/events) and MCP streams are flushed immediately.
+# * /readyz and /metrics are internal and never exposed.
+# * Access logs drop download tokens from query strings and never include credentials.
+{
+	admin off
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+{$BUGCLONE_DOMAIN} {
+	tls {$BUGCLONE_TLS:internal}
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+		-X-Powered-By
+	}
+
+	@internal path /readyz /api/v1/readyz /metrics /api/v1/metrics
+	handle @internal {
+		respond 404
+	}
+
+	# Uploads: one file per request, at most 100 MiB per file (NFR-08) plus multipart overhead.
+	@upload path_regexp ^/api/v1/projects/[^/]+/artifacts$
+	handle @upload {
+		request_body {
+			max_size 110MB
+		}
+		reverse_proxy api:7460
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy api:7460 {
+			flush_interval -1
+		}
+	}
+
+	handle /healthz {
+		reverse_proxy api:7460
+	}
+
+	handle /mcp* {
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy mcp:7462 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy web:7461
+	}
+
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete token
+					delete code
+					delete state
+				}
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+}
