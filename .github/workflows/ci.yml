@@ -38,7 +38,9 @@ jobs:
       - name: Ruff lint
         run: uv run ruff check .
       - name: Ruff format
-        run: uv run ruff format --check .
+        # The Master specification is a frozen, read-only source document; its embedded code blocks
+        # are quoted verbatim and must not be reformatted.
+        run: uv run ruff format --check --extend-exclude docs/specifications/technical-specification.md .
       - name: Type check
         run: uv run mypy packages/domain/src
       - name: Unit and contract tests (no Docker)
