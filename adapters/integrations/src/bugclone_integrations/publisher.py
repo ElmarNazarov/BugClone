@@ -148,7 +148,7 @@ class PullRequestTarget(StrictModel):
     repo: str = Field(pattern=GITHUB_REPO_RE)
     base: str
     head_branch: str
-    draft: bool = True
+    draft: Literal[True] = Field(default=True, description="Fix proposals are always opened as draft pull requests")
 
     @model_validator(mode="after")
     def _check(self) -> PullRequestTarget:
