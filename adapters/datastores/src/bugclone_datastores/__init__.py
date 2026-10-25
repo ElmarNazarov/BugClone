@@ -1,0 +1,1 @@
+"""BugClone datastore adapters."""
