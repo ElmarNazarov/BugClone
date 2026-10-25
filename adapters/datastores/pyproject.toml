@@ -1,0 +1,38 @@
+[project]
+name = "bugclone-datastores"
+version = "0.9.0"
+description = "BugClone datastore adapters: PostgreSQL (core), MySQL 8, SQLite and MongoDB introspection, fixture rendering and reset"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "bugclone-domain",
+  "pydantic>=2.9,<3",
+]
+
+[project.optional-dependencies]
+# Optional host-side drivers for the live helpers in ``bugclone_datastores.live``. The production
+# path runs the rendered scripts inside the sandboxed database container and needs none of them.
+live = [
+  "asyncpg>=0.30",
+  "aiomysql>=0.2",
+  "pymongo>=4.9,<5",
+  "cryptography>=43",
+]
+
+[dependency-groups]
+dev = [
+  "asyncpg>=0.30",
+  "aiomysql>=0.2",
+  "pymongo>=4.9,<5",
+  "cryptography>=43",
+]
+
+[tool.uv.sources]
+bugclone-domain = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugclone_datastores"]
