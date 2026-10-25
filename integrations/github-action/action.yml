@@ -1,0 +1,146 @@
+name: bugclone-verify
+description: >-
+  Verify a BugClone capsule in CI: check the capsule manifest, replay it (or verify a fix) with
+  the pinned BugClone CLI, publish a JUnit report and sanitized JSON summary as a workflow
+  artifact, and expose the verdict and exit code as step outputs.
+author: BugClone
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  capsule:
+    description: Path to the capsule file (.bcz), relative to the workspace or absolute.
+    required: true
+  mode:
+    description: "'replay' (reproduce the captured defect) or 'verify-fix' (check a patched source revision)."
+    required: false
+    default: replay
+  source:
+    description: Approved BugClone source id of the patched revision (required for mode 'verify-fix').
+    required: false
+    default: ""
+  expect:
+    description: >-
+      Outcome that counts as success: 'defect' (the bug reproduces), 'fix' (the bug is gone),
+      'none' (report only; fail only on infrastructure/denial/timeout) or 'auto'
+      (replay -> defect, verify-fix -> fix).
+    required: false
+    default: auto
+  bugclone-version:
+    description: Exact BugClone CLI version installed from the package index (bugclone-cli==VERSION).
+    required: false
+    default: "0.9.0"
+  install-spec:
+    description: Optional exact requirement ('name==version') or local .whl path that replaces bugclone-cli==VERSION.
+    required: false
+    default: ""
+  requirements-file:
+    description: Optional requirements file with hashes; installed with pip --require-hashes (recommended).
+    required: false
+    default: ""
+  python-version:
+    description: Python version used for the CLI.
+    required: false
+    default: "3.12"
+  timeout-minutes:
+    description: Upper bound for the replay / verify-fix command.
+    required: false
+    default: "60"
+  report-dir:
+    description: Directory (relative to the workspace) that receives summary.json, junit.xml and bugclone.log.
+    required: false
+    default: bugclone-report
+  upload-artifact:
+    description: Upload the report directory as a workflow artifact ('true' or 'false').
+    required: false
+    default: "true"
+  artifact-name:
+    description: Name of the uploaded workflow artifact.
+    required: false
+    default: bugclone-report
+  retention-days:
+    description: Retention of the uploaded artifact in days.
+    required: false
+    default: "14"
+  fail-on:
+    description: "'outcome' fails the job when the expectation is not met; 'never' only reports."
+    required: false
+    default: outcome
+
+outputs:
+  verdict:
+    description: BugClone verdict (verify-fix reports the fix verdict), or UNKNOWN.
+    value: ${{ steps.summarize.outputs.verdict }}
+  exit-code:
+    description: BugClone CLI exit code (0, 10, 11, 12, 13, 14 or 15).
+    value: ${{ steps.summarize.outputs.exit-code }}
+  outcome:
+    description: ok, defect_reproduced, passed, inconclusive, infrastructure_error, denied, timeout or unknown.
+    value: ${{ steps.summarize.outputs.outcome }}
+  expectation-met:
+    description: "'true' when the chosen expectation was met."
+    value: ${{ steps.summarize.outputs.expectation-met }}
+  report-path:
+    description: Path of the sanitized summary.json.
+    value: ${{ steps.summarize.outputs.report-path }}
+  junit-path:
+    description: Path of the JUnit XML report.
+    value: ${{ steps.summarize.outputs.junit-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install BugClone CLI
+      id: install
+      shell: bash
+      env:
+        BUGCLONE_VERSION: ${{ inputs.bugclone-version }}
+        BUGCLONE_INSTALL_SPEC: ${{ inputs.install-spec }}
+        BUGCLONE_REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
+      run: python "$GITHUB_ACTION_PATH/scripts/bugclone_action.py" install
+
+    - name: Verify capsule and run BugClone
+      id: run
+      shell: bash
+      env:
+        BUGCLONE_CLI: ${{ steps.install.outputs.cli }}
+        BUGCLONE_CAPSULE: ${{ inputs.capsule }}
+        BUGCLONE_MODE: ${{ inputs.mode }}
+        BUGCLONE_SOURCE: ${{ inputs.source }}
+        BUGCLONE_EXPECT: ${{ inputs.expect }}
+        BUGCLONE_TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
+        BUGCLONE_REPORT_DIR: ${{ inputs.report-dir }}
+      run: python "$GITHUB_ACTION_PATH/scripts/bugclone_action.py" run
+
+    - name: Summarize BugClone result
+      id: summarize
+      if: always()
+      shell: bash
+      env:
+        BUGCLONE_MODE: ${{ inputs.mode }}
+        BUGCLONE_EXPECT: ${{ inputs.expect }}
+        BUGCLONE_REPORT_DIR: ${{ inputs.report-dir }}
+      run: python "$GITHUB_ACTION_PATH/scripts/bugclone_action.py" summarize
+
+    - name: Upload BugClone report
+      if: always() && inputs.upload-artifact == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.report-dir }}
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: warn
+
+    - name: Apply BugClone expectation
+      if: always()
+      shell: bash
+      env:
+        BUGCLONE_REPORT_DIR: ${{ inputs.report-dir }}
+        BUGCLONE_FAIL_ON: ${{ inputs.fail-on }}
+      run: python "$GITHUB_ACTION_PATH/scripts/bugclone_action.py" gate
