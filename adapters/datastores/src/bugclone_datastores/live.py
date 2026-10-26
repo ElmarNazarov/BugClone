@@ -109,7 +109,13 @@ async def execute_postgres_script(conn: Any, script: str) -> None:
         raise ValidationFailedError(
             "script contains psql meta-commands; run it with psql", details={"kind": "invalid_script"}
         )
-    await conn.execute(script)
+    try:
+        await conn.execute(script)
+    except Exception:
+        # A failed multi-statement script leaves its explicit transaction open in the aborted state.
+        if conn.is_in_transaction():
+            await conn.execute("ROLLBACK")
+        raise
 
 
 # ---------------------------------------------------------------------------- MySQL (aiomysql)
