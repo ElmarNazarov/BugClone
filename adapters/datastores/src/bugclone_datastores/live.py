@@ -80,6 +80,8 @@ def split_sql_script(script: str, dialect: Dialect) -> list[str]:
     start = 0
     has_code = False
     for tok in tokens:
+        if tok.kind == "eof":
+            break
         if tok.is_op(";"):
             if has_code:
                 statements.append(script[start : tok.start].strip())
