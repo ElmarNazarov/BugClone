@@ -91,5 +91,7 @@ def test_split_sql_script_respects_strings_and_comments() -> None:
         "-- head; comment\nINSERT INTO t VALUES ('a;b')",
         "/* x; y */ UPDATE t SET v = 'c' WHERE id = 1",
     ]
+    preamble = "SET SESSION sql_mode = IF(@@SESSION.sql_mode = '', 'A', CONCAT(@@SESSION.sql_mode, ',A'));\nSET @x = 1;"
+    assert len(split_sql_script(preamble, Dialect.MYSQL)) == 2
     with pytest.raises(ValidationFailedError):
         split_sql_script("SELECT 'unterminated", Dialect.MYSQL)
