@@ -203,12 +203,11 @@ def mongo_schema_dump(db: Any) -> str:
     return str(json_util.dumps(doc, json_options=json_util.CANONICAL_JSON_OPTIONS))
 
 
-def apply_mongo_reset(client: Any, reset_document: Mapping[str, Any]) -> int:
-    """Apply ``MongoAdapter.reset_document(...)``: drop the database, recreate collections and indexes."""
+def apply_mongo_reset(db: Any, reset_document: Mapping[str, Any]) -> int:
+    """Apply ``MongoAdapter.reset_document(...)`` to ``db``: drop it, recreate collections and indexes."""
     json_util = _json_util()
     plan = json_util.loads(json.dumps(reset_document), json_options=json_util.CANONICAL_JSON_OPTIONS)
-    db = client[plan["database"]]
-    client.drop_database(plan["database"])
+    db.client.drop_database(db.name)
     for coll in plan["collections"]:
         db.command({"create": coll["name"], **coll["options"]})
         if coll["indexes"]:
@@ -216,10 +215,9 @@ def apply_mongo_reset(client: Any, reset_document: Mapping[str, Any]) -> int:
     return len(plan["collections"])
 
 
-def apply_mongo_fixture(client: Any, plan: Mapping[str, Any]) -> int:
-    """Apply ``MongoAdapter.render_fixture_plan(...)`` with ordered insertMany; returns inserted documents."""
+def apply_mongo_fixture(db: Any, plan: Mapping[str, Any]) -> int:
+    """Apply ``MongoAdapter.render_fixture_plan(...)`` to ``db`` with ordered insertMany; returns documents."""
     json_util = _json_util()
-    db = client[plan["database"]]
     inserted = 0
     for step in plan["steps"]:
         documents = json_util.loads(json.dumps(step["documents"]), json_options=json_util.CANONICAL_JSON_OPTIONS)

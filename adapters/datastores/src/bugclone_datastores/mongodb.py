@@ -676,7 +676,7 @@ class MongoAdapter:
                 f"// schema_hash: {plan['schema_hash']}",
                 f"// rows: {plan['rows']}; collections: {plan['collections']}",
                 f"const bugclonePlan = EJSON.parse({_js_string(plan_text)}, {{ relaxed: false }});",
-                "const bugcloneDb = db.getSiblingDB(bugclonePlan.database);",
+                "const bugcloneDb = db;  // the database of the connection (the sandbox)",
                 "for (const step of bugclonePlan.steps) {",
                 "  const target = bugcloneDb.getCollection(step.collection);",
                 "  const result = target.insertMany(step.documents, { ordered: true });",
@@ -792,12 +792,15 @@ class MongoAdapter:
                         )
 
     # ------------------------------------------------------------------ reset
-    def reset_document(self, schema_dump: str | Mapping[str, Any], *, database: str | None = None) -> dict[str, Any]:
-        """Normalize a schema dump (or an introspection document) into the reset plan used by both paths."""
+    def reset_document(self, schema_dump: str | Mapping[str, Any]) -> dict[str, Any]:
+        """Normalize a schema dump (or an introspection document) into the reset plan used by both paths.
+
+        The plan is applied to the database of the connection it runs on; ``database`` only records the
+        source namespace."""
         doc = json.loads(schema_dump) if isinstance(schema_dump, str) else dict(schema_dump)
         if doc.get("format") not in (MONGO_SCHEMA_DUMP_FORMAT, MONGO_INTROSPECTION_FORMAT):
             raise ValidationFailedError("not a BugClone MongoDB schema dump", details={"kind": "schema_mismatch"})
-        target = _check_db(database or self.database)
+        source = doc.get("database")
         plain: list[dict[str, Any]] = []
         views: list[dict[str, Any]] = []
         for coll in sorted(as_list(doc.get("collections")), key=lambda c: c["name"]):
@@ -809,17 +812,21 @@ class MongoAdapter:
             ]
             entry = {"name": coll["name"], "options": options, "indexes": indexes}
             (views if coll.get("type") == "view" else plain).append(entry)
-        return {"format": MONGO_SCHEMA_DUMP_FORMAT, "database": target, "collections": plain + _order_views(views)}
+        return {
+            "format": MONGO_SCHEMA_DUMP_FORMAT,
+            "database": source if isinstance(source, str) else self.database,
+            "collections": plain + _order_views(views),
+        }
 
-    def reset_script(self, schema_dump: str | Mapping[str, Any], *, database: str | None = None) -> str:
+    def reset_script(self, schema_dump: str | Mapping[str, Any]) -> str:
         """mongosh script: drop the sandbox database, recreate collections (validators, options), indexes, views."""
-        plan = self.reset_document(schema_dump, database=database)
+        plan = self.reset_document(schema_dump)
         text = json.dumps(plan, ensure_ascii=False, separators=(",", ":"))
         return "\n".join(
             [
                 "// BugClone database reset (engine: mongodb)",
                 f"const bugcloneSchema = EJSON.parse({_js_string(text)}, {{ relaxed: false }});",
-                "const bugcloneDb = db.getSiblingDB(bugcloneSchema.database);",
+                "const bugcloneDb = db;  // the database of the connection (the sandbox)",
                 "bugcloneDb.dropDatabase();",
                 "for (const c of bugcloneSchema.collections) {",
                 "  bugcloneDb.createCollection(c.name, c.options);",
