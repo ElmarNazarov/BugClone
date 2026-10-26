@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from bugclone_domain.models.dataset import Column, ColumnKind, ColumnType, DatasetSchema, ForeignKey, Table
+from bugclone_domain.models.dataset import Column, ColumnKind, ColumnType, DatasetSchema, Fixture, ForeignKey, Table
 
 DATA = Path(__file__).parent / "data"
 PG_IMAGE = "postgres:16-alpine"
@@ -182,3 +182,38 @@ def wait_ready(probe: Callable[[], bool], timeout: float, container: Container) 
 
 def unique_name(prefix: str = "bctest") -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+# ---------------------------------------------------------------------------- shared fixtures
+def pg_valid_fixture() -> Fixture:
+    """A fixture for tests/data/pg_schema.sql exercising cycles, composite keys and awkward text."""
+    return Fixture(
+        tables={
+            "public.customers": [
+                {"id": 1, "email": "a@example.test", "name": "Ünïcødé 🚀 O'Brien \\", "region": "EU", "credit": "0.10"},
+                {"id": 2, "email": "b@example.test", "name": "B", "region": "US", "referred_by": 1, "vip": True},
+            ],
+            "public.warehouses": [{"region": "EU", "code": "W1", "name": "Main", "manager_id": 10}],
+            "public.employees": [
+                {"id": 10, "warehouse_region": "EU", "warehouse_code": "W1", "manager_id": 11},
+                {"id": 11, "warehouse_region": "EU", "warehouse_code": "W1", "manager_id": None},
+            ],
+            "public.departments": [{"id": 1, "name": "D", "head_team_id": 5}],
+            "public.teams": [{"id": 5, "department_id": 1, "label": "T"}],
+            "public.orders": [
+                {
+                    "id": 3,
+                    "customer_id": 1,
+                    "status": "paid",
+                    "ordered": 2,
+                    "shipped": 1,
+                    "meta": '{"k": [1, "é"]}',
+                    "external_ref": "6F1C2A8E-3B1D-4A8E-9A55-0A7A1C2B3D4E",
+                }
+            ],
+            "public.order_items": [
+                {"order_id": 3, "line_no": 1, "sku": "ABC-1", "quantity": 2, "unit_price": "2.50", "total": "5.00"}
+            ],
+            "public.shipments": [{"id": 4, "order_id": 3, "line_no": 1, "qty": 1, "shipped_on": "2024-02-29"}],
+        }
+    )

@@ -47,7 +47,7 @@ def mysql_container() -> Iterator[Container]:
         MYSQL_IMAGE,
         3306,
         {"MYSQL_ROOT_PASSWORD": PASSWORD},
-        ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_bin"],
+        [],
     )
     try:
 
