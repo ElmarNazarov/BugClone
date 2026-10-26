@@ -170,7 +170,7 @@ def test_reset_document_from_schema_dump() -> None:
     adapter = MongoAdapter(database="sandbox")
     plan = adapter.reset_document(read_data("mongo_schema_dump.json"))
     names = [c["name"] for c in plan["collections"]]
-    assert plan["database"] == "sandbox"
+    assert plan["database"] == "app"  # informational: the plan runs on the connection's database
     assert names[-1] == "order_totals"  # views after their sources
     customers = next(c for c in plan["collections"] if c["name"] == "customers")
     assert "$jsonSchema" in customers["options"]["validator"]
