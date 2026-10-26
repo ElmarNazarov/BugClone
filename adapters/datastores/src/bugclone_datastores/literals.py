@@ -19,6 +19,7 @@ from bugclone_domain.models.dataset import Column, FixtureValue
 _INT_RE = re.compile(r"[+-]?\d+")
 _DECIMAL_RE = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
 _HEX_BYTEA_RE = re.compile(r"\\x(?:[0-9A-Fa-f]{2})*")
+_FRACTION_RE = re.compile(r"\d{2}:\d{2}:\d{2}[.,](\d+)")
 _TRUE_WORDS = frozenset({"true", "t", "yes", "y", "on", "1"})
 _FALSE_WORDS = frozenset({"false", "f", "no", "n", "off", "0"})
 SPECIAL_FLOATS = frozenset({"nan", "infinity", "+infinity", "-infinity", "inf", "+inf", "-inf"})
@@ -127,9 +128,17 @@ def parse_date(value: FixtureValue, ctx: ValueContext) -> date:
         raise ctx.fail("value is not an ISO 8601 date") from exc
 
 
+def _check_fraction(text: str, ctx: ValueContext) -> None:
+    """``fromisoformat`` silently truncates sub-microsecond digits; refuse instead of losing precision."""
+    match = _FRACTION_RE.search(text)
+    if match and len(match.group(1)) > 6 and match.group(1)[6:].strip("0"):
+        raise ctx.fail("fractional seconds beyond microsecond precision", kind="precision_loss")
+
+
 def parse_datetime(value: FixtureValue, ctx: ValueContext) -> datetime:
     if not isinstance(value, str):
         raise ctx.fail("value is not an ISO 8601 timestamp")
+    _check_fraction(value, ctx)
     try:
         return datetime.fromisoformat(value.strip())
     except ValueError as exc:
@@ -139,6 +148,7 @@ def parse_datetime(value: FixtureValue, ctx: ValueContext) -> datetime:
 def parse_time(value: FixtureValue, ctx: ValueContext) -> time:
     if not isinstance(value, str):
         raise ctx.fail("value is not an ISO 8601 time")
+    _check_fraction(value, ctx)
     try:
         return time.fromisoformat(value.strip())
     except ValueError as exc:
