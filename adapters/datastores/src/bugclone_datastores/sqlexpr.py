@@ -43,6 +43,7 @@ class Token:
         return self.kind == "op" and self.value in ops
 
 
+_MYSQL_VARIABLE_RE = re.compile(r"@@?(?:[A-Za-z0-9_$.]+|`(?:[^`]|``)*`|'(?:[^'\\]|\\.|'')*')")
 _OPERATORS: tuple[str, ...] = (
     "!~~*",
     "<=>",
@@ -231,6 +232,14 @@ def tokenize(text: str, dialect: Dialect) -> list[Token]:
                 body, i = _read_backslash_string(text, m.end(), "'", mysql=True)
                 tokens.append(Token("string", body, start, i))
                 continue
+        if mysql and ch == "@":
+            # user / system variables: @v, @@SESSION.sql_mode, @`quoted`, @'quoted'
+            m = _MYSQL_VARIABLE_RE.match(text, i)
+            if m is None:
+                raise SqlParseError("malformed variable reference")
+            i = m.end()
+            tokens.append(Token("variable", m.group(0), start, i))
+            continue
         if ch.isdigit() or (ch == "." and i + 1 < n and text[i + 1].isdigit()):
             m = _NUMBER_RE.match(text, i)
             if m is None:  # pragma: no cover - guarded by the condition above
