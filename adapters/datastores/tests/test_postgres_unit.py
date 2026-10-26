@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from ds_testkit import load_json
+from ds_testkit import load_json, pg_valid_fixture
 
 from bugclone_datastores.errors import FixtureValueError, IntrospectionFormatError, UnsupportedConstraintError
 from bugclone_datastores.graph import dependency_groups
@@ -19,39 +19,6 @@ RECORDED_HASH = "sha256:9196afffbdeb6f0acaf2e6d7a1ce34e5942076f844403ed556eaa2b7
 @pytest.fixture(scope="module")
 def pg_schema() -> DatasetSchema:
     return PostgresAdapter().schema_from_introspection([{"bugclone_introspection": load_json("pg_introspection.json")}])
-
-
-def valid_fixture() -> Fixture:
-    return Fixture(
-        tables={
-            "public.customers": [
-                {"id": 1, "email": "a@example.test", "name": "Ünïcødé 🚀 O'Brien \\", "region": "EU", "credit": "0.10"},
-                {"id": 2, "email": "b@example.test", "name": "B", "region": "US", "referred_by": 1, "vip": True},
-            ],
-            "public.warehouses": [{"region": "EU", "code": "W1", "name": "Main", "manager_id": 10}],
-            "public.employees": [
-                {"id": 10, "warehouse_region": "EU", "warehouse_code": "W1", "manager_id": 11},
-                {"id": 11, "warehouse_region": "EU", "warehouse_code": "W1", "manager_id": None},
-            ],
-            "public.departments": [{"id": 1, "name": "D", "head_team_id": 5}],
-            "public.teams": [{"id": 5, "department_id": 1, "label": "T"}],
-            "public.orders": [
-                {
-                    "id": 3,
-                    "customer_id": 1,
-                    "status": "paid",
-                    "ordered": 2,
-                    "shipped": 1,
-                    "meta": '{"k": [1, "é"]}',
-                    "external_ref": "6F1C2A8E-3B1D-4A8E-9A55-0A7A1C2B3D4E",
-                }
-            ],
-            "public.order_items": [
-                {"order_id": 3, "line_no": 1, "sku": "ABC-1", "quantity": 2, "unit_price": "2.50", "total": "5.00"}
-            ],
-            "public.shipments": [{"id": 4, "order_id": 3, "line_no": 1, "qty": 1, "shipped_on": "2024-02-29"}],
-        }
-    )
 
 
 @pytest.mark.req("FR-27")
@@ -152,7 +119,7 @@ def test_foreign_introspection_documents_are_rejected() -> None:
 
 @pytest.mark.req("FR-28", "FR-32", "NFR-16")
 def test_render_fixture_script(pg_schema: DatasetSchema) -> None:
-    script = PostgresAdapter().render_fixture(pg_schema, valid_fixture(), dependency_groups(pg_schema))
+    script = PostgresAdapter().render_fixture(pg_schema, pg_valid_fixture(), dependency_groups(pg_schema))
     assert script.startswith("-- BugClone fixture load script (engine: postgresql)")
     assert f"-- schema_hash: {RECORDED_HASH}" in script
     assert "SET standard_conforming_strings = on;" in script
@@ -165,7 +132,7 @@ def test_render_fixture_script(pg_schema: DatasetSchema) -> None:
     assert '"total"' not in script  # generated column skipped
     assert 'UPDATE "public"."departments" SET "head_team_id" = 5 WHERE "id" = 1;' in script
     assert "setval" in script and "pg_sequence" in script
-    assert script == PostgresAdapter().render_fixture(pg_schema, valid_fixture(), dependency_groups(pg_schema))
+    assert script == PostgresAdapter().render_fixture(pg_schema, pg_valid_fixture(), dependency_groups(pg_schema))
 
 
 @pytest.mark.req("FR-32", "T-07")
