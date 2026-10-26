@@ -142,6 +142,8 @@ async def execute_mysql_script(conn: Any, script: str) -> int:
                 await cur.execute(statement)
         except Exception:
             await conn.rollback()
+            # a failure inside a foreign_key_checks = 0 section must not leak that setting to the caller
+            await cur.execute("SET SESSION foreign_key_checks = 1")
             raise
     return len(statements)
 
