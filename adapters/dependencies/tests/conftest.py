@@ -49,6 +49,7 @@ class Container:
     name: str
     image: str
     ports: dict[int, int] = field(default_factory=dict)
+    env: dict[str, str] = field(default_factory=dict)
 
     def host_port(self, container_port: int) -> int:
         if container_port not in self.ports:
@@ -56,8 +57,8 @@ class Container:
             self.ports[container_port] = int(out[0].rsplit(":", 1)[1])
         return self.ports[container_port]
 
-    def logs(self) -> str:
-        res = _docker("logs", "--tail", "50", self.name, check=False)
+    def logs(self, tail: int = 200) -> str:
+        res = _docker("logs", "--tail", str(tail), self.name, check=False)
         return res.stdout + res.stderr
 
     def exec(self, *argv: str, timeout: float = 60) -> subprocess.CompletedProcess[str]:
@@ -118,7 +119,7 @@ class DockerLab:
         self._containers.append(name)
         _docker(*argv, timeout=300)
         ports = {c: h for c, h in (fixed_ports or {}).items()}
-        return Container(name=name, image=image, ports=ports)
+        return Container(name=name, image=image, ports=ports, env=dict(env or {}))
 
     def start(self, container: Container) -> None:
         _docker("start", container.name)
@@ -182,13 +183,21 @@ def redis_container(docker_lab: DockerLab) -> Container:
 @pytest.fixture(scope="session")
 def rabbitmq_container(docker_lab: DockerLab) -> Container:
     require_image("rabbitmq:4.0-alpine")
-    c = docker_lab.run("rabbitmq:4.0-alpine", what="rabbitmq", publish=[5672])
-    wait_until(
-        lambda: c.exec("rabbitmq-diagnostics", "-q", "check_port_connectivity", timeout=30).returncode == 0,
-        timeout_s=120,
-        interval_s=2,
-        what="rabbitmq",
-    )
+    # The built-in guest user only works over loopback inside the container; use a synthetic test user.
+    env = {"RABBITMQ_DEFAULT_USER": "bctest", "RABBITMQ_DEFAULT_PASS": uuid.uuid4().hex}
+    c = docker_lab.run("rabbitmq:4.0-alpine", what="rabbitmq", publish=[5672], env=env)
+    # Do not exec rabbitmq CLI tools before the node has booted: they would create the Erlang cookie
+    # first and the broker then refuses to start. Watch the log and the published port instead.
+    port = c.host_port(5672)
+
+    def booted() -> bool:
+        if "Server startup complete" not in c.logs():
+            return False
+        with socket.create_connection(("127.0.0.1", port), timeout=2) as s:
+            s.sendall(b"AMQP\x00\x00\x09\x01")
+            return len(s.recv(8)) > 0
+
+    wait_until(booted, timeout_s=120, interval_s=1, what="rabbitmq")
     return c
 
 
@@ -228,3 +237,16 @@ def kafka_container(docker_lab: DockerLab) -> Container:
 
 def docker_json(*args: str) -> object:
     return json.loads(_docker(*args).stdout)
+
+
+@pytest.fixture(scope="session")
+def amqp_url(rabbitmq_container: Container) -> str:
+    env = rabbitmq_container.env
+    user, password = env["RABBITMQ_DEFAULT_USER"], env["RABBITMQ_DEFAULT_PASS"]
+    return f"amqp://{user}:{password}@127.0.0.1:{rabbitmq_container.host_port(5672)}/"
+
+
+@pytest.fixture(scope="session")
+def kafka_bootstrap(kafka_container: Container) -> str:
+    port = next(iter(kafka_container.ports.values()))
+    return f"127.0.0.1:{port}"
