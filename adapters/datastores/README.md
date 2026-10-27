@@ -15,9 +15,9 @@ Engines: PostgreSQL (tested on 16), MySQL 8 (tested on 8.4), SQLite (≥ 3.38, s
 ```python
 from bugclone_datastores import get_datastore_adapter, list_datastore_adapters
 
-adapter = get_datastore_adapter("postgresql")      # aliases: postgres, pg, mysql8, sqlite3, mongo
-sql = adapter.introspection_query()                 # one read-only statement / mongosh script
-schema = adapter.schema_from_introspection(rows)   # -> DatasetSchema
+adapter = get_datastore_adapter("postgresql")  # aliases: postgres, pg, mysql8, sqlite3, mongo
+sql = adapter.introspection_query()  # one read-only statement / mongosh script
+schema = adapter.schema_from_introspection(rows)  # -> DatasetSchema
 script = adapter.render_fixture(schema, fixture, load_order)  # load_order = engine SCC groups
 ```
 
