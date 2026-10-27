@@ -1,0 +1,1356 @@
+{
+ "checks": [
+  {
+   "clause": "(`region` in (_latin1\\'EU\\',_latin1\\'US\\',_latin1\\'AP\\'))",
+   "enforced": "YES",
+   "name": "customers_region_chk",
+   "table": "customers"
+  },
+  {
+   "clause": "(`credit` >= 0)",
+   "enforced": "YES",
+   "name": "customers_credit_chk",
+   "table": "customers"
+  },
+  {
+   "clause": "(upper(`code`) = `code`)",
+   "enforced": "YES",
+   "name": "warehouses_code_upper",
+   "table": "warehouses"
+  },
+  {
+   "clause": "(`ordered` > 0)",
+   "enforced": "YES",
+   "name": "orders_ordered_chk",
+   "table": "orders"
+  },
+  {
+   "clause": "(`shipped` <= `ordered`)",
+   "enforced": "YES",
+   "name": "orders_shipped_chk",
+   "table": "orders"
+  },
+  {
+   "clause": "(`quantity` between 1 and 1000)",
+   "enforced": "YES",
+   "name": "order_items_qty_chk",
+   "table": "order_items"
+  },
+  {
+   "clause": "regexp_like(`sku`,_latin1\\'^[A-Z]{3}-[0-9]+$\\',_latin1\\'c\\')",
+   "enforced": "YES",
+   "name": "order_items_sku_chk",
+   "table": "order_items"
+  },
+  {
+   "clause": "(`carrier` in (_latin1\\'dhl\\',_latin1\\'ups\\'))",
+   "enforced": "YES",
+   "name": "shipments_carrier_chk",
+   "table": "shipments"
+  }
+ ],
+ "columns": [
+  {
+   "char_length": null,
+   "column_type": "bigint",
+   "data_type": "bigint",
+   "default": null,
+   "extra": "auto_increment",
+   "generation_expression": "",
+   "name": "id",
+   "nullable": "NO",
+   "position": 1,
+   "precision": 19,
+   "scale": 0,
+   "table": "customers"
+  },
+  {
+   "char_length": 190,
+   "column_type": "varchar(190)",
+   "data_type": "varchar",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "email",
+   "nullable": "NO",
+   "position": 2,
+   "precision": null,
+   "scale": null,
+   "table": "customers"
+  },
+  {
+   "char_length": 100,
+   "column_type": "varchar(100)",
+   "data_type": "varchar",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "name",
+   "nullable": "NO",
+   "position": 3,
+   "precision": null,
+   "scale": null,
+   "table": "customers"
+  },
+  {
+   "char_length": 2,
+   "column_type": "char(2)",
+   "data_type": "char",
+   "default": "EU",
+   "extra": "",
+   "generation_expression": "",
+   "name": "region",
+   "nullable": "NO",
+   "position": 4,
+   "precision": null,
+   "scale": null,
+   "table": "customers"
+  },
+  {
+   "char_length": null,
+   "column_type": "decimal(12,2)",
+   "data_type": "decimal",
+   "default": "0.00",
+   "extra": "",
+   "generation_expression": "",
+   "name": "credit",
+   "nullable": "NO",
+   "position": 5,
+   "precision": 12,
+   "scale": 2,
+   "table": "customers"
+  },
+  {
+   "char_length": null,
+   "column_type": "tinyint(1)",
+   "data_type": "tinyint",
+   "default": "0",
+   "extra": "",
+   "generation_expression": "",
+   "name": "vip",
+   "nullable": "NO",
+   "position": 6,
+   "precision": 3,
+   "scale": 0,
+   "table": "customers"
+  },
+  {
+   "char_length": null,
+   "column_type": "datetime(6)",
+   "data_type": "datetime",
+   "default": "CURRENT_TIMESTAMP(6)",
+   "extra": "DEFAULT_GENERATED",
+   "generation_expression": "",
+   "name": "created_at",
+   "nullable": "NO",
+   "position": 7,
+   "precision": null,
+   "scale": null,
+   "table": "customers"
+  },
+  {
+   "char_length": null,
+   "column_type": "bigint",
+   "data_type": "bigint",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "referred_by",
+   "nullable": "YES",
+   "position": 8,
+   "precision": 19,
+   "scale": 0,
+   "table": "customers"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "id",
+   "nullable": "NO",
+   "position": 1,
+   "precision": 10,
+   "scale": 0,
+   "table": "departments"
+  },
+  {
+   "char_length": 100,
+   "column_type": "varchar(100)",
+   "data_type": "varchar",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "name",
+   "nullable": "NO",
+   "position": 2,
+   "precision": null,
+   "scale": null,
+   "table": "departments"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "head_team_id",
+   "nullable": "YES",
+   "position": 3,
+   "precision": 10,
+   "scale": 0,
+   "table": "departments"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "order_id",
+   "nullable": "NO",
+   "position": 1,
+   "precision": 10,
+   "scale": 0,
+   "table": "order_items"
+  },
+  {
+   "char_length": null,
+   "column_type": "smallint",
+   "data_type": "smallint",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "line_no",
+   "nullable": "NO",
+   "position": 2,
+   "precision": 5,
+   "scale": 0,
+   "table": "order_items"
+  },
+  {
+   "char_length": 32,
+   "column_type": "varchar(32)",
+   "data_type": "varchar",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "sku",
+   "nullable": "NO",
+   "position": 3,
+   "precision": null,
+   "scale": null,
+   "table": "order_items"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "quantity",
+   "nullable": "NO",
+   "position": 4,
+   "precision": 10,
+   "scale": 0,
+   "table": "order_items"
+  },
+  {
+   "char_length": null,
+   "column_type": "decimal(10,2)",
+   "data_type": "decimal",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "unit_price",
+   "nullable": "NO",
+   "position": 5,
+   "precision": 10,
+   "scale": 2,
+   "table": "order_items"
+  },
+  {
+   "char_length": null,
+   "column_type": "decimal(12,2)",
+   "data_type": "decimal",
+   "default": null,
+   "extra": "STORED GENERATED",
+   "generation_expression": "(`quantity` * `unit_price`)",
+   "name": "total",
+   "nullable": "YES",
+   "position": 6,
+   "precision": 12,
+   "scale": 2,
+   "table": "order_items"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "auto_increment",
+   "generation_expression": "",
+   "name": "id",
+   "nullable": "NO",
+   "position": 1,
+   "precision": 10,
+   "scale": 0,
+   "table": "orders"
+  },
+  {
+   "char_length": null,
+   "column_type": "bigint",
+   "data_type": "bigint",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "customer_id",
+   "nullable": "NO",
+   "position": 2,
+   "precision": 19,
+   "scale": 0,
+   "table": "orders"
+  },
+  {
+   "char_length": 9,
+   "column_type": "enum('new','paid','shipped','cancelled')",
+   "data_type": "enum",
+   "default": "new",
+   "extra": "",
+   "generation_expression": "",
+   "name": "status",
+   "nullable": "NO",
+   "position": 3,
+   "precision": null,
+   "scale": null,
+   "table": "orders"
+  },
+  {
+   "char_length": 2,
+   "column_type": "char(2)",
+   "data_type": "char",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "warehouse_region",
+   "nullable": "YES",
+   "position": 4,
+   "precision": null,
+   "scale": null,
+   "table": "orders"
+  },
+  {
+   "char_length": 10,
+   "column_type": "varchar(10)",
+   "data_type": "varchar",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "warehouse_code",
+   "nullable": "YES",
+   "position": 5,
+   "precision": null,
+   "scale": null,
+   "table": "orders"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "ordered",
+   "nullable": "NO",
+   "position": 6,
+   "precision": 10,
+   "scale": 0,
+   "table": "orders"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": "0",
+   "extra": "",
+   "generation_expression": "",
+   "name": "shipped",
+   "nullable": "NO",
+   "position": 7,
+   "precision": 10,
+   "scale": 0,
+   "table": "orders"
+  },
+  {
+   "char_length": 65535,
+   "column_type": "text",
+   "data_type": "text",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "note",
+   "nullable": "YES",
+   "position": 8,
+   "precision": null,
+   "scale": null,
+   "table": "orders"
+  },
+  {
+   "char_length": null,
+   "column_type": "json",
+   "data_type": "json",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "meta",
+   "nullable": "YES",
+   "position": 9,
+   "precision": null,
+   "scale": null,
+   "table": "orders"
+  },
+  {
+   "char_length": null,
+   "column_type": "timestamp",
+   "data_type": "timestamp",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "placed_at",
+   "nullable": "YES",
+   "position": 10,
+   "precision": null,
+   "scale": null,
+   "table": "orders"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "id",
+   "nullable": "NO",
+   "position": 1,
+   "precision": 10,
+   "scale": 0,
+   "table": "ping"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "pong_id",
+   "nullable": "NO",
+   "position": 2,
+   "precision": 10,
+   "scale": 0,
+   "table": "ping"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "id",
+   "nullable": "NO",
+   "position": 1,
+   "precision": 10,
+   "scale": 0,
+   "table": "pong"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "ping_id",
+   "nullable": "NO",
+   "position": 2,
+   "precision": 10,
+   "scale": 0,
+   "table": "pong"
+  },
+  {
+   "char_length": null,
+   "column_type": "bigint",
+   "data_type": "bigint",
+   "default": null,
+   "extra": "auto_increment",
+   "generation_expression": "",
+   "name": "id",
+   "nullable": "NO",
+   "position": 1,
+   "precision": 19,
+   "scale": 0,
+   "table": "shipments"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "order_id",
+   "nullable": "NO",
+   "position": 2,
+   "precision": 10,
+   "scale": 0,
+   "table": "shipments"
+  },
+  {
+   "char_length": null,
+   "column_type": "smallint",
+   "data_type": "smallint",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "line_no",
+   "nullable": "NO",
+   "position": 3,
+   "precision": 5,
+   "scale": 0,
+   "table": "shipments"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "qty",
+   "nullable": "NO",
+   "position": 4,
+   "precision": 10,
+   "scale": 0,
+   "table": "shipments"
+  },
+  {
+   "char_length": 10,
+   "column_type": "varchar(10)",
+   "data_type": "varchar",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "carrier",
+   "nullable": "YES",
+   "position": 5,
+   "precision": null,
+   "scale": null,
+   "table": "shipments"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "id",
+   "nullable": "NO",
+   "position": 1,
+   "precision": 10,
+   "scale": 0,
+   "table": "teams"
+  },
+  {
+   "char_length": null,
+   "column_type": "int",
+   "data_type": "int",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "department_id",
+   "nullable": "NO",
+   "position": 2,
+   "precision": 10,
+   "scale": 0,
+   "table": "teams"
+  },
+  {
+   "char_length": 100,
+   "column_type": "varchar(100)",
+   "data_type": "varchar",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "label",
+   "nullable": "NO",
+   "position": 3,
+   "precision": null,
+   "scale": null,
+   "table": "teams"
+  },
+  {
+   "char_length": 2,
+   "column_type": "char(2)",
+   "data_type": "char",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "region",
+   "nullable": "NO",
+   "position": 1,
+   "precision": null,
+   "scale": null,
+   "table": "warehouses"
+  },
+  {
+   "char_length": 10,
+   "column_type": "varchar(10)",
+   "data_type": "varchar",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "code",
+   "nullable": "NO",
+   "position": 2,
+   "precision": null,
+   "scale": null,
+   "table": "warehouses"
+  },
+  {
+   "char_length": 200,
+   "column_type": "varchar(200)",
+   "data_type": "varchar",
+   "default": null,
+   "extra": "",
+   "generation_expression": "",
+   "name": "name",
+   "nullable": "NO",
+   "position": 3,
+   "precision": null,
+   "scale": null,
+   "table": "warehouses"
+  }
+ ],
+ "constraints": [
+  {
+   "enforced": "YES",
+   "name": "customers_email_uq",
+   "table": "customers",
+   "type": "UNIQUE"
+  },
+  {
+   "enforced": "YES",
+   "name": "PRIMARY",
+   "table": "customers",
+   "type": "PRIMARY KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "customers_referred_fk",
+   "table": "customers",
+   "type": "FOREIGN KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "customers_credit_chk",
+   "table": "customers",
+   "type": "CHECK"
+  },
+  {
+   "enforced": "YES",
+   "name": "customers_region_chk",
+   "table": "customers",
+   "type": "CHECK"
+  },
+  {
+   "enforced": "YES",
+   "name": "PRIMARY",
+   "table": "departments",
+   "type": "PRIMARY KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "departments_head_team_fk",
+   "table": "departments",
+   "type": "FOREIGN KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "PRIMARY",
+   "table": "order_items",
+   "type": "PRIMARY KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "order_items_order_fk",
+   "table": "order_items",
+   "type": "FOREIGN KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "order_items_qty_chk",
+   "table": "order_items",
+   "type": "CHECK"
+  },
+  {
+   "enforced": "YES",
+   "name": "order_items_sku_chk",
+   "table": "order_items",
+   "type": "CHECK"
+  },
+  {
+   "enforced": "YES",
+   "name": "PRIMARY",
+   "table": "orders",
+   "type": "PRIMARY KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "orders_customer_fk",
+   "table": "orders",
+   "type": "FOREIGN KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "orders_wh_fk",
+   "table": "orders",
+   "type": "FOREIGN KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "orders_ordered_chk",
+   "table": "orders",
+   "type": "CHECK"
+  },
+  {
+   "enforced": "YES",
+   "name": "orders_shipped_chk",
+   "table": "orders",
+   "type": "CHECK"
+  },
+  {
+   "enforced": "YES",
+   "name": "PRIMARY",
+   "table": "ping",
+   "type": "PRIMARY KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "ping_pong_fk",
+   "table": "ping",
+   "type": "FOREIGN KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "PRIMARY",
+   "table": "pong",
+   "type": "PRIMARY KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "pong_ping_fk",
+   "table": "pong",
+   "type": "FOREIGN KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "PRIMARY",
+   "table": "shipments",
+   "type": "PRIMARY KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "shipments_item_fk",
+   "table": "shipments",
+   "type": "FOREIGN KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "shipments_carrier_chk",
+   "table": "shipments",
+   "type": "CHECK"
+  },
+  {
+   "enforced": "YES",
+   "name": "PRIMARY",
+   "table": "teams",
+   "type": "PRIMARY KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "teams_department_fk",
+   "table": "teams",
+   "type": "FOREIGN KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "PRIMARY",
+   "table": "warehouses",
+   "type": "PRIMARY KEY"
+  },
+  {
+   "enforced": "YES",
+   "name": "warehouses_code_upper",
+   "table": "warehouses",
+   "type": "CHECK"
+  }
+ ],
+ "database": "app",
+ "format": "bugclone.mysql-introspection.v1",
+ "indexes": [
+  {
+   "column": "id",
+   "expression": null,
+   "name": "PRIMARY",
+   "non_unique": 0,
+   "seq": 1,
+   "sub_part": null,
+   "table": "customers"
+  },
+  {
+   "column": "email",
+   "expression": null,
+   "name": "customers_email_uq",
+   "non_unique": 0,
+   "seq": 1,
+   "sub_part": null,
+   "table": "customers"
+  },
+  {
+   "column": "referred_by",
+   "expression": null,
+   "name": "customers_referred_fk",
+   "non_unique": 1,
+   "seq": 1,
+   "sub_part": null,
+   "table": "customers"
+  },
+  {
+   "column": "region",
+   "expression": null,
+   "name": "PRIMARY",
+   "non_unique": 0,
+   "seq": 1,
+   "sub_part": null,
+   "table": "warehouses"
+  },
+  {
+   "column": "code",
+   "expression": null,
+   "name": "PRIMARY",
+   "non_unique": 0,
+   "seq": 2,
+   "sub_part": null,
+   "table": "warehouses"
+  },
+  {
+   "column": "id",
+   "expression": null,
+   "name": "PRIMARY",
+   "non_unique": 0,
+   "seq": 1,
+   "sub_part": null,
+   "table": "orders"
+  },
+  {
+   "column": "customer_id",
+   "expression": null,
+   "name": "orders_customer_fk",
+   "non_unique": 1,
+   "seq": 1,
+   "sub_part": null,
+   "table": "orders"
+  },
+  {
+   "column": "warehouse_region",
+   "expression": null,
+   "name": "orders_wh_fk",
+   "non_unique": 1,
+   "seq": 1,
+   "sub_part": null,
+   "table": "orders"
+  },
+  {
+   "column": "warehouse_code",
+   "expression": null,
+   "name": "orders_wh_fk",
+   "non_unique": 1,
+   "seq": 2,
+   "sub_part": null,
+   "table": "orders"
+  },
+  {
+   "column": "order_id",
+   "expression": null,
+   "name": "PRIMARY",
+   "non_unique": 0,
+   "seq": 1,
+   "sub_part": null,
+   "table": "order_items"
+  },
+  {
+   "column": "line_no",
+   "expression": null,
+   "name": "PRIMARY",
+   "non_unique": 0,
+   "seq": 2,
+   "sub_part": null,
+   "table": "order_items"
+  },
+  {
+   "column": "id",
+   "expression": null,
+   "name": "PRIMARY",
+   "non_unique": 0,
+   "seq": 1,
+   "sub_part": null,
+   "table": "shipments"
+  },
+  {
+   "column": "order_id",
+   "expression": null,
+   "name": "shipments_item_fk",
+   "non_unique": 1,
+   "seq": 1,
+   "sub_part": null,
+   "table": "shipments"
+  },
+  {
+   "column": "line_no",
+   "expression": null,
+   "name": "shipments_item_fk",
+   "non_unique": 1,
+   "seq": 2,
+   "sub_part": null,
+   "table": "shipments"
+  },
+  {
+   "column": "id",
+   "expression": null,
+   "name": "PRIMARY",
+   "non_unique": 0,
+   "seq": 1,
+   "sub_part": null,
+   "table": "teams"
+  },
+  {
+   "column": "department_id",
+   "expression": null,
+   "name": "teams_department_fk",
+   "non_unique": 1,
+   "seq": 1,
+   "sub_part": null,
+   "table": "teams"
+  },
+  {
+   "column": "id",
+   "expression": null,
+   "name": "PRIMARY",
+   "non_unique": 0,
+   "seq": 1,
+   "sub_part": null,
+   "table": "departments"
+  },
+  {
+   "column": "head_team_id",
+   "expression": null,
+   "name": "departments_head_team_fk",
+   "non_unique": 1,
+   "seq": 1,
+   "sub_part": null,
+   "table": "departments"
+  },
+  {
+   "column": "id",
+   "expression": null,
+   "name": "PRIMARY",
+   "non_unique": 0,
+   "seq": 1,
+   "sub_part": null,
+   "table": "pong"
+  },
+  {
+   "column": "ping_id",
+   "expression": null,
+   "name": "pong_ping_fk",
+   "non_unique": 1,
+   "seq": 1,
+   "sub_part": null,
+   "table": "pong"
+  },
+  {
+   "column": "id",
+   "expression": null,
+   "name": "PRIMARY",
+   "non_unique": 0,
+   "seq": 1,
+   "sub_part": null,
+   "table": "ping"
+  },
+  {
+   "column": "pong_id",
+   "expression": null,
+   "name": "ping_pong_fk",
+   "non_unique": 1,
+   "seq": 1,
+   "sub_part": null,
+   "table": "ping"
+  }
+ ],
+ "key_columns": [
+  {
+   "column": "email",
+   "constraint": "customers_email_uq",
+   "position": 1,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "customers"
+  },
+  {
+   "column": "id",
+   "constraint": "PRIMARY",
+   "position": 1,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "customers"
+  },
+  {
+   "column": "referred_by",
+   "constraint": "customers_referred_fk",
+   "position": 1,
+   "ref_column": "id",
+   "ref_schema": "app",
+   "ref_table": "customers",
+   "table": "customers"
+  },
+  {
+   "column": "id",
+   "constraint": "PRIMARY",
+   "position": 1,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "departments"
+  },
+  {
+   "column": "head_team_id",
+   "constraint": "departments_head_team_fk",
+   "position": 1,
+   "ref_column": "id",
+   "ref_schema": "app",
+   "ref_table": "teams",
+   "table": "departments"
+  },
+  {
+   "column": "order_id",
+   "constraint": "PRIMARY",
+   "position": 1,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "order_items"
+  },
+  {
+   "column": "line_no",
+   "constraint": "PRIMARY",
+   "position": 2,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "order_items"
+  },
+  {
+   "column": "order_id",
+   "constraint": "order_items_order_fk",
+   "position": 1,
+   "ref_column": "id",
+   "ref_schema": "app",
+   "ref_table": "orders",
+   "table": "order_items"
+  },
+  {
+   "column": "id",
+   "constraint": "PRIMARY",
+   "position": 1,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "orders"
+  },
+  {
+   "column": "customer_id",
+   "constraint": "orders_customer_fk",
+   "position": 1,
+   "ref_column": "id",
+   "ref_schema": "app",
+   "ref_table": "customers",
+   "table": "orders"
+  },
+  {
+   "column": "warehouse_region",
+   "constraint": "orders_wh_fk",
+   "position": 1,
+   "ref_column": "region",
+   "ref_schema": "app",
+   "ref_table": "warehouses",
+   "table": "orders"
+  },
+  {
+   "column": "warehouse_code",
+   "constraint": "orders_wh_fk",
+   "position": 2,
+   "ref_column": "code",
+   "ref_schema": "app",
+   "ref_table": "warehouses",
+   "table": "orders"
+  },
+  {
+   "column": "id",
+   "constraint": "PRIMARY",
+   "position": 1,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "ping"
+  },
+  {
+   "column": "pong_id",
+   "constraint": "ping_pong_fk",
+   "position": 1,
+   "ref_column": "id",
+   "ref_schema": "app",
+   "ref_table": "pong",
+   "table": "ping"
+  },
+  {
+   "column": "id",
+   "constraint": "PRIMARY",
+   "position": 1,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "pong"
+  },
+  {
+   "column": "ping_id",
+   "constraint": "pong_ping_fk",
+   "position": 1,
+   "ref_column": "id",
+   "ref_schema": "app",
+   "ref_table": "ping",
+   "table": "pong"
+  },
+  {
+   "column": "id",
+   "constraint": "PRIMARY",
+   "position": 1,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "shipments"
+  },
+  {
+   "column": "order_id",
+   "constraint": "shipments_item_fk",
+   "position": 1,
+   "ref_column": "order_id",
+   "ref_schema": "app",
+   "ref_table": "order_items",
+   "table": "shipments"
+  },
+  {
+   "column": "line_no",
+   "constraint": "shipments_item_fk",
+   "position": 2,
+   "ref_column": "line_no",
+   "ref_schema": "app",
+   "ref_table": "order_items",
+   "table": "shipments"
+  },
+  {
+   "column": "id",
+   "constraint": "PRIMARY",
+   "position": 1,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "teams"
+  },
+  {
+   "column": "department_id",
+   "constraint": "teams_department_fk",
+   "position": 1,
+   "ref_column": "id",
+   "ref_schema": "app",
+   "ref_table": "departments",
+   "table": "teams"
+  },
+  {
+   "column": "region",
+   "constraint": "PRIMARY",
+   "position": 1,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "warehouses"
+  },
+  {
+   "column": "code",
+   "constraint": "PRIMARY",
+   "position": 2,
+   "ref_column": null,
+   "ref_schema": null,
+   "ref_table": null,
+   "table": "warehouses"
+  }
+ ],
+ "referential": [
+  {
+   "delete_rule": "NO ACTION",
+   "match_option": "NONE",
+   "name": "customers_referred_fk",
+   "table": "customers",
+   "update_rule": "NO ACTION"
+  },
+  {
+   "delete_rule": "NO ACTION",
+   "match_option": "NONE",
+   "name": "departments_head_team_fk",
+   "table": "departments",
+   "update_rule": "NO ACTION"
+  },
+  {
+   "delete_rule": "CASCADE",
+   "match_option": "NONE",
+   "name": "orders_customer_fk",
+   "table": "orders",
+   "update_rule": "NO ACTION"
+  },
+  {
+   "delete_rule": "NO ACTION",
+   "match_option": "NONE",
+   "name": "orders_wh_fk",
+   "table": "orders",
+   "update_rule": "NO ACTION"
+  },
+  {
+   "delete_rule": "NO ACTION",
+   "match_option": "NONE",
+   "name": "order_items_order_fk",
+   "table": "order_items",
+   "update_rule": "NO ACTION"
+  },
+  {
+   "delete_rule": "NO ACTION",
+   "match_option": "NONE",
+   "name": "ping_pong_fk",
+   "table": "ping",
+   "update_rule": "NO ACTION"
+  },
+  {
+   "delete_rule": "NO ACTION",
+   "match_option": "NONE",
+   "name": "pong_ping_fk",
+   "table": "pong",
+   "update_rule": "NO ACTION"
+  },
+  {
+   "delete_rule": "NO ACTION",
+   "match_option": "NONE",
+   "name": "shipments_item_fk",
+   "table": "shipments",
+   "update_rule": "NO ACTION"
+  },
+  {
+   "delete_rule": "NO ACTION",
+   "match_option": "NONE",
+   "name": "teams_department_fk",
+   "table": "teams",
+   "update_rule": "NO ACTION"
+  }
+ ],
+ "server_version": "8.4.13",
+ "tables": [
+  {
+   "create_options": "",
+   "engine": "InnoDB",
+   "name": "customers",
+   "rows": 0,
+   "type": "BASE TABLE"
+  },
+  {
+   "create_options": "",
+   "engine": "InnoDB",
+   "name": "departments",
+   "rows": 0,
+   "type": "BASE TABLE"
+  },
+  {
+   "create_options": "",
+   "engine": "InnoDB",
+   "name": "order_items",
+   "rows": 0,
+   "type": "BASE TABLE"
+  },
+  {
+   "create_options": "",
+   "engine": "InnoDB",
+   "name": "orders",
+   "rows": 0,
+   "type": "BASE TABLE"
+  },
+  {
+   "create_options": "",
+   "engine": "InnoDB",
+   "name": "ping",
+   "rows": 0,
+   "type": "BASE TABLE"
+  },
+  {
+   "create_options": "",
+   "engine": "InnoDB",
+   "name": "pong",
+   "rows": 0,
+   "type": "BASE TABLE"
+  },
+  {
+   "create_options": "",
+   "engine": "InnoDB",
+   "name": "shipments",
+   "rows": 0,
+   "type": "BASE TABLE"
+  },
+  {
+   "create_options": "",
+   "engine": "InnoDB",
+   "name": "teams",
+   "rows": 0,
+   "type": "BASE TABLE"
+  },
+  {
+   "create_options": "",
+   "engine": "InnoDB",
+   "name": "warehouses",
+   "rows": 0,
+   "type": "BASE TABLE"
+  }
+ ],
+ "triggers": [
+  {
+   "event": "UPDATE",
+   "name": "orders_touch",
+   "table": "orders",
+   "timing": "BEFORE"
+  }
+ ]
+}
