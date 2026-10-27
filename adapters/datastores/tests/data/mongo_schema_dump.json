@@ -1,0 +1,243 @@
+{
+ "format": "bugclone.mongo-schema-dump.v1",
+ "database": "app",
+ "collections": [
+  {
+   "name": "customers",
+   "type": "collection",
+   "options": {
+    "validator": {
+     "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+       "email",
+       "name",
+       "region"
+      ],
+      "properties": {
+       "email": {
+        "bsonType": "string",
+        "maxLength": {
+         "$numberInt": "200"
+        },
+        "pattern": "^[^@]+@[^@]+$"
+       },
+       "name": {
+        "bsonType": "string",
+        "minLength": {
+         "$numberInt": "1"
+        }
+       },
+       "region": {
+        "enum": [
+         "EU",
+         "US",
+         "AP"
+        ]
+       },
+       "credit": {
+        "bsonType": "decimal",
+        "minimum": {
+         "$numberDecimal": "0"
+        }
+       },
+       "tier": {
+        "bsonType": "int",
+        "minimum": {
+         "$numberInt": "1"
+        },
+        "maximum": {
+         "$numberInt": "5"
+        },
+        "exclusiveMaximum": true
+       },
+       "nickname": {
+        "bsonType": [
+         "string",
+         "null"
+        ]
+       },
+       "profile": {
+        "bsonType": "object",
+        "properties": {
+         "x": {
+          "bsonType": "int"
+         }
+        }
+       }
+      }
+     }
+    },
+    "validationAction": "error"
+   },
+   "indexes": [
+    {
+     "v": {
+      "$numberInt": "2"
+     },
+     "key": {
+      "_id": {
+       "$numberInt": "1"
+      }
+     },
+     "name": "_id_"
+    },
+    {
+     "v": {
+      "$numberInt": "2"
+     },
+     "key": {
+      "email": {
+       "$numberInt": "1"
+      }
+     },
+     "name": "email_uq",
+     "unique": true
+    },
+    {
+     "v": {
+      "$numberInt": "2"
+     },
+     "key": {
+      "nickname": {
+       "$numberInt": "1"
+      }
+     },
+     "name": "nickname_partial_uq",
+     "unique": true,
+     "partialFilterExpression": {
+      "nickname": {
+       "$type": "string"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "products",
+   "type": "collection",
+   "options": {
+    "validator": {
+     "qty": {
+      "$gte": {
+       "$numberInt": "0"
+      }
+     },
+     "sku": {
+      "$regex": "^[A-Z]{3}-"
+     },
+     "$expr": {
+      "$lte": [
+       "$qty",
+       {
+        "$numberInt": "1000"
+       }
+      ]
+     }
+    }
+   },
+   "indexes": [
+    {
+     "v": {
+      "$numberInt": "2"
+     },
+     "key": {
+      "_id": {
+       "$numberInt": "1"
+      }
+     },
+     "name": "_id_"
+    }
+   ]
+  },
+  {
+   "name": "orders",
+   "type": "collection",
+   "options": {},
+   "indexes": [
+    {
+     "v": {
+      "$numberInt": "2"
+     },
+     "key": {
+      "_id": {
+       "$numberInt": "1"
+      }
+     },
+     "name": "_id_"
+    },
+    {
+     "v": {
+      "$numberInt": "2"
+     },
+     "key": {
+      "customer_id": {
+       "$numberInt": "1"
+      },
+      "number": {
+       "$numberInt": "1"
+      }
+     },
+     "name": "customer_number_uq",
+     "unique": true
+    }
+   ]
+  },
+  {
+   "name": "warehouses",
+   "type": "collection",
+   "options": {},
+   "indexes": [
+    {
+     "v": {
+      "$numberInt": "2"
+     },
+     "key": {
+      "_id": {
+       "$numberInt": "1"
+      }
+     },
+     "name": "_id_"
+    }
+   ]
+  },
+  {
+   "name": "employees",
+   "type": "collection",
+   "options": {},
+   "indexes": [
+    {
+     "v": {
+      "$numberInt": "2"
+     },
+     "key": {
+      "_id": {
+       "$numberInt": "1"
+      }
+     },
+     "name": "_id_"
+    }
+   ]
+  },
+  {
+   "name": "order_totals",
+   "type": "view",
+   "options": {
+    "viewOn": "orders",
+    "pipeline": [
+     {
+      "$group": {
+       "_id": "$customer_id",
+       "n": {
+        "$sum": {
+         "$numberInt": "1"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "indexes": []
+  }
+ ]
+}
