@@ -21,7 +21,15 @@ RESERVED_PORTS = {7460, 7461, 7462}
 
 
 def _docker(*args: str, timeout: float = 120.0, check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout, check=check)
+    return subprocess.run(
+        ["docker", *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        check=check,
+    )
 
 
 def docker_available() -> bool:
@@ -97,6 +105,7 @@ class DockerLab:
         network: str | None = None,
         alias: str | None = None,
         args: list[str] | None = None,
+        entrypoint: str | None = None,
         create_only: bool = False,
     ) -> Container:
         name = self.name(what)
@@ -114,6 +123,8 @@ class DockerLab:
             argv += ["--network", network]
             if alias:
                 argv += ["--network-alias", alias]
+        if entrypoint:
+            argv += ["--entrypoint", entrypoint]
         argv.append(image)
         argv += args or []
         self._containers.append(name)
