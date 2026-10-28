@@ -1,0 +1,7 @@
+**
+!packages/domain/pyproject.toml
+!packages/domain/src/**
+!adapters/dependencies/pyproject.toml
+!adapters/dependencies/src/**
+**/__pycache__
+**/*.pyc
