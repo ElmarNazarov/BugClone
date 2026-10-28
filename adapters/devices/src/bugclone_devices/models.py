@@ -255,6 +255,7 @@ def report(
     level: SupportLevel,
     detail: str,
     remediation: str | None = None,
+    *,
     version: str | None = None,
 ) -> CapabilityReport:
     return CapabilityReport(component=component, level=level, detail=detail, remediation=remediation, version=version)
