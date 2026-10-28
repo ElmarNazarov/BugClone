@@ -175,6 +175,7 @@ def evaluate_events(plan: EventPlan, record: EventRunRecord, spec: EventOracleSp
     explained: set[int] = set()
     counts: dict[str, int] = {}
 
+    candidates_by_step: dict[str, list[ObservedEvent]] = {}
     for exp in spec.expectations:
         step = steps.get(exp.step_id)
         if step is None or step.action != "expect":
@@ -184,8 +185,15 @@ def evaluate_events(plan: EventPlan, record: EventRunRecord, spec: EventOracleSp
         subset = exp.payload_subset
         hits = [e for e in candidates if subset is None or subset_match(e.payload, subset)]
         explained.update(e.seq for e in hits)
-        hits = _distinct(hits)
-        expect_hits[exp.step_id] = hits
+        candidates_by_step[exp.step_id] = candidates
+        expect_hits[exp.step_id] = _distinct(hits)
+
+    for exp in spec.expectations:
+        subset = exp.payload_subset
+        hits = expect_hits[exp.step_id]
+        # Deliveries on the same channel/key/token that no expectation explains: a payload mismatch
+        # rather than a plain non-delivery.
+        candidates = [e for e in candidates_by_step[exp.step_id] if e.seq not in explained]
         n = len(hits)
         counts[exp.step_id] = n
         ok_count = n >= exp.min_count and (exp.max_count is None or n <= exp.max_count)
