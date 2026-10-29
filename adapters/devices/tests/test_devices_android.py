@@ -250,7 +250,7 @@ async def test_failed_assertion_stops_the_run_and_reports_typed_error(tmp_path: 
     await adapter.stop(session)
 
 
-@pytest.mark.req("FP-18", "TH-01")
+@pytest.mark.req("FP-18", "TH-06")
 def test_ui_dump_parsing_selectors_and_xml_hardening() -> None:
     nodes = parse_ui_dump(UI_XML)
     assert [n.depth for n in nodes] == [0, 1, 1, 1]
