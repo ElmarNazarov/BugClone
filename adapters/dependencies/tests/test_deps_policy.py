@@ -23,7 +23,7 @@ CANARY = "bcx_canary_" + "7f3a9c"
 CARD = "4111 1111 1111 1111"  # published test PAN (Luhn-valid)
 
 
-@pytest.mark.req("TH-06", "T-14")
+@pytest.mark.req("TH-05", "T-10")
 def test_sanitizer_redacts_secrets_and_reports_counts_only() -> None:
     report = SanitizeReport()
     body = {
@@ -45,7 +45,7 @@ def test_sanitizer_redacts_secrets_and_reports_counts_only() -> None:
     assert sanitize_text("AKIAABCDEFGHIJKLMNOP", report).startswith("[REDACTED:")
 
 
-@pytest.mark.req("TH-06")
+@pytest.mark.req("TH-05", "TH-13")
 def test_header_allowlist_query_redaction_and_strip() -> None:
     report = SanitizeReport()
     headers = sanitize_headers(
@@ -59,7 +59,7 @@ def test_header_allowlist_query_redaction_and_strip() -> None:
     assert stripped == {"b": {"d": 1}, "f": "ok"}
 
 
-@pytest.mark.req("TH-04", "TH-08", "T-13")
+@pytest.mark.req("TH-04", "TH-08", "T-06")
 def test_egress_allowlist_and_metadata_denial() -> None:
     assert check_upstream("http://127.0.0.1:8080/api", ["127.0.0.1:8080"]) == "http://127.0.0.1:8080"
     assert check_upstream("https://api.sandbox.example/v1", ["*.sandbox.example"], resolve=False).startswith(

@@ -64,7 +64,7 @@ def race_attempt(threshold: float):  # type: ignore[no-untyped-def]
     return attempt
 
 
-@pytest.mark.req("FP-15", "FT-11")
+@pytest.mark.req("FP-15", "FT-11", "T-14")
 async def test_flaky_experiment_reports_counts_interval_and_never_strict_verified() -> None:
     cfg = FlakyLabConfig(attempts=12, base_seed=3, max_jitter_ms=5, concurrency=4)
     result = await run_flaky_experiment(
@@ -159,7 +159,7 @@ async def test_stop_after_infra_errors_and_injected_strict_verifier() -> None:
     assert ok.strict_verdict == Verdict.VERIFIED_REPRODUCTION.value
 
 
-@pytest.mark.req("FP-15", "FT-11")
+@pytest.mark.req("FP-15", "FT-11", "T-14")
 def test_default_strict_verdict_mapping() -> None:
     def o(x: OracleOutcome) -> AttemptOutcome:
         return AttemptOutcome(outcome=x)
