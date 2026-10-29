@@ -50,7 +50,7 @@ addopts = "--import-mode=importlib -ra --strict-markers"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["packages", "apps", "workers", "adapters", "mcp", "benchmarks/runner", "tests"]
-norecursedirs = ["node_modules", ".venv", "target", ".next", "examples", ".claude", "dist", "build"]
+norecursedirs = ["node_modules", ".venv", "target", ".next", "examples", ".claude", "dist", "build", ".hypothesis", ".git"]
 markers = [
   "req(*ids): links a test to stable requirement IDs (FR/NFR/T/FP/FT/BD/DT/SDD/TH) for traceability",
   "integration: needs PostgreSQL or other services (run with just test-integration)",
@@ -65,7 +65,7 @@ filterwarnings = ["ignore::DeprecationWarning:temporalio.*"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["examples/**/node_modules", "**/.next", "**/target"]
+extend-exclude = ["examples/**/node_modules", "**/.next", "**/target", "docs/specifications/technical-specification.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
