@@ -75,7 +75,7 @@ def test_action_and_selector_validation() -> None:
     assert DeviceSelector(text="secret value", css="#x").describe() == "text+css"
 
 
-@pytest.mark.req("TH-01")
+@pytest.mark.req("TH-09", "TH-13")
 async def test_subprocess_runner_timeouts_truncation_and_env_scrubbing(tmp_path: Path) -> None:
     runner = SubprocessRunner(
         base_env={"PATH": "", "SYSTEMROOT": "C:\\Windows", "AWS_SECRET_ACCESS_KEY": "x", "KEEP": "1"}
@@ -103,7 +103,7 @@ async def test_subprocess_runner_timeouts_truncation_and_env_scrubbing(tmp_path:
     assert proc.returncode is not None
 
 
-@pytest.mark.req("TH-01")
+@pytest.mark.req("TH-01", "TH-13")
 def test_env_scrubbing_and_batch_wrapper_rules() -> None:
     env = scrubbed_env({"ANDROID_AVD_HOME": "/x"}, base={"GITHUB_TOKEN": "t", "NPM_TOKEN": "n", "HOME": "/h"})
     assert env == {"HOME": "/h", "ANDROID_AVD_HOME": "/x"}
