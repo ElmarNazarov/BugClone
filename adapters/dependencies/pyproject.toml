@@ -1,0 +1,30 @@
+[project]
+name = "bugclone-dependencies"
+version = "0.9.0"
+description = "BugClone dependency adapters: HTTP virtualization, fault proxy, Redis, RabbitMQ, Kafka, WebSocket/event oracle, flaky lab"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "bugclone-domain",
+  "pydantic>=2.9,<3",
+  "h11>=0.16,<0.17",
+  "httpx>=0.28,<1",
+  "redis>=5.2,<7",
+  "aio-pika>=9.5,<10",
+  "aiokafka>=0.12,<0.14",
+  "websockets>=14,<16",
+]
+
+[project.scripts]
+bugclone-http-stub = "bugclone_dependencies.http_stub:main"
+bugclone-fault-proxy = "bugclone_dependencies.fault_proxy:main"
+
+[tool.uv.sources]
+bugclone-domain = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugclone_dependencies"]

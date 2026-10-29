@@ -1,0 +1,21 @@
+[project]
+name = "bugclone-devices"
+version = "0.9.0"
+description = "BugClone device adapters: Android emulator, iOS simulator and Electron runtimes with honest host preflight"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "bugclone-domain",
+  "pydantic>=2.9,<3",
+  "defusedxml>=0.7,<1",
+]
+
+[tool.uv.sources]
+bugclone-domain = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugclone_devices"]
