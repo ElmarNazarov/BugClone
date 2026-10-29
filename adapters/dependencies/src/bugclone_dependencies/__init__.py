@@ -1,0 +1,1 @@
+"""BugClone dependency adapters."""
