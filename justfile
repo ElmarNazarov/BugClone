@@ -11,6 +11,9 @@ setup:
     uv sync --all-packages
     pnpm install
 
+# Console-script launchers (.exe) can be blocked by Windows Application Control, so recipes call
+# `python -m <module>` instead (ADR 0010).
+
 # Lint, format check, type check, schema drift and spec checks.
 check: lint typecheck spec-check spec-contract-check
 
@@ -19,7 +22,7 @@ lint:
     uv run ruff format --check .
 
 typecheck:
-    uv run mypy packages/domain/src packages/oracle/src
+    uv run python -m mypy packages/domain/src packages/oracle/src packages/engine-bridge/src
 
 fmt:
     uv run ruff format .
@@ -27,31 +30,31 @@ fmt:
 
 # Fast tests without Docker, PostgreSQL or browsers.
 test-unit:
-    uv run pytest -q -m "not integration and not docker and not e2e and not slow"
+    uv run python -m pytest -q -m "not integration and not docker and not e2e and not slow"
     uv run python scripts/dev/run_rust_tests.py
     uv run python scripts/dev/run_js_tests.py
 
 test-contract:
-    uv run pytest -q tests/contract
-    uv run bugclone-export-schemas --out schemas --check
+    uv run python -m pytest -q tests/contract
+    uv run python -m bugclone_domain.schemas --out schemas --check
 
 test-integration:
-    uv run pytest -q -m "integration or docker"
+    uv run python -m pytest -q -m "integration or docker"
 
 test-e2e:
-    uv run pytest -q -m e2e
+    uv run python -m pytest -q -m e2e
 
 test-security:
-    uv run pytest -q -m security
+    uv run python -m pytest -q -m security
 
 test-reliability:
-    uv run pytest -q -m reliability
+    uv run python -m pytest -q -m reliability
 
 test-all:
-    uv run pytest -q
+    uv run python -m pytest -q
 
 coverage:
-    uv run pytest -q --cov --cov-report=term-missing -m "not docker and not e2e"
+    uv run python -m pytest -q --cov --cov-report=term-missing -m "not docker and not e2e"
 
 build-engine:
     uv run python scripts/dev/build_engine.py
@@ -82,10 +85,10 @@ release-dry-run:
 
 # Local single-user stack.
 up *ARGS:
-    uv run bugclone up {{ARGS}}
+    uv run python -m bugclone_cli up {{ARGS}}
 
 down:
-    uv run bugclone down
+    uv run python -m bugclone_cli down
 
 demo:
     uv run python scripts/demo/run_demo.py
