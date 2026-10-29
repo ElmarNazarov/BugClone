@@ -29,6 +29,9 @@ test-results/
 *.bcz.tmp
 benchmarks/results/tmp/
 
+# Test tool state
+.hypothesis/
+
 # Tooling worktrees and editors
 .claude/worktrees/
 .idea/
