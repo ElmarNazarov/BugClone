@@ -6,6 +6,9 @@ requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
   "bugclone-domain",
+  "bugclone-artifacts",
+  "bugclone-privacy",
+  "bugclone-media",
   "pydantic>=2.9,<3",
   "pydantic-settings>=2.7,<3",
   "fastapi>=0.115,<1",
@@ -26,6 +29,9 @@ bugclone-api = "bugclone_api.__main__:main"
 
 [tool.uv.sources]
 bugclone-domain = { workspace = true }
+bugclone-artifacts = { workspace = true }
+bugclone-privacy = { workspace = true }
+bugclone-media = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.25"]
