@@ -78,6 +78,9 @@ class ArtifactRole(StrEnum):
     REPORT = "report"
     CAPSULE = "capsule"
     OTHER = "other"
+    # Added in 0.9 (wave 2): capture-extension DOM snapshots and recorded request summaries.
+    DOM_SNAPSHOT = "dom_snapshot"
+    NETWORK_LOG = "network_log"
 
 
 class ExportGate(StrEnum):
@@ -105,6 +108,9 @@ class FindingKind(StrEnum):
     SENSITIVE_OVERLAP = "sensitive_overlap"
     HIGH_ENTROPY = "high_entropy"
     PERSON_NAME = "person_name"
+    # Added in 0.9 (wave 2): financial account numbers (IBAN, bank account) and government identifiers.
+    BANK_ACCOUNT = "bank_account"
+    NATIONAL_ID = "national_id"
 
 
 # ---------------------------------------------------------------- projects / sources / cases
@@ -308,6 +314,11 @@ class ApprovalType(StrEnum):
     APPROVE_INVARIANT = "APPROVE_INVARIANT"
     INSTALL_ADAPTER = "INSTALL_ADAPTER"
     CREATE_PULL_REQUEST = "CREATE_PULL_REQUEST"
+    # Integration approvals (§19.4, FP-21): check runs / commit statuses, chat messages and downloads of
+    # tracker attachments are separate effects, so they get their own typed approvals.
+    PUBLISH_CHECK_RUN = "PUBLISH_CHECK_RUN"
+    PUBLISH_CHAT = "PUBLISH_CHAT"
+    FETCH_ATTACHMENT = "FETCH_ATTACHMENT"
 
 
 class ApprovalStatus(StrEnum):
