@@ -57,7 +57,7 @@ coverage:
     uv run python -m pytest -q --cov --cov-report=term-missing -m "not docker and not e2e"
 
 build-engine:
-    uv run python scripts/dev/build_engine.py
+    uv run python -m bugclone_engine.build
 
 build-images:
     uv run python scripts/dev/build_images.py
