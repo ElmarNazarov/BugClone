@@ -122,5 +122,15 @@ class BackendUnavailableError(BugCloneError):
     code = ErrorCode.BACKEND_UNAVAILABLE
 
 
+class UnsupportedConstraintError(BugCloneError):
+    """A schema constraint cannot be honoured (FR-28, HTTP 422 ``UNSUPPORTED_CONSTRAINT``).
+
+    Raised, for example, when no allowed load order satisfies a NOT NULL, non-deferrable foreign-key
+    cycle, or when an opaque CHECK would have to be evaluated. The constraint is reported, never dropped.
+    """
+
+    code = ErrorCode.UNSUPPORTED_CONSTRAINT
+
+
 class InvalidStateTransition(ConflictError):
     """Raised by state machines on a forbidden transition (e.g. mutation of a terminal run)."""
