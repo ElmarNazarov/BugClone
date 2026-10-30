@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from bugclone_domain.enums import ConfidenceClass, FactKind, HypothesisState
-from bugclone_domain.models.common import Locator, StrictModel
+from bugclone_domain.models.common import Locator, StrictModel, omit_none
 from bugclone_domain.version import EVIDENCE_BUNDLE_SCHEMA
 
 
@@ -68,7 +68,12 @@ class AnalysisResult(StrictModel):
 
 
 class CaptureEvent(StrictModel):
-    """Browser capture event (§12.2). No input values, keystrokes, headers or cookies."""
+    """Browser capture event (§12.2). No input values, keystrokes, headers or cookies.
+
+    Added in 0.9 (serialized only when set): ``duration_ms`` - request duration of a ``network`` event;
+    ``message`` - the redacted, bounded text of a ``console_error``/``error`` event (masked by the
+    recorder before it is stored; never input values).
+    """
 
     event_id: str
     relative_ms: int = Field(ge=0)
@@ -80,6 +85,8 @@ class CaptureEvent(StrictModel):
     frame_id: str | None = None
     error_class: str | None = None
     artifact_refs: list[str] = Field(default_factory=list)
+    duration_ms: int | None = Field(default=None, ge=0, exclude_if=omit_none)
+    message: str | None = Field(default=None, max_length=1000, exclude_if=omit_none)
 
 
 class EvidenceBundleArtifact(StrictModel):

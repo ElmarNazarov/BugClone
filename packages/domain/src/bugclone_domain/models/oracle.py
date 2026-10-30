@@ -25,7 +25,7 @@ from pydantic import Field, field_validator, model_validator
 
 from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import OracleOutcome, Verdict
-from bugclone_domain.models.common import StrictModel
+from bugclone_domain.models.common import StrictModel, omit_none
 from bugclone_domain.version import ORACLE_RESULT_SCHEMA, ORACLE_SCHEMA, RECEIPT_SCHEMA
 
 CompareOp = Literal["eq", "ne", "lt", "le", "gt", "ge", "contains", "not_contains", "matches"]
@@ -434,6 +434,15 @@ class HttpObservation(StrictModel):
 
 
 class UiObservation(StrictModel):
+    """One executed UI step (browser runner, guide §6).
+
+    Added in 0.9 (serialized only when set): ``value`` - the value the step observed in a form control
+    (``fill``/``select``/``check``; password fields are reported as ``[masked]``, bounded like ``text``);
+    ``count`` - how many elements matched the step's target (``wait_for`` and expectation steps);
+    ``selector`` - the step's target selector as planned, so oracle UI checks can be matched to the
+    observation of the step that targeted the same element.
+    """
+
     phase: Literal["setup", "actions", "observe"]
     action_index: int
     step_index: int
@@ -445,6 +454,9 @@ class UiObservation(StrictModel):
     url: str | None = None
     screenshot_ref: str | None = None
     browser: str | None = None
+    value: str | None = Field(default=None, exclude_if=omit_none)
+    count: int | None = Field(default=None, ge=0, exclude_if=omit_none)
+    selector: Selector | None = Field(default=None, exclude_if=omit_none)
 
 
 class SqlObservationResult(StrictModel):
