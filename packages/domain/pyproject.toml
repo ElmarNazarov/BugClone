@@ -5,7 +5,7 @@ description = "BugClone shared domain contracts: enums, typed DTOs, state machin
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
-  "pydantic>=2.9,<3",
+  "pydantic>=2.12,<3",  # Field(exclude_if=...) keeps 0.9 additive fields off the wire while default
   "pyyaml>=6.0",
 ]
 
