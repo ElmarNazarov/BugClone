@@ -708,14 +708,15 @@ class FindingReproduceOut(LenientModel):
 
     ``status`` is ``QUEUED`` (a case exists and reproduction was enqueued), ``WAITING_APPROVAL``
     (``approval_id`` must be decided by a human first) or ``DEDUPLICATED`` (an earlier request for the
-    same finding already owns ``case_id``/``run_id``; ``deduplicated`` is then true).
+    same finding already owns ``case_id``/``run_id``; ``deduplicated`` is then true). It is a string,
+    not an enum, until the producing endpoint has shipped, so clients must tolerate further values.
     """
 
     finding_id: str
     case_id: str | None = None
     run_id: str | None = None
     approval_id: str | None = None
-    status: Literal["QUEUED", "WAITING_APPROVAL", "DEDUPLICATED"]
+    status: str = Field(default="QUEUED", description="QUEUED | WAITING_APPROVAL | DEDUPLICATED")
     deduplicated: bool = False
 
 
