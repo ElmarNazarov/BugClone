@@ -1,0 +1,67 @@
+{
+  "$id": "https://bugclone.dev/schemas/WebhookAck",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``POST /integrations/{provider}/webhooks`` acknowledgement (FP-22, FT-17).\n\nThe signature is verified before anything else. ``duplicate``: the delivery id was seen before and\nnothing was processed again; ``ignored``: the event type is not handled. Providers that expect a\nspecific body (e.g. a URL-verification challenge) receive it instead; such bodies parse as\n``accepted``. An empty response body also means ``accepted``.",
+  "properties": {
+    "delivery_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delivery Id"
+    },
+    "provider": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Provider"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "receipt_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Receipt Id"
+    },
+    "status": {
+      "default": "accepted",
+      "enum": [
+        "accepted",
+        "duplicate",
+        "ignored"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "title": "WebhookAck",
+  "type": "object"
+}

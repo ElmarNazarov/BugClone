@@ -1,0 +1,520 @@
+{
+  "$defs": {
+    "BrowserProfile": {
+      "additionalProperties": false,
+      "description": "Deterministic context profile applied to every browser context of a UI run (FP-07, FT-05).\n\nThe viewport always comes from the ``UiAction``; ``device`` only selects a Playwright device\ndescriptor for user agent, scale factor and touch emulation.",
+      "properties": {
+        "color_scheme": {
+          "default": "light",
+          "enum": [
+            "light",
+            "dark",
+            "no-preference"
+          ],
+          "title": "Color Scheme",
+          "type": "string"
+        },
+        "device": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Playwright device descriptor name",
+          "title": "Device"
+        },
+        "device_scale_factor": {
+          "anyOf": [
+            {
+              "maximum": 4,
+              "minimum": 0.5,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Scale Factor"
+        },
+        "dialog_policy": {
+          "default": "accept",
+          "enum": [
+            "accept",
+            "dismiss"
+          ],
+          "title": "Dialog Policy",
+          "type": "string"
+        },
+        "fixed_time": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Freeze Date.now() at this ISO-8601 instant (with offset)",
+          "title": "Fixed Time"
+        },
+        "forced_colors": {
+          "default": "none",
+          "enum": [
+            "active",
+            "none"
+          ],
+          "title": "Forced Colors",
+          "type": "string"
+        },
+        "has_touch": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Has Touch"
+        },
+        "ignore_https_errors": {
+          "default": false,
+          "title": "Ignore Https Errors",
+          "type": "boolean"
+        },
+        "is_mobile": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Mobile"
+        },
+        "locale": {
+          "default": "en-US",
+          "maxLength": 35,
+          "minLength": 2,
+          "title": "Locale",
+          "type": "string"
+        },
+        "reduced_motion": {
+          "default": "reduce",
+          "enum": [
+            "reduce",
+            "no-preference"
+          ],
+          "title": "Reduced Motion",
+          "type": "string"
+        },
+        "timezone_id": {
+          "default": "UTC",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Timezone Id",
+          "type": "string"
+        },
+        "user_agent": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "User Agent"
+        }
+      },
+      "title": "BrowserProfile",
+      "type": "object"
+    },
+    "Selector": {
+      "additionalProperties": false,
+      "description": "Prefer role/testid (FR-23); text/css are fallbacks inside the approved viewport only.",
+      "properties": {
+        "css": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Css"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "nth": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nth"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "testid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Testid"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "title": "Selector",
+      "type": "object"
+    },
+    "UiAction": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
+        "browser": {
+          "default": "chromium",
+          "enum": [
+            "chromium",
+            "firefox",
+            "webkit"
+          ],
+          "title": "Browser",
+          "type": "string"
+        },
+        "kind": {
+          "const": "ui",
+          "default": "ui",
+          "title": "Kind",
+          "type": "string"
+        },
+        "service": {
+          "default": "web",
+          "title": "Service",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/UiStep"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "viewport": {
+          "default": [
+            1280,
+            800
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Viewport",
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "title": "UiAction",
+      "type": "object"
+    },
+    "UiActorCredentials": {
+      "additionalProperties": false,
+      "description": "Synthetic credentials of one actor, injected by the trusted launcher (never logged).",
+      "properties": {
+        "extra_http_headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Extra Http Headers",
+          "type": "object"
+        },
+        "http_credentials": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiHttpCredentials"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "UiActorCredentials",
+      "type": "object"
+    },
+    "UiHttpCredentials": {
+      "additionalProperties": false,
+      "properties": {
+        "password": {
+          "maxLength": 2000,
+          "title": "Password",
+          "type": "string"
+        },
+        "username": {
+          "maxLength": 500,
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "password"
+      ],
+      "title": "UiHttpCredentials",
+      "type": "object"
+    },
+    "UiPlanItem": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/UiAction"
+        },
+        "action_index": {
+          "minimum": 0,
+          "title": "Action Index",
+          "type": "integer"
+        },
+        "phase": {
+          "enum": [
+            "setup",
+            "actions",
+            "observe"
+          ],
+          "title": "Phase",
+          "type": "string"
+        }
+      },
+      "required": [
+        "phase",
+        "action_index",
+        "action"
+      ],
+      "title": "UiPlanItem",
+      "type": "object"
+    },
+    "UiStep": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "goto",
+            "click",
+            "fill",
+            "select",
+            "press",
+            "check",
+            "expect_visible",
+            "expect_text",
+            "screenshot",
+            "wait_for"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "timeout_ms": {
+          "default": 10000,
+          "maximum": 120000,
+          "minimum": 100,
+          "title": "Timeout Ms",
+          "type": "integer"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path relative to the UI service, e.g. /orders/1",
+          "title": "Url"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "UiStep",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/UiPlan",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``/in/ui-plan.json``: what one browser-runner container executes.",
+  "properties": {
+    "actors": {
+      "additionalProperties": {
+        "$ref": "#/$defs/UiActorCredentials"
+      },
+      "title": "Actors",
+      "type": "object"
+    },
+    "allow_origins": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Allow Origins",
+      "type": "array"
+    },
+    "artifacts_dir": {
+      "default": "/out/artifacts",
+      "title": "Artifacts Dir",
+      "type": "string"
+    },
+    "base_urls": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "service -> sandbox-local base URL",
+      "title": "Base Urls",
+      "type": "object"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/UiPlanItem"
+      },
+      "maxItems": 500,
+      "title": "Items",
+      "type": "array"
+    },
+    "max_text_chars": {
+      "default": 2000,
+      "maximum": 20000,
+      "minimum": 64,
+      "title": "Max Text Chars",
+      "type": "integer"
+    },
+    "profile": {
+      "$ref": "#/$defs/BrowserProfile"
+    },
+    "run_timeout_ms": {
+      "anyOf": [
+        {
+          "maximum": 3600000,
+          "minimum": 1000,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Timeout Ms"
+    },
+    "screenshot_on_failure": {
+      "default": true,
+      "title": "Screenshot On Failure",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "base_urls",
+    "items"
+  ],
+  "title": "UiPlan",
+  "type": "object"
+}

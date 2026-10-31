@@ -24,7 +24,9 @@
         "receipt",
         "report",
         "capsule",
-        "other"
+        "other",
+        "dom_snapshot",
+        "network_log"
       ],
       "title": "ArtifactRole",
       "type": "string"

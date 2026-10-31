@@ -1,0 +1,67 @@
+{
+  "$id": "https://bugclone.dev/schemas/FindingReproduceOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``POST /discovery/findings/{id}/reproduce``: a deduplicated case/run handle or a pending approval (BD-17).\n\n``status`` is ``QUEUED`` (a case exists and reproduction was enqueued), ``WAITING_APPROVAL``\n(``approval_id`` must be decided by a human first) or ``DEDUPLICATED`` (an earlier request for the\nsame finding already owns ``case_id``/``run_id``; ``deduplicated`` is then true).",
+  "properties": {
+    "approval_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approval Id"
+    },
+    "case_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Case Id"
+    },
+    "deduplicated": {
+      "default": false,
+      "title": "Deduplicated",
+      "type": "boolean"
+    },
+    "finding_id": {
+      "title": "Finding Id",
+      "type": "string"
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Id"
+    },
+    "status": {
+      "enum": [
+        "QUEUED",
+        "WAITING_APPROVAL",
+        "DEDUPLICATED"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "finding_id",
+    "status"
+  ],
+  "title": "FindingReproduceOut",
+  "type": "object"
+}
