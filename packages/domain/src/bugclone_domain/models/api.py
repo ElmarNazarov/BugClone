@@ -84,6 +84,23 @@ class PrincipalOut(LenientModel):
     disabled: bool = False
 
 
+class MeOut(PrincipalOut):
+    """``GET /me``: the calling principal plus everything that decides what it may do (FR-01, FP-25).
+
+    Effective rights are the intersection of the principal's roles and the token's scopes; the UI uses
+    this only to hide controls, the server enforces independently.
+    """
+
+    system_roles: list[str] = Field(default_factory=list, description="Deployment-wide roles, e.g. operator")
+    project_roles: dict[str, Role] = Field(default_factory=dict, description="project_id -> role")
+    token_scopes: list[Scope] = Field(default_factory=list, description="Scopes of the presented token")
+    token_project_ids: list[str] | None = Field(
+        default=None, description="Projects the token is restricted to; null = every project of the principal"
+    )
+    is_bootstrap_admin: bool = False
+    auth_method: Literal["token", "oidc", "system"] = "token"
+
+
 class TokenCreate(StrictModel):
     name: str = Field(min_length=1, max_length=100)
     kind: PrincipalKind = PrincipalKind.SERVICE
@@ -525,6 +542,22 @@ class IntegrationTestOut(LenientModel):
     scopes: list[str] = Field(default_factory=list)
 
 
+class WebhookAck(LenientModel):
+    """``POST /integrations/{provider}/webhooks`` acknowledgement (FP-22, FT-17).
+
+    The signature is verified before anything else. ``duplicate``: the delivery id was seen before and
+    nothing was processed again; ``ignored``: the event type is not handled. Providers that expect a
+    specific body (e.g. a URL-verification challenge) receive it instead; such bodies parse as
+    ``accepted``. An empty response body also means ``accepted``.
+    """
+
+    status: Literal["accepted", "duplicate", "ignored"] = "accepted"
+    provider: str | None = None
+    delivery_id: str | None = None
+    receipt_id: str | None = None
+    reason: str | None = None
+
+
 # ------------------------------------------------------------------------------ capabilities / adapters
 class CapabilitiesOut(LenientModel):
     tool_version: str
@@ -595,6 +628,25 @@ class AuditExportCreate(StrictModel):
     until: datetime | None = None
 
 
+class AuditExportOut(LenientModel):
+    """``POST /projects/{id}/audit-exports``: a verified JSONL export of the project's audit chain (FR-43, FP-25).
+
+    ``chain_verified`` reports whether the hash chain verified up to ``head_hash`` when the export was
+    taken; the export itself is a ``PROJECT_SANITIZED`` artifact (``artifact_id``).
+    """
+
+    id: str
+    project_id: str
+    status: Literal["QUEUED", "RUNNING", "COMPLETED", "FAILED"]
+    artifact_id: str | None = None
+    event_count: int = Field(default=0, ge=0)
+    head_hash: str | None = None
+    chain_verified: bool = False
+    since: datetime | None = None
+    until: datetime | None = None
+    created_at: datetime
+
+
 # ------------------------------------------------------------------------------ discovery
 class CampaignCreate(StrictModel):
     spec: DiscoverySpec
@@ -649,6 +701,22 @@ class FindingReview(StrictModel):
 
 class FindingReproduce(StrictModel):
     idempotency_key: str = Field(min_length=1, max_length=200)
+
+
+class FindingReproduceOut(LenientModel):
+    """``POST /discovery/findings/{id}/reproduce``: a deduplicated case/run handle or a pending approval (BD-17).
+
+    ``status`` is ``QUEUED`` (a case exists and reproduction was enqueued), ``WAITING_APPROVAL``
+    (``approval_id`` must be decided by a human first) or ``DEDUPLICATED`` (an earlier request for the
+    same finding already owns ``case_id``/``run_id``; ``deduplicated`` is then true).
+    """
+
+    finding_id: str
+    case_id: str | None = None
+    run_id: str | None = None
+    approval_id: str | None = None
+    status: Literal["QUEUED", "WAITING_APPROVAL", "DEDUPLICATED"]
+    deduplicated: bool = False
 
 
 class CoverageOut(CoverageReport):
