@@ -2,7 +2,7 @@
   "$defs": {
     "CaptureEvent": {
       "additionalProperties": false,
-      "description": "Browser capture event (§12.2). No input values, keystrokes, headers or cookies.",
+      "description": "Browser capture event (§12.2). No input values, keystrokes, headers or cookies.\n\nAdded in 0.9 (serialized only when set): ``duration_ms`` - request duration of a ``network`` event;\n``message`` - the redacted, bounded text of a ``console_error``/``error`` event (masked by the\nrecorder before it is stored; never input values).",
       "properties": {
         "artifact_refs": {
           "items": {
@@ -10,6 +10,19 @@
           },
           "title": "Artifact Refs",
           "type": "array"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
         },
         "error_class": {
           "anyOf": [
@@ -45,6 +58,19 @@
           },
           "title": "Locator Candidates",
           "type": "array"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message"
         },
         "method": {
           "anyOf": [

@@ -222,6 +222,88 @@
       "title": "InfraStatus",
       "type": "object"
     },
+    "Selector": {
+      "additionalProperties": false,
+      "description": "Prefer role/testid (FR-23); text/css are fallbacks inside the approved viewport only.",
+      "properties": {
+        "css": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Css"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "nth": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nth"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "testid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Testid"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "title": "Selector",
+      "type": "object"
+    },
     "SqlObservationResult": {
       "additionalProperties": false,
       "properties": {
@@ -273,6 +355,7 @@
     },
     "UiObservation": {
       "additionalProperties": false,
+      "description": "One executed UI step (browser runner, guide §6).\n\nAdded in 0.9 (serialized only when set): ``value`` - the value the step observed in a form control\n(``fill``/``select``/``check``; password fields are reported as ``[masked]``, bounded like ``text``);\n``count`` - how many elements matched the step's target (``wait_for`` and expectation steps);\n``selector`` - the step's target selector as planned, so oracle UI checks can be matched to the\nobservation of the step that targeted the same element.",
       "properties": {
         "action": {
           "title": "Action",
@@ -293,6 +376,19 @@
           ],
           "default": null,
           "title": "Browser"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count"
         },
         "error": {
           "anyOf": [
@@ -331,6 +427,17 @@
           "default": null,
           "title": "Screenshot Ref"
         },
+        "selector": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "step_index": {
           "title": "Step Index",
           "type": "integer"
@@ -358,6 +465,18 @@
           ],
           "default": null,
           "title": "Url"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
         },
         "visible": {
           "anyOf": [
