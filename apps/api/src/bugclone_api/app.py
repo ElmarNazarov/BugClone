@@ -29,7 +29,7 @@ from bugclone_api.middleware import (
     RequestContextMiddleware,
     route_template,
 )
-from bugclone_api.ports import Ports, load_default_ports
+from bugclone_api.ports import Ports
 from bugclone_api.principal import AuthPrincipal
 from bugclone_api.services import audit
 from bugclone_api.settings import Settings, get_settings
@@ -152,13 +152,13 @@ def install_exception_handlers(app: FastAPI) -> None:
 
 
 def create_app(settings: Settings | None = None, *, ports: Ports | None = None) -> FastAPI:
-    """Build the control-plane app. ``ports`` overrides sibling-package discovery (tests inject fakes)."""
+    """Build the control-plane app. ``ports`` overrides sibling-package discovery (tests inject fakes).
+
+    Construction is side-effect free: the database engine connects lazily and the default ports
+    (artifact store directories, validators, scanners) are built in the lifespan / on first request.
+    """
     settings = settings or get_settings()
-    state = AppState(
-        settings=settings,
-        db=Database(settings.resolved_database_url()),
-        ports=ports if ports is not None else load_default_ports(settings),
-    )
+    state = AppState(settings=settings, db=Database(settings.resolved_database_url()), injected_ports=ports)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
