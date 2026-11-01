@@ -17,6 +17,7 @@ RECEIPT_SCHEMA: Final = "bugclone.execution-receipt.v1"
 DISCOVERY_SCHEMA: Final = "bugclone.discovery.v1"
 ADAPTER_PROTOCOL: Final = "bugclone.adapter.v1"
 EVIDENCE_BUNDLE_SCHEMA: Final = "bugclone.evidence-bundle.v1"
+UI_RESULT_SCHEMA: Final = "bugclone.ui-result.v1"
 
 PROTOCOL_VERSIONS: Final = {
     "case": CASE_SCHEMA,
@@ -32,4 +33,5 @@ PROTOCOL_VERSIONS: Final = {
     "discovery": DISCOVERY_SCHEMA,
     "adapter": ADAPTER_PROTOCOL,
     "evidence_bundle": EVIDENCE_BUNDLE_SCHEMA,
+    "ui_result": UI_RESULT_SCHEMA,
 }

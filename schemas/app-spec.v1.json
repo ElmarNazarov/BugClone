@@ -31,6 +31,40 @@
       "title": "AppSourceLock",
       "type": "object"
     },
+    "AuthSpec": {
+      "additionalProperties": false,
+      "description": "How synthetic actors authenticate against the app under test (added in 0.9).\n\n``bearer``: the launcher runs ``issue_command`` at seed time and sends the minted token of the\nrequest's ``actor`` in ``header`` (``Authorization: Bearer <token>``). ``none``: requests are sent\nwithout credentials.",
+      "properties": {
+        "header": {
+          "default": "Authorization",
+          "pattern": "^[A-Za-z][A-Za-z0-9\\-]{0,63}$",
+          "title": "Header",
+          "type": "string"
+        },
+        "issue_command": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenIssueCommand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scheme": {
+          "default": "none",
+          "enum": [
+            "none",
+            "bearer"
+          ],
+          "title": "Scheme",
+          "type": "string"
+        }
+      },
+      "title": "AuthSpec",
+      "type": "object"
+    },
     "HealthSpec": {
       "additionalProperties": false,
       "properties": {
@@ -308,6 +342,105 @@
       "title": "ServiceSpec",
       "type": "object"
     },
+    "SharedEnvKey": {
+      "additionalProperties": false,
+      "description": "A runtime-injected env key whose value several services of one runtime share (added in 0.9).\n\nEvery listed service receives the *same* value within one runtime (for example the database\npassword that both ``db`` and ``api`` need). ``source='synthetic'``: the trusted launcher generates\na per-runtime synthetic secret. ``source='database_url'``: the launcher derives a connection URL to\nthe sandbox endpoint of the ``derive_from`` database service. Values are never stored.",
+      "properties": {
+        "derive_from": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9-]{0,30}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Derive From"
+        },
+        "description": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Description",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "services": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Services",
+          "type": "array"
+        },
+        "source": {
+          "default": "synthetic",
+          "enum": [
+            "synthetic",
+            "database_url"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "services"
+      ],
+      "title": "SharedEnvKey",
+      "type": "object"
+    },
+    "TokenIssueCommand": {
+      "additionalProperties": false,
+      "description": "Trusted seed-time command that mints *test* tokens for the synthetic accounts.\n\nIt runs inside ``service`` (``argv`` only, never a shell) after the fixture is loaded and prints a\nJSON object ``{\"<account id>\": \"<token>\"}`` on stdout. The tokens are held in memory by the trusted\nlauncher, injected per request for the action's ``actor`` and never stored in specs, logs, receipts\nor capsules. ``env`` holds non-secret literal flags the command needs (typically a test-mode switch\nsuch as ``APP_TEST_MODE=1`` that makes the app refuse to mint tokens outside a test deployment); the\nlauncher sets them for this command only.",
+      "properties": {
+        "argv": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Non-secret literal flags for this command only, e.g. {'APP_TEST_MODE': '1'}",
+          "title": "Env",
+          "type": "object"
+        },
+        "output": {
+          "const": "json_account_token_map",
+          "default": "json_account_token_map",
+          "title": "Output",
+          "type": "string"
+        },
+        "service": {
+          "pattern": "^[a-z][a-z0-9-]{0,30}$",
+          "title": "Service",
+          "type": "string"
+        },
+        "timeout_s": {
+          "default": 60,
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "title": "Timeout S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "service",
+        "argv"
+      ],
+      "title": "TokenIssueCommand",
+      "type": "object"
+    },
     "VolumeSpec": {
       "additionalProperties": false,
       "properties": {
@@ -362,6 +495,18 @@
       ],
       "default": null,
       "title": "Api Service"
+    },
+    "auth": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AuthSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Synthetic-actor authentication (added in 0.9)"
     },
     "database_service": {
       "anyOf": [
@@ -441,6 +586,14 @@
       },
       "minItems": 1,
       "title": "Services",
+      "type": "array"
+    },
+    "shared_env": {
+      "description": "Injected env keys whose value several services share (added in 0.9)",
+      "items": {
+        "$ref": "#/$defs/SharedEnvKey"
+      },
+      "title": "Shared Env",
       "type": "array"
     },
     "source": {

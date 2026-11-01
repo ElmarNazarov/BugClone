@@ -1,0 +1,945 @@
+{
+  "$defs": {
+    "Selector": {
+      "additionalProperties": false,
+      "description": "Prefer role/testid (FR-23); text/css are fallbacks inside the approved viewport only.",
+      "properties": {
+        "css": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Css"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "nth": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nth"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "testid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Testid"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "title": "Selector",
+      "type": "object"
+    },
+    "UiConsoleError": {
+      "properties": {
+        "action_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action Index"
+        },
+        "browser": {
+          "enum": [
+            "chromium",
+            "firefox",
+            "webkit"
+          ],
+          "title": "Browser",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "console",
+            "pageerror"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "message": {
+          "description": "Masked and bounded by the runner",
+          "title": "Message",
+          "type": "string"
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "enum": [
+                "setup",
+                "actions",
+                "observe"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phase"
+        },
+        "step_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step Index"
+        }
+      },
+      "required": [
+        "browser",
+        "kind",
+        "message"
+      ],
+      "title": "UiConsoleError",
+      "type": "object"
+    },
+    "UiDialog": {
+      "properties": {
+        "action_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action Index"
+        },
+        "browser": {
+          "enum": [
+            "chromium",
+            "firefox",
+            "webkit"
+          ],
+          "title": "Browser",
+          "type": "string"
+        },
+        "handled": {
+          "enum": [
+            "accepted",
+            "dismissed"
+          ],
+          "title": "Handled",
+          "type": "string"
+        },
+        "message": {
+          "description": "Masked and bounded by the runner",
+          "title": "Message",
+          "type": "string"
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "enum": [
+                "setup",
+                "actions",
+                "observe"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phase"
+        },
+        "step_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step Index"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "browser",
+        "type",
+        "message",
+        "handled"
+      ],
+      "title": "UiDialog",
+      "type": "object"
+    },
+    "UiFailedRequest": {
+      "properties": {
+        "action_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action Index"
+        },
+        "blocked": {
+          "default": false,
+          "title": "Blocked",
+          "type": "boolean"
+        },
+        "browser": {
+          "enum": [
+            "chromium",
+            "firefox",
+            "webkit"
+          ],
+          "title": "Browser",
+          "type": "string"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "enum": [
+                "setup",
+                "actions",
+                "observe"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phase"
+        },
+        "resource_type": {
+          "title": "Resource Type",
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        },
+        "step_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step Index"
+        },
+        "url": {
+          "description": "Redacted URL (secret query values, userinfo and fragments removed)",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "browser",
+        "method",
+        "url",
+        "resource_type"
+      ],
+      "title": "UiFailedRequest",
+      "type": "object"
+    },
+    "UiObservation": {
+      "additionalProperties": false,
+      "description": "One executed UI step (browser runner, guide §6).\n\nAdded in 0.9 (serialized only when set): ``value`` - the value the step observed in a form control\n(``fill``/``select``/``check``; password fields are reported as ``[masked]``, bounded like ``text``);\n``count`` - how many elements matched the step's target (``wait_for`` and expectation steps);\n``selector`` - the step's target selector as planned, so oracle UI checks can be matched to the\nobservation of the step that targeted the same element.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "action_index": {
+          "title": "Action Index",
+          "type": "integer"
+        },
+        "browser": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Browser"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        },
+        "phase": {
+          "enum": [
+            "setup",
+            "actions",
+            "observe"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "screenshot_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Screenshot Ref"
+        },
+        "selector": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "step_index": {
+          "title": "Step Index",
+          "type": "integer"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "visible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visible"
+        }
+      },
+      "required": [
+        "phase",
+        "action_index",
+        "step_index",
+        "action",
+        "ok"
+      ],
+      "title": "UiObservation",
+      "type": "object"
+    },
+    "UiResultInfra": {
+      "description": "Infrastructure status of the run; field names are those of ``InfraStatus``.",
+      "properties": {
+        "blocked_egress_attempts": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Blocked Egress Attempts",
+          "type": "integer"
+        },
+        "browser_available": {
+          "title": "Browser Available",
+          "type": "boolean"
+        },
+        "errors": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Errors",
+          "type": "array"
+        },
+        "runner_ok": {
+          "default": true,
+          "title": "Runner Ok",
+          "type": "boolean"
+        },
+        "timed_out": {
+          "default": false,
+          "title": "Timed Out",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "browser_available"
+      ],
+      "title": "UiResultInfra",
+      "type": "object"
+    },
+    "UiRunnerInfo": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "playwright_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Playwright Version"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "UiRunnerInfo",
+      "type": "object"
+    },
+    "UiScreenshot": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "sha256",
+        "path"
+      ],
+      "title": "UiScreenshot",
+      "type": "object"
+    },
+    "UiSession": {
+      "description": "The exact context profile one ``(browser, viewport, actor)`` session ran with.",
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
+        "browser": {
+          "enum": [
+            "chromium",
+            "firefox",
+            "webkit"
+          ],
+          "title": "Browser",
+          "type": "string"
+        },
+        "browser_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Browser Version"
+        },
+        "color_scheme": {
+          "title": "Color Scheme",
+          "type": "string"
+        },
+        "device": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device"
+        },
+        "is_mobile": {
+          "default": false,
+          "title": "Is Mobile",
+          "type": "boolean"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "locale": {
+          "title": "Locale",
+          "type": "string"
+        },
+        "reduced_motion": {
+          "title": "Reduced Motion",
+          "type": "string"
+        },
+        "service_workers": {
+          "default": "block",
+          "enum": [
+            "block",
+            "allow"
+          ],
+          "title": "Service Workers",
+          "type": "string"
+        },
+        "timezone_id": {
+          "title": "Timezone Id",
+          "type": "string"
+        },
+        "viewport": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Viewport",
+          "type": "array"
+        }
+      },
+      "required": [
+        "key",
+        "browser",
+        "viewport",
+        "locale",
+        "timezone_id",
+        "color_scheme",
+        "reduced_motion"
+      ],
+      "title": "UiSession",
+      "type": "object"
+    },
+    "UiStepDetail": {
+      "description": "Per-step diagnostics in the same order as ``observations``.",
+      "properties": {
+        "action_index": {
+          "minimum": 0,
+          "title": "Action Index",
+          "type": "integer"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count"
+        },
+        "duration_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "failure_screenshot": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure Screenshot"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Http Status"
+        },
+        "phase": {
+          "enum": [
+            "setup",
+            "actions",
+            "observe"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "selector_strategy": {
+          "anyOf": [
+            {
+              "enum": [
+                "role",
+                "testid",
+                "text",
+                "css"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selector Strategy"
+        },
+        "step_index": {
+          "minimum": 0,
+          "title": "Step Index",
+          "type": "integer"
+        },
+        "text_truncated": {
+          "default": false,
+          "title": "Text Truncated",
+          "type": "boolean"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "phase",
+        "action_index",
+        "step_index"
+      ],
+      "title": "UiStepDetail",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/UiResult",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``/out/ui-result.json`` (``bugclone.ui-result.v1``), written by the runner on every exit path.\n\n``observations`` become ``ExecutionReceipt.ui`` entries; ``infra`` is merged into the receipt's\n``InfraStatus``; ``screenshots`` are hashed runner-local files the launcher imports as artifacts.",
+  "properties": {
+    "browsers": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Exact browser versions",
+      "propertyNames": {
+        "enum": [
+          "chromium",
+          "firefox",
+          "webkit"
+        ]
+      },
+      "title": "Browsers",
+      "type": "object"
+    },
+    "console_errors": {
+      "items": {
+        "$ref": "#/$defs/UiConsoleError"
+      },
+      "title": "Console Errors",
+      "type": "array"
+    },
+    "details": {
+      "items": {
+        "$ref": "#/$defs/UiStepDetail"
+      },
+      "title": "Details",
+      "type": "array"
+    },
+    "dialogs": {
+      "items": {
+        "$ref": "#/$defs/UiDialog"
+      },
+      "title": "Dialogs",
+      "type": "array"
+    },
+    "duration_ms": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Duration Ms",
+      "type": "integer"
+    },
+    "failed_requests": {
+      "items": {
+        "$ref": "#/$defs/UiFailedRequest"
+      },
+      "title": "Failed Requests",
+      "type": "array"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finished At"
+    },
+    "infra": {
+      "$ref": "#/$defs/UiResultInfra"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/UiObservation"
+      },
+      "title": "Observations",
+      "type": "array"
+    },
+    "runner": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UiRunnerInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "schema_version": {
+      "const": "bugclone.ui-result.v1",
+      "default": "bugclone.ui-result.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "screenshots": {
+      "items": {
+        "$ref": "#/$defs/UiScreenshot"
+      },
+      "title": "Screenshots",
+      "type": "array"
+    },
+    "sessions": {
+      "items": {
+        "$ref": "#/$defs/UiSession"
+      },
+      "title": "Sessions",
+      "type": "array"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Started At"
+    }
+  },
+  "required": [
+    "infra"
+  ],
+  "title": "UiResult",
+  "type": "object"
+}

@@ -105,7 +105,10 @@
         "START_DISCOVERY",
         "APPROVE_INVARIANT",
         "INSTALL_ADAPTER",
-        "CREATE_PULL_REQUEST"
+        "CREATE_PULL_REQUEST",
+        "PUBLISH_CHECK_RUN",
+        "PUBLISH_CHAT",
+        "FETCH_ATTACHMENT"
       ],
       "title": "ApprovalType",
       "type": "string"

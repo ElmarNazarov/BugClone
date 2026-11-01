@@ -207,7 +207,13 @@
     },
     "CheckConstraint": {
       "additionalProperties": false,
+      "description": "A CHECK constraint or document validator.\n\n``enforced`` (added in 0.9) is ``False`` when the database stores the rule without enforcing it\n(MySQL ``NOT ENFORCED``, MongoDB ``validationLevel: off``). Unenforced checks are kept for the\nrecord; consumers must not use them to reject or constrain fixtures.",
       "properties": {
+        "enforced": {
+          "default": true,
+          "title": "Enforced",
+          "type": "boolean"
+        },
         "expression": {
           "description": "Opaque SQL text, never evaluated by the engine",
           "title": "Expression",
@@ -422,6 +428,7 @@
             }
           ],
           "default": null,
+          "description": "The literal value when default='literal'; for sequence, identity, expression and generated defaults a ColumnDefaultMeta object (see Column.default_meta())",
           "title": "Default Literal"
         },
         "generated": {
@@ -626,6 +633,7 @@
     },
     "ForeignKey": {
       "additionalProperties": false,
+      "description": "A reference between tables.\n\n``origin`` (added in 0.9) records where the reference comes from: ``declared`` by the database\ncatalog, ``inferred`` by an adapter heuristic (e.g. MongoDB ``*_id`` fields matched to a collection)\nor given as an explicit user ``hint``. Only declared references are enforced by the database;\nconsumers computing row closures and load orders must follow inferred and hinted ones as well.",
       "properties": {
         "columns": {
           "items": {
@@ -652,6 +660,16 @@
         "on_delete": {
           "default": "NO ACTION",
           "title": "On Delete",
+          "type": "string"
+        },
+        "origin": {
+          "default": "declared",
+          "enum": [
+            "declared",
+            "inferred",
+            "hint"
+          ],
+          "title": "Origin",
           "type": "string"
         },
         "ref_columns": {

@@ -1,6 +1,6 @@
 """Export canonical JSON Schemas to ``/schemas`` (contract-first, checked for drift in CI).
 
-Usage: ``uv run bugclone-export-schemas --out schemas`` or ``--check`` to fail on drift.
+Usage: ``uv run python -m bugclone_domain.schemas --out schemas`` or ``--check`` to fail on drift.
 """
 
 from __future__ import annotations
@@ -8,13 +8,19 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from enum import Enum
 from pathlib import Path
+from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
 from bugclone_domain.compile import ExecutablePlan
+from bugclone_domain.enums import ErrorCode
+from bugclone_domain.errors import ErrorBody, ErrorEnvelope
 from bugclone_domain.models import api as api_models
 from bugclone_domain.models.app import AppSpec, LaunchManifest
+from bugclone_domain.models.approvals import ApprovalDecision
+from bugclone_domain.models.browser import UiPlan, UiResult
 from bugclone_domain.models.capsule import CapsuleManifest
 from bugclone_domain.models.case import CaseSpec
 from bugclone_domain.models.dataset import DatasetSchema, Fixture, ScopedPredicate
@@ -59,12 +65,33 @@ SCHEMAS: dict[str, type[BaseModel]] = {
     "device-profile.v1.json": DeviceProfile,
     "experiment-result.v1.json": ExperimentResult,
     "executable-plan.v1.json": ExecutablePlan,
+    "ui-plan.v1.json": UiPlan,
+    "ui-result.v1.json": UiResult,
 }
 
+#: Exported type: a pydantic model, a parametrized generic model (``Page[Any]``) or a string enum.
+Exportable = type[BaseModel] | type[Enum]
 
-def api_schemas() -> dict[str, type[BaseModel]]:
-    """Every public REST DTO, exported under ``schemas/api/`` for TypeScript type generation."""
-    out: dict[str, type[BaseModel]] = {}
+#: REST contracts that live outside ``bugclone_domain.models.api`` but travel over the API: the error
+#: envelope of every non-2xx response, the stable error codes, the approval decision body and the
+#: generic cursor page (``items`` holds the DTO named by the endpoint).
+API_EXTRA_SCHEMAS: dict[str, Exportable] = {
+    "api/ErrorEnvelope.json": ErrorEnvelope,
+    "api/ErrorBody.json": ErrorBody,
+    "api/ErrorCode.json": ErrorCode,
+    "api/ApprovalDecision.json": ApprovalDecision,
+    "api/Page.json": api_models.Page[Any],
+}
+
+PAGE_DESCRIPTION = (
+    "Cursor pagination envelope (limit default 20, max 100). `items` holds the DTO named by the endpoint; "
+    "pass `next_cursor` as `cursor` to fetch the next page; null means the last page. Cursors are opaque."
+)
+
+
+def api_schemas() -> dict[str, Exportable]:
+    """Every public REST contract, exported under ``schemas/api/`` for TypeScript type generation."""
+    out: dict[str, Exportable] = {}
     for name in sorted(dir(api_models)):
         obj = getattr(api_models, name)
         if (
@@ -74,13 +101,32 @@ def api_schemas() -> dict[str, type[BaseModel]]:
             and name != "Page"
         ):
             out[f"api/{name}.json"] = obj
+    out.update(API_EXTRA_SCHEMAS)
     return out
 
 
-def render(model: type[BaseModel]) -> str:
-    schema = model.model_json_schema(by_alias=True)
+def schema_name(model: Exportable) -> str:
+    """Title and ``$id`` name: the class name, or the generic origin for ``Page[Any]``."""
+    if isinstance(model, type) and issubclass(model, BaseModel):
+        origin = model.__pydantic_generic_metadata__.get("origin")
+        if origin is not None:
+            return origin.__name__
+    return model.__name__
+
+
+def render(model: Exportable) -> str:
+    name = schema_name(model)
+    schema: dict[str, Any]
+    if isinstance(model, type) and issubclass(model, BaseModel):
+        schema = model.model_json_schema(by_alias=True)
+    else:
+        schema = TypeAdapter(model).json_schema(by_alias=True)
+    if name != schema.get("title"):
+        schema["title"] = name
+        if name == "Page":
+            schema["description"] = PAGE_DESCRIPTION
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-    schema["$id"] = f"https://bugclone.dev/schemas/{model.__name__}"
+    schema["$id"] = f"https://bugclone.dev/schemas/{name}"
     return json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 

@@ -1,0 +1,132 @@
+{
+  "$defs": {
+    "PrincipalKind": {
+      "enum": [
+        "user",
+        "service"
+      ],
+      "title": "PrincipalKind",
+      "type": "string"
+    },
+    "Role": {
+      "enum": [
+        "owner",
+        "developer",
+        "reviewer",
+        "operator",
+        "agent"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "Scope": {
+      "enum": [
+        "case:read",
+        "case:write",
+        "run:read",
+        "run:write",
+        "artifact:read",
+        "artifact:write",
+        "artifact:restricted-read",
+        "export:request",
+        "integration:request",
+        "discovery:read",
+        "discovery:write",
+        "approval:decide",
+        "audit:read",
+        "project:admin",
+        "workers:admin"
+      ],
+      "title": "Scope",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/MeOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``GET /me``: the calling principal plus everything that decides what it may do (FR-01, FP-25).\n\nEffective rights are the intersection of the principal's roles and the token's scopes; the UI uses\nthis only to hide controls, the server enforces independently.",
+  "properties": {
+    "auth_method": {
+      "default": "token",
+      "enum": [
+        "token",
+        "oidc",
+        "system"
+      ],
+      "title": "Auth Method",
+      "type": "string"
+    },
+    "disabled": {
+      "default": false,
+      "title": "Disabled",
+      "type": "boolean"
+    },
+    "display_name": {
+      "title": "Display Name",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "is_bootstrap_admin": {
+      "default": false,
+      "title": "Is Bootstrap Admin",
+      "type": "boolean"
+    },
+    "kind": {
+      "$ref": "#/$defs/PrincipalKind"
+    },
+    "project_roles": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Role"
+      },
+      "description": "project_id -> role",
+      "title": "Project Roles",
+      "type": "object"
+    },
+    "subject": {
+      "title": "Subject",
+      "type": "string"
+    },
+    "system_roles": {
+      "description": "Deployment-wide roles, e.g. operator",
+      "items": {
+        "type": "string"
+      },
+      "title": "System Roles",
+      "type": "array"
+    },
+    "token_project_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Projects the token is restricted to; null = every project of the principal",
+      "title": "Token Project Ids"
+    },
+    "token_scopes": {
+      "description": "Scopes of the presented token",
+      "items": {
+        "$ref": "#/$defs/Scope"
+      },
+      "title": "Token Scopes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "subject",
+    "display_name"
+  ],
+  "title": "MeOut",
+  "type": "object"
+}
