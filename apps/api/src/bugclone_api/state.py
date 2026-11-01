@@ -2,17 +2,23 @@
 
 Lazy initialisation lets the app work both under an ASGI server (lifespan calls :meth:`ensure_ready`)
 and under transports that skip lifespan events (``httpx.ASGITransport`` in tests).
+
+Nothing here touches the filesystem, the database or sibling packages at construction time: importing
+``bugclone_api.main`` (``uvicorn bugclone_api.main:app``) must have no side effects. The sibling ports
+(artifact store, upload validator, privacy scanner) are built on first use or in :meth:`AppState.ensure_ready`.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from bugclone_api.db import Database, init_db, is_up_to_date
 from bugclone_api.metrics import ApiMetrics
-from bugclone_api.ports import Ports
+from bugclone_api.ports import Ports, load_default_ports
 from bugclone_api.ratelimit import TokenBucketLimiter
 from bugclone_api.settings import Settings
 from bugclone_api.signing import load_or_create_key
@@ -27,7 +33,8 @@ AUTH_FAILURE_RATE_PER_SECOND = 0.5
 class AppState:
     settings: Settings
     db: Database
-    ports: Ports
+    injected_ports: Ports | None = None
+    ports_factory: Callable[[Settings], Ports] = load_default_ports
     metrics: ApiMetrics = field(default_factory=ApiMetrics)
     limiter: TokenBucketLimiter | None = None
     auth_failures: TokenBucketLimiter | None = None
@@ -36,14 +43,30 @@ class AppState:
     ready: bool = False
     init_error: str | None = None
     _lock: asyncio.Lock | None = None
+    _ports: Ports | None = field(default=None, init=False, repr=False)
+    _ports_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     def __post_init__(self) -> None:
+        self._ports = self.injected_ports
         self.limiter = TokenBucketLimiter(
             rate_per_second=self.settings.rate_limit_per_second, burst=self.settings.rate_limit_burst
         )
         self.auth_failures = TokenBucketLimiter(
             rate_per_second=AUTH_FAILURE_RATE_PER_SECOND, burst=self.settings.auth_failure_burst
         )
+
+    @property
+    def ports(self) -> Ports:
+        """Sibling-package ports, built once on first use (never at import or construction time)."""
+        if self._ports is None:
+            with self._ports_lock:
+                if self._ports is None:
+                    self._ports = self.ports_factory(self.settings)
+        return self._ports
+
+    @property
+    def ports_built(self) -> bool:
+        return self._ports is not None
 
     async def ensure_ready(self) -> None:
         if self.ready:
@@ -57,6 +80,8 @@ class AppState:
             try:
                 await asyncio.to_thread(settings.home.mkdir, parents=True, exist_ok=True)
                 await asyncio.to_thread(settings.tmp_dir.mkdir, parents=True, exist_ok=True)
+                if self._ports is None:
+                    await asyncio.to_thread(lambda: self.ports)
                 self.signing_key = await asyncio.to_thread(load_or_create_key, settings.resolved_signing_key_file())
                 if settings.auto_migrate:
                     await init_db(self.db.engine)
