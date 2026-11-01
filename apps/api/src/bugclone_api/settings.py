@@ -68,6 +68,16 @@ class Settings(BaseSettings):
     max_json_body_bytes: int = Field(default=1024 * 1024, ge=1024)
     max_upload_mib: int = Field(default=100, ge=1, description="Hard cap; project policy may only lower it")
     max_snapshot_mib: int = Field(default=512, ge=1)
+    upload_validation_isolated: bool = Field(
+        default=True, description="Validate uploads in a separate Python process (bugclone_media isolated mode)"
+    )
+    upload_validation_timeout_seconds: float = Field(default=120.0, ge=5, le=900)
+    upload_scan_max_mib: int = Field(
+        default=32, ge=1, le=512, description="Uploads above this size are not privacy-scanned (blocked externally)"
+    )
+    upload_sanitize_max_mib: int = Field(
+        default=16, ge=1, le=256, description="Largest text/JSON/HAR upload for which a sanitized copy is produced"
+    )
     allow_local_repo_paths: bool = Field(
         default=True, description="Allow POST /sources with repo_path (loopback clients only; disable in team mode)"
     )
