@@ -1103,9 +1103,11 @@ export class BugCloneClient {
       signal: options.signal,
     });
     const value = await readJson(response);
-    if (value === undefined) return { accepted: true };
+    if (value === undefined) return { status: "accepted" };
     if (!isRecord(value)) throw mismatch("WebhookAck", response);
-    return value as WebhookAck;
+    // Provider-specific bodies (e.g. Slack's `{"ok": true}`) carry no status: they mean accepted.
+    const ack = value as WebhookAck;
+    return ack.status === undefined ? { ...ack, status: "accepted" } : ack;
   }
 
   // ------------------------------------------------------------------------------- operators / audit

@@ -22,6 +22,8 @@ SINGLE_USE_TYPES: frozenset[ApprovalType] = frozenset(
         ApprovalType.DELETE_CASE,
         ApprovalType.CREATE_PULL_REQUEST,
         ApprovalType.SEND_SANITIZED_TO_PROVIDER,
+        ApprovalType.PUBLISH_CHECK_RUN,
+        ApprovalType.PUBLISH_CHAT,
     }
 )
 

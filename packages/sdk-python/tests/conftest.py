@@ -115,11 +115,34 @@ class P:
     case_artifact = {"case_id": "c1", "artifact": artifact, "role": "screenshot"}
     health = {"status": "ok", "build_version": "0.9.0"}
     ready = {"ready": True, "dependencies": {"db": True}}
-    me = {"id": "u1", "kind": "user", "subject": "local", "display_name": "Local", "roles": {"p1": "owner"}}
+    me = {
+        "id": "u1",
+        "kind": "user",
+        "subject": "local",
+        "display_name": "Local",
+        "disabled": False,
+        "system_roles": [],
+        "project_roles": {"p1": "owner"},
+        "token_scopes": ["case:read", "run:write"],
+        "token_project_ids": None,
+        "is_bootstrap_admin": True,
+        "auth_method": "token",
+    }
     worker = {"id": "w1", "pool": "default", "kind": "local", "state": "healthy", "heartbeat_age_seconds": 1.5}
     pool = {"pool_id": "default", "workers": [worker]}
     audit = {"id": "e1", "operation": "case.create", "outcome": "allowed", "occurred_at": NOW}
-    audit_export = {"id": "x1", "status": "QUEUED", "artifact_id": None}
+    audit_export = {
+        "id": "x1",
+        "project_id": "p1",
+        "status": "COMPLETED",
+        "artifact_id": "a9",
+        "event_count": 3,
+        "head_hash": "ab" * 32,
+        "chain_verified": True,
+        "since": None,
+        "until": None,
+        "created_at": NOW,
+    }
     capabilities = {"tool_version": "0.9.0", "components": [{"component": "docker", "level": "supported"}]}
     adapter = {"manifest": {"kind": "app", "name": "fastapi-postgres", "version": "1.0.0"}}
     integration = {"project_id": "p1", "provider": "github", "enabled": True}
@@ -147,7 +170,8 @@ class P:
         "occurrence_count": 1,
         "confidence": "observation",
     }
-    reproduce = {"finding_id": "fd1", "case_id": "c2", "run_id": "r2", "deduplicated": False}
+    reproduce = {"finding_id": "fd1", "case_id": "c2", "run_id": "r2", "status": "QUEUED", "deduplicated": False}
+    webhook_ack = {"status": "accepted", "provider": "github", "delivery_id": "d-1"}
     invariant = {
         "id": "i1",
         "project_id": "p1",

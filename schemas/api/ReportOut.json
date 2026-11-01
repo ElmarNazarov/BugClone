@@ -552,7 +552,7 @@
     },
     "Locator": {
       "additionalProperties": false,
-      "description": "Exact pointer into an evidence artifact (FR-08): page, time range, frame, event, line, bbox, path.",
+      "description": "Exact pointer into an evidence artifact (FR-08): page, time range, frame, event, line, bbox, path.\n\n``bbox`` is ``(x0, y0, x1, y1)``: the left, top, right and bottom edges of the region as fractions\nof the image (or page) width and height, origin at the top-left corner, so a well-formed region has\n``x0 <= x1`` and ``y0 <= y1``; ``(0, 0, 1, 1)`` is the whole image.",
       "properties": {
         "artifact_id": {
           "title": "Artifact Id",
@@ -584,6 +584,7 @@
             }
           ],
           "default": null,
+          "description": "(x0, y0, x1, y1): left, top, right and bottom edges normalized to [0..1], origin top-left",
           "title": "Bbox"
         },
         "end_ms": {

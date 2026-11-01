@@ -1,6 +1,7 @@
 """Signature-level public interfaces (§15.2, §8.4, §19.4). Implementations live in their packages:
 
-* ArtifactStore      -> ``bugclone_artifacts`` (filesystem CAS, S3-compatible)
+* ArtifactStore      -> ``bugclone_artifacts`` (filesystem CAS, S3-compatible); trusted internal
+  components (API, workers) use the wider ``InternalArtifactStore``
 * Runner             -> ``bugclone_runner`` (Docker local runner, hardened gVisor profile)
 * OracleEvaluator    -> ``bugclone_oracle``
 * AppAdapter         -> ``bugclone_adapters_apps`` (compose-generic, fastapi-postgres, ...)
@@ -12,6 +13,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
@@ -92,11 +94,25 @@ class SourceRefInput(BaseModel):
 
 
 class SeedPlan(BaseModel):
-    store: str
-    format: str
-    statements_ref: str
-    load_order: list[list[str]] = Field(default_factory=list)
-    deferred: bool = False
+    """How an app adapter seeds one store of the sandbox (``AppAdapter.seed_plan``).
+
+    ``load_order`` is a list of *phases* executed strictly in order; the entries of one phase have no
+    ordering requirement among themselves. An entry is either a table name (``schema.table``) or a
+    typed step reference ``"<kind>:<ref>"``, e.g. ``"schema_sql:schema.sql"`` (apply DDL from the
+    snapshot) followed by ``"fixture:<artifact id>"`` (load the fixture). ``deferred=True`` means the
+    adapter did not resolve the table order: the datastore adapter computes it at load time from the
+    schema's foreign keys (SCC groups, ``SET CONSTRAINTS ALL DEFERRED`` where the database allows it) and
+    raises ``UnsupportedConstraintError`` when no allowed order exists. With ``deferred=False`` the
+    loader follows ``load_order`` as given.
+    """
+
+    store: str = Field(description="Service name of the target store, e.g. 'db'")
+    format: str = Field(description="Payload format, e.g. 'sql', 'json_documents', 'redis_commands'")
+    statements_ref: str = Field(description="Artifact id or snapshot-relative path of the seed payload")
+    load_order: list[list[str]] = Field(
+        default_factory=list, description="Ordered phases; entries are table names or '<kind>:<ref>' steps"
+    )
+    deferred: bool = Field(default=False, description="Table order is resolved by the datastore adapter at load")
 
 
 @runtime_checkable
@@ -108,6 +124,30 @@ class ArtifactStore(Protocol):
     async def publish(self, artifact_id: str, review: ScanReceipt) -> ArtifactRef: ...
 
     async def get_stream(self, project_id: str, artifact_id: str, principal: Principal) -> AsyncIterator[bytes]: ...
+
+
+@runtime_checkable
+class InternalArtifactStore(ArtifactStore, Protocol):
+    """``ArtifactStore`` plus the byte-level helpers trusted internal components need (guide §6).
+
+    Only the API and workers use these; principals reach bytes through ``get_stream`` and signed links.
+    """
+
+    async def put_bytes(
+        self, project_id: str, data: bytes, media_type: str, classification: DataClassification
+    ) -> ArtifactRef:
+        """Quarantine and publish trusted internal output (fixtures, receipts, reports) in one step."""
+        ...
+
+    async def read_bytes(self, ref: ArtifactRef) -> bytes: ...
+
+    def local_path(self, ref: ArtifactRef) -> Path | None:
+        """Filesystem path of a published object when the backend is local, ``None`` otherwise."""
+        ...
+
+    async def delete(self, ref: ArtifactRef) -> bool:
+        """Remove the stored bytes; ``False`` when they were already gone."""
+        ...
 
 
 @runtime_checkable

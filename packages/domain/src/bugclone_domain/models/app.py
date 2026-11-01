@@ -7,14 +7,15 @@ LaunchManifest is ever executed by the Runner Launcher. Secrets never appear in 
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from bugclone_domain.enums import RunProfile, SandboxState
-from bugclone_domain.models.common import StrictModel
+from bugclone_domain.models.common import StrictModel, omit_empty, omit_none
 from bugclone_domain.version import APP_SCHEMA, LAUNCH_SCHEMA
 
 SERVICE_NAME_PATTERN = r"^[a-z][a-z0-9-]{0,30}$"
@@ -83,8 +84,6 @@ class ServiceSpec(StrictModel):
     @field_validator("env_keys")
     @classmethod
     def _env_key_names(cls, v: list[str]) -> list[str]:
-        import re
-
         for key in v:
             if not re.match(ENV_KEY_PATTERN, key):
                 raise ValueError(f"invalid env key name: {key!r}")
@@ -107,6 +106,118 @@ class AppSourceLock(StrictModel):
     snapshot_sha256: str | None = None
 
 
+def _check_env_literals(env: dict[str, str]) -> dict[str, str]:
+    for key, value in env.items():
+        if not re.match(ENV_KEY_PATTERN, key):
+            raise ValueError(f"invalid env key name: {key!r}")
+        if any(c in value for c in ("\n", "\r", "\x00")):
+            raise ValueError(f"env value of {key!r} may not contain line breaks or NUL")
+    return env
+
+
+class TokenIssueCommand(StrictModel):
+    """Trusted seed-time command that mints *test* tokens for the synthetic accounts.
+
+    It runs inside ``service`` (``argv`` only, never a shell) after the fixture is loaded and prints a
+    JSON object ``{"<account id>": "<token>"}`` on stdout. The tokens are held in memory by the trusted
+    launcher, injected per request for the action's ``actor`` and never stored in specs, logs, receipts
+    or capsules. ``env`` holds non-secret literal flags the command needs (typically a test-mode switch
+    such as ``APP_TEST_MODE=1`` that makes the app refuse to mint tokens outside a test deployment); the
+    launcher sets them for this command only.
+    """
+
+    service: str = Field(pattern=SERVICE_NAME_PATTERN)
+    argv: list[str] = Field(min_length=1)
+    output: Literal["json_account_token_map"] = "json_account_token_map"
+    timeout_s: float = Field(default=60, gt=0, le=600)
+    env: dict[str, str] = Field(
+        default_factory=dict,
+        description="Non-secret literal flags for this command only, e.g. {'APP_TEST_MODE': '1'}",
+        exclude_if=omit_empty,
+    )
+
+    @field_validator("env")
+    @classmethod
+    def _env_literals(cls, v: dict[str, str]) -> dict[str, str]:
+        return _check_env_literals(v)
+
+
+class AuthSpec(StrictModel):
+    """How synthetic actors authenticate against the app under test (added in 0.9).
+
+    ``bearer``: the launcher runs ``issue_command`` at seed time and sends the minted token of the
+    request's ``actor`` in ``header`` (``Authorization: Bearer <token>``). ``none``: requests are sent
+    without credentials.
+    """
+
+    scheme: Literal["none", "bearer"] = "none"
+    header: str = Field(default="Authorization", pattern=r"^[A-Za-z][A-Za-z0-9\-]{0,63}$")
+    issue_command: TokenIssueCommand | None = None
+
+    @model_validator(mode="after")
+    def _bearer_needs_issuer(self) -> AuthSpec:
+        if self.scheme == "bearer" and self.issue_command is None:
+            raise ValueError("auth.scheme=bearer requires auth.issue_command (tokens are minted at seed time)")
+        return self
+
+
+class SharedEnvKey(StrictModel):
+    """A runtime-injected env key whose value several services of one runtime share (added in 0.9).
+
+    Every listed service receives the *same* value within one runtime (for example the database
+    password that both ``db`` and ``api`` need). ``source='synthetic'``: the trusted launcher generates
+    a per-runtime synthetic secret. ``source='database_url'``: the launcher derives a connection URL to
+    the sandbox endpoint of the ``derive_from`` database service. Values are never stored.
+    """
+
+    name: str = Field(pattern=ENV_KEY_PATTERN)
+    services: list[str] = Field(min_length=1)
+    source: Literal["synthetic", "database_url"] = "synthetic"
+    derive_from: str | None = Field(default=None, pattern=SERVICE_NAME_PATTERN)
+    description: str = Field(default="", max_length=500)
+
+    @field_validator("services")
+    @classmethod
+    def _service_names(cls, v: list[str]) -> list[str]:
+        for name in v:
+            if not re.match(SERVICE_NAME_PATTERN, name):
+                raise ValueError(f"invalid service name: {name!r}")
+        if len(set(v)) != len(v):
+            raise ValueError("services must not repeat")
+        return v
+
+    @model_validator(mode="after")
+    def _derivation(self) -> SharedEnvKey:
+        if self.source == "database_url" and self.derive_from is None:
+            raise ValueError("source=database_url requires derive_from (the database service)")
+        if self.source == "synthetic" and self.derive_from is not None:
+            raise ValueError("derive_from is only valid with source=database_url")
+        return self
+
+
+def _check_auth_and_shared_env(
+    services: list[ServiceSpec], auth: AuthSpec | None, shared_env: list[SharedEnvKey]
+) -> None:
+    by_name = {s.name: s for s in services}
+    if auth is not None and auth.issue_command is not None and auth.issue_command.service not in by_name:
+        raise ValueError(f"auth.issue_command.service {auth.issue_command.service!r} is not a service")
+    seen: set[str] = set()
+    for key in shared_env:
+        if key.name in seen:
+            raise ValueError(f"shared_env declares {key.name!r} twice")
+        seen.add(key.name)
+        for name in key.services:
+            service = by_name.get(name)
+            if service is None:
+                raise ValueError(f"shared_env {key.name!r} names an unknown service {name!r}")
+            if key.name not in service.env_keys:
+                raise ValueError(f"shared_env {key.name!r} must be listed in env_keys of service {name!r}")
+        if key.derive_from is not None:
+            source = by_name.get(key.derive_from)
+            if source is None or source.role != ServiceRole.TARGET_DATABASE:
+                raise ValueError(f"shared_env {key.name!r}: derive_from must name a target_database service")
+
+
 class AppSpec(StrictModel):
     schema_version: Literal["bugclone.app.v1"] = APP_SCHEMA
     source: AppSourceLock
@@ -123,6 +234,19 @@ class AppSpec(StrictModel):
     schema_sql_path: str | None = Field(default=None, description="Relative path of schema DDL inside the snapshot")
     synthetic_accounts: list[str] = Field(default_factory=list, description="Synthetic actor ids the app supports")
     notes: list[str] = Field(default_factory=list)
+    auth: AuthSpec | None = Field(
+        default=None, description="Synthetic-actor authentication (added in 0.9)", exclude_if=omit_none
+    )
+    shared_env: list[SharedEnvKey] = Field(
+        default_factory=list,
+        description="Injected env keys whose value several services share (added in 0.9)",
+        exclude_if=omit_empty,
+    )
+
+    @model_validator(mode="after")
+    def _auth_and_shared_env(self) -> AppSpec:
+        _check_auth_and_shared_env(self.services, self.auth, self.shared_env)
+        return self
 
 
 class PolicyViolation(StrictModel):
@@ -150,6 +274,17 @@ class LaunchManifest(StrictModel):
     build_egress_allowed: bool = False
     labels: dict[str, str] = Field(default_factory=dict)
     policy_version: str = "1"
+    auth: AuthSpec | None = Field(
+        default=None, description="Copied from AppSpec.auth (added in 0.9)", exclude_if=omit_none
+    )
+    shared_env: list[SharedEnvKey] = Field(
+        default_factory=list, description="Copied from AppSpec.shared_env (added in 0.9)", exclude_if=omit_empty
+    )
+
+    @model_validator(mode="after")
+    def _auth_and_shared_env(self) -> LaunchManifest:
+        _check_auth_and_shared_env(self.services, self.auth, self.shared_env)
+        return self
 
 
 class ApprovedLaunchManifest(StrictModel):

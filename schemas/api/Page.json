@@ -1,0 +1,29 @@
+{
+  "$id": "https://bugclone.dev/schemas/Page",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Cursor pagination envelope (limit default 20, max 100). `items` holds the DTO named by the endpoint; pass `next_cursor` as `cursor` to fetch the next page; null means the last page. Cursors are opaque.",
+  "properties": {
+    "items": {
+      "items": {},
+      "title": "Items",
+      "type": "array"
+    },
+    "next_cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Next Cursor"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "title": "Page",
+  "type": "object"
+}

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import Field
 
 from bugclone_domain.enums import RunProfile
-from bugclone_domain.models.common import Budgets, ResourceLimits, StrictModel
+from bugclone_domain.models.common import Budgets, ResourceLimits, StrictModel, omit_equal
 
 
 class RetentionPolicy(StrictModel):
@@ -26,6 +26,12 @@ class UploadLimits(StrictModel):
     max_video_frames: int = Field(default=120, ge=1)
     max_archive_expanded_mib: int = Field(default=1024, ge=1)
     max_archive_entries: int = Field(default=10_000, ge=1)
+    max_pdf_pages: int = Field(
+        default=500,
+        ge=1,
+        description="PDFs with more pages are rejected before any page is decoded (added in 0.9)",
+        exclude_if=omit_equal(500),
+    )
 
 
 class ProjectPolicy(StrictModel):

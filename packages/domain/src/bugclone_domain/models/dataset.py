@@ -18,7 +18,7 @@ from pydantic import Field, field_validator
 
 from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import DataMode
-from bugclone_domain.models.common import StrictModel
+from bugclone_domain.models.common import StrictModel, omit_equal
 from bugclone_domain.version import DATASET_SCHEMA, FIXTURE_SCHEMA
 
 ConstraintViolationKind = Literal[
@@ -70,17 +70,84 @@ class ColumnType(StrictModel):
     enum_values: list[str] | None = None
 
 
+ColumnDefaultKind = Literal["none", "literal", "sequence", "identity", "expression", "generated"]
+
+
+class ColumnDefaultMeta(StrictModel):
+    """Typed form of ``Column.default_literal`` for database-computed defaults.
+
+    ``Column.default`` says *which* kind of default a column has; for every kind except ``none`` and
+    ``literal`` the adapter stores this metadata object (compact, unset keys omitted) in
+    ``default_literal``. Conventions per engine:
+
+    * PostgreSQL identity: ``identity`` (``always`` | ``by_default``) + ``sequence`` (``schema.seq``);
+    * PostgreSQL serial / ``nextval``: ``sequence``;
+    * MySQL ``AUTO_INCREMENT``: ``auto_increment=True``;
+    * SQLite ``INTEGER PRIMARY KEY`` rowid alias: ``rowid_alias=True`` and ``autoincrement`` for the
+      ``AUTOINCREMENT`` keyword;
+    * expression and generated defaults: ``expression`` (opaque SQL text, never evaluated).
+    """
+
+    identity: Literal["always", "by_default"] | None = None
+    sequence: str | None = Field(default=None, min_length=1, max_length=255)
+    auto_increment: bool = False
+    rowid_alias: bool = False
+    autoincrement: bool = Field(default=False, description="SQLite AUTOINCREMENT keyword on a rowid alias")
+    expression: str | None = Field(
+        default=None, max_length=4000, description="Opaque SQL text, never evaluated by BugClone"
+    )
+
+    def to_literal(self) -> dict[str, Any]:
+        """The compact dict stored in ``Column.default_literal``.
+
+        Unset keys are omitted, except that a rowid alias always states ``autoincrement`` (the SQLite
+        convention ``{"rowid_alias": true, "autoincrement": <bool>}``).
+        """
+        out: dict[str, Any] = self.model_dump(mode="json", exclude_defaults=True)
+        if self.rowid_alias:
+            out["autoincrement"] = self.autoincrement
+        return out
+
+
 class Column(StrictModel):
     name: str
     type: ColumnType
     nullable: bool = True
-    default: Literal["none", "literal", "sequence", "identity", "expression", "generated"] = "none"
-    default_literal: Any | None = None
+    default: ColumnDefaultKind = "none"
+    default_literal: Any | None = Field(
+        default=None,
+        description=(
+            "The literal value when default='literal'; for sequence, identity, expression and generated "
+            "defaults a ColumnDefaultMeta object (see Column.default_meta())"
+        ),
+    )
     generated: bool = False
     sensitive: bool = False
 
+    def default_meta(self) -> ColumnDefaultMeta | None:
+        """Typed view of ``default_literal`` for database-computed defaults, ``None`` otherwise.
+
+        Raises ``ValueError`` when the stored metadata does not have the ``ColumnDefaultMeta`` shape.
+        """
+        if self.default in ("none", "literal") or self.default_literal is None:
+            return None
+        if not isinstance(self.default_literal, dict):
+            raise ValueError(f"column {self.name!r}: default metadata must be an object")
+        return ColumnDefaultMeta.model_validate(self.default_literal)
+
+
+ForeignKeyOrigin = Literal["declared", "inferred", "hint"]
+
 
 class ForeignKey(StrictModel):
+    """A reference between tables.
+
+    ``origin`` (added in 0.9) records where the reference comes from: ``declared`` by the database
+    catalog, ``inferred`` by an adapter heuristic (e.g. MongoDB ``*_id`` fields matched to a collection)
+    or given as an explicit user ``hint``. Only declared references are enforced by the database;
+    consumers computing row closures and load orders must follow inferred and hinted ones as well.
+    """
+
     name: str
     columns: list[str] = Field(min_length=1)
     ref_table: str
@@ -88,6 +155,7 @@ class ForeignKey(StrictModel):
     deferrable: bool = False
     initially_deferred: bool = False
     on_delete: str = "NO ACTION"
+    origin: ForeignKeyOrigin = Field(default="declared", exclude_if=omit_equal("declared"))
 
 
 class UniqueConstraint(StrictModel):
@@ -205,10 +273,18 @@ class ScopedPredicate(StrictModel):
 
 
 class CheckConstraint(StrictModel):
+    """A CHECK constraint or document validator.
+
+    ``enforced`` (added in 0.9) is ``False`` when the database stores the rule without enforcing it
+    (MySQL ``NOT ENFORCED``, MongoDB ``validationLevel: off``). Unenforced checks are kept for the
+    record; consumers must not use them to reject or constrain fixtures.
+    """
+
     name: str
     expression: str = Field(description="Opaque SQL text, never evaluated by the engine")
     predicate: Predicate | None = None
     supported: bool = False
+    enforced: bool = Field(default=True, exclude_if=omit_equal(True))
 
 
 class Table(StrictModel):

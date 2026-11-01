@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from bugclone_domain.enums import SupportLevel
 from bugclone_domain.models.common import StrictModel
@@ -136,6 +136,35 @@ class EventPlan(StrictModel):
     expected_partial_order: list[tuple[str, str]] = Field(default_factory=list)
     retry_conditions: list[str] = Field(default_factory=list)
     budget_ms: int = Field(default=60_000, ge=100)
+
+
+class HttpEventTransport(StrictModel):
+    """Event steps delivered over HTTP to a sandbox service (webhook-style dependency).
+
+    ``{channel}`` in the paths is replaced by the step's channel. ``observe_path`` is polled for
+    ``expect`` steps; ``None`` means the transport can only publish.
+    """
+
+    kind: Literal["http"] = "http"
+    service: str
+    publish_path: str = "/events/{channel}"
+    observe_path: str | None = "/events/{channel}"
+    method: Literal["POST", "PUT"] = "POST"
+
+    @field_validator("publish_path", "observe_path")
+    @classmethod
+    def _service_relative(cls, v: str | None) -> str | None:
+        if v is not None and (not v.startswith("/") or v.startswith("//") or "://" in v):
+            raise ValueError("event transport paths must be service-relative (starting with '/')")
+        return v
+
+
+class EventPlanBinding(StrictModel):
+    """An approved EventPlan bound to the transport that delivers it inside one sandbox (FP-11, FP-12)."""
+
+    plan: EventPlan
+    protocol: str = Field(default="http", description="DependencySpec.protocol of the dependency")
+    transport: HttpEventTransport | None = None
 
 
 class DeviceProfile(StrictModel):

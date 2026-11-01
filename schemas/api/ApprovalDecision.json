@@ -1,0 +1,39 @@
+{
+  "$id": "https://bugclone.dev/schemas/ApprovalDecision",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "comment": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Comment"
+    },
+    "decision": {
+      "enum": [
+        "approve",
+        "reject"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "reviewed_scope_hash": {
+      "description": "The scope hash the human actually reviewed",
+      "title": "Reviewed Scope Hash",
+      "type": "string"
+    }
+  },
+  "required": [
+    "decision",
+    "reviewed_scope_hash"
+  ],
+  "title": "ApprovalDecision",
+  "type": "object"
+}

@@ -243,6 +243,13 @@
           "title": "Max Image Megapixels",
           "type": "integer"
         },
+        "max_pdf_pages": {
+          "default": 500,
+          "description": "PDFs with more pages are rejected before any page is decoded (added in 0.9)",
+          "minimum": 1,
+          "title": "Max Pdf Pages",
+          "type": "integer"
+        },
         "max_video_frames": {
           "default": 120,
           "minimum": 1,

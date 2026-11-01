@@ -734,11 +734,18 @@ describe("REST endpoints (guide §7)", () => {
     expect(route.calls).toHaveLength(1);
     fake.on("POST", "/api/v1/integrations/github/webhooks", new Response(null, { status: 202 }));
     const ack = await client.deliverWebhook("github", '{"a":1}', { headers: { "X-Hub-Signature-256": "sha256=ff" } });
-    expect(ack).toEqual({ accepted: true });
+    expect(ack).toEqual({ status: "accepted" });
     const last = fake.calls.at(-1)!;
     expect(last.body).toBe('{"a":1}');
     expect(last.headers.get("x-hub-signature-256")).toBe("sha256=ff");
     expect(last.headers.get("content-type")).toBe("application/json");
+    fake.on("POST", "/api/v1/integrations/github/webhooks", json({ status: "duplicate", delivery_id: "d-1" }));
+    expect(await client.deliverWebhook("github", "{}", { headers: {} })).toEqual({
+      status: "duplicate",
+      delivery_id: "d-1",
+    });
+    fake.on("POST", "/api/v1/integrations/github/webhooks", json({ ok: true }));
+    expect((await client.deliverWebhook("github", "{}", { headers: {} })).status).toBe("accepted");
   });
 
   it("works against the default API URL", () => {
