@@ -78,13 +78,16 @@ uv run python packages/sdk-python/tools/generate_sync.py --check  # drift check 
 
 ## Contract gaps
 
-These shapes are missing from `bugclone_domain` or `schemas/api`. They live as lenient local models
-in `bugclone_sdk.models`, with unknown fields kept:
+Closed in 0.9 (wave 2): `MeOut`, `AuditExportOut`, `FindingReproduceOut` and `WebhookAck` are now
+published by `bugclone_domain.models.api` (and `schemas/api`). The local lenient copies in
+`bugclone_sdk.models` were removed; `from bugclone_sdk import MeOut` (and the other three) re-exports
+the domain classes. `deliver_webhook` returns `WebhookAck(status="accepted")` for an empty body and
+for provider-specific bodies such as Slack's `{"ok": true}`.
 
-- `MeOut`: `GET /me`. The guide says "PrincipalOut + roles"; the shape of `roles` is not specified.
-- `AuditExportOut`: response of `POST /projects/{id}/audit-exports`.
-- `FindingReproduceOut`: response of `POST /discovery/findings/{id}/reproduce`.
-- `WebhookAck`: response of `POST /integrations/{provider}/webhooks`. An empty body counts as accepted.
+Still open, documented as assumptions:
+
+- `FindingReproduceOut.status` is an open string (`QUEUED`, `WAITING_APPROVAL`, `DEDUPLICATED`)
+  until the reproduce endpoint ships in the API.
 - The 202 body of `DELETE /projects/{id}` and `DELETE /cases/{id}` is assumed to be `ApprovalOut`.
 - `POST /cases/{id}/plans` is assumed to return `AnalysisOut`, holding the accepted plan and the
   pending approval.

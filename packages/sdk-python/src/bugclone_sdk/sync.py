@@ -30,6 +30,7 @@ from bugclone_domain.models.api import (
     ArtifactOut,
     AuditEventOut,
     AuditExportCreate,
+    AuditExportOut,
     CampaignCreate,
     CampaignOut,
     CapabilitiesOut,
@@ -47,6 +48,7 @@ from bugclone_domain.models.api import (
     ExperimentOut,
     FindingOut,
     FindingReproduce,
+    FindingReproduceOut,
     FindingReview,
     FixProposalCreate,
     FixProposalOut,
@@ -60,6 +62,7 @@ from bugclone_domain.models.api import (
     InvariantOut,
     MemberOut,
     MemberSet,
+    MeOut,
     Page,
     PlanSubmit,
     ProjectCreate,
@@ -80,6 +83,7 @@ from bugclone_domain.models.api import (
     TokenOut,
     VerifyFixRequest,
     VisualComparisonOut,
+    WebhookAck,
     WorkerOut,
     WorkerPoolOut,
 )
@@ -93,7 +97,6 @@ from bugclone_domain.models.oracle import OracleResult, TestPlan
 from bugclone_domain.models.platform import AdapterManifest
 from bugclone_sdk._sync_base import SyncClientBase
 from bugclone_sdk.client import DEFAULT_MAX_DOWNLOAD_BYTES
-from bugclone_sdk.models import AuditExportOut, FindingReproduceOut, MeOut, WebhookAck
 
 
 class BugCloneSyncClient(SyncClientBase):
