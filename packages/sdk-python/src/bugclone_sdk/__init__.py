@@ -9,9 +9,11 @@ async with BugCloneClient() as client:            # BUGCLONE_API_URL / BUGCLONE_
     report = await client.get_report(run.id)
 ```
 
-``BugCloneSyncClient`` offers the same methods synchronously.
+``BugCloneSyncClient`` offers the same methods synchronously. Response DTOs are the shared
+``bugclone_domain.models.api`` contracts; the four most used by scripts are re-exported here.
 """
 
+from bugclone_domain.models.api import AuditExportOut, FindingReproduceOut, MeOut, WebhookAck
 from bugclone_sdk._http import NO_RETRY, RetryPolicy
 from bugclone_sdk.client import BugCloneClient
 from bugclone_sdk.config import DEFAULT_API_URL, bugclone_home, resolve_api_url, resolve_token
@@ -38,7 +40,6 @@ from bugclone_sdk.errors import (
     ValidationFailed,
     VersionConflict,
 )
-from bugclone_sdk.models import AuditExportOut, FindingReproduceOut, MeOut, WebhookAck
 from bugclone_sdk.sse import SSEDecoder, SSEEvent
 from bugclone_sdk.sync import BugCloneSyncClient
 

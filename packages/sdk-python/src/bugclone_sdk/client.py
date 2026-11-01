@@ -47,6 +47,7 @@ from bugclone_domain.models.api import (
     ArtifactOut,
     AuditEventOut,
     AuditExportCreate,
+    AuditExportOut,
     CampaignCreate,
     CampaignOut,
     CapabilitiesOut,
@@ -64,6 +65,7 @@ from bugclone_domain.models.api import (
     ExperimentOut,
     FindingOut,
     FindingReproduce,
+    FindingReproduceOut,
     FindingReview,
     FixProposalCreate,
     FixProposalOut,
@@ -77,6 +79,7 @@ from bugclone_domain.models.api import (
     InvariantOut,
     MemberOut,
     MemberSet,
+    MeOut,
     Page,
     PlanSubmit,
     ProjectCreate,
@@ -97,6 +100,7 @@ from bugclone_domain.models.api import (
     TokenOut,
     VerifyFixRequest,
     VisualComparisonOut,
+    WebhookAck,
     WorkerOut,
     WorkerPoolOut,
 )
@@ -121,7 +125,6 @@ from bugclone_sdk.errors import (
     ServerError,
     ServerUnavailable,
 )
-from bugclone_sdk.models import AuditExportOut, FindingReproduceOut, MeOut, WebhookAck
 from bugclone_sdk.sse import aiter_sse
 
 T = TypeVar("T")
@@ -1111,7 +1114,7 @@ class BugCloneClient:
             retryable=False,
         )
         if not response.content:
-            return WebhookAck(accepted=True)
+            return WebhookAck(status="accepted")
         return _decode(WebhookAck, response)
 
     # ---------------------------------------------------------------------------------- operators / audit
