@@ -88,17 +88,23 @@ pnpm --filter @bugclone/sdk build            # tsc -> dist/ (ESM + .d.ts; not co
 
 ## Contract gaps
 
-The following contracts exist in `bugclone_domain` but are not exported to `/schemas/api`. They
-are hand-written in `src/types.ts`:
+Closed in 0.9 (wave 2): `ErrorEnvelope`, `ErrorBody`, `ErrorCode`, `ApprovalDecision`, `Page`,
+`MeOut`, `AuditExportOut`, `FindingReproduceOut` and `WebhookAck` are published in `/schemas/api`
+and generated into `src/generated/api-types.ts`; the hand-written copies were removed. What stays
+hand-written in `src/types.ts`:
 
-- `ErrorEnvelope` / `ErrorBody` and the `ErrorCode` list (`bugclone_domain.errors`, `.enums`).
-- `ApprovalDecision` (`bugclone_domain.models.approvals`), the body of `POST /approvals/{id}/decide`.
-- `Page<T>` (generic; pydantic does not export a schema for it).
-- `MeOut` (`PrincipalOut` + roles/scopes), `AuditExportOut`, `FindingReproduceOut` and
-  `WebhookAck`. These response shapes are not fixed by the shared contract; the Python SDK uses
-  the same lenient local models.
+- `Page<T>`: the generated `Page` envelope with a type parameter for `items` (JSON Schema cannot
+  carry it).
+- `ERROR_CODES`: the runtime list behind `isErrorCode`. It `satisfies readonly ErrorCode[]`, and a
+  test compares it with `schemas/api/ErrorCode.json`, so it cannot drift from the generated union.
 - The terminal status sets (`RUN_TERMINAL_STATUSES`, `CAMPAIGN_TERMINAL_STATUSES`), which mirror
-  `bugclone_domain.state`.
+  `bugclone_domain.state` (not part of any schema).
+
+`WebhookAck` has changed shape: it was `{ accepted?: boolean }` and is now
+`{ status: "accepted" | "duplicate" | "ignored", ... }`. An empty response body, or a
+provider-specific body without `status` (such as Slack's `{"ok": true}`), is returned as
+`{ status: "accepted" }`. `FindingReproduceOut.status` is still an open string until the reproduce
+endpoint ships in the API.
 
 ## Limitations
 

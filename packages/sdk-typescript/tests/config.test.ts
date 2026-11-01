@@ -3,7 +3,18 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BugCloneClient, isLoopbackHost, resolveApiUrl, resolveToken, type RunOut } from "../src/index.js";
+import {
+  BugCloneClient,
+  ERROR_CODES,
+  isLoopbackHost,
+  resolveApiUrl,
+  resolveToken,
+  type ErrorEnvelope,
+  type MeOut,
+  type Page,
+  type RunOut,
+  type WebhookAck,
+} from "../src/index.js";
 import { render } from "../scripts/generate-types.mjs";
 import { FakeFetch, P, json } from "./helpers.js";
 
@@ -108,5 +119,35 @@ describe("generated contract types", () => {
       verdict: "VERIFIED_REPRODUCTION",
     };
     expect(run.status).toBe("COMPLETED");
+  });
+
+  it("ERROR_CODES lists exactly the ErrorCode values published in /schemas/api", async () => {
+    const schema = JSON.parse(
+      await readFile(new URL("../../../schemas/api/ErrorCode.json", import.meta.url), "utf8"),
+    ) as { enum: string[] };
+    expect([...ERROR_CODES]).toEqual(schema.enum);
+  });
+
+  it("shared wire contracts come from the published schemas", () => {
+    const envelope: ErrorEnvelope = { error: { code: "UNSUPPORTED_CONSTRAINT", message: "cycle", request_id: "r" } };
+    const me: MeOut = {
+      id: "u1",
+      kind: "user",
+      subject: "local",
+      display_name: "Local",
+      project_roles: { p1: "owner" },
+      token_scopes: ["case:read"],
+      token_project_ids: null,
+      is_bootstrap_admin: true,
+      auth_method: "token",
+    };
+    const page: Page<RunOut> = { items: [], next_cursor: null };
+    const ack: WebhookAck = { status: "duplicate", delivery_id: "d-1" };
+    expect([envelope.error.code, me.project_roles?.p1, page.items.length, ack.status]).toEqual([
+      "UNSUPPORTED_CONSTRAINT",
+      "owner",
+      0,
+      "duplicate",
+    ]);
   });
 });
