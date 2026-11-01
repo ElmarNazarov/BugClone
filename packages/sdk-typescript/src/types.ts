@@ -1,13 +1,17 @@
 /**
- * Public API types. Everything published in /schemas/api is generated (./generated/api-types.ts).
- * The hand-written types below cover contracts that bugclone_domain defines but does not export
- * to /schemas/api yet; they are listed under "Contract gaps" in the README.
+ * Public API types. Every contract published in /schemas/api is generated (./generated/api-types.ts),
+ * including `ErrorEnvelope`, `ErrorBody`, `ErrorCode`, `ApprovalDecision`, `MeOut`, `AuditExportOut`,
+ * `FindingReproduceOut` and `WebhookAck`. Hand-written here: the generic `Page<T>` (JSON Schema
+ * cannot carry the type parameter), runtime constants and request-body helpers.
  */
-import type { PrincipalOut } from "./generated/api-types.js";
+import type { ErrorCode, Page as PageEnvelope } from "./generated/api-types.js";
 
 export type * from "./generated/api-types.js";
 
-/** `bugclone_domain.enums.ErrorCode` (stable error envelope codes, Master spec §10.1). */
+/**
+ * `bugclone_domain.enums.ErrorCode` as a runtime list. `satisfies` rejects codes the schema does not
+ * know; tests/config.test.ts checks that no schema code is missing.
+ */
 export const ERROR_CODES = [
   "INVALID_REQUEST",
   "UNAUTHENTICATED",
@@ -33,68 +37,11 @@ export const ERROR_CODES = [
   "ENGINE_ERROR",
   "SCHEMA_MISMATCH",
   "INTERNAL",
-] as const;
-export type ErrorCode = (typeof ERROR_CODES)[number];
+] as const satisfies readonly ErrorCode[];
 
-/** `bugclone_domain.errors.ErrorBody`. */
-export interface ErrorBody {
-  code: string;
-  message: string;
-  request_id?: string | null;
-  details?: Record<string, unknown>;
-}
-
-/** `bugclone_domain.errors.ErrorEnvelope`: every non-2xx API response body. */
-export interface ErrorEnvelope {
-  error: ErrorBody;
-}
-
-/** `bugclone_domain.models.approvals.ApprovalDecision` (`POST /approvals/{id}/decide`). */
-export interface ApprovalDecision {
-  decision: "approve" | "reject";
-  /** The scope hash the human actually reviewed. */
-  reviewed_scope_hash: string;
-  comment?: string | null;
-}
-
-/** `bugclone_domain.models.api.Page[T]`: cursor pagination envelope. */
-export interface Page<T> {
+/** `bugclone_domain.models.api.Page[T]`: the generated `Page` envelope with typed `items`. */
+export interface Page<T = unknown> extends Omit<PageEnvelope, "items"> {
   items: T[];
-  next_cursor?: string | null;
-}
-
-/** `GET /me`: principal plus its roles (guide §7: "PrincipalOut + roles"). */
-export type MeOut = PrincipalOut & {
-  roles?: Record<string, string> | Array<Record<string, unknown>> | null;
-  scopes?: string[];
-};
-
-/** `POST /projects/{id}/audit-exports` acknowledgement. */
-export interface AuditExportOut {
-  id?: string | null;
-  status?: string | null;
-  artifact_id?: string | null;
-  approval_id?: string | null;
-  event_count?: number | null;
-  [key: string]: unknown;
-}
-
-/** `POST /discovery/findings/{id}/reproduce`: deduplicated case/run handle or pending approval. */
-export interface FindingReproduceOut {
-  finding_id?: string | null;
-  case_id?: string | null;
-  run_id?: string | null;
-  approval_id?: string | null;
-  status?: string | null;
-  deduplicated?: boolean;
-  [key: string]: unknown;
-}
-
-/** `POST /integrations/{provider}/webhooks` acknowledgement. */
-export interface WebhookAck {
-  accepted?: boolean | null;
-  receipt_id?: string | null;
-  [key: string]: unknown;
 }
 
 /** Request bodies whose `idempotency_key` the SDK fills in when omitted. */
