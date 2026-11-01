@@ -128,7 +128,8 @@ async def create_download_link(artifact_id: str, ctx: Ctx = Depends(get_ctx)) ->
     )
     await ctx.audit("artifact.download_link", project_id=artifact.project_id, subject_ref=f"artifact:{artifact.id}")
     await ctx.commit()
-    url = f"{ctx.settings.api_url.rstrip('/')}/api/v1/artifacts/{artifact.id}/download?token={quote(token)}"
+    # Relative to the API origin (always under /api/v1) so the link works behind any proxy / web origin.
+    url = f"/api/v1/artifacts/{quote(artifact.id, safe='')}/download?token={quote(token, safe='')}"
     return DownloadLinkOut(url=url, expires_at=expires_at)
 
 
