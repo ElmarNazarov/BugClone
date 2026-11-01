@@ -5,10 +5,15 @@ Upload: the request body is spooled (size-limited, hashed) into ``{home}/tmp``, 
 published. Raw uploads are always ``PROJECT_RESTRICTED``. Duplicates within project + classification are
 stored once. Without a validator the artifact stays ``QUARANTINED`` and an ``artifact.validate`` outbox
 message asks a worker to finish the job.
+
+Textual uploads (text, JSON, HAR) additionally get a redacted ``PROJECT_SANITIZED`` copy (linked through
+``sanitized_artifact_id``) when the sanitizer port is available; that copy is re-scanned before it is
+recorded, so its own ``scan`` states whether anything detectable is left.
 """
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -20,7 +25,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import Artifact, Project
 from bugclone_api.errors import PayloadTooLargeError, UnsupportedMediaError
-from bugclone_api.ports import ArtifactStorePort, Ports, ScanOutcome, ValidationOutcome, iter_file
+from bugclone_api.ports import (
+    ArtifactStorePort,
+    Ports,
+    SanitizedContent,
+    ScanOutcome,
+    ValidationOutcome,
+    iter_file,
+)
 from bugclone_api.principal import AuthPrincipal
 from bugclone_api.services import access, outbox
 from bugclone_api.services._common import sanitize_text, utcnow
@@ -94,7 +106,7 @@ def effective_upload_limits(policy: ProjectPolicy, hard_cap_mib: int) -> UploadL
 
 
 def _scan_dict(scan: ScanOutcome, *, truncated: bool) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "findings_count": scan.findings_count,
         "finding_kinds": list(scan.finding_kinds),
         "blocked_external": bool(scan.blocked or not scan.scanned),
@@ -102,14 +114,25 @@ def _scan_dict(scan: ScanOutcome, *, truncated: bool) -> dict[str, Any]:
         "notes": list(scan.notes),
         "scanned": scan.scanned,
     }
+    if scan.gate is not None:
+        # ArtifactScan has no gate field (contract gap): keep it in the row and surface it as the first note.
+        out["gate"] = scan.gate
+        out["notes"] = [f"privacy gate {scan.gate}", *out["notes"]]
+    return out
 
 
 def _raise_rejection(outcome: ValidationOutcome) -> None:
+    """413 for size/pixel/page/zip-bomb limits, 415 for type problems, 422 for everything else."""
     reason = sanitize_text(outcome.reason or "upload rejected by validator", max_len=300)
-    details = {"reason": reason, "media_type": outcome.media_type, "status": ArtifactStatus.REJECTED.value}
-    if outcome.code == "too_large":
+    details = {
+        "reason": reason,
+        "code": sanitize_text(outcome.code, max_len=64),
+        "media_type": outcome.media_type,
+        "status": ArtifactStatus.REJECTED.value,
+    }
+    if outcome.rejection == "too_large":
         raise PayloadTooLargeError(f"upload rejected: {reason}", details=details)
-    if outcome.code == "unsupported_media":
+    if outcome.rejection == "unsupported_media":
         raise UnsupportedMediaError(f"upload rejected: {reason}", details=details)
     raise ValidationFailedError(f"upload rejected: {reason}", details=details)
 
@@ -222,6 +245,20 @@ async def ingest_upload(
         with contextlib.suppress(Exception):
             await store.delete(ref)
         raise
+    if status == ArtifactStatus.VALIDATED and ports.sanitize_content is not None:
+        sanitized = await ports.sanitize_content(upload.path, media_type, role)
+        if sanitized is not None:
+            derivative = await _store_sanitized(
+                session,
+                ports=ports,
+                store=store,
+                project=project,
+                source=artifact,
+                sanitized=sanitized,
+                scratch=upload.path.with_name(upload.path.name + ".sanitized"),
+            )
+            artifact.sanitized_artifact_id = derivative.id
+            await session.flush()
     if status == ArtifactStatus.QUARANTINED:
         await outbox.add(
             session,
@@ -233,6 +270,65 @@ async def ingest_upload(
             payload={"artifact_id": artifact.id, "role": role.value},
         )
     return IngestResult(artifact, created=True, pending_validation=status == ArtifactStatus.QUARANTINED)
+
+
+async def _store_sanitized(
+    session: AsyncSession,
+    *,
+    ports: Ports,
+    store: ArtifactStorePort,
+    project: Project,
+    source: Artifact,
+    sanitized: SanitizedContent,
+    scratch: Path,
+) -> Artifact:
+    """Record the redacted copy of ``source`` as a PUBLISHED ``PROJECT_SANITIZED`` artifact.
+
+    The copy is re-scanned (it may still contain personal data the redactor could not recognise) and is
+    deduplicated by content within the project like any other artifact.
+    """
+    classification = DataClassification.PROJECT_SANITIZED
+    if ports.scan_content is not None:
+        await asyncio.to_thread(scratch.write_bytes, sanitized.data)
+        try:
+            scan = await ports.scan_content(scratch, sanitized.media_type)
+        finally:
+            await asyncio.to_thread(scratch.unlink, True)
+    else:
+        scan = ScanOutcome(scanned=False, blocked=True, notes=["privacy scanner unavailable; external use denied"])
+    scan = scan.model_copy(
+        update={"notes": [*sanitized.notes, f"{sanitized.redaction_count} value(s) redacted", *scan.notes][:12]}
+    )
+    ref = await store.put_bytes(project.id, sanitized.data, sanitized.media_type, classification)
+    existing = await find_duplicate(session, project.id, ref.sha256, classification)
+    if existing is not None and existing.status in LIVE_STATUSES:
+        return existing
+    now = utcnow()
+    values: dict[str, Any] = {
+        "sha256": ref.sha256,
+        "media_type": sanitized.media_type[:200],
+        "bytes": ref.bytes,
+        "storage_key": ref.storage_key,
+        "store_artifact_id": ref.artifact_id,
+        "classification": classification,
+        "status": ArtifactStatus.PUBLISHED,
+        "role": source.role,
+        "uploader_id": source.uploader_id,
+        "original_name": f"{source.original_name}.sanitized"[:255] if source.original_name else None,
+        "scan": _scan_dict(scan, truncated=False),
+        "validation": {"validated": True, "derived_from": source.id, "redaction_count": sanitized.redaction_count},
+        "reject_reason": None,
+        "retention_at": retention_for(ProjectPolicy.model_validate(project.policy), classification, now),
+    }
+    if existing is not None:
+        for key, value in values.items():
+            setattr(existing, key, value)
+        derivative = existing
+    else:
+        derivative = Artifact(id=ref.artifact_id, project_id=project.id, **values)
+        session.add(derivative)
+    await session.flush()
+    return derivative
 
 
 async def complete_validation(
