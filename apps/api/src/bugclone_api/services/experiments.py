@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -253,7 +253,7 @@ async def experiment_out(session: AsyncSession, experiment: Experiment) -> Exper
                 experiment_id=experiment.id,
                 case_id=experiment.case_id,
                 run_ids=[r.run_id for r in rows if r.run_id],
-                kind=experiment.kind,  # type: ignore[arg-type]
+                kind=cast(Any, experiment.kind),
                 profile_fingerprint="",
                 strict_verdict="PENDING",
                 attempts=[_attempt_summary(r) for r in rows],
