@@ -78,6 +78,10 @@ class Settings(BaseSettings):
     upload_sanitize_max_mib: int = Field(
         default=16, ge=1, le=256, description="Largest text/JSON/HAR upload for which a sanitized copy is produced"
     )
+    adapter_trust_policy: Path | None = Field(
+        default=None,
+        description="Plugin trust policy (YAML/JSON); default <home>/adapters/trust-policy.yaml when present",
+    )
     allow_local_repo_paths: bool = Field(
         default=True, description="Allow POST /sources with repo_path (loopback clients only; disable in team mode)"
     )
