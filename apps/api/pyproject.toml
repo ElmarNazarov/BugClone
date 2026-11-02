@@ -9,6 +9,8 @@ dependencies = [
   "bugclone-artifacts",
   "bugclone-privacy",
   "bugclone-media",
+  "bugclone-integrations",
+  "bugclone-adapter-sdk",
   "pydantic>=2.9,<3",
   "pydantic-settings>=2.7,<3",
   "fastapi>=0.115,<1",
@@ -27,11 +29,18 @@ dependencies = [
 [project.scripts]
 bugclone-api = "bugclone_api.__main__:main"
 
+# Outbox handlers the API package owns (approved integration publishes, webhook follow-up); loaded by the
+# orchestrator worker: factory(ctx) -> {event_type: async handler(payload)}.
+[project.entry-points."bugclone.worker_handlers"]
+api = "bugclone_api.worker_handlers:create_handlers"
+
 [tool.uv.sources]
 bugclone-domain = { workspace = true }
 bugclone-artifacts = { workspace = true }
 bugclone-privacy = { workspace = true }
 bugclone-media = { workspace = true }
+bugclone-integrations = { workspace = true }
+bugclone-adapter-sdk = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.25"]
