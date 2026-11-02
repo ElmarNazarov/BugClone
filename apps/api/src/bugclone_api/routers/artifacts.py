@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from sqlalchemy import select
 
 from bugclone_api.auth import (
     Ctx,
@@ -17,15 +18,18 @@ from bugclone_api.auth import (
     get_state,
     load_principal_for_credential,
 )
+from bugclone_api.db.models import Artifact
 from bugclone_api.errors import QuotaExceededError
+from bugclone_api.pagination import paginate
+from bugclone_api.routers._common import CursorQuery, LimitQuery
 from bugclone_api.services import access, artifacts, audit, capsules
 from bugclone_api.signing import sign_download, verify_download
 from bugclone_api.state import AppState
 from bugclone_api.uploads import spool_multipart
 from bugclone_api.views import artifact_out
-from bugclone_domain.enums import ArtifactRole, Scope
+from bugclone_domain.enums import ArtifactRole, ArtifactStatus, DataClassification, Scope
 from bugclone_domain.errors import ForbiddenError, ValidationFailedError
-from bugclone_domain.models.api import ArtifactOut, DownloadLinkOut
+from bugclone_domain.models.api import ArtifactOut, DownloadLinkOut, Page
 from bugclone_domain.models.policy import ProjectPolicy
 
 router = APIRouter(tags=["artifacts"])
@@ -101,6 +105,32 @@ async def upload_artifact(project_id: str, request: Request, ctx: Ctx = Depends(
         content=artifact_out(artifact).model_dump(mode="json"),
         headers={"Location": f"/api/v1/artifacts/{artifact.id}"},
     )
+
+
+@router.get("/projects/{project_id}/artifacts", response_model=Page[ArtifactOut])
+async def list_artifacts(
+    project_id: str,
+    role: ArtifactRole | None = Query(None),
+    status: ArtifactStatus | None = Query(None, description="Default: every status except DELETED"),
+    classification: DataClassification | None = Query(None),
+    limit: int = LimitQuery,
+    cursor: str | None = CursorQuery,
+    ctx: Ctx = Depends(get_ctx),
+) -> Page[ArtifactOut]:
+    """Artifact metadata of a project, newest first (content still needs a signed download link)."""
+    await access.require_project(ctx.session, ctx.principal, project_id, Scope.ARTIFACT_READ)
+    stmt = select(Artifact).where(Artifact.project_id == project_id)
+    stmt = (
+        stmt.where(Artifact.status == status)
+        if status is not None
+        else stmt.where(Artifact.status != ArtifactStatus.DELETED)
+    )
+    if role is not None:
+        stmt = stmt.where(Artifact.role == role)
+    if classification is not None:
+        stmt = stmt.where(Artifact.classification == classification)
+    rows, next_cursor = await paginate(ctx.session, stmt, Artifact.id, limit=limit, cursor=cursor)
+    return Page[ArtifactOut](items=[artifact_out(a) for a in rows], next_cursor=next_cursor)
 
 
 @router.get("/artifacts/{artifact_id}", response_model=ArtifactOut)
