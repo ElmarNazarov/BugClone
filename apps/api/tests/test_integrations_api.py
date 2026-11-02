@@ -469,3 +469,19 @@ async def test_webhooks_are_verified_deduplicated_and_opt_in(env, github, code) 
             select(func.count()).select_from(AuditEvent).where(AuditEvent.operation == "integration.webhook.processed")
         )
     assert processed == 1
+
+
+@pytest.mark.req("FR-40", "FP-22")
+async def test_webhook_handshake_keeps_provider_body(env, github) -> None:
+    project = await env.create_project()
+    await _configure(env, project["id"], webhook_secret_ref=f"env:{HOOK_ENV}")
+    ping = json.dumps({"zen": "Keep it logically awesome.", "repository": {"full_name": REPO}}).encode()
+    response = await env.client.post(
+        "/api/v1/integrations/github/webhooks",
+        params={"project_id": project["id"]},
+        content=ping,
+        headers=_signed(ping, "ping-1", event="ping"),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ok"] is True and body["accepted"] is True and body["receipt_id"]

@@ -376,7 +376,8 @@ async def receive_webhook(
                 receipt_id=store.receipt_id,
                 delivery_id=outcome.delivery_id,
             )
-            content = outcome.response_body if outcome.response_body is not None else ack.model_dump(mode="json")
+            # Provider handshakes (Slack ``challenge``, GitHub ping) need their keys; the ack fields ride along.
+            content = {**ack.model_dump(mode="json"), **(outcome.response_body or {})}
             return JSONResponse(status_code=outcome.http_status, content=content)
         state.auth_failures.consume(host)
         assert last_error is not None
