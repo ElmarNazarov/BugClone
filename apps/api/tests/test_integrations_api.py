@@ -485,3 +485,14 @@ async def test_webhook_handshake_keeps_provider_body(env, github) -> None:
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["ok"] is True and body["accepted"] is True and body["receipt_id"]
+
+
+@pytest.mark.req("FR-40")
+def test_worker_handlers_are_published_as_an_entry_point() -> None:
+    from importlib.metadata import entry_points
+
+    registered = {ep.name: ep for ep in entry_points(group="bugclone.worker_handlers")}
+    assert registered["api"].value == "bugclone_api.worker_handlers:create_handlers"
+    assert registered["api"].load() is create_handlers
+    with pytest.raises(TypeError, match=r"ctx\.database"):
+        create_handlers(SimpleNamespace(database="sqlite:///not-a-database-object"))
