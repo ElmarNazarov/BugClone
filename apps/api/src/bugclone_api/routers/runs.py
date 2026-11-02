@@ -21,7 +21,7 @@ from bugclone_api.routers._common import CursorQuery, LimitQuery
 from bugclone_api.services import access, analysis, capsules, runs
 from bugclone_api.state import AppState
 from bugclone_api.views import event_out, run_out
-from bugclone_domain.enums import RunEventType, Scope
+from bugclone_domain.enums import RunEventType, RunKind, RunStatus, Scope
 from bugclone_domain.errors import BugCloneError, ConflictError, NotFoundError
 from bugclone_domain.models.api import (
     CandidateOut,
@@ -42,6 +42,26 @@ router = APIRouter(tags=["runs"])
 
 SSE_BATCH = 200
 MAX_CANDIDATES_IN_DATASET = 1000
+
+
+@router.get("/projects/{project_id}/runs", response_model=Page[RunOut])
+async def list_project_runs(
+    project_id: str,
+    status: RunStatus | None = Query(None),
+    kind: RunKind | None = Query(None),
+    limit: int = LimitQuery,
+    cursor: str | None = CursorQuery,
+    ctx: Ctx = Depends(get_ctx),
+) -> Page[RunOut]:
+    """Runs of every case of a project, newest first (web UI run list)."""
+    await access.require_project(ctx.session, ctx.principal, project_id, Scope.RUN_READ)
+    stmt = select(Run).where(Run.project_id == project_id)
+    if status is not None:
+        stmt = stmt.where(Run.status == status)
+    if kind is not None:
+        stmt = stmt.where(Run.kind == kind)
+    rows, next_cursor = await paginate(ctx.session, stmt, Run.id, limit=limit, cursor=cursor)
+    return Page[RunOut](items=[await run_out(ctx.session, r) for r in rows], next_cursor=next_cursor)
 
 
 @router.get("/runs/{run_id}", response_model=RunOut)
