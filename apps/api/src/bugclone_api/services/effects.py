@@ -7,6 +7,8 @@ component that performs the gated action (workflow for LAUNCH_PLAN, download for
 ``PUBLISH_ISSUE`` / ``CREATE_PULL_REQUEST``: an APPROVED decision queues ``integration.publish`` for the
 publication bound to the approval (the worker consumes the approval right before contacting the
 provider); a REJECTED decision closes the publication.
+
+``INSTALL_ADAPTER``: an APPROVED decision records the per-project adapter installation approval.
 """
 
 from __future__ import annotations
@@ -14,13 +16,16 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import Approval, Case, Project
-from bugclone_api.services import approvals, cases, integrations, projects
+from bugclone_api.services import adapters, approvals, cases, integrations, projects
 from bugclone_domain.enums import ApprovalStatus, ApprovalType
 
 
 async def apply_decision(session: AsyncSession, approval: Approval, *, actor_id: str) -> None:
     if approval.approval_type in integrations.PUBLISH_APPROVAL_TYPES:
         await integrations.on_approval_decided(session, approval)
+        return
+    if approval.approval_type == ApprovalType.INSTALL_ADAPTER:
+        await adapters.on_approval_decided(session, approval, actor_id=actor_id)
         return
     if approval.status != ApprovalStatus.APPROVED:
         return
