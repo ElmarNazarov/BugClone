@@ -3,6 +3,10 @@
 ``DELETE_CASE`` / ``DELETE_PROJECT``: an approval consumes itself and moves the resource to DELETING in
 the decision's transaction, queueing the deletion job. Other approval types are consumed by the
 component that performs the gated action (workflow for LAUNCH_PLAN, download for EXPORT_CAPSULE, ...).
+
+``PUBLISH_ISSUE`` / ``CREATE_PULL_REQUEST``: an APPROVED decision queues ``integration.publish`` for the
+publication bound to the approval (the worker consumes the approval right before contacting the
+provider); a REJECTED decision closes the publication.
 """
 
 from __future__ import annotations
@@ -10,11 +14,14 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import Approval, Case, Project
-from bugclone_api.services import approvals, cases, projects
+from bugclone_api.services import approvals, cases, integrations, projects
 from bugclone_domain.enums import ApprovalStatus, ApprovalType
 
 
 async def apply_decision(session: AsyncSession, approval: Approval, *, actor_id: str) -> None:
+    if approval.approval_type in integrations.PUBLISH_APPROVAL_TYPES:
+        await integrations.on_approval_decided(session, approval)
+        return
     if approval.status != ApprovalStatus.APPROVED:
         return
     if approval.approval_type == ApprovalType.DELETE_CASE and approval.case_id:

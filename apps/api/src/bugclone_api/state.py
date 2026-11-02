@@ -15,6 +15,7 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from bugclone_api.db import Database, init_db, is_up_to_date
 from bugclone_api.metrics import ApiMetrics
@@ -42,6 +43,8 @@ class AppState:
     migrations_ok: bool = False
     ready: bool = False
     init_error: str | None = None
+    #: Optional ``httpx.AsyncBaseTransport`` for outbound integration calls (tests use ``httpx.MockTransport``).
+    integration_transport: Any = None
     _lock: asyncio.Lock | None = None
     _ports: Ports | None = field(default=None, init=False, repr=False)
     _ports_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
