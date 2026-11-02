@@ -8,7 +8,7 @@ Nothing is ever applied automatically: a draft pull request is only opened throu
 from __future__ import annotations
 
 import json
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import Field, model_validator
 from sqlalchemy import select
@@ -91,7 +91,7 @@ def record_out(row: FixProposal) -> FixProposalRecordOut:
         id=row.id,
         case_id=row.case_id,
         run_id=row.run_id,
-        status=row.status,  # type: ignore[arg-type]
+        status=cast(FixProposalStatus, row.status),
         diff_artifact_id=row.diff_artifact_id,
         files_artifact_id=params.get("files_artifact_id"),
         rationale=row.rationale,
