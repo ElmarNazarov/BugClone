@@ -9,9 +9,10 @@ store probes run unchanged. Nothing here talks to the network or to a production
 
 from __future__ import annotations
 
+import inspect
 import re
 import sqlite3
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -183,7 +184,7 @@ class InProcessSandbox:
     labels: list[str] = field(default_factory=list)
     resets: int = 0
     closed_reason: str | None = None
-    on_run: Callable[[ExecutablePlan], None] | None = None
+    on_run: Callable[[ExecutablePlan], Awaitable[None] | None] | None = None
 
     async def start(self) -> None:
         self.runtime_id = "inproc-runtime"
@@ -202,7 +203,9 @@ class InProcessSandbox:
         self.plans.append(plan)
         self.labels.append(label)
         if self.on_run is not None:
-            self.on_run(plan)
+            hook = self.on_run(plan)
+            if inspect.isawaitable(hook):
+                await hook
         started = datetime.now(UTC)
         if index in self.fail_runs:
             return ExecutionReceipt(
