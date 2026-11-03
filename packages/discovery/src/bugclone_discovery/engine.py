@@ -32,7 +32,7 @@ from bugclone_discovery.invariants import (
     probe_violations,
     store_violation,
 )
-from bugclone_discovery.recorder import EpisodeHandle, Recorder, StepRecord
+from bugclone_discovery.recorder import Checkpoint, EpisodeHandle, Recorder, StepRecord
 from bugclone_discovery.sandbox import Sandbox
 from bugclone_discovery.schema import boundary_values, number_range, typical_value
 from bugclone_discovery.sqlcompile import snapshot_query
@@ -260,6 +260,7 @@ class DiscoveryEngine:
         stop_reason = "completed"
         await self.sandbox.start()
         try:
+            await self.recorder.phase("exploring")
             for key, strategy, seed in self.schedule():
                 if key in progress.completed_episodes:
                     continue
@@ -272,6 +273,14 @@ class DiscoveryEngine:
                     stop_reason = "paused" if signal == "pause" else "cancelled"
                     break
                 outcome = await self._episode(key, strategy, seed)
+                await self.recorder.checkpoint(
+                    Checkpoint(
+                        report=self._report(),
+                        cells=set(self.coverage.cells),
+                        permissions=dict(self.permissions),
+                        states=set(self.coverage.states),
+                    )
+                )
                 if outcome in ("paused", "cancelled"):
                     stop_reason = outcome
                     break
@@ -279,11 +288,11 @@ class DiscoveryEngine:
                     stop_reason = "infra_failure"
                     break
             if stop_reason in ("completed", *BUDGET_REASONS) and self.config.triage:
+                await self.recorder.phase("triaging")
                 await self._triage()
         finally:
             await self.sandbox.close(f"discovery campaign {stop_reason}")
-        report = self.coverage.report(self.campaign_id)
-        report.unsupported = list(dict.fromkeys([*self.unsupported, *report.unsupported]))
+        report = self._report()
         await self.recorder.coverage_recorded(report)
         return CampaignResult(
             stop_reason=stop_reason,
@@ -295,6 +304,12 @@ class DiscoveryEngine:
             notes=self.notes,
             unsupported=report.unsupported,
         )
+
+    def _report(self) -> CoverageReport:
+        report = self.coverage.report(self.campaign_id)
+        report.unsupported = list(dict.fromkeys([*self.unsupported, *report.unsupported]))
+        report.notes = list(dict.fromkeys([*report.notes, *self.notes[:20]]))
+        return report
 
     # ------------------------------------------------------------------ episodes
     async def _episode(self, key: str, strategy: DiscoveryStrategy | None, seed: int) -> str:

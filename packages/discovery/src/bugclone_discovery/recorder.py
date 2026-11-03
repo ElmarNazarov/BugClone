@@ -14,6 +14,7 @@ from bugclone_discovery.findings import EngineFinding, Occurrence, RecordedReque
 from bugclone_domain.models.discovery import CoverageReport, StateSignature, TransitionRecord
 
 ControlSignal = Literal["continue", "pause", "cancel"]
+Phase = Literal["exploring", "triaging"]
 PROBE_STRATEGY = "invariant_probes"
 
 
@@ -39,6 +40,16 @@ class EpisodeHandle:
     seed: int
     strategy: str
     record_id: str | None = None
+
+
+@dataclass
+class Checkpoint:
+    """Durable progress written after every episode (resume source of truth besides the graph tables)."""
+
+    report: CoverageReport
+    cells: set[str]
+    permissions: dict[tuple[str, str], str]
+    states: set[str]
 
 
 @dataclass
@@ -69,6 +80,10 @@ class Recorder(Protocol):
 
     async def coverage_recorded(self, report: CoverageReport) -> None: ...
 
+    async def checkpoint(self, checkpoint: Checkpoint) -> None: ...
+
+    async def phase(self, phase: Phase) -> None: ...
+
     async def control(self) -> ControlSignal: ...
 
 
@@ -86,6 +101,8 @@ class MemoryRecorder:
     coverage: CoverageReport | None = None
     signals: list[ControlSignal] = field(default_factory=list)
     control_calls: int = 0
+    phases: list[Phase] = field(default_factory=list)
+    checkpoints: list[Checkpoint] = field(default_factory=list)
 
     async def load_progress(self) -> Progress:
         return self.progress
@@ -132,6 +149,15 @@ class MemoryRecorder:
 
     async def coverage_recorded(self, report: CoverageReport) -> None:
         self.coverage = report
+
+    async def checkpoint(self, checkpoint: Checkpoint) -> None:
+        self.checkpoints.append(checkpoint)
+        self.progress.cells |= checkpoint.cells
+        self.progress.permissions.update(checkpoint.permissions)
+        self.progress.states |= checkpoint.states
+
+    async def phase(self, phase: Phase) -> None:
+        self.phases.append(phase)
 
     async def control(self) -> ControlSignal:
         self.control_calls += 1
