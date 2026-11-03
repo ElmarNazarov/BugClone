@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
@@ -16,9 +18,29 @@ from bugclone_domain.version import TOOL_VERSION
 router = APIRouter(tags=["capabilities"])
 
 
-def _api_reports(ctx: Ctx) -> list[CapabilityReport]:
+async def _media_tool_reports(ctx: Ctx) -> list[CapabilityReport]:
+    """Optional media tools on the API host (ffprobe enriches video validation); probed once, cached."""
+    reporter = ctx.state.ports.media_tools
+    if reporter is None:
+        return []
+    try:
+        reports = await asyncio.to_thread(reporter)
+    except Exception as exc:  # probing must never break the capability endpoint
+        return [
+            CapabilityReport(
+                component="media-tools",
+                level=SupportLevel.BLOCKED,
+                detail=f"media tool probe failed: {type(exc).__name__}",
+                remediation="check the bugclone-media installation on the API host",
+            )
+        ]
+    return [r.model_copy(update={"component": f"media-tools:{r.component}"}) for r in reports]
+
+
+async def _api_reports(ctx: Ctx) -> list[CapabilityReport]:
     settings = ctx.settings
     reports = list(ctx.state.ports.capability_reports())
+    reports.extend(await _media_tool_reports(ctx))
     reports.append(
         CapabilityReport(
             component="metadata-db",
@@ -60,7 +82,7 @@ def _api_reports(ctx: Ctx) -> list[CapabilityReport]:
 @router.get("/capabilities", response_model=CapabilitiesOut)
 async def capabilities(ctx: Ctx = Depends(get_ctx)) -> CapabilitiesOut:
     """API-side checks plus the latest component reports written by workers (``capability_profiles``)."""
-    components = _api_reports(ctx)
+    components = await _api_reports(ctx)
     seen = {c.component for c in components}
     rows = (await ctx.session.execute(select(CapabilityProfile).order_by(CapabilityProfile.component))).scalars()
     for row in rows:

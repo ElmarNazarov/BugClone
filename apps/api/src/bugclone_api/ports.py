@@ -1,13 +1,16 @@
-"""Narrow interfaces to sibling packages that the API uses but does not depend on at install time.
+"""Narrow interfaces to the sibling packages the API delegates to (guide §6).
 
-* ``bugclone_artifacts`` (artifact store: filesystem CAS / S3) -> :class:`ArtifactStorePort`
-* ``bugclone_media``     (upload validation)                    -> :data:`UploadValidator`
-* ``bugclone_privacy``   (secret/PII scanning, redaction)       -> :data:`ContentScanner`, :data:`TextRedactor`
+* ``bugclone_artifacts`` (filesystem CAS / S3, quarantine -> publish)  -> :class:`ArtifactStorePort`
+* ``bugclone_media``     (upload validation, decoder limits)          -> :data:`UploadValidator`
+* ``bugclone_privacy``   (leak gate, secret/PII redaction)            -> :data:`ContentScanner`,
+  :data:`ContentSanitizer`, :data:`TextRedactor`
 
-They are imported lazily by :func:`load_default_ports`. When a package is missing the port is ``None``
-(or a conservative built-in for text redaction) and the API answers honestly: uploads return
-``503 BACKEND_UNAVAILABLE`` without a store, stay ``QUARANTINED`` without a validator, and are marked
-``blocked_external`` without a scanner. ``GET /capabilities`` reports each port's state.
+:func:`load_default_ports` wires the real packages (they are dependencies of ``bugclone-api``). It runs
+lazily (first request / lifespan), never at import time. If a package cannot be imported or a backend
+cannot be configured, the port stays ``None`` and the API answers honestly: uploads return
+``503 BACKEND_UNAVAILABLE`` without a store, stay ``QUARANTINED`` without a validator and are marked
+``blocked_external`` without a scanner; ``GET /capabilities`` reports each port's state with remediation.
+Tests inject in-memory fakes through ``create_app(..., ports=Ports(...))``.
 """
 
 from __future__ import annotations
@@ -28,7 +31,10 @@ from bugclone_domain.models.platform import CapabilityReport
 from bugclone_domain.models.policy import UploadLimits
 from bugclone_domain.protocols import ArtifactRef, ArtifactStore
 
-TEXT_SCAN_MAX_BYTES = 8 * 1024 * 1024
+MIB = 1024 * 1024
+DEFAULT_SCAN_MAX_BYTES = 32 * MIB
+DEFAULT_SANITIZE_MAX_BYTES = 16 * MIB
+MAX_SCAN_NOTES = 12
 
 
 @runtime_checkable
@@ -46,30 +52,100 @@ class ArtifactStorePort(ArtifactStore, Protocol):
     async def delete(self, ref: ArtifactRef) -> bool: ...
 
 
+# ----------------------------------------------------------------------------------- validation
+RejectionClass = Literal["invalid", "unsupported_media", "too_large"]
+
+#: ``bugclone_media.ValidationReport.code`` values answered with ``415 UNSUPPORTED_MEDIA``.
+UNSUPPORTED_MEDIA_CODES = frozenset(
+    {
+        "unsupported_media",
+        "declared_type_mismatch",
+        "media_type_not_allowed",
+        "unrecognized_format",
+        "executable_content",
+        "unsupported_image_format",
+        "unsupported_video_format",
+        "unsupported_compression",
+    }
+)
+#: Codes answered with ``413 PAYLOAD_TOO_LARGE`` (size, pixel, page, duration and zip-bomb limits).
+TOO_LARGE_CODES = frozenset(
+    {
+        "too_large",
+        "file_too_large",
+        "image_too_large",
+        "video_too_long",
+        "video_header_too_large",
+        "too_many_pages",
+        "trace_too_large",
+        "too_many_entries",
+        "expanded_size_exceeded",
+        "compression_ratio_exceeded",
+        "decoder_limit",
+    }
+)
+
+
+def rejection_class(code: str | None) -> RejectionClass:
+    """HTTP class of a validator rejection code: 415, 413 or (everything else) 422."""
+    if code in UNSUPPORTED_MEDIA_CODES:
+        return "unsupported_media"
+    if code in TOO_LARGE_CODES:
+        return "too_large"
+    return "invalid"
+
+
 class ValidationOutcome(BaseModel):
-    """Local mirror of ``bugclone_media.ValidationReport`` (contract gap: not in bugclone_domain)."""
+    """Local mirror of ``bugclone_media.ValidationReport`` (contract gap: not in bugclone_domain).
+
+    ``code`` is the validator's stable machine code (for example ``compression_ratio_exceeded``) or one
+    of the coarse classes ``invalid`` / ``unsupported_media`` / ``too_large``; see :func:`rejection_class`.
+    """
 
     ok: bool
     media_type: str
     reason: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
     truncated: bool = False
-    code: Literal["invalid", "unsupported_media", "too_large"] = "invalid"
+    code: str = "invalid"
+
+    @property
+    def rejection(self) -> RejectionClass:
+        return rejection_class(self.code)
+
+
+# ----------------------------------------------------------------------------------- privacy
+GateDecision = Literal["PASSED", "NEEDS_REVIEW", "BLOCKED"]
 
 
 class ScanOutcome(BaseModel):
-    """Summary of a privacy scan (local mirror of ``bugclone_privacy.ScanResult`` essentials)."""
+    """Summary of a privacy scan (local mirror of the ``bugclone_privacy.PrivacyReport`` essentials).
+
+    Never carries raw excerpts: only finding kinds, counts and notes written by the scanner.
+    """
 
     scanned: bool
     findings_count: int = 0
     finding_kinds: list[str] = Field(default_factory=list)
     blocked: bool = False
     notes: list[str] = Field(default_factory=list)
+    gate: GateDecision | None = None
+
+
+class SanitizedContent(BaseModel):
+    """A redacted derivative of an upload (``PROJECT_SANITIZED``), produced by trusted code."""
+
+    data: bytes = Field(repr=False)
+    media_type: str
+    redaction_count: int = 0
+    notes: list[str] = Field(default_factory=list)
 
 
 UploadValidator = Callable[[Path, str | None, ArtifactRole, UploadLimits], Awaitable[ValidationOutcome]]
 ContentScanner = Callable[[Path, str], Awaitable[ScanOutcome]]
+ContentSanitizer = Callable[[Path, str, ArtifactRole], Awaitable[SanitizedContent | None]]
 TextRedactor = Callable[[str], tuple[str, int]]
+ToolReporter = Callable[[], list[CapabilityReport]]
 
 
 # ----------------------------------------------------------------------------------- built-in redactor
@@ -87,7 +163,7 @@ _BUILTIN_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 
 def builtin_redact_text(text: str) -> tuple[str, int]:
-    """Conservative fallback redactor used only when ``bugclone_privacy`` is not installed.
+    """Conservative fallback redactor used only when ``bugclone_privacy`` cannot be imported.
 
     Best effort (regex): credentials, bearer/basic auth, URLs with userinfo, emails, card-like numbers.
     """
@@ -106,12 +182,17 @@ class Ports:
     validate_upload: UploadValidator | None = None
     scan_content: ContentScanner | None = None
     redact_text: TextRedactor = builtin_redact_text
+    sanitize_content: ContentSanitizer | None = None
+    media_tools: ToolReporter | None = None
     notes: dict[str, str] = field(default_factory=dict)
+    details: dict[str, str] = field(default_factory=dict)
 
     def capability_reports(self) -> list[CapabilityReport]:
         def report(component: str, available: bool, ok_detail: str, remediation: str) -> CapabilityReport:
             if available:
-                return CapabilityReport(component=component, level=SupportLevel.SUPPORTED, detail=ok_detail)
+                return CapabilityReport(
+                    component=component, level=SupportLevel.SUPPORTED, detail=self.details.get(component, ok_detail)
+                )
             return CapabilityReport(
                 component=component,
                 level=SupportLevel.BLOCKED,
@@ -119,33 +200,51 @@ class Ports:
                 remediation=remediation,
             )
 
-        privacy_ok = self.redact_text is not builtin_redact_text
         reports = [
             report(
                 "artifact-store",
                 self.store is not None,
                 "artifact store configured",
-                "install bugclone-artifacts (uv sync --all-packages) and check BUGCLONE_ARTIFACT_BACKEND",
+                "install bugclone-artifacts (uv sync --all-packages); check BUGCLONE_ARTIFACT_BACKEND, BUGCLONE_S3_*",
             ),
             report(
                 "upload-validator",
                 self.validate_upload is not None,
-                "bugclone_media upload validation",
-                "install bugclone-media; uploads stay QUARANTINED until validated",
+                "upload validation available",
+                "install bugclone-media; until then uploads stay QUARANTINED and are never published",
             ),
             report(
                 "privacy-scanner",
                 self.scan_content is not None,
-                "bugclone_privacy content scanning",
-                "install bugclone-privacy; unscanned artifacts are blocked from external use",
+                "privacy scanning available",
+                "install bugclone-privacy; until then every upload is blocked from external use",
             ),
         ]
-        if not privacy_ok:
+        if self.sanitize_content is not None:
+            reports.append(
+                CapabilityReport(
+                    component="upload-sanitizer",
+                    level=SupportLevel.SUPPORTED,
+                    detail=self.details.get(
+                        "upload-sanitizer", "sanitized copies of text, JSON and HAR uploads are produced"
+                    ),
+                )
+            )
+        else:
+            reports.append(
+                CapabilityReport(
+                    component="upload-sanitizer",
+                    level=SupportLevel.BLOCKED,
+                    detail=self.notes.get("upload-sanitizer", "no sanitized copies are produced"),
+                    remediation="install bugclone-privacy and bugclone-media to derive sanitized copies of uploads",
+                )
+            )
+        if self.redact_text is builtin_redact_text:
             reports.append(
                 CapabilityReport(
                     component="text-redaction",
                     level=SupportLevel.EXPERIMENTAL,
-                    detail="built-in regex redactor in use (bugclone_privacy not installed)",
+                    detail="built-in regex redactor in use (bugclone_privacy not importable)",
                     remediation="install bugclone-privacy for full secret/PII detection",
                 )
             )
@@ -159,64 +258,81 @@ def _import(name: str) -> Any | None:
         return None
 
 
-def _media_validator(module: Any) -> UploadValidator:
-    def _to_outcome(report: Any) -> ValidationOutcome:
-        data = report.model_dump() if hasattr(report, "model_dump") else dict(report)
-        reason = (data.get("reason") or "") if not data.get("ok") else data.get("reason")
-        lowered = (reason or "").lower()
-        code: Literal["invalid", "unsupported_media", "too_large"] = "invalid"
-        if any(word in lowered for word in ("too large", "exceeds", "limit", "too many", "megapixel")):
-            code = "too_large"
-        elif any(word in lowered for word in ("media type", "mime", "unsupported", "mismatch")):
-            code = "unsupported_media"
-        return ValidationOutcome(
-            ok=bool(data.get("ok")),
-            media_type=str(data.get("media_type") or "application/octet-stream"),
-            reason=reason,
-            metadata=dict(data.get("metadata") or {}),
-            truncated=bool(data.get("truncated")),
-            code=code,
-        )
+# ----------------------------------------------------------------------------------- media
+def _to_outcome(report: Any) -> ValidationOutcome:
+    data = report.model_dump() if hasattr(report, "model_dump") else dict(report)
+    ok = bool(data.get("ok"))
+    return ValidationOutcome(
+        ok=ok,
+        media_type=str(data.get("media_type") or "application/octet-stream"),
+        reason=data.get("reason"),
+        metadata=dict(data.get("metadata") or {}),
+        truncated=bool(data.get("truncated")),
+        code=str(data.get("code") or ("ok" if ok else "invalid")),
+    )
+
+
+def media_validator(module: Any, *, isolated: bool = True, timeout_s: float = 120.0) -> UploadValidator:
+    """``bugclone_media.validate_upload_isolated`` (separate ``python -I`` process with a wall-clock limit)
+    or the in-process ``validate_upload``; the report's ``code`` decides 413 / 415 / 422."""
 
     async def validate(
         path: Path, declared_media_type: str | None, role: ArtifactRole, limits: UploadLimits
     ) -> ValidationOutcome:
-        report = await asyncio.to_thread(
-            module.validate_upload, path, declared_media_type=declared_media_type, role=role, limits=limits
-        )
+        if isolated:
+            report = await asyncio.to_thread(
+                module.validate_upload_isolated,
+                path,
+                declared_media_type=declared_media_type,
+                role=role,
+                limits=limits,
+                timeout_s=timeout_s,
+            )
+        else:
+            report = await asyncio.to_thread(
+                module.validate_upload, path, declared_media_type=declared_media_type, role=role, limits=limits
+            )
         return _to_outcome(report)
 
     return validate
 
 
-_TEXT_MEDIA = ("text/", "application/json", "application/x-ndjson", "application/har+json", "application/xml")
+# ----------------------------------------------------------------------------------- privacy
+def _clean_notes(notes: list[str]) -> list[str]:
+    out: list[str] = []
+    for note in notes:
+        if note.startswith("Pattern-based best-effort scan"):
+            continue  # the constant scope disclaimer; documented in the README instead
+        out.append(note[:300])
+        if len(out) >= MAX_SCAN_NOTES:
+            break
+    return out
 
 
-def _privacy_scanner(module: Any) -> ContentScanner:
+def privacy_scanner(module: Any, *, max_bytes: int = DEFAULT_SCAN_MAX_BYTES) -> ContentScanner:
+    """``bugclone_privacy.leak_gate`` over the upload bytes. Anything but ``PASSED`` blocks external use;
+    images, PDFs and video are ``NEEDS_REVIEW`` (pixels cannot be machine-scanned)."""
+
     def _scan(path: Path, media_type: str) -> ScanOutcome:
-        if not media_type.startswith(_TEXT_MEDIA) and not media_type.endswith("+json"):
+        size = path.stat().st_size
+        if size > max_bytes:
             return ScanOutcome(
                 scanned=False,
                 blocked=True,
-                notes=["binary content is not text-scanned; external use denied until reviewed"],
+                gate="BLOCKED",
+                notes=[f"content larger than {max_bytes // MIB} MiB was not scanned; external use denied"],
             )
-        size = path.stat().st_size
-        if size > TEXT_SCAN_MAX_BYTES:
-            return ScanOutcome(scanned=False, blocked=True, notes=["content too large for inline scan"])
-        raw = path.read_bytes()
-        text = raw.decode("utf-8", errors="replace")
-        result: Any
-        if "json" in media_type and hasattr(module, "scan_json"):
-            try:
-                result = module.scan_json(json.loads(text))
-            except ValueError:
-                result = module.scan_text(text)
-        else:
-            result = module.scan_text(text)
-        findings = list(getattr(result, "findings", []) or [])
-        kinds = sorted({str(getattr(f, "kind", "unknown")) for f in findings})
-        blocked = bool(getattr(result, "blocked", False)) or bool(findings)
-        return ScanOutcome(scanned=True, findings_count=len(findings), finding_kinds=kinds, blocked=blocked)
+        report = module.leak_gate({"upload": path.read_bytes()}, scope="upload")
+        gate = str(getattr(report.gate, "value", report.gate))
+        counts: dict[str, int] = dict(report.counts_by_kind)
+        return ScanOutcome(
+            scanned=True,
+            findings_count=len(report.findings),
+            finding_kinds=sorted(counts),
+            blocked=gate != "PASSED",
+            notes=_clean_notes(list(report.notes)),
+            gate=gate if gate in ("PASSED", "NEEDS_REVIEW", "BLOCKED") else "BLOCKED",  # type: ignore[arg-type]
+        )
 
     async def scan(path: Path, media_type: str) -> ScanOutcome:
         return await asyncio.to_thread(_scan, path, media_type)
@@ -224,7 +340,67 @@ def _privacy_scanner(module: Any) -> ContentScanner:
     return scan
 
 
-def _privacy_redactor(module: Any) -> TextRedactor:
+_JSON_TYPES = ("application/json", "application/har+json")
+_TEXT_TYPES = (
+    "text/",
+    "application/x-ndjson",
+    "application/yaml",
+    "application/x-yaml",
+    "application/sql",
+    "application/xml",
+)
+
+
+def content_sanitizer(
+    privacy: Any, media: Any | None, *, max_bytes: int = DEFAULT_SANITIZE_MAX_BYTES
+) -> ContentSanitizer:
+    """Redacted copies of textual uploads: HAR via ``bugclone_media.parse_har`` then ``scan_json``;
+    JSON via ``scan_json`` (same shape); other text via ``scan_text``. Binary media get no copy."""
+
+    def _sanitize(path: Path, media_type: str, role: ArtifactRole) -> SanitizedContent | None:
+        is_json = media_type.startswith(_JSON_TYPES) or media_type.endswith("+json")
+        is_text = is_json or media_type.startswith(_TEXT_TYPES)
+        if not is_text or path.stat().st_size > max_bytes:
+            return None
+        raw = path.read_bytes()
+        notes: list[str] = []
+        if role == ArtifactRole.HAR and media is not None and is_json:
+            try:
+                sanitized_har, _summaries = media.parse_har(raw)
+            except Exception as exc:  # invalid HAR content: fall back to plain JSON redaction
+                notes.append(f"HAR normalisation skipped ({type(exc).__name__}); JSON redaction applied")
+            else:
+                result = privacy.scan_json(sanitized_har)
+                data = json.dumps(result.redacted, ensure_ascii=False, sort_keys=True).encode("utf-8")
+                notes.append("HAR normalised: query values, cookies, credential headers and bodies removed")
+                return SanitizedContent(
+                    data=data, media_type="application/json", redaction_count=len(result.findings), notes=notes
+                )
+        text = raw.decode("utf-8", errors="replace")
+        if is_json:
+            try:
+                parsed = json.loads(text)
+            except (ValueError, RecursionError):
+                parsed = None
+            if parsed is not None:
+                result = privacy.scan_json(parsed)
+                data = json.dumps(result.redacted, ensure_ascii=False, sort_keys=True).encode("utf-8")
+                return SanitizedContent(
+                    data=data, media_type="application/json", redaction_count=len(result.findings), notes=notes
+                )
+        result = privacy.scan_text(text)
+        redacted = result.redacted if isinstance(result.redacted, str) else text
+        return SanitizedContent(
+            data=redacted.encode("utf-8"), media_type=media_type, redaction_count=len(result.findings), notes=notes
+        )
+
+    async def sanitize(path: Path, media_type: str, role: ArtifactRole) -> SanitizedContent | None:
+        return await asyncio.to_thread(_sanitize, path, media_type, role)
+
+    return sanitize
+
+
+def privacy_redactor(module: Any) -> TextRedactor:
     def redact(text: str) -> tuple[str, int]:
         result = module.scan_text(text)
         redacted = getattr(result, "redacted", text)
@@ -233,8 +409,12 @@ def _privacy_redactor(module: Any) -> TextRedactor:
     return redact
 
 
+# ----------------------------------------------------------------------------------- discovery
 def load_default_ports(settings: Any) -> Ports:
-    """Discover sibling packages; every missing one is recorded in ``notes`` (never a fake success)."""
+    """Wire the sibling packages; every failure is recorded in ``notes`` (never a fake success).
+
+    Called lazily (``AppState.ports``); constructing the filesystem store creates ``{home}/cas``.
+    """
     ports = Ports()
     artifacts = _import("bugclone_artifacts")
     if artifacts is None:
@@ -244,17 +424,46 @@ def load_default_ports(settings: Any) -> Ports:
             ports.store = artifacts.make_store(settings)
         except Exception as exc:  # configuration errors must not crash the API; reported via /capabilities
             ports.notes["artifact-store"] = f"artifact store unavailable: {type(exc).__name__}"
+        else:
+            backend = getattr(settings, "artifact_backend", "fs")
+            ports.details["artifact-store"] = (
+                "S3-compatible content-addressed store (quarantine -> publish)"
+                if backend == "s3"
+                else "filesystem content-addressed store under {home}/cas (quarantine -> publish)"
+            )
     media = _import("bugclone_media")
     if media is None or not hasattr(media, "validate_upload"):
         ports.notes["upload-validator"] = "bugclone_media is not installed"
     else:
-        ports.validate_upload = _media_validator(media)
+        isolated = bool(getattr(settings, "upload_validation_isolated", True)) and hasattr(
+            media, "validate_upload_isolated"
+        )
+        timeout_s = float(getattr(settings, "upload_validation_timeout_seconds", 120.0))
+        ports.validate_upload = media_validator(media, isolated=isolated, timeout_s=timeout_s)
+        ports.details["upload-validator"] = (
+            f"bugclone_media validation in an isolated process (timeout {timeout_s:.0f}s)"
+            if isolated
+            else "bugclone_media validation in-process (BUGCLONE_UPLOAD_VALIDATION_ISOLATED=false)"
+        )
+        if hasattr(media, "tool_availability"):
+            ports.media_tools = media.tool_availability
     privacy = _import("bugclone_privacy")
-    if privacy is None or not hasattr(privacy, "scan_text"):
+    if privacy is None or not hasattr(privacy, "leak_gate"):
         ports.notes["privacy-scanner"] = "bugclone_privacy is not installed"
+        ports.notes["upload-sanitizer"] = "bugclone_privacy is not installed"
     else:
-        ports.scan_content = _privacy_scanner(privacy)
-        ports.redact_text = _privacy_redactor(privacy)
+        scan_max = int(getattr(settings, "upload_scan_max_mib", DEFAULT_SCAN_MAX_BYTES // MIB)) * MIB
+        sanitize_max = int(getattr(settings, "upload_sanitize_max_mib", DEFAULT_SANITIZE_MAX_BYTES // MIB)) * MIB
+        ports.scan_content = privacy_scanner(privacy, max_bytes=scan_max)
+        ports.redact_text = privacy_redactor(privacy)
+        ports.sanitize_content = content_sanitizer(privacy, media, max_bytes=sanitize_max)
+        ports.details["privacy-scanner"] = (
+            f"bugclone_privacy leak gate on uploads up to {scan_max // MIB} MiB "
+            "(images, PDFs and video need a human preview)"
+        )
+        ports.details["upload-sanitizer"] = (
+            f"sanitized PROJECT_SANITIZED copies of text, JSON and HAR uploads up to {sanitize_max // MIB} MiB"
+        )
     return ports
 
 

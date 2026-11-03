@@ -11,7 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from bugclone_api.db.base import Base, created_at_col, fk, id_pk, updated_at_col, version_col
 from bugclone_api.db.types import JSONType, StrEnumType, UTCDateTime, id_column_type
-from bugclone_domain.enums import RunStatus, SupportLevel
+from bugclone_domain.enums import ApprovalType, RunStatus, SupportLevel
 
 
 class WorkerPool(Base):
@@ -98,6 +98,46 @@ class WebhookReceipt(Base):
     received_at: Mapped[datetime] = created_at_col()
 
 
+class IntegrationPublication(Base):
+    """One approval-gated outbound publish (issue comment, check run, chat message, draft pull request).
+
+    Holds the sanitized ``PublishPreview`` the human approved (by ``spec_hash``) and, after delivery, the
+    provider receipt. Doubles as the project-bound ``PublishReceiptStore`` of ``bugclone_integrations``.
+    """
+
+    __tablename__ = "integration_publications"
+    __table_args__ = (
+        sa.UniqueConstraint("project_id", "destination", "idempotency_key"),
+        sa.Index("ix_integration_publications_marker", "project_id", "destination", "marker"),
+    )
+
+    id: Mapped[str] = id_pk()
+    project_id: Mapped[str] = fk("projects.id", index=False)
+    case_id: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
+    run_id: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
+    subject_ref: Mapped[str | None] = mapped_column(sa.String(100), nullable=True, index=True)
+    provider: Mapped[str] = mapped_column(sa.String(32), nullable=False)
+    kind: Mapped[str] = mapped_column(sa.String(32), nullable=False)
+    destination: Mapped[str] = mapped_column(sa.String(300), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(sa.String(200), nullable=False)
+    marker: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    spec_hash: Mapped[str] = mapped_column(sa.String(80), nullable=False)
+    approval_type: Mapped[ApprovalType] = mapped_column(StrEnumType(ApprovalType, 32), nullable=False)
+    approval_id: Mapped[str | None] = mapped_column(id_column_type(), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(sa.String(24), nullable=False)
+    preview: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False)
+    receipt: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    error: Mapped[str | None] = mapped_column(sa.String(500), nullable=True)
+    attempts: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=0)
+    created_by: Mapped[str] = fk("principals.id", index=False)
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = updated_at_col()
+    published_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    version: Mapped[int] = version_col()
+
+    __mapper_args__ = {"version_id_col": version}
+
+
 class Experiment(Base):
     __tablename__ = "experiments"
     __table_args__ = (sa.UniqueConstraint("project_id", "idempotency_key"),)
@@ -151,6 +191,9 @@ class FixProposal(Base):
     evidence_refs: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
     requires_approval_for_pr: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=True)
     idempotency_key: Mapped[str] = mapped_column(sa.String(200), nullable=False)
+    request_hash: Mapped[str | None] = mapped_column(sa.String(80), nullable=True)
+    parameters: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_by: Mapped[str] = fk("principals.id", index=False)
     created_at: Mapped[datetime] = created_at_col()
 

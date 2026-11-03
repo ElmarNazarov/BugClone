@@ -83,6 +83,8 @@ async def request(
             candidate.case_id == scope.case_id
             and candidate.run_id == scope.run_id
             and candidate_scope.get("action") == scope.action
+            # A request for another destination (other issue, channel, repo) is not a newer version.
+            and list(candidate_scope.get("destinations") or []) == list(scope.destinations)
         ):
             candidate.status = ApprovalStatus.SUPERSEDED
     approval = Approval(
