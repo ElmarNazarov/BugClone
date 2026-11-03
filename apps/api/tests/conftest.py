@@ -20,7 +20,7 @@ from bugclone_api.app import create_app
 from bugclone_api.db import Database, init_db
 from bugclone_api.db.models import Membership, Principal
 from bugclone_api.errors import PayloadTooLargeError
-from bugclone_api.ports import Ports, ScanOutcome, ValidationOutcome
+from bugclone_api.ports import Ports, ScanOutcome, ValidationOutcome, load_default_ports
 from bugclone_api.rbac import ALL_SCOPES
 from bugclone_api.services import cases as case_service
 from bugclone_api.services import runs as run_service
@@ -315,11 +315,15 @@ def make_settings(home: Path, db_path: Path, **overrides: Any) -> Settings:
 
 
 async def build_env(
-    tmp_path: Path, template_db: Path, *, ports: Ports | None = None, **overrides: Any
+    tmp_path: Path, template_db: Path, *, ports: Ports | None = None, real_ports: bool = False, **overrides: Any
 ) -> AsyncIterator[Env]:
+    """``real_ports=True`` wires the real sibling packages (filesystem CAS, bugclone_media, bugclone_privacy)."""
     db_path = tmp_path / "bugclone.db"
     shutil.copyfile(template_db, db_path)
-    settings = make_settings(tmp_path / "home", db_path, **overrides)
+    home = overrides.pop("home", tmp_path / "home")
+    settings = make_settings(home, db_path, **overrides)
+    if real_ports:
+        ports = load_default_ports(settings)
     ports = ports or make_ports()
     app = create_app(settings, ports=ports)
     state: AppState = app.state.bugclone
@@ -356,11 +360,11 @@ def make_env(tmp_path: Path, template_db: Path) -> Any:
     counter = {"n": 0}
 
     @asynccontextmanager
-    async def factory(*, ports: Ports | None = None, **overrides: Any) -> AsyncIterator[Env]:
+    async def factory(*, ports: Ports | None = None, real_ports: bool = False, **overrides: Any) -> AsyncIterator[Env]:
         counter["n"] += 1
         root = tmp_path / f"env{counter['n']}"
         root.mkdir()
-        async for value in build_env(root, template_db, ports=ports, **overrides):
+        async for value in build_env(root, template_db, ports=ports, real_ports=real_ports, **overrides):
             yield value
 
     return factory

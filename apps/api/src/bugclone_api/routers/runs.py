@@ -13,16 +13,16 @@ from sqlalchemy import select
 from sse_starlette.sse import EventSourceResponse
 
 from bugclone_api.auth import Ctx, credential_still_valid, get_ctx
-from bugclone_api.db.models import Candidate, DatasetReportRecord, OracleRun, Run, RunSpec
+from bugclone_api.db.models import Candidate, DatasetReportRecord, OracleRun, Run
 from bugclone_api.errors import InvalidRequestError
 from bugclone_api.pagination import paginate
 from bugclone_api.principal import AuthPrincipal
 from bugclone_api.routers._common import CursorQuery, LimitQuery
-from bugclone_api.services import access, analysis, capsules, runs
+from bugclone_api.services import access, capsules, reports, runs
 from bugclone_api.state import AppState
 from bugclone_api.views import event_out, run_out
-from bugclone_domain.enums import RunEventType, Scope
-from bugclone_domain.errors import BugCloneError, ConflictError, NotFoundError
+from bugclone_domain.enums import RunEventType, RunKind, RunStatus, Scope
+from bugclone_domain.errors import BugCloneError, NotFoundError
 from bugclone_domain.models.api import (
     CandidateOut,
     CapsuleCreate,
@@ -35,13 +35,33 @@ from bugclone_domain.models.api import (
     RunRetry,
 )
 from bugclone_domain.models.dataset import DatasetReport
-from bugclone_domain.models.oracle import OracleResult, VerificationSummary
+from bugclone_domain.models.oracle import OracleResult
 from bugclone_domain.state import RUN_TERMINAL
 
 router = APIRouter(tags=["runs"])
 
 SSE_BATCH = 200
 MAX_CANDIDATES_IN_DATASET = 1000
+
+
+@router.get("/projects/{project_id}/runs", response_model=Page[RunOut])
+async def list_project_runs(
+    project_id: str,
+    status: RunStatus | None = Query(None),
+    kind: RunKind | None = Query(None),
+    limit: int = LimitQuery,
+    cursor: str | None = CursorQuery,
+    ctx: Ctx = Depends(get_ctx),
+) -> Page[RunOut]:
+    """Runs of every case of a project, newest first (web UI run list)."""
+    await access.require_project(ctx.session, ctx.principal, project_id, Scope.RUN_READ)
+    stmt = select(Run).where(Run.project_id == project_id)
+    if status is not None:
+        stmt = stmt.where(Run.status == status)
+    if kind is not None:
+        stmt = stmt.where(Run.kind == kind)
+    rows, next_cursor = await paginate(ctx.session, stmt, Run.id, limit=limit, cursor=cursor)
+    return Page[RunOut](items=[await run_out(ctx.session, r) for r in rows], next_cursor=next_cursor)
 
 
 @router.get("/runs/{run_id}", response_model=RunOut)
@@ -206,41 +226,7 @@ async def run_oracle_results(
 @router.get("/runs/{run_id}/report", response_model=ReportOut)
 async def run_report(run_id: str, ctx: Ctx = Depends(get_ctx)) -> ReportOut:
     run, _ = await access.require_run(ctx.session, ctx.principal, run_id, Scope.RUN_READ)
-    if run.status not in RUN_TERMINAL:
-        raise ConflictError("the report is available once the run is terminal", details={"status": run.status.value})
-    report: dict[str, Any] = dict(run.report or {})
-    dataset_record = await ctx.session.get(DatasetReportRecord, run.id)
-    oracle_rows = (
-        await ctx.session.execute(select(OracleRun).where(OracleRun.run_id == run.id).order_by(OracleRun.id).limit(200))
-    ).scalars()
-    observations = [analysis.observation_out(o) for o in await analysis.observations_for(ctx.session, run.case_id)]
-    hypotheses = [analysis.hypothesis_out(h) for h in await analysis.hypotheses_for(ctx.session, run.case_id)]
-    out = await run_out(ctx.session, run)
-    verdict_text = run.verdict.value if run.verdict else "NOT_EVALUATED"
-    spec = await ctx.session.get(RunSpec, run.run_spec_id)
-    plan_id = spec.plan_id if spec is not None else None
-    return ReportOut(
-        run_id=run.id,
-        case_id=run.case_id,
-        kind=run.kind,
-        status=run.status,
-        verdict=run.verdict,
-        root_cause=run.root_cause,
-        fix_verdict=run.fix_verdict,
-        export_gate=run.export_gate,
-        summary=str(report.get("summary") or f"Run finished with status {run.status.value}, verdict {verdict_text}."),
-        verification=VerificationSummary.model_validate(run.verification or {}),
-        dataset=DatasetReport.model_validate(dataset_record.report) if dataset_record else None,
-        oracle_results=[OracleResult.model_validate(r.result) for r in oracle_rows],
-        observations=observations,
-        hypotheses=hypotheses,
-        evidence_refs=[str(ref) for ref in report.get("evidence_refs", [])][:200],
-        limitations=[str(item) for item in report.get("limitations", [])][:100],
-        privacy_report=dict(report.get("privacy_report") or {}),
-        budget=out.budget,
-        reference_signature_id=(run.reference_signature or {}).get("signature_id") if run.reference_signature else None,
-        plan_id=plan_id,
-    )
+    return await reports.build_report(ctx.session, run)
 
 
 @router.post("/runs/{run_id}/capsules", response_model=CapsuleOut, status_code=202)

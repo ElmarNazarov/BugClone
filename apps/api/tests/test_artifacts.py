@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -156,6 +157,7 @@ async def test_signed_download_link_lifecycle(env, code) -> None:
 
     link = await env.client.post(f"/api/v1/artifacts/{artifact['id']}/download-link", headers=reviewer.headers)
     assert link.status_code == 200
+    assert link.json()["url"].startswith(f"/api/v1/artifacts/{artifact['id']}/download?token=")
     url = urlparse(link.json()["url"])
     token = parse_qs(url.query)["token"][0]
     download = await env.client.get(url.path, params={"token": token})
@@ -177,7 +179,8 @@ async def test_signed_download_link_lifecycle(env, code) -> None:
         project_id=project["id"],
         principal_id=reviewer.id,
         credential_id=None,
-        ttl_s=-1,
+        ttl_s=1,
+        now=time.time() - 600,
     )
     expired_response = await env.client.get(url.path, params={"token": expired})
     assert expired_response.status_code == 403
