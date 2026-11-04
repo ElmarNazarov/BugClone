@@ -572,8 +572,20 @@ class DiscoveryEngine:
         _, op, owner = best
         return self._requests_for(op, ep, owner)
 
+    def _twin_first(self, op: Operation, roles: list[str | None]) -> list[str | None]:
+        """Multi-actor mode: lead with a role that has a second synthetic account, so the step can be
+        interleaved by two independent sessions of the same role (known-allowed roles first)."""
+        named = [r for r in roles if r is not None]
+        allowed = [r for r in named if self.permissions.get((op.operation_id, r)) == "allowed"]
+        twin = next((r for r in allowed or named if len(self.validator.actors_for_role(r)) >= 2), None)
+        if twin is None or roles[0] == twin:
+            return roles
+        return [twin, *[r for r in roles if r != twin]]
+
     def _requests_for(self, op: Operation, ep: EpisodeState, owner: str | None) -> list[BuiltRequest] | None:
         roles = self._roles_for(op, ep, owner)
+        if ep.mode.multi and op.mutating and len(roles) > 1:
+            roles = self._twin_first(op, roles)
         role = roles[0] if roles else None
         actor = self._account(role, owner)
         main = self._build(op, ep, role, actor, "main")
@@ -844,7 +856,15 @@ class DiscoveryEngine:
             if self.coverage.hit(req.op.operation_id, req.role, obs.status):
                 new_cells.append(coverage_key(req.op.operation_id, req.role, obs.status))
             if req.role is not None and req.purpose in ("main", "role_probe", "observe", "multi_actor"):
-                verdict = "allowed" if 200 <= obs.status < 300 else "denied" if obs.status in (401, 403) else None
+                # 2xx and 409 (a state conflict raised after authorization) prove the role may act;
+                # 404/422 do not (non-disclosure, or validation that runs before the permission check)
+                verdict = (
+                    "allowed"
+                    if 200 <= obs.status < 300 or obs.status == 409
+                    else "denied"
+                    if obs.status in (401, 403)
+                    else None
+                )
                 if verdict and self.permissions.get((req.op.operation_id, req.role)) != verdict:
                     if verdict == "allowed" or (req.op.operation_id, req.role) not in self.permissions:
                         self.permissions[(req.op.operation_id, req.role)] = verdict
