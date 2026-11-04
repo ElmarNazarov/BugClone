@@ -252,12 +252,6 @@ class WarehouseReplica:
         caller.require("allocations:write")
         order = self._open_order(oid)
         committed = order["allocated_quantity"]
-        if not self.overcommit:
-            pending = self.store.one(
-                "SELECT COALESCE(SUM(quantity), 0) AS q FROM allocations WHERE order_id = ? AND status = 'reserved'",
-                (oid,),
-            )
-            committed += int(pending["q"]) if pending else 0
         if quantity > order["order_quantity"] - committed:
             raise ApiError(409, "QUANTITY_EXCEEDS_ORDER", "reservation exceeds the unallocated order quantity")
         stock = self._stock_row(warehouse_id, order["product_id"])
@@ -293,7 +287,8 @@ class WarehouseReplica:
         alloc = self._reserved_allocation(aid)
         order = self._open_order(alloc["order_id"])
         if not self.overcommit and order["allocated_quantity"] + alloc["quantity"] > order["order_quantity"]:
-            raise ApiError(409, "QUANTITY_EXCEEDS_ORDER", "confirmation exceeds the order quantity")
+            # patches/fix-allocation-overcommit.patch: re-check under the order lock at confirmation
+            raise ApiError(409, "ALLOCATION_EXCEEDS_ORDER", "confirming would allocate more than the order quantity")
         self.store.execute("UPDATE allocations SET status = 'confirmed' WHERE id = ?", (aid,))
         self.store.execute(
             "UPDATE sales_orders SET allocated_quantity = allocated_quantity + ? WHERE id = ?",
