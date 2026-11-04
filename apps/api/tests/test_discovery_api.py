@@ -249,6 +249,7 @@ async def test_agent_started_campaign_waits_for_human_approval(env) -> None:
     assert decided.status_code == 200, decided.text
     current = await env.client.get(f"/api/v1/discovery/campaigns/{body['id']}", headers=bot.headers)
     assert current.json()["status"] == "QUEUED"
+    assert current.headers["ETag"].strip('"').isdigit()
     assert len(await _outbox(env, svc.START_EVENT)) == 1
 
 
