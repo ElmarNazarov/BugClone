@@ -1,0 +1,23 @@
+{
+  "demo": "warehouse-crm",
+  "description": "Planted defects of examples/warehouse-crm (README 'Planted defects'). Operations are the triggering operationIds; invariants are fnmatch globs of the rules that legitimately expose each defect. The campaign under test never sees this file.",
+  "defects": [
+    {
+      "id": "allocation-overcommit",
+      "description": "reserve_allocation only checks confirmed allocations; confirming two pending reservations over-commits the order (allocated_quantity > order_quantity)",
+      "operations": ["confirm_allocation", "reserve_allocation"],
+      "invariants": ["allocation-lte-order-v1", "inferred-sales_orders-allocated_quantity-*"]
+    },
+    {
+      "id": "duplicate-shipment-event",
+      "description": "record_shipment_confirmed re-applies a carrier event with an already applied event_id (shipped_quantity grows past the order)",
+      "operations": ["shipment_confirmed_event"],
+      "invariants": [
+        "shipped-lte-order-v1",
+        "shipment-idempotency-v1",
+        "builtin-idempotency",
+        "inferred-sales_orders-shipped_quantity-*"
+      ]
+    }
+  ]
+}
