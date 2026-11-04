@@ -14,6 +14,8 @@ from datetime import UTC, datetime, timedelta
 from bugclone_domain.errors import ValidationFailedError
 
 _FIELDS = (("minute", 0, 59), ("hour", 0, 23), ("day_of_month", 1, 31), ("month", 1, 12), ("day_of_week", 0, 7))
+SEARCH_HORIZON = timedelta(days=366 * 9)
+"""Feb 29 schedules may wait up to eight years (no leap day in 2100); anything later never fires."""
 MAX_SEARCH_MINUTES = 366 * 24 * 60 * 5
 
 
@@ -103,7 +105,10 @@ class CronSchedule:
     def next_after(self, moment: datetime) -> datetime:
         """First matching minute strictly after ``moment`` (UTC)."""
         current = moment.astimezone(UTC).replace(second=0, microsecond=0) + timedelta(minutes=1)
+        horizon = current + SEARCH_HORIZON
         for _ in range(MAX_SEARCH_MINUTES):
+            if current > horizon:
+                break
             if current.month not in self.months:
                 year, month = (current.year + 1, 1) if current.month == 12 else (current.year, current.month + 1)
                 current = current.replace(year=year, month=month, day=1, hour=0, minute=0)
