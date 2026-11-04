@@ -23,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.orm.exc import StaleDataError
 
 from bugclone_discovery.appmodel import LoadedApp, load_app
+from bugclone_discovery.budget import BUDGET_REASONS
 from bugclone_discovery.engine import CampaignResult, DiscoveryEngine, EngineConfig
 from bugclone_discovery.findings import EngineFinding, Occurrence, grouping_key
 from bugclone_discovery.invariants import InvariantSet
@@ -393,11 +394,9 @@ class DbRecorder:
 
 # ---------------------------------------------------------------------------------- handlers
 _FINAL_STATUS: dict[str, CampaignStatus] = {
-    "max_wall_seconds": CampaignStatus.BUDGET_EXHAUSTED,
-    "max_actions": CampaignStatus.BUDGET_EXHAUSTED,
-    "max_episodes": CampaignStatus.BUDGET_EXHAUSTED,
-    "max_storage_mib": CampaignStatus.BUDGET_EXHAUSTED,
+    **dict.fromkeys(BUDGET_REASONS, CampaignStatus.BUDGET_EXHAUSTED),
     "infra_failure": CampaignStatus.FAILED,
+    "policy_denied": CampaignStatus.POLICY_DENIED,
 }
 
 
@@ -574,7 +573,7 @@ class DiscoveryWorker:
             return
         if reason in _FINAL_STATUS:
             await self._move(campaign_id, _FINAL_STATUS[reason], f"stopped: {reason}")
-            if reason != "infra_failure":
+            if reason in BUDGET_REASONS:
                 await self._handoffs(info, result)
             return
         from bugclone_api.services import discovery as svc
