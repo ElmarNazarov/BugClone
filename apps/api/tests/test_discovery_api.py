@@ -641,3 +641,30 @@ async def test_worker_entry_point_is_registered() -> None:
 
     names = {ep.name: ep.value for ep in entry_points(group="bugclone.worker_handlers")}
     assert names.get("discovery") == "bugclone_discovery.worker:handlers"
+
+
+@pytest.mark.req("BD-19", "DT-15")
+async def test_exhausted_action_budget_ends_with_a_truthful_partial_result(env, tmp_path) -> None:
+    project = await env.create_project("Warehouse budget")
+    source_id = await _source(env, project["id"])
+    campaign = (await _campaign(env, project["id"], source_id, budget={"max_episodes": 8, "max_actions": 12})).json()
+    await _inprocess_worker(_ctx(env, tmp_path)).start({"campaign_id": campaign["id"]})
+    done = (await env.client.get(f"/api/v1/discovery/campaigns/{campaign['id']}", headers=env.owner.headers)).json()
+    assert done["status"] == "BUDGET_EXHAUSTED"
+    assert done["stop_reason"] == "stopped: budget_actions"
+    assert done["finished_at"]
+    coverage = (
+        await env.client.get(f"/api/v1/discovery/campaigns/{campaign['id']}/coverage", headers=env.owner.headers)
+    ).json()
+    assert coverage["metrics"], "partial coverage is still reported"
+
+
+@pytest.mark.req("BD-10", "BD-24")
+async def test_unknown_selected_invariant_fails_the_campaign_with_remediation(env, tmp_path) -> None:
+    project = await env.create_project("Warehouse invariants")
+    source_id = await _source(env, project["id"])
+    campaign = (await _campaign(env, project["id"], source_id, invariants=["no-such-rule"])).json()
+    await _inprocess_worker(_ctx(env, tmp_path)).start({"campaign_id": campaign["id"]})
+    failed = (await env.client.get(f"/api/v1/discovery/campaigns/{campaign['id']}", headers=env.owner.headers)).json()
+    assert failed["status"] == "FAILED"
+    assert "remediation" in failed["stop_reason"]
