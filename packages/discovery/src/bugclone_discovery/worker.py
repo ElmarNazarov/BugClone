@@ -25,7 +25,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from bugclone_discovery.appmodel import LoadedApp, load_app
 from bugclone_discovery.engine import CampaignResult, DiscoveryEngine, EngineConfig
 from bugclone_discovery.findings import EngineFinding, Occurrence, grouping_key
-from bugclone_discovery.invariants import InvariantSet, invariant_key
+from bugclone_discovery.invariants import InvariantSet
 from bugclone_discovery.recorder import (
     PROBE_STRATEGY,
     Checkpoint,
@@ -35,12 +35,13 @@ from bugclone_discovery.recorder import (
     Progress,
     StepRecord,
 )
-from bugclone_discovery.sandbox import DockerSandbox
+from bugclone_discovery.sandbox import DockerSandbox, Sandbox
 from bugclone_domain.enums import (
     ApprovalStatus,
     ApprovalType,
     CampaignStatus,
     FindingStatus,
+    InvariantProvenance,
     InvariantReviewStatus,
     RunKind,
 )
@@ -65,6 +66,7 @@ MAX_SNAPSHOT_FILES = 20_000
 MAX_SNAPSHOT_BYTES = 512 * 1024 * 1024
 STALE_EPISODE_AFTER = timedelta(minutes=30)
 T = TypeVar("T")
+SandboxFactory = Callable[[LoadedApp, dict[str, Any]], Sandbox]
 
 
 class WorkerContextLike(Protocol):
@@ -130,15 +132,41 @@ def extract_snapshot(data: bytes, dest: Path) -> Path:
     )
 
 
-def effective_invariants(declared: list[InvariantSpec], registry: list[InvariantSpec]) -> list[InvariantSpec]:
-    """Registry-approved invariants win; manifest-declared ones count as PROPOSED until approved (BD-11)."""
-    approved = {invariant_key(s): s for s in registry}
-    out = list(registry)
+def effective_invariants(
+    declared: list[InvariantSpec], registry: list[InvariantSpec], selected: list[str] | None = None
+) -> list[InvariantSpec]:
+    """The campaign's user invariants (BD-10).
+
+    Registry-approved versions win over a manifest declaration with the same id. Invariants committed
+    in the immutable source revision keep their declared review status (they are versioned contracts
+    like a test file), except ``AI_PROPOSED`` rules, which stay PROPOSED until approved through the
+    registry (APPROVE_INVARIANT). ``selected`` (``DiscoverySpec.invariants``) restricts the set; an
+    unknown id is a validation error rather than a silently weaker campaign.
+    """
+    by_id: dict[str, InvariantSpec] = {s.invariant_id: s for s in declared}
     for spec in declared:
-        if invariant_key(spec) in approved:
-            continue
-        out.append(spec.model_copy(update={"review_status": InvariantReviewStatus.PROPOSED}))
-    return out
+        if spec.provenance == InvariantProvenance.AI_PROPOSED:
+            by_id[spec.invariant_id] = spec.model_copy(update={"review_status": InvariantReviewStatus.PROPOSED})
+    for spec in registry:
+        current = by_id.get(spec.invariant_id)
+        if (
+            current is None
+            or current.version <= spec.version
+            or current.review_status != InvariantReviewStatus.APPROVED
+        ):
+            by_id[spec.invariant_id] = spec
+    if selected:
+        missing = sorted(set(selected) - set(by_id))
+        if missing:
+            raise ValidationFailedError(
+                "the campaign names invariants that are neither declared nor approved",
+                details={
+                    "missing": missing[:20],
+                    "remediation": "declare them in the app manifest or approve them in the invariant registry",
+                },
+            )
+        return [by_id[i] for i in dict.fromkeys(selected)]
+    return list(by_id.values())
 
 
 # ---------------------------------------------------------------------------------- database recorder
@@ -374,9 +402,16 @@ _FINAL_STATUS: dict[str, CampaignStatus] = {
 
 
 class DiscoveryWorker:
-    def __init__(self, ctx: WorkerContextLike, *, config: EngineConfig | None = None) -> None:
+    def __init__(
+        self,
+        ctx: WorkerContextLike,
+        *,
+        config: EngineConfig | None = None,
+        sandbox_factory: SandboxFactory | None = None,
+    ) -> None:
         self.ctx = ctx
         self.config = config or EngineConfig()
+        self.sandbox_factory = sandbox_factory
 
     # ------------------------------------------------------------------ helpers
     async def _move(self, campaign_id: str, target: CampaignStatus, reason: str | None = None) -> None:
@@ -439,7 +474,7 @@ class DiscoveryWorker:
         data = await self.ctx.artifacts.read_bytes(ref)
         root = extract_snapshot(data, workdir / "src")
         app = load_app(root, source=info["lock"])
-        return info, app, effective_invariants(app.declared_invariants, registry), workdir
+        return info, app, effective_invariants(app.declared_invariants, registry, info["spec"].invariants), workdir
 
     # ------------------------------------------------------------------ start
     async def start(self, payload: Mapping[str, Any]) -> None:
@@ -456,11 +491,13 @@ class DiscoveryWorker:
             if prepared is None:
                 return
             info, app, invariants, workdir = prepared
-            try:
-                runner = self.ctx.runner_factory()
-            except BackendUnavailableError as exc:
-                await self._fail(campaign_id, exc)
-                return
+            runner: Any = None
+            if self.sandbox_factory is None:
+                try:
+                    runner = self.ctx.runner_factory()
+                except BackendUnavailableError as exc:
+                    await self._fail(campaign_id, exc)
+                    return
             result = await self._run(info, app, invariants, runner, workdir)
             await self._finish(info, result)
         finally:
@@ -479,16 +516,20 @@ class DiscoveryWorker:
             app.dataset_schema,
             store_enabled=DiscoveryCapability.STORE_OBSERVATION in spec.allowed_capabilities,
         )
-        sandbox = DockerSandbox(
-            runner=runner,
-            app=app,
-            project_id=info["project_id"],
-            campaign_id=info["campaign_id"],
-            policy=info["policy"],
-            snapshot_dir=app.root,
-            holder=f"discovery:{self.ctx.executor_id}"[:100],
-            allow_build_egress=bool(info["egress"]),
-        )
+        sandbox: Sandbox
+        if self.sandbox_factory is not None:
+            sandbox = self.sandbox_factory(app, info)
+        else:
+            sandbox = DockerSandbox(
+                runner=runner,
+                app=app,
+                project_id=info["project_id"],
+                campaign_id=info["campaign_id"],
+                policy=info["policy"],
+                snapshot_dir=app.root,
+                holder=f"discovery:{self.ctx.executor_id}"[:100],
+                allow_build_egress=bool(info["egress"]),
+            )
         recorder = DbRecorder(
             self.ctx.database,
             info["campaign_id"],
