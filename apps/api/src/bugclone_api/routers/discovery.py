@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
@@ -19,6 +19,7 @@ from bugclone_api.pagination import paginate
 from bugclone_api.routers._common import CursorQuery, LimitQuery
 from bugclone_api.services import access
 from bugclone_api.services import discovery as svc
+from bugclone_api.views import etag
 from bugclone_domain.enums import CampaignStatus, FindingStatus, Scope
 from bugclone_domain.errors import ForbiddenError
 from bugclone_domain.models.api import (
@@ -119,9 +120,11 @@ async def list_campaigns(
 
 
 @router.get("/discovery/campaigns/{campaign_id}", response_model=CampaignOut)
-async def get_campaign(campaign_id: str, ctx: Ctx = Depends(get_ctx)) -> CampaignOut:
+async def get_campaign(campaign_id: str, response: Response, ctx: Ctx = Depends(get_ctx)) -> CampaignOut:
     campaign = await _campaign(ctx, campaign_id, Scope.DISCOVERY_READ)
-    return await _reconciled_out(ctx, campaign)
+    out = await _reconciled_out(ctx, campaign)
+    response.headers["ETag"] = etag(campaign.version)
+    return out
 
 
 async def _control(ctx: Ctx, campaign_id: str, action: Literal["pause", "resume", "cancel"]) -> CampaignOut:
@@ -185,10 +188,11 @@ async def campaign_findings(
 
 # ------------------------------------------------------------------------------------------ findings
 @router.get("/discovery/findings/{finding_id}", response_model=FindingOut)
-async def get_finding(finding_id: str, ctx: Ctx = Depends(get_ctx)) -> FindingOut:
+async def get_finding(finding_id: str, response: Response, ctx: Ctx = Depends(get_ctx)) -> FindingOut:
     finding = await _finding(ctx, finding_id, Scope.DISCOVERY_READ)
     if await svc.sync_finding(ctx.session, finding):
         await ctx.commit()
+    response.headers["ETag"] = etag(finding.version)
     return svc.finding_out(finding)
 
 
