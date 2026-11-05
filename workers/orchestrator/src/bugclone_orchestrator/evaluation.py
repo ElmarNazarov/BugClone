@@ -1,0 +1,175 @@
+"""One oracle evaluation of one candidate dataset in a sandbox (Master §7.3-7.4, FR-21..FR-26).
+
+reset database -> load fixture -> execute the compiled plan -> ``DefaultOracleEvaluator`` judges
+the receipt. Infrastructure problems are never a match (T-11): they come back as INFRA_ERROR /
+TIMEOUT outcomes from the runner and the oracle. A fixture that fails to load is an *invalid*
+candidate, not a failure of the application. Each evaluation is an activity with a logical key, so
+a resumed workflow never executes a recorded evaluation again (T-19).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from bugclone_api.services import runs
+from bugclone_domain.compile import ExecutablePlan
+from bugclone_domain.enums import OracleOutcome
+from bugclone_domain.errors import BugCloneError, PolicyDeniedError
+from bugclone_domain.models.dataset import DatasetSchema, Fixture
+from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature
+from bugclone_domain.protocols import ExecutionLimits
+from bugclone_oracle import INFRA_OUTCOMES, is_strict_match
+from bugclone_orchestrator.datasets import render_fixture_sql
+from bugclone_orchestrator.logs import get_logger
+
+log = get_logger("evaluation")
+Verdict4 = Literal["matched", "not_matched", "invalid", "infra"]
+
+
+class EvaluationRecord(BaseModel):
+    """Activity receipt of one evaluation (no row values: load counts and the oracle result only)."""
+
+    candidate_hash: str
+    loaded: bool
+    load_error: str | None = None
+    row_counts: dict[str, int] = Field(default_factory=dict)
+    result: OracleResult | None = None
+
+    @property
+    def classification(self) -> Verdict4:
+        if not self.loaded:
+            return "invalid"
+        if self.result is None:
+            return "infra"
+        if self.result.outcome in INFRA_OUTCOMES:
+            return "infra"
+        return "matched" if is_strict_match(self.result) else "not_matched"
+
+    @property
+    def outcome(self) -> str:
+        if not self.loaded:
+            return "INVALID_FIXTURE"
+        return str(self.result.outcome.value if self.result is not None else OracleOutcome.INFRA_ERROR.value)
+
+
+@dataclass
+class EvaluationTarget:
+    """What every evaluation of a run shares: sandbox, compiled oracle, schema reset script."""
+
+    runtime_id: str
+    spec: OracleSpec
+    executable: ExecutablePlan
+    schema_sql: str | None
+    dataset_schema: DatasetSchema | None
+    db_service: str | None
+    limits: ExecutionLimits
+
+
+class Evaluator:
+    def __init__(
+        self,
+        *,
+        ctx: Any,
+        run_id: str,
+        runner: Any,
+        target: EvaluationTarget,
+        checkpoint: Callable[[], Awaitable[None]] | None = None,
+        record: bool = True,
+    ) -> None:
+        self.ctx = ctx
+        self.run_id = run_id
+        self.runner = runner
+        self.target = target
+        self.checkpoint = checkpoint
+        self.record = record
+        self.evaluations = 0
+
+    async def prepare_database(
+        self, fixture: Fixture | None, fixture_sql: str | None = None
+    ) -> tuple[bool, str | None, dict[str, int]]:
+        """Fresh schema, then the fixture (IR rendered by the datastore adapter, or capsule SQL).
+        Returns ``(loaded, error_class, row_counts)``."""
+        t = self.target
+        if t.db_service is None:
+            return True, None, {}
+        if t.schema_sql is not None:
+            await self.runner.reset_database(t.runtime_id, schema_sql=t.schema_sql, service=t.db_service)
+        if fixture_sql is not None:
+            sql = fixture_sql
+        elif fixture is None or fixture.row_count() == 0 or t.dataset_schema is None:
+            return True, None, {}
+        else:
+            try:
+                sql = render_fixture_sql(t.dataset_schema, fixture)
+            except BugCloneError as exc:
+                return False, f"render:{exc.code.value if exc.code else type(exc).__name__}", {}
+        if not sql.strip() or all(line.strip().startswith("--") or not line.strip() for line in sql.splitlines()):
+            return True, None, {}
+        load = await self.runner.load_fixture_sql(t.runtime_id, sql, service=t.db_service)
+        if not load.get("loaded"):
+            return False, str(load.get("error_class") or load.get("sqlstate") or "load_failed"), {}
+        return True, None, {str(k): int(v) for k, v in (load.get("row_counts") or {}).items()}
+
+    async def _execute(
+        self,
+        *,
+        fixture: Fixture | None,
+        fixture_sql: str | None,
+        candidate_hash: str,
+        reference: ReferenceSignature | None,
+        run_index: int,
+        negative: bool,
+    ) -> EvaluationRecord:
+        loaded, error, counts = await self.prepare_database(fixture, fixture_sql)
+        if not loaded:
+            return EvaluationRecord(candidate_hash=candidate_hash, loaded=False, load_error=error)
+        receipt = await self.runner.execute_plan(
+            self.target.runtime_id,
+            self.target.executable,
+            run_id=self.run_id,
+            candidate_hash=candidate_hash,
+            limits=self.target.limits,
+        )
+        result = self.ctx.oracle.evaluate_sync(
+            self.target.spec, receipt, reference, run_index=run_index, is_negative_control=negative
+        )
+        return EvaluationRecord(candidate_hash=candidate_hash, loaded=True, row_counts=counts, result=result)
+
+    async def evaluate(
+        self,
+        *,
+        key: str,
+        fixture: Fixture | None,
+        candidate_hash: str,
+        reference: ReferenceSignature | None,
+        run_index: int = 1,
+        negative: bool = False,
+        fixture_sql: str | None = None,
+    ) -> EvaluationRecord:
+        if self.checkpoint is not None:
+            await self.checkpoint()
+
+        async def run() -> EvaluationRecord:
+            return await self._execute(
+                fixture=fixture,
+                fixture_sql=fixture_sql,
+                candidate_hash=candidate_hash,
+                reference=reference,
+                run_index=run_index,
+                negative=negative,
+            )
+
+        record: EvaluationRecord = await self.ctx.activity(self.run_id, key, run, result_type=EvaluationRecord)
+        self.evaluations += 1
+        if record.result is not None:
+            if record.result.outcome == OracleOutcome.POLICY_DENIED:
+                raise PolicyDeniedError("the oracle plan was denied by the sandbox policy", details={"key": key[:120]})
+            self.ctx.metrics.oracle_run(record.result.outcome.value)
+            if self.record:
+                async with self.ctx.database.transaction() as session:
+                    await runs.record_oracle_run(session, self.run_id, record.result, logical_key=key[:300])
+        return record
