@@ -49,6 +49,7 @@ from bugclone_domain.enums import (
 from bugclone_domain.errors import (
     BackendUnavailableError,
     BugCloneError,
+    NotFoundError,
     PolicyDeniedError,
     ValidationFailedError,
 )
@@ -440,7 +441,11 @@ class DiscoveryWorker:
         from bugclone_api.services import discovery as svc
 
         async with self.ctx.database.transaction() as session:
-            campaign = await svc.begin_campaign(session, campaign_id)
+            try:
+                campaign = await svc.begin_campaign(session, campaign_id)
+            except NotFoundError:
+                log.info("discovery campaign %s no longer exists; start event ignored", campaign_id[:40])
+                return None
             if campaign is None:
                 return None
             project = await session.get(Project, campaign.project_id)
