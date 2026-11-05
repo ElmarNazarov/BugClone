@@ -122,3 +122,25 @@ async def test_handlers_cover_the_discovery_events() -> None:
     for event in (START_EVENT, CONTROL_EVENT, REPRODUCE_EVENT):
         with pytest.raises(ValidationFailedError):
             await table[event]({})
+
+
+@pytest.mark.req("BD-19")
+async def test_start_event_for_a_deleted_campaign_is_ignored() -> None:
+    from contextlib import asynccontextmanager
+
+    class _Session:
+        async def execute(self, *args: Any, **kwargs: Any) -> Any:
+            class _Result:
+                def scalar_one_or_none(self) -> None:
+                    return None
+
+            return _Result()
+
+    class _Database:
+        @asynccontextmanager
+        async def transaction(self) -> Any:
+            yield _Session()
+
+    ctx = _Ctx()
+    ctx.database = _Database()
+    await handlers(ctx)[START_EVENT]({"campaign_id": "gone"})
