@@ -1,0 +1,54 @@
+[project]
+name = "bugclone-orchestrator"
+version = "0.9.0"
+description = "BugClone durable workflow worker: local outbox executor, reproduce/replay/verify-fix workflows, optional Temporal backend"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "bugclone-domain",
+  "bugclone-api",
+  "bugclone-artifacts",
+  "bugclone-oracle",
+  "bugclone-capsule",
+  "bugclone-privacy",
+  "bugclone-runner",
+  "bugclone-engine",
+  "bugclone-datastores",
+  "bugclone-analysis",
+  "bugclone-adapter-sdk",
+  "bugclone-adapters-apps",
+  "bugclone-media",
+  "pydantic>=2.9,<3",
+  "sqlalchemy>=2.0.36,<2.1",
+  "pyyaml>=6.0",
+  "prometheus-client>=0.21",
+  # The Temporal SDK loads a native Rust bridge that Windows Application Control blocks on the
+  # development host (ADR 0003/0010); it is installed only on Linux (worker image) and imported lazily.
+  "temporalio>=1.9,<2; sys_platform == 'linux'",
+]
+
+[project.entry-points."bugclone.worker_handlers"]
+# Discovery owns its handlers; the orchestrator loads them defensively (absent package -> reported, skipped).
+discovery = "bugclone_discovery.worker:handlers"
+
+[tool.uv.sources]
+bugclone-domain = { workspace = true }
+bugclone-api = { workspace = true }
+bugclone-artifacts = { workspace = true }
+bugclone-oracle = { workspace = true }
+bugclone-capsule = { workspace = true }
+bugclone-privacy = { workspace = true }
+bugclone-runner = { workspace = true }
+bugclone-engine = { workspace = true }
+bugclone-datastores = { workspace = true }
+bugclone-analysis = { workspace = true }
+bugclone-adapter-sdk = { workspace = true }
+bugclone-adapters-apps = { workspace = true }
+bugclone-media = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugclone_orchestrator"]
