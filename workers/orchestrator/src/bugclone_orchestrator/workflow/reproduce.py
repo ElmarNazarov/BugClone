@@ -1,0 +1,1017 @@
+"""ReproduceWorkflow: ingest -> plan -> approve -> provision -> baseline -> synthesize -> reduce ->
+verify -> package -> cleanup (guide §5, Master §7.2-7.6).
+
+The workflow is replayed from the start on every claim. Every side effect is an activity with a
+logical key, every engine call is deterministic for its inputs, and status transitions only move
+forward, so a resumed run re-derives its state from receipts without repeating work (T-19). The
+LLM is never the judge: every verdict comes from ``bugclone_oracle`` (FR-21..FR-26).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import BaseModel
+from sqlalchemy import select
+
+from bugclone_api.db.models import Analysis, Artifact
+from bugclone_api.services import analysis as analysis_service
+from bugclone_api.services import runs
+from bugclone_api.services.artifacts import to_ref
+from bugclone_domain.canonical import content_hash
+from bugclone_domain.enums import ApprovalType, DataMode, ExportGate, RunStatus, Stage, Verdict
+from bugclone_domain.errors import (
+    BackendUnavailableError,
+    BudgetExhaustedError,
+    NotFoundError,
+    ValidationFailedError,
+)
+from bugclone_domain.ids import new_id
+from bugclone_domain.models.app import AppSpec, LaunchManifest, RuntimeRef
+from bugclone_domain.models.dataset import (
+    CandidateMetrics,
+    DatasetReport,
+    DatasetSchema,
+    Fixture,
+    MinimizationCoverage,
+    RowRef,
+    ScopedPredicate,
+    TableTarget,
+)
+from bugclone_domain.models.engine import CandidateGenerateInput, ReduceLastResult, ReduceNextInput
+from bugclone_domain.models.evidence import AnalysisResult, Observation
+from bugclone_domain.models.oracle import OracleResult, ReferenceSignature, TestPlan, VerificationSummary
+from bugclone_oracle import aggregate_verification, reference_from_result
+from bugclone_orchestrator.datasets import (
+    ManifestReference,
+    child_foreign_keys,
+    derive_roots,
+    fixture_digest,
+    load_manifest_reference,
+    load_openapi,
+    restrict_to_schema,
+    sensitive_columns,
+    sensitive_values,
+)
+from bugclone_orchestrator.evaluation import EvaluationRecord, Evaluator
+from bugclone_orchestrator.logs import get_logger
+from bugclone_orchestrator.runstate import RunHandle
+from bugclone_orchestrator.sandbox import SandboxManager
+from bugclone_orchestrator.signals import FinishRun, RetryLater, WaitForInput
+from bugclone_orchestrator.snapshots import SnapshotCheckout, materialize_source
+from bugclone_orchestrator.workflow.gates import (
+    GrantedApproval,
+    egress_scope,
+    ensure_plan_matches_app,
+    is_approved,
+    launch_plan_gate,
+    reference_data_scope,
+    scoped_gate,
+)
+from bugclone_orchestrator.workflow.inputs import USABLE_ARTIFACT_STATUSES, RunInputs, inspect_app, load_inputs
+from bugclone_orchestrator.workflow.target import (
+    BuildNeedsEgress,
+    CompiledOracle,
+    compile_manifest,
+    compile_oracle,
+    introspect_schema,
+    is_postgres,
+    make_evaluator,
+    provision,
+    schema_sql_of,
+)
+
+log = get_logger("reproduce")
+
+STATUS_ORDER: dict[RunStatus, int] = {
+    RunStatus.QUEUED: 0,
+    RunStatus.RETRYING: 0,
+    RunStatus.INGESTING: 1,
+    RunStatus.PLANNING: 2,
+    RunStatus.PROVISIONING: 3,
+    RunStatus.BASELINE: 4,
+    RunStatus.SEARCHING: 5,
+    RunStatus.VERIFYING: 6,
+    RunStatus.PACKAGING: 7,
+}
+MAX_REDUCE_EVALUATIONS = 400
+MAX_SYNTH_ROWS = 5000
+PACKAGED_VERDICTS = {Verdict.VERIFIED_REPRODUCTION, Verdict.SYMPTOM_REPRODUCED}
+
+
+class AnalysisOutcome(BaseModel):
+    result: AnalysisResult
+    plan: TestPlan | None = None
+
+
+@dataclass
+class PlanContext:
+    checkout: SnapshotCheckout
+    app: AppSpec
+    app_hash: str
+    plan: TestPlan
+    oracle: CompiledOracle
+    launch: GrantedApproval
+    manifest_ref: ManifestReference
+    reference_artifact: tuple[str, str] | None = None  # (artifact id, sha256) of approved real data
+
+
+@dataclass
+class DataState:
+    schema: DatasetSchema | None
+    schema_sql: str | None
+    db_service: str | None
+    seed: int
+    predicates: list[ScopedPredicate]
+    targets: list[TableTarget]
+    sensitive_cols: list[str]
+    forbidden: list[str]
+    reference: Fixture | None = None
+    reference_hash: str | None = None
+    reference_origin: str = "none"  # manifest | artifact | synthetic | none
+    reference_real: bool = False
+    signature: ReferenceSignature | None = None
+    baseline: OracleResult | None = None
+    attempts: list[OracleResult] = field(default_factory=list)
+    candidates: list[CandidateMetrics] = field(default_factory=list)
+    report: DatasetReport = field(default_factory=DatasetReport)
+    minimal: Fixture | None = None
+    minimal_hash: str | None = None
+    dataset_spec_id: str | None = None
+
+
+def stable_seed(*parts: str) -> int:
+    digest = hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+    return int(digest[:8], 16) % (2**31 - 1)
+
+
+class ReproduceWorkflow:
+    def __init__(self, ctx: Any, handle: RunHandle) -> None:
+        self.ctx = ctx
+        self.handle = handle
+        self.run_id = handle.run_id
+        self.inputs: RunInputs | None = None
+        self.sandboxes: SandboxManager | None = None
+        self._engine: Any | None = None
+        self._engine_error: str | None = None
+        self.limitations: list[str] = []
+        self.principal_id: str | None = None
+        self.launch_manifest: LaunchManifest | None = None
+        self.negative_fixture: Fixture | None = None
+        self.replays: list[OracleResult] = []
+        self.report_extra: dict[str, Any] = {}
+        self.export_gate: ExportGate | None = None
+
+    # ------------------------------------------------------------------ helpers
+    async def advance(self, target: RunStatus, reason: str) -> None:
+        view = await self.handle.view()
+        current = STATUS_ORDER.get(view.status)
+        if current is None:
+            return
+        if view.status in (RunStatus.QUEUED, RunStatus.RETRYING) or current < STATUS_ORDER[target]:
+            await self.handle.transition(target, reason=reason)
+
+    async def engine(self) -> Any | None:
+        if self._engine is not None:
+            return self._engine
+        if self._engine_error is not None:
+            return None
+        try:
+            self._engine = self.ctx.engine()
+        except BackendUnavailableError as exc:
+            self._engine_error = exc.message
+            self.limitations.append(f"dataset engine unavailable: {exc.message}")
+            return None
+        return self._engine
+
+    async def cleanup(self, *, reason: str) -> None:
+        engine, self._engine = self._engine, None
+        if engine is not None:
+            try:
+                await engine.close()
+            except Exception as exc:
+                log.warning("engine close failed", extra={"run_id": self.run_id, "error": type(exc).__name__})
+        if self.sandboxes is not None:
+            await self.sandboxes.cleanup_all(reason=reason)
+
+    async def record(self, fn: Any) -> Any:
+        async with self.ctx.database.transaction() as session:
+            return await fn(session)
+
+    # ------------------------------------------------------------------ entry
+    async def execute(self) -> None:
+        self.inputs = await load_inputs(self.ctx, self.run_id)
+        self.principal_id = await self.ctx.service_principal_id()
+        checkout, observations = await self.ingest()
+        pc = await self.plan(checkout, observations)
+        ref = await self.provision(pc)
+        data, evaluator = await self.baseline(pc, ref)
+        if data.signature is None or data.reference_real:
+            await self.synthesize(pc, data, evaluator)
+        if data.signature is None:
+            await self.finish_without_reproduction(data)
+            return
+        await self.reduce(pc, data, evaluator)
+        summary, negative = await self.verify(pc, data, evaluator)
+        capsule_id = None
+        if summary.verdict in PACKAGED_VERDICTS:
+            from bugclone_orchestrator.workflow.packaging import package_run
+
+            await self.advance(RunStatus.PACKAGING, "packaging the repro capsule")
+            await self.handle.stage(Stage.PACKAGE)
+            capsule_id = await package_run(self, pc, data, summary, negative)
+        await self.finish(summary, data, capsule_id=capsule_id)
+
+    # ------------------------------------------------------------------ ingest
+    async def ingest(self) -> tuple[SnapshotCheckout | None, list[Observation]]:
+        assert self.inputs is not None
+        await self.advance(RunStatus.INGESTING, "ingesting the case evidence")
+        await self.handle.stage(Stage.INGEST)
+        checkout = None
+        if self.inputs.source is not None:
+            checkout = await materialize_source(self.ctx, self.inputs.source)
+        observations: list[Observation] = await self.ctx.activity(
+            self.run_id, "ingest:observations", self._extract_observations, result_type=list[Observation]
+        )
+        await self.handle.checkpoint()
+        return checkout, observations
+
+    async def _extract_observations(self) -> list[Observation]:
+        """Observations of validated case artifacts not analysed before (sanitized by bugclone_media)."""
+        from bugclone_media import extract_observations
+
+        assert self.inputs is not None
+        async with self.ctx.database.session() as session:
+            known = {
+                row.source_artifact_id
+                for row in await analysis_service.observations_for(session, self.inputs.case_id)
+                if row.source_artifact_id
+            }
+            refs = {}
+            for art in self.inputs.artifacts:
+                if art.status in USABLE_ARTIFACT_STATUSES and art.artifact_id not in known:
+                    row = await session.get(Artifact, art.artifact_id)
+                    if row is not None:
+                        refs[art.artifact_id] = to_ref(row)
+        out: list[Observation] = []
+        tmp_root = self.ctx.home / "tmp"
+        tmp_root.mkdir(parents=True, exist_ok=True)
+        for art in self.inputs.artifacts:
+            ref = refs.get(art.artifact_id)
+            if ref is None:
+                continue
+            path = tmp_root / f"evidence-{new_id()}"
+            try:
+                await self.ctx.artifacts.copy_to_path(ref, path)
+                found = await asyncio.to_thread(
+                    extract_observations,
+                    case_id=self.inputs.case_id,
+                    artifact_id=art.artifact_id,
+                    role=art.role,
+                    path=path,
+                    media_type=art.media_type,
+                    limits=self.inputs.policy.uploads,
+                )
+                out.extend(found)
+            except Exception as exc:  # one unreadable artifact must not stop the run
+                self.limitations.append(f"evidence {art.artifact_id} could not be analysed ({type(exc).__name__})")
+            finally:
+                path.unlink(missing_ok=True)
+        return out
+
+    # ------------------------------------------------------------------ plan + approve
+    async def plan(self, checkout: SnapshotCheckout | None, observations: list[Observation]) -> PlanContext:
+        assert self.inputs is not None and self.principal_id is not None
+        inputs = self.inputs
+        await self.advance(RunStatus.PLANNING, "planning the reproduction")
+        await self.handle.stage(Stage.PLAN)
+        if checkout is None or inputs.source is None:
+            raise ValidationFailedError(
+                "the case has no source snapshot to build the application from",
+                details={"remediation": "register a source for the case and start a new run"},
+            )
+        app = await inspect_app(
+            checkout.app_dir,
+            source_id=inputs.source.id,
+            commit=inputs.source.commit_sha,
+            snapshot_sha256=inputs.source.snapshot_sha256,
+            adapter_id=inputs.source.adapter_id,
+            profile=inputs.run.profile,
+        )
+        app_hash = content_hash(app)
+        if inputs.plan_record_id:
+            plan = await self._load_plan_record(inputs.plan_record_id)
+        else:
+
+            async def analyze() -> AnalysisOutcome:
+                return await self._analyze(app, checkout, observations)
+
+            outcome: AnalysisOutcome = await self.ctx.activity(
+                self.run_id, "plan:analyze", analyze, result_type=AnalysisOutcome
+            )
+            if outcome.plan is None:
+                blocking = [m for m in outcome.result.missing_inputs if m.blocking]
+                if outcome.result.verdict_hint == "NEEDS_INPUT" or blocking:
+                    questions = "; ".join(m.question for m in blocking[:5]) or "more evidence is needed"
+                    raise WaitForInput(f"input needed: {questions}")
+                raise FinishRun(
+                    RunStatus.COMPLETED,
+                    reason="analysis produced hypotheses but no executable oracle plan",
+                    verdict=Verdict.HYPOTHESIS_ONLY,
+                )
+            plan = outcome.plan
+        plan = ensure_plan_matches_app(plan, app_hash)
+        await self.handle.checkpoint()
+        launch = await launch_plan_gate(self.ctx, case_id=inputs.case_id, plan=plan, requested_by=self.principal_id)
+        reference_artifact = await self._reference_gate()
+        manifest_ref = await asyncio.to_thread(load_manifest_reference, checkout.app_dir)
+        return PlanContext(
+            checkout=checkout,
+            app=app,
+            app_hash=app_hash,
+            plan=plan,
+            oracle=compile_oracle(plan.oracle),
+            launch=launch,
+            manifest_ref=manifest_ref,
+            reference_artifact=reference_artifact,
+        )
+
+    async def _load_plan_record(self, record_id: str) -> TestPlan:
+        from bugclone_api.db.models import Case
+
+        assert self.inputs is not None
+        async with self.ctx.database.session() as session:
+            case = await session.get(Case, self.inputs.case_id)
+            if case is None:
+                raise NotFoundError("case not found")
+            record = await analysis_service.get_plan(session, case, record_id)
+            return TestPlan.model_validate(record.plan)
+
+    async def _analyze(
+        self, app: AppSpec, checkout: SnapshotCheckout, observations: list[Observation]
+    ) -> AnalysisOutcome:
+        from bugclone_analysis import analyze_case
+
+        assert self.inputs is not None and self.principal_id is not None
+        inputs = self.inputs
+        async with self.ctx.database.session() as session:
+            rows = await analysis_service.observations_for(session, inputs.case_id)
+            stored = [analysis_service.observation_out(row) for row in rows]
+        stored_ids = {o.id for o in stored}
+        fresh = [o for o in observations if o.id not in stored_ids]
+        openapi = await asyncio.to_thread(load_openapi, checkout.app_dir, app.openapi_path)
+        result, plan = await analyze_case(
+            case=inputs.case_spec(),
+            observations=[*stored, *fresh],
+            app_spec=app,
+            openapi=openapi,
+            source_dir=checkout.app_dir,
+            commit=inputs.source.commit_sha if inputs.source else None,
+        )
+        new_observations = [o for o in result.observations if o.id not in stored_ids]
+        result = result.model_copy(update={"observations": new_observations})
+        async with self.ctx.database.transaction() as session:
+            existing = (await session.execute(select(Analysis).where(Analysis.run_id == self.run_id))).scalars().first()
+            if existing is None:
+                existing = Analysis(
+                    id=new_id(),
+                    case_id=inputs.case_id,
+                    run_id=self.run_id,
+                    status=analysis_service.RUNNING,
+                    requested_by=self.principal_id,
+                    missing_inputs=[],
+                    code_refs=[],
+                    warnings=[],
+                )
+                session.add(existing)
+                await session.flush()
+            await analysis_service.record_result(session, analysis_id=existing.id, result=result, run_id=self.run_id)
+        return AnalysisOutcome(result=result, plan=plan)
+
+    async def _reference_gate(self) -> tuple[str, str] | None:
+        """``approved_reference_reduction`` needs USE_REFERENCE_DATA for the exact artifact (FR-28)."""
+        assert self.inputs is not None and self.principal_id is not None
+        artifact_id = self.inputs.reference_dataset_artifact_id
+        if self.inputs.run.data_mode != DataMode.APPROVED_REFERENCE_REDUCTION or not artifact_id:
+            return None
+        async with self.ctx.database.session() as session:
+            artifact = await session.get(Artifact, artifact_id)
+            if artifact is None or artifact.project_id != self.inputs.project_id:
+                raise NotFoundError("reference dataset artifact not found")
+            if artifact.status not in USABLE_ARTIFACT_STATUSES:
+                raise ValidationFailedError(
+                    "the reference dataset has not passed validation yet", details={"artifact_id": artifact_id}
+                )
+            sha = artifact.sha256
+        scope = reference_data_scope(
+            project_id=self.inputs.project_id, case_id=self.inputs.case_id, artifact_id=artifact_id, artifact_sha256=sha
+        )
+        await scoped_gate(
+            self.ctx, scope=scope, requested_by=self.principal_id, reason="use the reference dataset in the sandbox"
+        )
+        return artifact_id, sha
+
+    # ------------------------------------------------------------------ provision
+    async def provision(self, pc: PlanContext) -> RuntimeRef:
+        assert self.inputs is not None and self.principal_id is not None
+        inputs = self.inputs
+        await self.advance(RunStatus.PROVISIONING, "provisioning the sandbox")
+        await self.handle.stage(Stage.PROVISION)
+        scope = egress_scope(
+            project_id=inputs.project_id,
+            case_id=inputs.case_id,
+            app_spec_hash=pc.app_hash,
+            services=[s.name for s in pc.app.services if s.build_context_ref],
+        )
+        granted: set[ApprovalType] = set()
+        if scope.materials and await is_approved(self.ctx, scope) is not None:
+            granted.add(ApprovalType.ENABLE_DEPENDENCY_EGRESS)
+        manifest = compile_manifest(
+            self.ctx,
+            app=pc.app,
+            project_id=inputs.project_id,
+            run_id=self.run_id,
+            policy=inputs.policy,
+            granted=granted,
+        )
+        self.launch_manifest = manifest
+        if self.sandboxes is None:
+            self.sandboxes = SandboxManager(self.ctx, self.run_id, self.ctx.runner())
+        try:
+            ref = await provision(
+                self.ctx,
+                self.sandboxes,
+                manifest=manifest,
+                approval_id=pc.launch.approval_id,
+                scope_hash=pc.launch.scope_hash,
+                app_dir=pc.checkout.app_dir,
+            )
+        except BuildNeedsEgress:
+            await scoped_gate(
+                self.ctx,
+                scope=scope,
+                requested_by=self.principal_id,
+                reason="the image build needs to download dependencies (build step only)",
+            )
+            raise RetryLater("dependency egress was approved meanwhile; provisioning again") from None
+        await self.handle.checkpoint()
+        return ref
+
+    # ------------------------------------------------------------------ baseline
+    async def baseline(self, pc: PlanContext, ref: RuntimeRef) -> tuple[DataState, Evaluator]:
+        assert self.inputs is not None and self.sandboxes is not None
+        inputs = self.inputs
+        await self.advance(RunStatus.BASELINE, "running the baseline")
+        await self.handle.stage(Stage.BASELINE)
+        runner = self.sandboxes.runner
+        db_service = pc.app.database_service if is_postgres(pc.app) else None
+        schema_sql = schema_sql_of(pc.app, pc.checkout.app_dir, pc.manifest_ref.schema_sql) if db_service else None
+        schema: DatasetSchema | None = None
+        if db_service and schema_sql:
+
+            async def introspect() -> DatasetSchema:
+                return await introspect_schema(runner, ref.runtime_id, db_service=db_service, schema_sql=schema_sql)
+
+            schema = await self.ctx.activity(self.run_id, "baseline:introspect", introspect, result_type=DatasetSchema)
+        elif pc.app.database_service:
+            self.limitations.append("the database is not PostgreSQL or has no schema SQL: datasets are not managed")
+        strategy = pc.plan.fixture_strategy
+        predicates = [ScopedPredicate.model_validate(p) for p in strategy.predicates] or list(pc.manifest_ref.trigger)
+        targets = [TableTarget.model_validate(t) for t in strategy.targets]
+        sens = sensitive_columns(schema, strategy.sensitive_columns) if schema else []
+        if pc.manifest_ref.schema is not None:
+            for t in pc.manifest_ref.schema.tables:
+                for c in t.columns:
+                    if c.sensitive and f"{t.name}.{c.name}" not in sens:
+                        sens.append(f"{t.name}.{c.name}")
+        seed = pc.manifest_ref.seed if pc.manifest_ref.seed is not None else stable_seed(inputs.case_id, "seed")
+        data = DataState(
+            schema=schema,
+            schema_sql=schema_sql if schema else None,
+            db_service=db_service if schema else None,
+            seed=seed,
+            predicates=predicates,
+            targets=targets,
+            sensitive_cols=sens,
+            forbidden=[],
+        )
+        data.report = DatasetReport(data_mode=inputs.run.data_mode, seed=seed)
+        evaluator = make_evaluator(
+            self.ctx,
+            run_id=self.run_id,
+            runner=runner,
+            ref=ref,
+            oracle=pc.oracle,
+            schema_sql=data.schema_sql,
+            dataset_schema=schema,
+            db_service=data.db_service,
+            checkpoint=self.checkpoint,
+        )
+        await self._load_reference(pc, data)
+        if schema is not None:
+            spec = await self.record(
+                lambda s: runs.record_dataset_spec(
+                    s,
+                    self.run_id,
+                    schema_hash=schema.schema_hash(),
+                    seed=seed,
+                    generation_mode=inputs.run.data_mode,
+                    generator_version=f"bugclone-orchestrator/{data.reference_origin}",
+                )
+            )
+            data.dataset_spec_id = spec.id
+        if data.reference is not None and not data.reference_real:
+            await self._evaluate_reference(data, evaluator, origin="reference")
+        elif schema is None:
+            rec = await evaluator.evaluate(
+                key="eval:baseline:app-state", fixture=None, candidate_hash="app-state", reference=None
+            )
+            self._absorb_baseline(data, rec)
+        await self.handle.checkpoint()
+        return data, evaluator
+
+    async def checkpoint(self) -> None:
+        await self.handle.checkpoint()
+        if self.sandboxes is not None and self.sandboxes.held:
+            await self.sandboxes.renew_all()
+
+    async def _load_reference(self, pc: PlanContext, data: DataState) -> None:
+        if data.schema is None:
+            return
+        if pc.reference_artifact is not None:
+            artifact_id, _sha = pc.reference_artifact
+            async with self.ctx.database.session() as session:
+                row = await session.get(Artifact, artifact_id)
+                if row is None:
+                    raise NotFoundError("reference dataset artifact not found")
+                ref = to_ref(row)
+            raw = await self.ctx.artifacts.read_bytes(ref)
+            try:
+                fixture = Fixture.model_validate_json(raw)
+            except ValueError as exc:
+                raise ValidationFailedError(
+                    "the reference dataset is not a bugclone.fixture.v1 document",
+                    details={"artifact_id": artifact_id},
+                ) from exc
+            data.reference = restrict_to_schema(fixture, data.schema)
+            data.reference_origin = "artifact"
+            data.reference_real = True
+            data.forbidden = sensitive_values(data.schema, data.reference, data.sensitive_cols)
+        elif pc.manifest_ref.fixture is not None:
+            data.reference = restrict_to_schema(pc.manifest_ref.fixture, data.schema)
+            data.reference_origin = "manifest"
+        if data.reference is not None:
+            data.reference_hash, size = fixture_digest(data.reference)
+            data.report = data.report.model_copy(
+                update={"baseline_rows": data.reference.row_count(), "baseline_bytes": size}
+            )
+
+    def _absorb_baseline(self, data: DataState, rec: EvaluationRecord) -> None:
+        if rec.result is None:
+            return
+        data.attempts.append(rec.result)
+        if data.baseline is None:
+            data.baseline = rec.result
+        if rec.classification == "matched" and data.signature is None:
+            data.signature = reference_from_result(rec.result, run_id=self.run_id, provenance="baseline")
+
+    async def _evaluate_reference(self, data: DataState, evaluator: Evaluator, *, origin: str) -> None:
+        assert data.reference is not None and data.reference_hash is not None
+        rec = await evaluator.evaluate(
+            key=f"eval:baseline:{data.reference_hash}",
+            fixture=data.reference,
+            candidate_hash=data.reference_hash,
+            reference=None,
+        )
+        _, size = fixture_digest(data.reference)
+        await self._record_candidate(data, data.reference_hash, data.reference.row_count(), size, "reference", rec)
+        if rec.classification == "invalid":
+            self.limitations.append(f"the reference fixture did not load ({rec.load_error})")
+        self._absorb_baseline(data, rec)
+        if data.signature is not None:
+            sig = data.signature
+            await self.record(lambda s: runs.record_reference_signature(s, self.run_id, sig))
+
+    async def _record_candidate(
+        self,
+        data: DataState,
+        candidate_hash: str,
+        rows: int,
+        size: int,
+        origin: str,
+        rec: EvaluationRecord | None,
+        *,
+        parent: str | None = None,
+        constraint_state: str = "ok",
+        cache_hit: bool = False,
+    ) -> None:
+        metrics = CandidateMetrics(
+            candidate_hash=candidate_hash,
+            parent_hash=parent,
+            origin=origin,
+            row_count=rows,
+            bytes=size,
+            constraint_state=constraint_state,
+            oracle_outcome=rec.outcome if rec is not None else None,
+            accepted=rec is not None and rec.classification == "matched",
+            cache_hit=cache_hit,
+        )
+        data.candidates.append(metrics)
+        self.ctx.metrics.candidate(size)
+        if data.dataset_spec_id is None:
+            return
+        spec_id = data.dataset_spec_id
+        await self.record(lambda s: runs.record_candidate(s, self.run_id, metrics, dataset_spec_id=spec_id))
+
+    # ------------------------------------------------------------------ synthesize
+    async def synthesize(self, pc: PlanContext, data: DataState, evaluator: Evaluator) -> None:
+        if data.schema is None:
+            return
+        await self.advance(RunStatus.SEARCHING, "synthesizing candidate datasets")
+        await self.handle.stage(Stage.SYNTHESIZE)
+        engine = await self.engine()
+        targets = list(data.targets)
+        if not data.predicates and not targets:
+            targets = [TableTarget(table=t, min_rows=1) for t in pc.plan.fixture_strategy.root_tables]
+        if engine is not None and (data.predicates or targets):
+            limit = max(1, self.ctx.config.max_synthesis_candidates)
+            for index in range(limit):
+                strategy = "targeted" if index == 0 or data.reference is None else "mutation"
+                generated = await engine.generate(
+                    CandidateGenerateInput.model_validate(
+                        {
+                            "schema": data.schema,
+                            "predicates": data.predicates,
+                            "targets": targets,
+                            "seed": data.seed + index,
+                            "strategy": strategy,
+                            "base_fixture": data.reference if strategy == "mutation" else None,
+                            "mutation_index": index,
+                            "sensitive_columns": data.sensitive_cols,
+                            "forbidden_values": data.forbidden,
+                            "max_rows": MAX_SYNTH_ROWS,
+                        }
+                    )
+                )
+                origin = "synthetic" if strategy == "targeted" else "mutation"
+                if generated.violations or generated.unsatisfied:
+                    await self._record_candidate(
+                        data,
+                        generated.candidate_hash,
+                        generated.row_count,
+                        generated.bytes,
+                        origin,
+                        None,
+                        constraint_state="violations",
+                    )
+                    continue
+                try:
+                    await self.handle.reserve(runs.USAGE_CANDIDATES)
+                except BudgetExhaustedError:
+                    self.limitations.append("candidate budget exhausted during synthesis")
+                    break
+                rec = await evaluator.evaluate(
+                    key=f"eval:synth:{index}:{generated.candidate_hash}",
+                    fixture=generated.fixture,
+                    candidate_hash=generated.candidate_hash,
+                    reference=None,
+                )
+                await self._record_candidate(
+                    data, generated.candidate_hash, generated.row_count, generated.bytes, origin, rec
+                )
+                await self.handle.progress(Stage.SYNTHESIZE, index + 1, limit, "synthesizing candidates")
+                if rec.classification == "matched":
+                    self._absorb_baseline(data, rec)
+                    data.reference = generated.fixture
+                    data.reference_hash = generated.candidate_hash
+                    data.reference_origin = "synthetic"
+                    data.reference_real = False
+                    data.report = data.report.model_copy(
+                        update={
+                            "synthetic": True,
+                            "baseline_rows": generated.row_count,
+                            "baseline_bytes": generated.bytes,
+                            "generator_version": generated.provenance.generator_version,
+                            "seed": generated.provenance.seed,
+                        }
+                    )
+                    sig = data.signature
+                    if sig is not None:
+                        await self.record(lambda s, ref=sig: runs.record_reference_signature(s, self.run_id, ref))
+                    return
+        if data.reference is not None and data.reference_real and data.signature is None:
+            # Approved real data is reduced only when synthesis could not reproduce (FR-28).
+            await self._evaluate_reference(data, evaluator, origin="reference")
+            if data.signature is not None:
+                self.limitations.append("reproduced on the approved reference dataset; synthesis did not reproduce")
+
+    # ------------------------------------------------------------------ reduce
+    async def reduce(self, pc: PlanContext, data: DataState, evaluator: Evaluator) -> None:
+        assert data.reference is not None or data.schema is None
+        await self.advance(RunStatus.SEARCHING, "reducing the dataset")
+        await self.handle.stage(Stage.REDUCE)
+        if data.schema is None or data.reference is None or data.reference_hash is None:
+            data.minimal, data.minimal_hash = data.reference, data.reference_hash or "app-state"
+            data.report = data.report.model_copy(update={"status": "unsupported"})
+            return
+        engine = await self.engine()
+        if engine is None:
+            data.minimal, data.minimal_hash = data.reference, data.reference_hash
+            _, size = fixture_digest(data.reference)
+            data.report = data.report.model_copy(
+                update={
+                    "status": "unsupported",
+                    "final_rows": data.reference.row_count(),
+                    "final_bytes": size,
+                    "limitations": [*data.report.limitations, "reduction skipped: dataset engine unavailable"],
+                }
+            )
+            return
+        schema = data.schema
+        spec = pc.oracle.spec
+        root_tables = pc.plan.fixture_strategy.root_tables
+        roots: list[RowRef] = derive_roots(schema, data.reference, root_tables, spec.variables)
+        start, start_hash = data.reference, data.reference_hash
+        cache: dict[str, str] = {data.reference_hash: "matched"}
+        if roots:
+            closure = await engine.closure(schema, data.reference, roots, child_foreign_keys(schema, root_tables))
+            closure_hash, closure_size = fixture_digest(closure.fixture)
+            if closure.row_count < data.reference.row_count() and closure_hash not in cache:
+                rec = await self._evaluate_candidate(
+                    data, evaluator, key=f"eval:closure:{closure_hash}", fixture=closure.fixture, digest=closure_hash
+                )
+                if rec is not None:
+                    cache[closure_hash] = rec.classification
+                    await self._record_candidate(
+                        data, closure_hash, closure.row_count, closure_size, "reduction", rec, parent=start_hash
+                    )
+                    if rec.classification == "matched":
+                        start, start_hash = closure.fixture, closure_hash
+        snapshot = await self.record(lambda s: runs.usage_snapshot(s, self.run_id))
+        used, limit = snapshot.get(runs.USAGE_CANDIDATES, (0.0, None))
+        remaining = MAX_REDUCE_EVALUATIONS if limit is None else max(1, int(limit - used))
+        state: dict[str, Any] | None = None
+        last: ReduceLastResult | None = None
+        step = 0
+        infra_streak = 0
+        budget_hit = False
+        accepted = 0
+        evaluated = 0
+        result = None
+        while True:
+            result = await engine.reduce_next(
+                ReduceNextInput.model_validate(
+                    {
+                        "schema": schema,
+                        "reference_fixture": start,
+                        "roots": roots,
+                        "state": state,
+                        "last_result": last,
+                        "seed": data.seed,
+                        "max_evaluations": min(remaining, MAX_REDUCE_EVALUATIONS),
+                    }
+                )
+            )
+            state = result.state
+            candidate = result.candidate
+            if result.done or candidate is None:
+                break
+            step += 1
+            verdict = cache.get(candidate.candidate_hash)
+            if verdict is None:
+                rec = await self._evaluate_candidate(
+                    data,
+                    evaluator,
+                    key=f"eval:reduce:{step}:{candidate.candidate_hash}",
+                    fixture=candidate.fixture,
+                    digest=candidate.candidate_hash,
+                )
+                if rec is None:
+                    budget_hit = True
+                    break
+                verdict = rec.classification
+                cache[candidate.candidate_hash] = verdict
+                evaluated += 1
+                accepted += verdict == "matched"
+                await self._record_candidate(
+                    data,
+                    candidate.candidate_hash,
+                    candidate.row_count,
+                    candidate.bytes,
+                    "reduction",
+                    rec,
+                    parent=start_hash,
+                )
+                infra_streak = infra_streak + 1 if verdict == "infra" else 0
+                if infra_streak >= self.ctx.config.max_consecutive_infra:
+                    raise RetryLater("consecutive infrastructure failures while reducing")
+            last = ReduceLastResult(candidate_hash=candidate.candidate_hash, outcome=verdict)
+            if step % 5 == 0:
+                await self.handle.progress(
+                    Stage.REDUCE, result.coverage.tested_removals, result.coverage.total_removals, "reducing"
+                )
+        assert result is not None
+        best = result.best
+        data.minimal = best.fixture
+        data.minimal_hash = best.candidate_hash
+        status = "budget_exhausted" if budget_hit or result.status == "budget_exhausted" else result.status
+        if status == "searching":
+            status = "best_found"
+        baseline_rows = data.report.baseline_rows or data.reference.row_count()
+        data.report = data.report.model_copy(
+            update={
+                "final_rows": best.row_count,
+                "final_bytes": best.bytes,
+                "iterations": step,
+                "cache_hits": result.cache_hits,
+                "coverage": MinimizationCoverage(
+                    tested_removals=result.coverage.tested_removals,
+                    total_removals=result.coverage.total_removals,
+                    one_minimal=status == "one_minimal",
+                ),
+                "status": status,
+                "reduction_ratio": round(best.row_count / baseline_rows, 6) if baseline_rows else None,
+            }
+        )
+        self.ctx.metrics.reduction(
+            rows_before=baseline_rows, rows_after=best.row_count, accepted=accepted, evaluated=evaluated
+        )
+        await self.handle.checkpoint()
+
+    async def _evaluate_candidate(
+        self, data: DataState, evaluator: Evaluator, *, key: str, fixture: Fixture, digest: str
+    ) -> EvaluationRecord | None:
+        try:
+            await self.handle.reserve(runs.USAGE_CANDIDATES)
+        except BudgetExhaustedError:
+            self.limitations.append("candidate budget exhausted during reduction; the best result so far is kept")
+            return None
+        return await evaluator.evaluate(key=key, fixture=fixture, candidate_hash=digest, reference=data.signature)
+
+    # ------------------------------------------------------------------ verify
+    async def verify(
+        self, pc: PlanContext, data: DataState, evaluator: Evaluator
+    ) -> tuple[VerificationSummary, OracleResult | None]:
+        await self.advance(RunStatus.VERIFYING, "verifying the minimal reproduction")
+        await self.handle.stage(Stage.VERIFY)
+        spec = pc.oracle.spec
+        required = max(spec.repetitions, 3)
+        digest = data.minimal_hash or "app-state"
+        results: list[OracleResult] = []
+        for index in range(1, required + 1):
+            rec = await evaluator.evaluate(
+                key=f"eval:verify:{index}:{digest}",
+                fixture=data.minimal,
+                candidate_hash=digest,
+                reference=data.signature,
+                run_index=index,
+            )
+            if rec.result is None:
+                raise RetryLater(f"the minimal fixture did not load during verification ({rec.load_error})")
+            results.append(rec.result)
+            await self.handle.progress(Stage.VERIFY, index, required + 1, "independent replays")
+        negative, neg_sql_fixture = await self._negative_control(pc, data, evaluator, run_index=required + 1)
+        await self.handle.progress(Stage.VERIFY, required + 1, required + 1, "negative control")
+        summary = aggregate_verification(
+            results,
+            negative,
+            required=required,
+            has_reference=data.signature is not None,
+            symptom_only=spec.symptom_only,
+        )
+        self.negative_fixture = neg_sql_fixture
+        self.replays = results
+        return summary, negative
+
+    async def _negative_control(
+        self, pc: PlanContext, data: DataState, evaluator: Evaluator, *, run_index: int
+    ) -> tuple[OracleResult | None, Fixture | None]:
+        spec = pc.oracle.spec
+        fixture: Fixture | None = None
+        ref = spec.negative_control.fixture_ref if spec.negative_control else "generated:negative"
+        if ref != "generated:negative":
+            fixture = await self._fixture_artifact(ref)
+        elif data.schema is not None and data.minimal is not None and data.predicates:
+            engine = await self.engine()
+            if engine is not None:
+                generated = await engine.generate(
+                    CandidateGenerateInput.model_validate(
+                        {
+                            "schema": data.schema,
+                            "predicates": data.predicates,
+                            "targets": [],
+                            "seed": data.seed,
+                            "strategy": "negative_control",
+                            "base_fixture": data.minimal,
+                            "sensitive_columns": data.sensitive_cols,
+                            "forbidden_values": data.forbidden,
+                            "max_rows": MAX_SYNTH_ROWS,
+                        }
+                    )
+                )
+                if not generated.violations and not generated.unsatisfied:
+                    fixture = generated.fixture
+                    await self._record_candidate(
+                        data,
+                        generated.candidate_hash,
+                        generated.row_count,
+                        generated.bytes,
+                        "negative_control",
+                        None,
+                        parent=data.minimal_hash,
+                    )
+                else:
+                    self.limitations.append("no negative-control dataset satisfies the inverted trigger")
+        else:
+            self.limitations.append("negative control not generated: no trigger predicates or dataset schema")
+        if fixture is None:
+            return None, None
+        digest, _ = fixture_digest(fixture)
+        rec = await evaluator.evaluate(
+            key=f"eval:negative:{digest}",
+            fixture=fixture,
+            candidate_hash=digest,
+            reference=data.signature,
+            run_index=run_index,
+            negative=True,
+        )
+        return rec.result, fixture
+
+    async def _fixture_artifact(self, artifact_id: str) -> Fixture:
+        assert self.inputs is not None
+        async with self.ctx.database.session() as session:
+            row = await session.get(Artifact, artifact_id)
+            if row is None or row.project_id != self.inputs.project_id:
+                raise NotFoundError("negative-control fixture artifact not found")
+            ref = to_ref(row)
+        return Fixture.model_validate_json(await self.ctx.artifacts.read_bytes(ref))
+
+    # ------------------------------------------------------------------ finish
+    def dataset_report(self, data: DataState) -> DatasetReport:
+        return data.report.model_copy(
+            update={
+                "limitations": list(dict.fromkeys([*data.report.limitations, *self.limitations])),
+                "candidates": data.candidates[-50:],
+            }
+        )
+
+    async def finish_without_reproduction(self, data: DataState) -> None:
+        summary = aggregate_verification(data.attempts, None, required=3, has_reference=False)
+        report = {
+            "dataset": self.dataset_report(data).model_dump(mode="json"),
+            "limitations": self.limitations,
+            "attempts": len(data.attempts),
+        }
+        if data.schema is not None:
+            final = self.dataset_report(data)
+            await self.record(lambda s: runs.record_dataset_report(s, self.run_id, final))
+        await self.complete(summary.verdict, summary, report)
+
+    async def finish(self, summary: VerificationSummary, data: DataState, *, capsule_id: str | None) -> None:
+        final = self.dataset_report(data)
+        if data.schema is not None:
+            graph = {"tables": sorted((data.minimal or Fixture()).tables)}
+            await self.record(lambda s: runs.record_dataset_report(s, self.run_id, final, graph=graph))
+        report = {
+            "dataset": final.model_dump(mode="json"),
+            "minimal_fixture_hash": data.minimal_hash,
+            "reference_origin": data.reference_origin,
+            "capsule_id": capsule_id,
+            "limitations": self.limitations,
+            **self.report_extra,
+        }
+        await self.complete(summary.verdict, summary, report, export_gate=self.export_gate)
+
+    async def complete(
+        self,
+        verdict: Verdict,
+        summary: VerificationSummary,
+        report: dict[str, Any],
+        *,
+        export_gate: ExportGate | None = None,
+    ) -> None:
+        def strip(value: Any) -> Any:
+            return json.loads(json.dumps(value, default=str))
+
+        async with self.ctx.database.transaction() as session:
+            await runs.set_outcome(
+                session,
+                self.run_id,
+                verdict=verdict,
+                verification=summary,
+                report=strip(report),
+                export_gate=export_gate,
+            )
+        await self.handle.transition(RunStatus.COMPLETED, reason=f"verdict {verdict.value}")
+
+
+async def run_reproduce(ctx: Any, handle: RunHandle) -> ReproduceWorkflow:
+    """Construct the workflow (the driver calls ``execute`` and ``cleanup``)."""
+    return ReproduceWorkflow(ctx, handle)
+
+
+__all__ = ["AnalysisOutcome", "ReproduceWorkflow", "run_reproduce", "stable_seed"]

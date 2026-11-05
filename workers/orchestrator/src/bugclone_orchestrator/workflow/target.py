@@ -1,0 +1,142 @@
+"""Provisioning an application under test and wiring the evaluator (shared by all workflows)."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from bugclone_datastores import get_datastore_adapter
+from bugclone_domain.compile import ExecutablePlan, compile_executable_plan
+from bugclone_domain.enums import ApprovalType, SandboxState
+from bugclone_domain.errors import BackendUnavailableError, PolicyDeniedError, ValidationFailedError
+from bugclone_domain.models.app import ApprovedLaunchManifest, AppSpec, LaunchManifest, RuntimeRef
+from bugclone_domain.models.dataset import DatasetSchema
+from bugclone_domain.models.oracle import OracleSpec
+from bugclone_domain.models.policy import ProjectPolicy
+from bugclone_domain.protocols import ExecutionLimits
+from bugclone_orchestrator.datasets import read_optional
+from bugclone_orchestrator.evaluation import EvaluationTarget, Evaluator
+from bugclone_orchestrator.logs import get_logger
+from bugclone_orchestrator.sandbox import SandboxManager
+
+log = get_logger("target")
+POSTGRES_HINTS = ("postgres", "postgis", "timescale")
+
+
+class BuildNeedsEgress(Exception):
+    """The offline image build failed; dependency downloads need an ENABLE_DEPENDENCY_EGRESS approval."""
+
+    def __init__(self, services: list[str], app_spec_hash: str | None = None) -> None:
+        super().__init__("image build failed without network access")
+        self.services = services
+        self.app_spec_hash = app_spec_hash
+
+
+def build_services(app: AppSpec) -> list[str]:
+    return sorted(s.name for s in app.services if s.build_context_ref)
+
+
+def compile_manifest(
+    ctx: Any, *, app: AppSpec, project_id: str, run_id: str, policy: ProjectPolicy, granted: set[ApprovalType]
+) -> LaunchManifest:
+    from bugclone_runner.policy import compile_launch_manifest
+
+    manifest, decision = compile_launch_manifest(
+        app, project_id=project_id, run_id=run_id, policy=policy, granted=granted
+    )
+    if not decision.allowed:
+        for violation in decision.violations:
+            ctx.metrics.sandbox_denied(str(violation.rule))
+        raise PolicyDeniedError(
+            "the launch manifest violates the sandbox policy",
+            details={"violations": [{"rule": v.rule, "field": v.field} for v in decision.violations]},
+        )
+    return manifest
+
+
+async def provision(
+    ctx: Any,
+    sandboxes: SandboxManager,
+    *,
+    manifest: LaunchManifest,
+    approval_id: str | None,
+    scope_hash: str,
+    app_dir: Path,
+) -> RuntimeRef:
+    """Provision (or reuse) the sandbox. Raises ``BuildNeedsEgress`` for an offline build failure."""
+    approved = ApprovedLaunchManifest(manifest=manifest, approval_id=approval_id, scope_hash=scope_hash)
+    try:
+        ref = await sandboxes.acquire(approved, snapshot_dir=app_dir)
+    except ValidationFailedError as exc:
+        if (exc.details or {}).get("build_network") == "none" and not manifest.build_egress_allowed:
+            services = sorted(s.name for s in manifest.services if s.build_context_ref)
+            raise BuildNeedsEgress(services, manifest.app_spec_hash) from exc
+        raise
+    if ref.status != SandboxState.READY:
+        await sandboxes.cleanup(ref.runtime_id, reason="unhealthy")
+        raise BackendUnavailableError(
+            "the application did not become healthy in the sandbox",
+            details={"status": ref.status.value, "remediation": "check the service health checks and logs"},
+        )
+    return ref
+
+
+def is_postgres(app: AppSpec) -> bool:
+    if app.database_service is None:
+        return False
+    for svc in app.services:
+        if svc.name == app.database_service:
+            image = (svc.image or "").lower()
+            return any(h in image for h in POSTGRES_HINTS) or svc.image is None
+    return False
+
+
+def schema_sql_of(app: AppSpec, app_dir: Path, fallback: str | None = None) -> str | None:
+    return read_optional(app_dir, app.schema_sql_path) or fallback
+
+
+async def introspect_schema(runner: Any, runtime_id: str, *, db_service: str, schema_sql: str) -> DatasetSchema:
+    """Live schema of a freshly reset database through the datastore adapter."""
+    adapter = get_datastore_adapter("postgresql")
+    await runner.reset_database(runtime_id, schema_sql=schema_sql, service=db_service)
+    rows = await runner.introspect_postgres(runtime_id, service=db_service, query=adapter.introspection_query())
+    schema: DatasetSchema = adapter.schema_from_introspection(rows)
+    return schema
+
+
+@dataclass(frozen=True)
+class CompiledOracle:
+    spec: OracleSpec
+    executable: ExecutablePlan
+
+
+def compile_oracle(spec: OracleSpec) -> CompiledOracle:
+    compiled, executable = compile_executable_plan(spec)
+    return CompiledOracle(compiled, executable)
+
+
+def make_evaluator(
+    ctx: Any,
+    *,
+    run_id: str,
+    runner: Any,
+    ref: RuntimeRef,
+    oracle: CompiledOracle,
+    schema_sql: str | None,
+    dataset_schema: DatasetSchema | None,
+    db_service: str | None,
+    checkpoint: Callable[[], Awaitable[None]] | None,
+    record: bool = True,
+) -> Evaluator:
+    target = EvaluationTarget(
+        runtime_id=ref.runtime_id,
+        spec=oracle.spec,
+        executable=oracle.executable,
+        schema_sql=schema_sql,
+        dataset_schema=dataset_schema,
+        db_service=db_service,
+        limits=ExecutionLimits(timeout_ms=ctx.config.execution_timeout_ms),
+    )
+    return Evaluator(ctx=ctx, run_id=run_id, runner=runner, target=target, checkpoint=checkpoint, record=record)
