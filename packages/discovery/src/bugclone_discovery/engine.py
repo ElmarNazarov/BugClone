@@ -258,8 +258,9 @@ class DiscoveryEngine:
         if not self.store_enabled:
             self.notes.append("store_observation not enabled: store invariants and replay snapshots are skipped")
         stop_reason = "completed"
-        await self.sandbox.start()
         try:
+            # inside the try: a sandbox that failed half-way through provisioning is still cleaned up
+            await self.sandbox.start()
             await self.recorder.phase("exploring")
             for key, strategy, seed in self.schedule():
                 if key in progress.completed_episodes:
