@@ -287,3 +287,18 @@ def test_ground_truth_documents_are_validated() -> None:
     defect = TRUTH.defects[1]
     assert defect.matches(invariant_id="builtin-idempotency", operation_id="shipment_confirmed_event")
     assert not defect.matches(invariant_id="builtin-idempotency", operation_id="create_order")
+
+
+@pytest.mark.req("BD-19", "BD-24", "DT-15")
+async def test_failed_provisioning_still_closes_the_sandbox(warehouse_app: LoadedApp) -> None:
+    from bugclone_domain.errors import BackendUnavailableError
+
+    class Unhealthy(InProcessSandbox):
+        async def start(self) -> None:
+            self.runtime_id = "half-provisioned"
+            raise BackendUnavailableError("the sandboxed application did not become healthy")
+
+    sandbox = Unhealthy(WarehouseReplica(warehouse_app))
+    with pytest.raises(BackendUnavailableError):
+        await _run(warehouse_app, sandbox=sandbox)
+    assert sandbox.closed_reason is not None
