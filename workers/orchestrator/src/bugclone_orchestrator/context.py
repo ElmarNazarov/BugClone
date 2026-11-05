@@ -1,0 +1,294 @@
+"""``WorkerContext``: everything a workflow step or an outbox handler needs (INTERFACES §1).
+
+``activity(run_id, logical_key, fn)`` runs ``fn`` at most once per logical key. Run-scoped keys use
+the durable receipts of ``bugclone_api.services.activities`` (unique per run + key, T-19); keys
+without a run (artifact validation, case analysis, deletion jobs) use a local receipt store under
+``{home}/worker-receipts`` because ``activities.run_id`` is a non-null foreign key (contract gap,
+see README). A completed key returns the stored receipt without calling ``fn`` again.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hashlib
+import json
+import os
+import socket
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, TypeVar
+
+from pydantic import TypeAdapter
+from pydantic_core import to_jsonable_python
+
+from bugclone_api.db.session import Database
+from bugclone_api.ports import Ports, load_default_ports
+from bugclone_api.services import activities
+from bugclone_api.settings import Settings
+from bugclone_domain.errors import BackendUnavailableError
+from bugclone_oracle import DefaultOracleEvaluator
+from bugclone_orchestrator.config import OrchestratorConfig
+from bugclone_orchestrator.logs import get_logger
+from bugclone_orchestrator.metrics import WorkerMetrics
+from bugclone_orchestrator.signals import RunCancelled
+
+T = TypeVar("T")
+log = get_logger("context")
+
+RunnerFactory = Callable[[], Any]
+EngineFactory = Callable[[], Any]
+
+
+def default_executor_id() -> str:
+    """Stable per host + home: a restarted worker resumes its own RUNNING activities (NFR-12)."""
+    host = socket.gethostname().split(".")[0][:60] or "host"
+    return f"worker-{host}".lower()
+
+
+def encode_value(value: Any) -> Any:
+    """JSON form of an activity result (pydantic models by alias, so they validate back)."""
+    return to_jsonable_python(value, by_alias=True)
+
+
+def decode_value(data: Any, result_type: Any | None) -> Any:
+    if result_type is None:
+        return data
+    return TypeAdapter(result_type).validate_python(data)
+
+
+def error_text(exc: BaseException) -> str:
+    text = str(exc).strip()
+    return f"{type(exc).__name__}: {text}"[:900] if text else type(exc).__name__
+
+
+class LocalReceiptStore:
+    """Receipts of activities that have no run (one JSON file per logical key, atomic writes)."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def _path(self, logical_key: str) -> Path:
+        digest = hashlib.sha256(logical_key.encode("utf-8")).hexdigest()
+        return self.root / digest[:2] / f"{digest}.json"
+
+    def get(self, logical_key: str) -> tuple[bool, Any]:
+        path = self._path(logical_key)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return False, None
+        except (OSError, ValueError):
+            return False, None
+        if data.get("logical_key") != logical_key:
+            return False, None
+        return True, data.get("value")
+
+    def put(self, logical_key: str, value: Any) -> None:
+        path = self._path(logical_key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        payload = {"logical_key": logical_key, "value": value, "completed_at": datetime.now(UTC).isoformat()}
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, path)
+
+
+@dataclass
+class WorkerContext:
+    settings: Settings
+    database: Database
+    home: Path
+    executor_id: str
+    artifacts: Any
+    oracle: DefaultOracleEvaluator
+    runner_factory: RunnerFactory
+    engine_factory: EngineFactory
+    config: OrchestratorConfig = field(default_factory=OrchestratorConfig)
+    metrics: WorkerMetrics = field(default_factory=WorkerMetrics)
+    ports: Ports | None = None
+    local_receipts: LocalReceiptStore | None = None
+    _principal_id: str | None = field(default=None, init=False, repr=False)
+    _runs: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.local_receipts is None:
+            self.local_receipts = LocalReceiptStore(self.home / "worker-receipts")
+
+    # ------------------------------------------------------------------ in-flight runs
+    def register_run(self, run_id: str, handle: Any) -> None:
+        self._runs[run_id] = handle
+
+    def unregister_run(self, run_id: str) -> None:
+        self._runs.pop(run_id, None)
+
+    def signal_cancel(self, run_id: str) -> bool:
+        """Cooperative cancellation of a run executing in this process (``run.cancel``)."""
+        handle = self._runs.get(run_id)
+        if handle is None:
+            return False
+        handle.cancel_event.set()
+        return True
+
+    @property
+    def active_runs(self) -> list[str]:
+        return sorted(self._runs)
+
+    # ------------------------------------------------------------------ activities
+    async def activity(
+        self,
+        run_id: str | None,
+        logical_key: str,
+        fn: Callable[[], Awaitable[T]],
+        *,
+        result_type: Any | None = None,
+        activity_type: str | None = None,
+        allow_terminal: bool = False,
+    ) -> T:
+        """Run ``fn`` at most once per ``(run_id, logical_key)``.
+
+        With ``result_type`` the fresh and the replayed result are both validated into that type;
+        without it both paths return the JSON form of the result, so callers never observe a
+        difference between a first execution and a resumed one.
+        """
+        if run_id is None:
+            return await self._local_activity(logical_key, fn, result_type)
+        kind = (activity_type or logical_key.split(":", 1)[0])[:64]
+        async with self.database.transaction() as session:
+            start = await activities.begin(
+                session,
+                run_id=run_id,
+                type=kind,
+                logical_key=logical_key,
+                worker_id=self.executor_id,
+                lease_seconds=self.config.activity_lease_s,
+                allow_terminal=allow_terminal,
+            )
+            activity_id = start.activity.id
+            stored = start.receipt
+        if start.already_completed:
+            return decode_value((stored or {}).get("value"), result_type)  # type: ignore[no-any-return]
+        heartbeat = asyncio.create_task(self._activity_heartbeat(activity_id))
+        try:
+            value = await fn()
+        except BaseException as exc:
+            heartbeat.cancel()
+            cancelled = isinstance(exc, (asyncio.CancelledError, RunCancelled))
+            with contextlib.suppress(Exception):
+                async with self.database.transaction() as session:
+                    await activities.fail(session, activity_id, error=error_text(exc), cancelled=cancelled)
+            raise
+        finally:
+            heartbeat.cancel()
+        encoded = encode_value(value)
+        async with self.database.transaction() as session:
+            await activities.complete(session, activity_id, receipt={"value": encoded})
+        return decode_value(encoded, result_type)  # type: ignore[no-any-return]
+
+    async def _local_activity(self, logical_key: str, fn: Callable[[], Awaitable[T]], result_type: Any | None) -> T:
+        store = self.local_receipts
+        assert store is not None
+        found, value = await asyncio.to_thread(store.get, logical_key)
+        if found:
+            return decode_value(value, result_type)  # type: ignore[no-any-return]
+        result = await fn()
+        encoded = encode_value(result)
+        await asyncio.to_thread(store.put, logical_key, encoded)
+        return decode_value(encoded, result_type)  # type: ignore[no-any-return]
+
+    async def _activity_heartbeat(self, activity_id: str) -> None:
+        interval = max(1.0, min(self.config.heartbeat_interval_s, self.config.activity_lease_s / 3))
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                async with self.database.transaction() as session:
+                    alive = await activities.heartbeat(
+                        session, activity_id, worker_id=self.executor_id, lease_seconds=self.config.activity_lease_s
+                    )
+                if not alive:
+                    return
+            except Exception as exc:  # a missed heartbeat is retried; the lease is longer than the interval
+                log.warning(
+                    "activity heartbeat failed", extra={"activity_id": activity_id, "error": type(exc).__name__}
+                )
+
+    # ------------------------------------------------------------------ shared services
+    def get_ports(self) -> Ports:
+        if self.ports is None:
+            self.ports = load_default_ports(self.settings)
+            if self.ports.store is None and self.artifacts is not None:
+                self.ports.store = self.artifacts
+        return self.ports
+
+    async def service_principal_id(self) -> str:
+        if self._principal_id is None:
+            from bugclone_orchestrator.principal import ensure_service_principal
+
+            async with self.database.transaction() as session:
+                self._principal_id = await ensure_service_principal(session)
+        return self._principal_id
+
+    def runner(self) -> Any:
+        return self.runner_factory()
+
+    def engine(self) -> Any:
+        return self.engine_factory()
+
+
+def build_context(
+    settings: Settings | None = None,
+    *,
+    config: OrchestratorConfig | None = None,
+    executor_id: str | None = None,
+    database: Database | None = None,
+    metrics: WorkerMetrics | None = None,
+) -> WorkerContext:
+    """Production wiring: settings from the environment, the configured artifact store, the
+    Docker runner (memoized: it keeps per-sandbox locks) and the engine resolved from
+    ``BUGCLONE_ENGINE_BIN`` / ``BUGCLONE_ENGINE_IMAGE`` / the repository build."""
+    from bugclone_artifacts import make_store
+
+    settings = settings or Settings()
+    home = Path(settings.home)
+    home.mkdir(parents=True, exist_ok=True)
+    worker_id = executor_id or os.environ.get("BUGCLONE_WORKER_ID") or default_executor_id()
+    cfg = config or OrchestratorConfig.from_env()
+    db = database or Database(settings.resolved_database_url())
+    runner_holder: dict[str, Any] = {}
+
+    def runner_factory() -> Any:
+        if "runner" not in runner_holder:
+            try:
+                from bugclone_runner import DockerRunner
+            except ImportError as exc:  # pragma: no cover - workspace always installs it
+                raise BackendUnavailableError(
+                    "bugclone-runner is not installed", details={"remediation": "uv sync --all-packages"}
+                ) from exc
+            runner_holder["runner"] = DockerRunner(
+                home=home,
+                executor_id=worker_id,
+                runner_image=settings.runner_image,
+                browser_image=settings.browser_image,
+            )
+        return runner_holder["runner"]
+
+    def engine_factory() -> Any:
+        from bugclone_engine import EngineClient
+        from bugclone_engine.client import resolve_engine_command
+
+        command = resolve_engine_command(settings.engine_bin)
+        return EngineClient.from_command(command, timeout_s=180.0)
+
+    return WorkerContext(
+        settings=settings,
+        database=db,
+        home=home,
+        executor_id=worker_id,
+        artifacts=make_store(settings),
+        oracle=DefaultOracleEvaluator(),
+        runner_factory=runner_factory,
+        engine_factory=engine_factory,
+        config=cfg,
+        metrics=metrics or WorkerMetrics(),
+    )
