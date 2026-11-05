@@ -1,0 +1,36 @@
+[project]
+name = "bugclone-discovery"
+version = "0.9.0"
+description = "BugClone Autonomous Bug Discovery: application model, stateful exploration strategies, invariants, findings, coverage and reproduction handoff"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "bugclone-domain",
+  "bugclone-oracle",
+  "bugclone-adapter-sdk",
+  "bugclone-api",
+  "bugclone-runner",
+  "pydantic>=2.9,<3",
+  "sqlalchemy[asyncio]>=2.0.36,<2.1",
+  "pyyaml>=6.0",
+]
+
+[project.scripts]
+bugclone-discovery = "bugclone_discovery.__main__:main"
+
+[project.entry-points."bugclone.worker_handlers"]
+discovery = "bugclone_discovery.worker:handlers"
+
+[tool.uv.sources]
+bugclone-domain = { workspace = true }
+bugclone-oracle = { workspace = true }
+bugclone-adapter-sdk = { workspace = true }
+bugclone-api = { workspace = true }
+bugclone-runner = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugclone_discovery"]
