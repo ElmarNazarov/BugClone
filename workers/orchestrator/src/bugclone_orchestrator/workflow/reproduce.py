@@ -530,6 +530,8 @@ class ReproduceWorkflow:
             rec = await evaluator.evaluate(
                 key="eval:baseline:app-state", fixture=None, candidate_hash="app-state", reference=None
             )
+            if rec.classification == "infra":
+                raise RetryLater("the baseline evaluation hit repeated infrastructure failures")
             self._absorb_baseline(data, rec)
         await self.handle.checkpoint()
         return data, evaluator
@@ -581,12 +583,15 @@ class ReproduceWorkflow:
 
     async def _evaluate_reference(self, data: DataState, evaluator: Evaluator, *, origin: str) -> None:
         assert data.reference is not None and data.reference_hash is not None
+        await self._reserve_candidate(f"eval:baseline:{data.reference_hash}")
         rec = await evaluator.evaluate(
             key=f"eval:baseline:{data.reference_hash}",
             fixture=data.reference,
             candidate_hash=data.reference_hash,
             reference=None,
         )
+        if rec.classification == "infra":
+            raise RetryLater("the baseline evaluation hit repeated infrastructure failures")
         _, size = fixture_digest(data.reference)
         await self._record_candidate(data, data.reference_hash, data.reference.row_count(), size, "reference", rec)
         if rec.classification == "invalid":
@@ -669,13 +674,16 @@ class ReproduceWorkflow:
                         constraint_state="violations",
                     )
                     continue
+                synth_key = f"eval:synth:{index}:{generated.candidate_hash}"
                 try:
-                    await self.handle.reserve(runs.USAGE_CANDIDATES)
+                    await self._reserve_candidate(synth_key)
                 except BudgetExhaustedError:
+                    if data.signature is None:
+                        raise
                     self.limitations.append("candidate budget exhausted during synthesis")
                     break
                 rec = await evaluator.evaluate(
-                    key=f"eval:synth:{index}:{generated.candidate_hash}",
+                    key=synth_key,
                     fixture=generated.fixture,
                     candidate_hash=generated.candidate_hash,
                     reference=None,
@@ -846,11 +854,21 @@ class ReproduceWorkflow:
         self, data: DataState, evaluator: Evaluator, *, key: str, fixture: Fixture, digest: str
     ) -> EvaluationRecord | None:
         try:
-            await self.handle.reserve(runs.USAGE_CANDIDATES)
+            await self._reserve_candidate(key)
         except BudgetExhaustedError:
             self.limitations.append("candidate budget exhausted during reduction; the best result so far is kept")
             return None
         return await evaluator.evaluate(key=key, fixture=fixture, candidate_hash=digest, reference=data.signature)
+
+    async def _reserve_candidate(self, key: str) -> None:
+        """Charge one candidate evaluation to the run budget, once per evaluation key (a resumed
+        workflow does not charge again for evaluations it already paid for)."""
+
+        async def reserve() -> bool:
+            await self.handle.reserve(runs.USAGE_CANDIDATES)
+            return True
+
+        await self.ctx.activity(self.run_id, f"budget:{key}"[:300], reserve, activity_type="budget")
 
     # ------------------------------------------------------------------ verify
     async def verify(
