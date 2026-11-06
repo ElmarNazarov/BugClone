@@ -196,13 +196,24 @@ def _gate_sync(inputs: CapsuleInputs, work: Path, sensitive: list[str]) -> Capsu
     provisional = work / "provisional"
     build_capsule(out_dir=provisional, inputs=inputs)
     files: dict[str, bytes] = {}
+    notes: list[str] = []
     for path in sorted(provisional.rglob("*")):
         if path.is_file():
             rel = path.relative_to(provisional).as_posix()
-            if rel not in UNSCANNED:
-                files[rel] = path.read_bytes()
+            if rel in UNSCANNED:
+                continue
+            data = path.read_bytes()
+            if is_trusted_render(rel, data, inputs.oracle):
+                notes.append(
+                    f"{rel}: byte-identical deterministic render of tests/oracle.yaml by bugclone_oracle "
+                    "(the oracle itself is scanned; the renderer template is not rescanned)"
+                )
+                continue
+            files[rel] = data
     shutil.rmtree(provisional, ignore_errors=True)
     report = leak_gate(files, sensitive_values=sensitive)
+    if notes:
+        report = report.model_copy(update={"notes": [*report.notes, *notes]})
     return inputs.model_copy(
         update={
             "privacy": CapsulePrivacy(gate=report.gate, scope=report.scope, findings_count=len(report.findings)),
@@ -211,12 +222,37 @@ def _gate_sync(inputs: CapsuleInputs, work: Path, sensitive: list[str]) -> Capsu
     )
 
 
+GENERATED_TESTS = {"tests/test_api.py": render_pytest, "tests/test_ui.spec.ts": render_playwright}
+
+
+def is_trusted_render(rel: str, data: bytes, oracle: Any) -> bool:
+    """Generated test code is skipped by the leak gate only when it is exactly what the oracle
+    renderer produces for the capsule's own (scanned) oracle: its credential-handling template
+    (reading tokens and DSNs from the environment at test time) otherwise trips field-name rules."""
+    renderer = GENERATED_TESTS.get(rel)
+    if renderer is None:
+        return False
+    try:
+        expected = renderer(oracle)
+    except Exception:
+        return False
+    return expected is not None and expected.encode("utf-8") == data
+
+
 def _build_sync(inputs: CapsuleInputs, work: Path, home: Path) -> tuple[CapsuleManifest, bytes]:
     out_dir = work / "capsule"
     manifest = build_capsule(out_dir=out_dir, inputs=inputs, signing=signing_key(home))
     bcz = work / f"{inputs.capsule_id}.bcz"
     write_bcz(out_dir, bcz)
     return manifest, bcz.read_bytes()
+
+
+def privacy_summary(report: dict[str, Any] | None) -> dict[str, Any]:
+    """Counts by finding kind and the affected files (locations only; values are never reported)."""
+    if not report:
+        return {}
+    files = sorted({str(f.get("location", "")).split(":", 1)[0] for f in report.get("findings", [])})
+    return {"counts_by_kind": dict(report.get("counts_by_kind") or {}), "files": files[:50]}
 
 
 async def gate_inputs(ctx: Any, inputs: CapsuleInputs, *, sensitive: list[str]) -> CapsuleInputs:
@@ -377,6 +413,7 @@ async def package_run(
     wf.report_extra["export_gate"] = gated.privacy.gate.value
     wf.export_gate = gated.privacy.gate
     if gated.privacy.gate == ExportGate.BLOCKED:
+        wf.report_extra["privacy_findings"] = privacy_summary(gated.privacy_report)
         wf.limitations.append("the privacy leak gate blocked the capsule; nothing was packaged for export")
         return None
 
