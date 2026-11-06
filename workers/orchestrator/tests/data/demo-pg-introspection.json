@@ -1,0 +1,847 @@
+{
+ "domains": [],
+ "enums": [],
+ "event_triggers": [],
+ "extensions": [
+  {
+   "name": "plpgsql",
+   "schema": "pg_catalog",
+   "version": "1.0"
+  }
+ ],
+ "format": "bugclone.pg-introspection.v1",
+ "relations": [
+  {
+   "columns": [
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "id",
+     "not_null": true,
+     "num": 1,
+     "type": "integer",
+     "type_category": "N",
+     "type_name": "int4",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "name",
+     "not_null": true,
+     "num": 2,
+     "type": "text",
+     "type_category": "S",
+     "type_name": "text",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "contact_email",
+     "not_null": true,
+     "num": 3,
+     "type": "text",
+     "type_category": "S",
+     "type_name": "text",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "region",
+     "not_null": true,
+     "num": 4,
+     "type": "text",
+     "type_category": "S",
+     "type_name": "text",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "created_at",
+     "not_null": true,
+     "num": 5,
+     "type": "date",
+     "type_category": "D",
+     "type_name": "date",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    }
+   ],
+   "constraints": [
+    {
+     "columns": [
+      "contact_email"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "UNIQUE (contact_email)",
+     "match": " ",
+     "name": "customers_contact_email_key",
+     "on_delete": " ",
+     "on_update": " ",
+     "ref_columns": null,
+     "ref_schema": null,
+     "ref_table": null,
+     "type": "u",
+     "validated": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "PRIMARY KEY (id)",
+     "match": " ",
+     "name": "customers_pkey",
+     "on_delete": " ",
+     "on_update": " ",
+     "ref_columns": null,
+     "ref_schema": null,
+     "ref_table": null,
+     "type": "p",
+     "validated": true
+    },
+    {
+     "columns": [
+      "region"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "CHECK (region = ANY (ARRAY['north'::text, 'south'::text, 'east'::text, 'west'::text]))",
+     "match": " ",
+     "name": "customers_region_check",
+     "on_delete": " ",
+     "on_update": " ",
+     "ref_columns": null,
+     "ref_schema": null,
+     "ref_table": null,
+     "type": "c",
+     "validated": true
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "contact_email"
+     ],
+     "constraint": "customers_contact_email_key",
+     "definition": "CREATE UNIQUE INDEX customers_contact_email_key ON public.customers USING btree (contact_email)",
+     "has_expressions": false,
+     "name": "customers_contact_email_key",
+     "predicate": null,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "constraint": "customers_pkey",
+     "definition": "CREATE UNIQUE INDEX customers_pkey ON public.customers USING btree (id)",
+     "has_expressions": false,
+     "name": "customers_pkey",
+     "predicate": null,
+     "primary": true,
+     "unique": true
+    }
+   ],
+   "inherits": [],
+   "is_partition": false,
+   "kind": "r",
+   "name": "customers",
+   "partition_key": null,
+   "policies": [],
+   "row_estimate": -1,
+   "row_security": false,
+   "rules": [],
+   "schema": "public",
+   "triggers": []
+  },
+  {
+   "columns": [
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "d",
+     "name": "id",
+     "not_null": true,
+     "num": 1,
+     "type": "integer",
+     "type_category": "N",
+     "type_name": "int4",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "customer_id",
+     "not_null": true,
+     "num": 2,
+     "type": "integer",
+     "type_category": "N",
+     "type_name": "int4",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "product_id",
+     "not_null": true,
+     "num": 3,
+     "type": "integer",
+     "type_category": "N",
+     "type_name": "int4",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "ordered_quantity",
+     "not_null": true,
+     "num": 4,
+     "type": "integer",
+     "type_category": "N",
+     "type_name": "int4",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "status",
+     "not_null": true,
+     "num": 5,
+     "type": "text",
+     "type_category": "S",
+     "type_name": "text",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "placed_at",
+     "not_null": true,
+     "num": 6,
+     "type": "date",
+     "type_category": "D",
+     "type_name": "date",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    }
+   ],
+   "constraints": [
+    {
+     "columns": [
+      "customer_id"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "FOREIGN KEY (customer_id) REFERENCES customers(id)",
+     "match": "s",
+     "name": "orders_customer_id_fkey",
+     "on_delete": "a",
+     "on_update": "a",
+     "ref_columns": [
+      "id"
+     ],
+     "ref_schema": "public",
+     "ref_table": "customers",
+     "type": "f",
+     "validated": true
+    },
+    {
+     "columns": [
+      "ordered_quantity"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "CHECK (ordered_quantity > 0)",
+     "match": " ",
+     "name": "orders_ordered_quantity_check",
+     "on_delete": " ",
+     "on_update": " ",
+     "ref_columns": null,
+     "ref_schema": null,
+     "ref_table": null,
+     "type": "c",
+     "validated": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "PRIMARY KEY (id)",
+     "match": " ",
+     "name": "orders_pkey",
+     "on_delete": " ",
+     "on_update": " ",
+     "ref_columns": null,
+     "ref_schema": null,
+     "ref_table": null,
+     "type": "p",
+     "validated": true
+    },
+    {
+     "columns": [
+      "product_id"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "FOREIGN KEY (product_id) REFERENCES products(id)",
+     "match": "s",
+     "name": "orders_product_id_fkey",
+     "on_delete": "a",
+     "on_update": "a",
+     "ref_columns": [
+      "id"
+     ],
+     "ref_schema": "public",
+     "ref_table": "products",
+     "type": "f",
+     "validated": true
+    },
+    {
+     "columns": [
+      "status"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "CHECK (status = ANY (ARRAY['open'::text, 'fulfilled'::text, 'cancelled'::text]))",
+     "match": " ",
+     "name": "orders_status_check",
+     "on_delete": " ",
+     "on_update": " ",
+     "ref_columns": null,
+     "ref_schema": null,
+     "ref_table": null,
+     "type": "c",
+     "validated": true
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "customer_id"
+     ],
+     "constraint": null,
+     "definition": "CREATE INDEX orders_customer_id_idx ON public.orders USING btree (customer_id)",
+     "has_expressions": false,
+     "name": "orders_customer_id_idx",
+     "predicate": null,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "constraint": "orders_pkey",
+     "definition": "CREATE UNIQUE INDEX orders_pkey ON public.orders USING btree (id)",
+     "has_expressions": false,
+     "name": "orders_pkey",
+     "predicate": null,
+     "primary": true,
+     "unique": true
+    }
+   ],
+   "inherits": [],
+   "is_partition": false,
+   "kind": "r",
+   "name": "orders",
+   "partition_key": null,
+   "policies": [],
+   "row_estimate": -1,
+   "row_security": false,
+   "rules": [],
+   "schema": "public",
+   "triggers": []
+  },
+  {
+   "columns": [
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "id",
+     "not_null": true,
+     "num": 1,
+     "type": "integer",
+     "type_category": "N",
+     "type_name": "int4",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "sku",
+     "not_null": true,
+     "num": 2,
+     "type": "text",
+     "type_category": "S",
+     "type_name": "text",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "name",
+     "not_null": true,
+     "num": 3,
+     "type": "text",
+     "type_category": "S",
+     "type_name": "text",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "unit_price",
+     "not_null": true,
+     "num": 4,
+     "type": "numeric(10,2)",
+     "type_category": "N",
+     "type_name": "numeric",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": 655366
+    }
+   ],
+   "constraints": [
+    {
+     "columns": [
+      "id"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "PRIMARY KEY (id)",
+     "match": " ",
+     "name": "products_pkey",
+     "on_delete": " ",
+     "on_update": " ",
+     "ref_columns": null,
+     "ref_schema": null,
+     "ref_table": null,
+     "type": "p",
+     "validated": true
+    },
+    {
+     "columns": [
+      "sku"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "UNIQUE (sku)",
+     "match": " ",
+     "name": "products_sku_key",
+     "on_delete": " ",
+     "on_update": " ",
+     "ref_columns": null,
+     "ref_schema": null,
+     "ref_table": null,
+     "type": "u",
+     "validated": true
+    },
+    {
+     "columns": [
+      "unit_price"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "CHECK (unit_price > 0::numeric)",
+     "match": " ",
+     "name": "products_unit_price_check",
+     "on_delete": " ",
+     "on_update": " ",
+     "ref_columns": null,
+     "ref_schema": null,
+     "ref_table": null,
+     "type": "c",
+     "validated": true
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "id"
+     ],
+     "constraint": "products_pkey",
+     "definition": "CREATE UNIQUE INDEX products_pkey ON public.products USING btree (id)",
+     "has_expressions": false,
+     "name": "products_pkey",
+     "predicate": null,
+     "primary": true,
+     "unique": true
+    },
+    {
+     "columns": [
+      "sku"
+     ],
+     "constraint": "products_sku_key",
+     "definition": "CREATE UNIQUE INDEX products_sku_key ON public.products USING btree (sku)",
+     "has_expressions": false,
+     "name": "products_sku_key",
+     "predicate": null,
+     "primary": false,
+     "unique": true
+    }
+   ],
+   "inherits": [],
+   "is_partition": false,
+   "kind": "r",
+   "name": "products",
+   "partition_key": null,
+   "policies": [],
+   "row_estimate": -1,
+   "row_security": false,
+   "rules": [],
+   "schema": "public",
+   "triggers": []
+  },
+  {
+   "columns": [
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "d",
+     "name": "id",
+     "not_null": true,
+     "num": 1,
+     "type": "integer",
+     "type_category": "N",
+     "type_name": "int4",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "order_id",
+     "not_null": true,
+     "num": 2,
+     "type": "integer",
+     "type_category": "N",
+     "type_name": "int4",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": null,
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "quantity",
+     "not_null": true,
+     "num": 3,
+     "type": "integer",
+     "type_category": "N",
+     "type_name": "int4",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    },
+    {
+     "default": "now()",
+     "domain_base_name": null,
+     "domain_base_schema": null,
+     "domain_base_type": null,
+     "domain_base_typmod": null,
+     "domain_base_typtype": null,
+     "element_type": null,
+     "generated": "",
+     "identity": "",
+     "name": "shipped_at",
+     "not_null": true,
+     "num": 4,
+     "type": "timestamp with time zone",
+     "type_category": "D",
+     "type_name": "timestamptz",
+     "type_schema": "pg_catalog",
+     "type_type": "b",
+     "typmod": -1
+    }
+   ],
+   "constraints": [
+    {
+     "columns": [
+      "order_id"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "FOREIGN KEY (order_id) REFERENCES orders(id)",
+     "match": "s",
+     "name": "shipments_order_id_fkey",
+     "on_delete": "a",
+     "on_update": "a",
+     "ref_columns": [
+      "id"
+     ],
+     "ref_schema": "public",
+     "ref_table": "orders",
+     "type": "f",
+     "validated": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "PRIMARY KEY (id)",
+     "match": " ",
+     "name": "shipments_pkey",
+     "on_delete": " ",
+     "on_update": " ",
+     "ref_columns": null,
+     "ref_schema": null,
+     "ref_table": null,
+     "type": "p",
+     "validated": true
+    },
+    {
+     "columns": [
+      "quantity"
+     ],
+     "deferrable": false,
+     "deferred": false,
+     "definition": "CHECK (quantity > 0)",
+     "match": " ",
+     "name": "shipments_quantity_check",
+     "on_delete": " ",
+     "on_update": " ",
+     "ref_columns": null,
+     "ref_schema": null,
+     "ref_table": null,
+     "type": "c",
+     "validated": true
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "order_id"
+     ],
+     "constraint": null,
+     "definition": "CREATE INDEX shipments_order_id_idx ON public.shipments USING btree (order_id)",
+     "has_expressions": false,
+     "name": "shipments_order_id_idx",
+     "predicate": null,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "constraint": "shipments_pkey",
+     "definition": "CREATE UNIQUE INDEX shipments_pkey ON public.shipments USING btree (id)",
+     "has_expressions": false,
+     "name": "shipments_pkey",
+     "predicate": null,
+     "primary": true,
+     "unique": true
+    }
+   ],
+   "inherits": [],
+   "is_partition": false,
+   "kind": "r",
+   "name": "shipments",
+   "partition_key": null,
+   "policies": [],
+   "row_estimate": -1,
+   "row_security": false,
+   "rules": [],
+   "schema": "public",
+   "triggers": []
+  }
+ ],
+ "sequences": [
+  {
+   "cycle": false,
+   "increment": 1,
+   "max": 2147483647,
+   "min": 1,
+   "name": "orders_id_seq",
+   "owned_by": {
+    "column": "id",
+    "deptype": "i",
+    "schema": "public",
+    "table": "orders"
+   },
+   "schema": "public",
+   "start": 1,
+   "type": "integer"
+  },
+  {
+   "cycle": false,
+   "increment": 1,
+   "max": 2147483647,
+   "min": 1,
+   "name": "shipments_id_seq",
+   "owned_by": {
+    "column": "id",
+    "deptype": "i",
+    "schema": "public",
+    "table": "shipments"
+   },
+   "schema": "public",
+   "start": 1,
+   "type": "integer"
+  }
+ ],
+ "server_version_num": 170005,
+ "views": []
+}
