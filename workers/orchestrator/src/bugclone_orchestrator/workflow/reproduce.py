@@ -42,7 +42,12 @@ from bugclone_domain.models.dataset import (
     ScopedPredicate,
     TableTarget,
 )
-from bugclone_domain.models.engine import CandidateGenerateInput, ReduceLastResult, ReduceNextInput
+from bugclone_domain.models.engine import (
+    CandidateGenerateInput,
+    CandidateGenerateResult,
+    ReduceLastResult,
+    ReduceNextInput,
+)
 from bugclone_domain.models.evidence import AnalysisResult, Observation
 from bugclone_domain.models.oracle import OracleResult, ReferenceSignature, TestPlan, VerificationSummary
 from bugclone_oracle import aggregate_verification, reference_from_result
@@ -53,9 +58,11 @@ from bugclone_orchestrator.datasets import (
     fixture_digest,
     load_manifest_reference,
     load_openapi,
+    negative_control_bases,
     restrict_to_schema,
     sensitive_columns,
     sensitive_values,
+    witness_ids,
 )
 from bugclone_orchestrator.evaluation import EvaluationRecord, Evaluator
 from bugclone_orchestrator.logs import get_logger
@@ -100,6 +107,7 @@ STATUS_ORDER: dict[RunStatus, int] = {
 }
 MAX_REDUCE_EVALUATIONS = 400
 MAX_SYNTH_ROWS = 5000
+MAX_NEGATIVE_BASES = 24
 PACKAGED_VERDICTS = {Verdict.VERIFIED_REPRODUCTION, Verdict.SYMPTOM_REPRODUCED}
 
 
@@ -916,22 +924,8 @@ class ReproduceWorkflow:
         elif data.schema is not None and data.minimal is not None and data.predicates:
             engine = await self.engine()
             if engine is not None:
-                generated = await engine.generate(
-                    CandidateGenerateInput.model_validate(
-                        {
-                            "schema": data.schema,
-                            "predicates": data.predicates,
-                            "targets": [],
-                            "seed": data.seed,
-                            "strategy": "negative_control",
-                            "base_fixture": data.minimal,
-                            "sensitive_columns": data.sensitive_cols,
-                            "forbidden_values": data.forbidden,
-                            "max_rows": MAX_SYNTH_ROWS,
-                        }
-                    )
-                )
-                if not generated.violations and not generated.unsatisfied:
+                generated = await self._generate_negative(engine, data)
+                if generated is not None:
                     fixture = generated.fixture
                     await self._record_candidate(
                         data,
@@ -958,6 +952,46 @@ class ReproduceWorkflow:
             negative=True,
         )
         return rec.result, fixture
+
+    async def _generate_negative(self, engine: Any, data: DataState) -> CandidateGenerateResult | None:
+        """Ask the engine for a near copy of the minimal dataset in which no trigger (witness)
+        predicate holds while every rule and constraint still does. The engine's own evaluator
+        decides; when its solver cannot falsify a witness from the minimal dataset, structural
+        variants (minus unreferenced rows) are offered as starting points."""
+        assert data.schema is not None and data.minimal is not None
+        witnesses, rules = witness_ids(data.predicates)
+        if not witnesses:
+            return None
+        for base in negative_control_bases(data.schema, data.minimal, limit=MAX_NEGATIVE_BASES):
+            try:
+                generated: CandidateGenerateResult = await engine.generate(
+                    CandidateGenerateInput.model_validate(
+                        {
+                            "schema": data.schema,
+                            "predicates": data.predicates,
+                            "targets": [],
+                            "seed": data.seed,
+                            "strategy": "negative_control",
+                            "base_fixture": base,
+                            "sensitive_columns": data.sensitive_cols,
+                            "forbidden_values": data.forbidden,
+                            "max_rows": MAX_SYNTH_ROWS,
+                        }
+                    )
+                )
+            except ValidationFailedError as exc:
+                log.info(
+                    "negative-control base rejected by the engine",
+                    extra={"run_id": self.run_id, "error": exc.code.value if exc.code else None},
+                )
+                continue
+            if (
+                not generated.violations
+                and set(witnesses) <= set(generated.unsatisfied)
+                and set(rules) <= set(generated.satisfied)
+            ):
+                return generated
+        return None
 
     async def _fixture_artifact(self, artifact_id: str) -> Fixture:
         assert self.inputs is not None

@@ -109,6 +109,70 @@ def child_foreign_keys(schema: DatasetSchema, tables: Iterable[str]) -> list[str
     return names
 
 
+def _value_key(values: Iterable[Any]) -> tuple[str, ...]:
+    return tuple("\x00null" if v is None else f"{type(v).__name__ == 'bool'}:{v}" for v in values)
+
+
+def referenced_rows(schema: DatasetSchema, fixture: Fixture) -> set[tuple[str, int]]:
+    """``(table, row index)`` of every row that another row of ``fixture`` references by a FK."""
+    targets: dict[tuple[str, tuple[str, ...]], set[tuple[str, ...]]] = {}
+    for table in schema.tables:
+        for fk in table.foreign_keys:
+            keys = targets.setdefault((fk.ref_table, tuple(fk.ref_columns)), set())
+            for row in fixture.tables.get(table.name, []):
+                values = [row.get(c) for c in fk.columns]
+                if all(v is not None for v in values):
+                    keys.add(_value_key(values))
+    found: set[tuple[str, int]] = set()
+    for (ref_table, ref_columns), keys in targets.items():
+        for index, row in enumerate(fixture.tables.get(ref_table, [])):
+            if _value_key(row.get(c) for c in ref_columns) in keys:
+                found.add((ref_table, index))
+    return found
+
+
+def negative_control_bases(schema: DatasetSchema, fixture: Fixture, *, limit: int = 24) -> list[Fixture]:
+    """Starting points for a negative-control search, closest to the failing data first.
+
+    The minimal fixture itself, then the fixture without one unreferenced (leaf) row, then without
+    all leaf rows of one table. Removing only unreferenced rows keeps every foreign key satisfied.
+    Whether a base actually negates the trigger is decided by the engine's predicate evaluator."""
+    bases = [fixture]
+    referenced = referenced_rows(schema, fixture)
+    leaves: dict[str, list[int]] = {}
+    for table_name in sorted(fixture.tables):
+        rows = fixture.tables[table_name]
+        leaves[table_name] = [i for i in range(len(rows)) if (table_name, i) not in referenced]
+
+    def without(drop: dict[str, set[int]]) -> Fixture:
+        tables = {
+            name: [row for i, row in enumerate(rows) if i not in drop.get(name, set())]
+            for name, rows in fixture.tables.items()
+        }
+        return Fixture(tables={name: rows for name, rows in tables.items() if rows})
+
+    for table_name, indexes in leaves.items():
+        for index in indexes:
+            if len(bases) >= limit:
+                return bases
+            bases.append(without({table_name: {index}}))
+    for table_name, indexes in leaves.items():
+        if len(indexes) > 1 and len(bases) < limit:
+            bases.append(without({table_name: set(indexes)}))
+    return bases
+
+
+def witness_ids(predicates: Iterable[ScopedPredicate]) -> tuple[list[str], list[str]]:
+    """``(witnesses, rules)``: predicates that need *some* row (``exists``, negated ``forall``) and
+    those that must hold for every row. A negative control makes every witness false."""
+    witnesses: list[str] = []
+    rules: list[str] = []
+    for p in predicates:
+        needs_some = (p.quantifier == "exists") != p.negate
+        (witnesses if needs_some else rules).append(p.id)
+    return witnesses, rules
+
+
 def sensitive_columns(schema: DatasetSchema, extra: Iterable[str] = ()) -> list[str]:
     cols = [f"{t.name}.{c.name}" for t in schema.tables for c in t.columns if c.sensitive]
     for item in extra:
