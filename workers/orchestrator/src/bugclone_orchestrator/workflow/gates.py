@@ -149,9 +149,12 @@ def reference_data_scope(*, project_id: str, case_id: str, artifact_id: str, art
 
 
 def ensure_plan_matches_app(plan: TestPlan, app_spec_hash: str) -> TestPlan:
-    """Bind a plan to the AppSpec it runs against; a plan reviewed for another AppSpec is refused."""
+    """A plan that pins an AppSpec hash runs only against that AppSpec; a plan reviewed for another
+    one is refused. A plan without a pinned hash (hand-written) is used exactly as reviewed: its
+    approval stays valid and the launch is bound to the case's immutable source snapshot, whose
+    AppSpec hash is recorded in the launch manifest."""
     if plan.app_spec_hash is None:
-        return plan.model_copy(update={"app_spec_hash": app_spec_hash})
+        return plan
     if plan.app_spec_hash != app_spec_hash:
         raise PolicyDeniedError(
             "the test plan was reviewed for a different application spec; submit it again for the current source",
