@@ -48,6 +48,7 @@ from bugclone_runner.constants import (
     LABEL_PROJECT_ID,
     LABEL_RUN_ID,
     LABEL_TTL_SECONDS,
+    RESERVED_LABEL_PREFIXES,
 )
 from bugclone_runner.naming import epoch_seconds
 
@@ -326,8 +327,12 @@ class _ComposeChecker:
         elif isinstance(labels, list):
             keys = [str(item).split("=", 1)[0] for item in labels]
         for key in keys:
-            if key.startswith(LABEL_PREFIX):
-                self.deny(PolicyRule.LABEL_SPOOFING, field, "org.bugclone.* labels are reserved for the launcher")
+            if key.startswith(RESERVED_LABEL_PREFIXES):
+                self.deny(
+                    PolicyRule.LABEL_SPOOFING,
+                    field,
+                    "org.bugclone.* and io.bugclone.* labels are reserved for the launcher",
+                )
 
     # ---------------------------------------------------------------- services
     def _check_service(self, name: str, svc: dict[str, Any], field: str) -> None:

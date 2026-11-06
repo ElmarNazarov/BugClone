@@ -121,6 +121,7 @@ DENIALS: list[tuple[str, dict[str, Any], PolicyRule]] = [
     ("host-gateway", {"extra_hosts": ["host.docker.internal:host-gateway"]}, PolicyRule.HOST_GATEWAY),
     ("log-driver", {"logging": {"driver": "syslog"}}, PolicyRule.LOGGING_DRIVER),
     ("label-spoof", {"labels": {"org.bugclone.runtime_id": "other"}}, PolicyRule.LABEL_SPOOFING),
+    ("managed-label-spoof", {"labels": ["io.bugclone.managed=true"]}, PolicyRule.LABEL_SPOOFING),
     ("oci-runtime", {"runtime": "kata-unsafe"}, PolicyRule.OCI_RUNTIME),
     ("oom-kill-disable", {"oom_kill_disable": True}, PolicyRule.RESOURCE_SAFETY),
     ("cgroup-parent", {"cgroup_parent": "/system.slice"}, PolicyRule.RESOURCE_SAFETY),
@@ -153,6 +154,11 @@ TOP_LEVEL: list[tuple[str, dict[str, Any], PolicyRule]] = [
     ("config-escape", {"configs": {"c": {"file": "../../x.conf"}}}, PolicyRule.FILE_REFERENCE_ESCAPE),
     ("include-escape", {"include": ["../other/compose.yaml"]}, PolicyRule.FILE_REFERENCE_ESCAPE),
     ("network-label-spoof", {"networks": {"n": {"labels": {"org.bugclone.run_id": "x"}}}}, PolicyRule.LABEL_SPOOFING),
+    (
+        "volume-managed-spoof",
+        {"volumes": {"v": {"labels": {"io.bugclone.managed": "true"}}}},
+        PolicyRule.LABEL_SPOOFING,
+    ),
 ]
 
 
