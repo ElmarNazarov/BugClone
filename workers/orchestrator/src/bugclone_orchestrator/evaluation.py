@@ -56,6 +56,14 @@ class EvaluationRecord(BaseModel):
         return str(self.result.outcome.value if self.result is not None else OracleOutcome.INFRA_ERROR.value)
 
 
+class InfraAttemptFailed(Exception):
+    """An evaluation ended in an infrastructure outcome; its activity is failed, not completed."""
+
+    def __init__(self, record: EvaluationRecord) -> None:
+        super().__init__(f"infrastructure outcome {record.outcome}")
+        self.record = record
+
+
 @dataclass
 class EvaluationTarget:
     """What every evaluation of a run shares: sandbox, compiled oracle, schema reset script."""
@@ -154,7 +162,7 @@ class Evaluator:
             await self.checkpoint()
 
         async def run() -> EvaluationRecord:
-            return await self._execute(
+            fresh = await self._execute(
                 fixture=fixture,
                 fixture_sql=fixture_sql,
                 candidate_hash=candidate_hash,
@@ -162,14 +170,41 @@ class Evaluator:
                 run_index=run_index,
                 negative=negative,
             )
+            if fresh.classification == "infra":
+                # never stored as a completed receipt: a resumed or retried workflow runs it again
+                raise InfraAttemptFailed(fresh)
+            return fresh
 
-        record: EvaluationRecord = await self.ctx.activity(self.run_id, key, run, result_type=EvaluationRecord)
-        self.evaluations += 1
-        if record.result is not None:
-            if record.result.outcome == OracleOutcome.POLICY_DENIED:
-                raise PolicyDeniedError("the oracle plan was denied by the sandbox policy", details={"key": key[:120]})
-            self.ctx.metrics.oracle_run(record.result.outcome.value)
-            if self.record:
-                async with self.ctx.database.transaction() as session:
-                    await runs.record_oracle_run(session, self.run_id, record.result, logical_key=key[:300])
+        retries = max(0, int(getattr(self.ctx.config, "infra_retries", 0)))
+        record: EvaluationRecord | None = None
+        for attempt in range(retries + 1):
+            try:
+                done: EvaluationRecord = await self.ctx.activity(self.run_id, key, run, result_type=EvaluationRecord)
+            except InfraAttemptFailed as failed:
+                record = failed.record
+                self.evaluations += 1
+                await self._account(record, f"{key}#infra{attempt + 1}"[:300])
+                log.warning(
+                    "infrastructure failure during an evaluation",
+                    extra={"run_id": self.run_id, "attempt": attempt + 1, "outcome": record.outcome},
+                )
+                if self.checkpoint is not None:
+                    await self.checkpoint()
+                continue
+            self.evaluations += 1
+            await self._account(done, key[:300])
+            return done
+        assert record is not None
         return record
+
+    async def _account(self, record: EvaluationRecord, logical_key: str) -> None:
+        if record.result is None:
+            return
+        if record.result.outcome == OracleOutcome.POLICY_DENIED:
+            raise PolicyDeniedError(
+                "the oracle plan was denied by the sandbox policy", details={"key": logical_key[:120]}
+            )
+        self.ctx.metrics.oracle_run(record.result.outcome.value)
+        if self.record:
+            async with self.ctx.database.transaction() as session:
+                await runs.record_oracle_run(session, self.run_id, record.result, logical_key=logical_key)
