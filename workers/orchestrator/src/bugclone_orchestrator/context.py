@@ -34,6 +34,7 @@ from bugclone_orchestrator.config import OrchestratorConfig
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.metrics import WorkerMetrics
 from bugclone_orchestrator.signals import RunCancelled
+from bugclone_privacy import redact_text
 
 T = TypeVar("T")
 log = get_logger("context")
@@ -60,8 +61,15 @@ def decode_value(data: Any, result_type: Any | None) -> Any:
 
 
 def error_text(exc: BaseException) -> str:
-    text = str(exc).strip()
-    return f"{type(exc).__name__}: {text}"[:900] if text else type(exc).__name__
+    """Type name plus the redacted message (stored on activities and outbox messages)."""
+    text = str(exc).strip()[:2000]
+    if not text:
+        return type(exc).__name__
+    try:
+        text = redact_text(text)
+    except Exception:
+        return type(exc).__name__
+    return f"{type(exc).__name__}: {text}"[:900]
 
 
 class LocalReceiptStore:
