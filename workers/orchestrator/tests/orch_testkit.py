@@ -371,6 +371,17 @@ def _key(table: Any, row: dict[str, Any]) -> list[Any]:
     return [row.get(c) for c in table.primary_key]
 
 
+def demo_trigger_holds(fixture: Fixture) -> bool:
+    """The demo trigger: some open order has fewer than 6 units left to ship."""
+    shipped: dict[Any, int] = {}
+    for row in fixture.tables.get("public.shipments", []):
+        shipped[row["order_id"]] = shipped.get(row["order_id"], 0) + int(row["quantity"])  # type: ignore[call-overload]
+    return any(
+        o["status"] == "open" and int(o["ordered_quantity"]) - shipped.get(o["id"], 0) < 6  # type: ignore[call-overload]
+        for o in fixture.tables.get("public.orders", [])
+    )
+
+
 @dataclass
 class FakeEngine:
     """Engine double: reference closure + deterministic single-row ddmin; demo negative control."""
@@ -450,15 +461,19 @@ class FakeEngine:
         self.calls.append(f"generate:{request.strategy}")
         if request.strategy != "negative_control" or request.base_fixture is None:
             raise ValidationFailedError("the fake engine only generates negative controls")
-        tables = {k: list(v) for k, v in request.base_fixture.tables.items() if k != "public.shipments"}
-        fixture = Fixture(tables=tables)
+        # Like the real solver on the demo trigger: it cannot falsify the aggregate arithmetic, so
+        # the base comes back unchanged and the trigger is reported as still holding when it does.
+        fixture = request.base_fixture
+        holds = demo_trigger_holds(fixture)
+        ids = [p.id for p in request.predicates]
         digest, size = engine_reference.fixture_hash(fixture)
         return CandidateGenerateResult(
             fixture=fixture,
             candidate_hash=digest,
             row_count=fixture.row_count(),
             bytes=size,
-            satisfied=[],
+            satisfied=ids if holds else [],
+            unsatisfied=[] if holds else ids,
             provenance=GenerationProvenance(seed=request.seed, generator_version="fake-1", strategy=request.strategy),
         )
 
@@ -678,6 +693,7 @@ async def open_stack(
     engine: Any | None = None,
     config: OrchestratorConfig = FAST_CONFIG,
     use_real_backends: bool = False,
+    executor_id: str = "worker-test",
     **settings_overrides: Any,
 ) -> AsyncIterator[Stack]:
     home = root / "home"
@@ -697,7 +713,7 @@ async def open_stack(
     app = create_app(settings)
     state = app.state.bugclone
     await state.ensure_ready()
-    ctx = build_context(settings, config=config, executor_id="worker-test")
+    ctx = build_context(settings, config=config, executor_id=executor_id)
     if not use_real_backends:
         fake_runner = runner if runner is not None else FakeRunner()
         fake_engine = engine if engine is not None else FakeEngine()
