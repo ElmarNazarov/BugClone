@@ -19,6 +19,8 @@ from bugclone_runner.constants import (
     LABEL_EXECUTOR_ID,
     LABEL_EXPIRES_AT,
     LABEL_LEASE_ID,
+    LABEL_MANAGED,
+    LABEL_MANAGED_VALUE,
     LABEL_ROLE,
     LABEL_RUNTIME_ID,
     LABEL_SERVICE,
@@ -42,6 +44,7 @@ def runtime_labels(
     lease_id: str | None,
 ) -> dict[str, str]:
     labels = dict(manifest.labels)
+    labels[LABEL_MANAGED] = LABEL_MANAGED_VALUE
     labels[LABEL_RUNTIME_ID] = runtime_id
     labels[LABEL_EXECUTOR_ID] = executor_id
     labels[LABEL_EXPIRES_AT] = str(epoch_seconds(expires_at))
