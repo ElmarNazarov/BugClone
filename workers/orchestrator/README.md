@@ -147,6 +147,10 @@ The worker id comes from `BUGCLONE_WORKER_ID` (default `worker-<host>`).
   - The patched source's `schema.sql` is preferred.
   - The queued VERIFY_FIX run records verdict NOT_EVALUATED, with `fix_verdict` set.
 - **Run-less activities.** Run-less activities (`case.analyze`, `capsule.build`) use a local receipt store under `{home}/worker-receipts`, because `Activity.run_id` is NOT NULL.
+- **Negative control.**
+  - A generated negative control is accepted only when the engine reports every witness predicate unsatisfied, every rule satisfied, and no violations.
+  - If the engine cannot falsify the trigger from the minimal dataset, the orchestrator tries up to 24 near copies, starting each from the minimal dataset minus unreferenced (leaf) rows.
+  - The engine's evaluator still decides whether the trigger holds; the oracle then has to PASS.
 - **Fixture SQL.** `strip_transaction_control` removes BEGIN/COMMIT/SET from rendered fixture SQL before it is sent to the runner, whose SQL text check rejects them.
 
 ## Contract gaps
@@ -164,6 +168,7 @@ The worker id comes from `BUGCLONE_WORKER_ID` (default `worker-<host>`).
 5. **api:** add an explicit resume endpoint/event for WAITING_INPUT runs.
 6. **scripts/demo:** `setup_demo_repos.py` drops `patches/` while `bugclone.app.yaml` still lists `patches/fix-overshipment.patch`, so the app adapter rejects the snapshot. The tests build the same two-commit history themselves.
 7. **privacy:** a rule exception for generated test code, keyed by provenance, would let the leak gate scan the rendered tests too.
+8. **engine (synthesis):** `candidate.generate` with `strategy=negative_control` cannot falsify a witness built from aggregate arithmetic. An example is the demo trigger `ordered_quantity - sum(shipments.quantity) < 6`. The engine returns the base unchanged and reports the trigger as still satisfied. The orchestrator now checks `unsatisfied` and falls back to near copies without unreferenced rows (see Decisions).
 
 ## Known limitations
 
