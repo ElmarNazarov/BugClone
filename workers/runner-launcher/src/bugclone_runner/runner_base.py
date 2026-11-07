@@ -51,12 +51,15 @@ from bugclone_runner.postgres import (
     INTROSPECTION_QUERY,
     JSON_MARKER,
     LOAD_PREAMBLE_LINES,
+    OWN_TX_PREAMBLE_LINES,
     load_script,
+    own_transaction_script,
     parse_marker_json,
     parse_psql_error,
     psql_argv,
     query_script,
     reset_script,
+    row_counts_script,
 )
 from bugclone_runner.proc import ProcResult
 from bugclone_runner.receipts import bound_receipt, excerpt, infra_error_receipt, merge_receipts, utcnow
@@ -68,7 +71,7 @@ from bugclone_runner.sandbox_state import (
     write_record,
 )
 from bugclone_runner.segments import Segment, plan_segments, sub_plan, total_actions
-from bugclone_runner.sqltext import SqlTextError
+from bugclone_runner.sqltext import SqlTextError, has_transaction_control
 
 SHELL_EXIT_CODES = (125, 126, 127)
 
@@ -221,30 +224,51 @@ class SandboxRunnerBase(ABC):
     async def load_fixture_sql(
         self, runtime_id: str, fixture_sql: str, *, service: str = "db", timeout_s: float = 600.0
     ) -> dict[str, Any]:
-        """Load a fixture in one transaction with deferred constraints (ON_ERROR_STOP).
+        """Load a fixture with ``ON_ERROR_STOP``; constraint failures are a normal result.
+
+        A plain INSERT script runs in one transaction with deferred constraints (psql
+        ``--single-transaction``). A script that manages its own transaction - a rendered
+        ``bugclone_datastores`` fixture or a reference ``seed.sql`` with ``BEGIN; ... COMMIT;`` and
+        ``setval`` - runs as-is, never wrapped a second time.
 
         Returns ``{"loaded": bool, "row_counts": {...}, "total_rows", "duration_ms", "sqlstate",
-        "error_class", "line"}``; constraint failures are a normal result (invalid candidate), not an
-        exception, and never include row values.
+        "error_class", "line", "own_transaction"}``; constraint failures are a normal result
+        (invalid candidate), not an exception, and never include row values.
         """
         record = self._record(runtime_id)
         self._require_ready(record)
+        own_tx = has_transaction_control(fixture_sql)
         try:
-            script = load_script(fixture_sql)
+            script = own_transaction_script(fixture_sql) if own_tx else load_script(fixture_sql)
         except SqlTextError as exc:
             raise ValidationFailedError(f"fixture SQL rejected: {exc}") from exc
         started = time.monotonic()
         async with self._lock(runtime_id):
-            result = await self._psql(record, service, script, single_transaction=True, timeout_s=timeout_s)
+            result = await self._psql(record, service, script, single_transaction=not own_tx, timeout_s=timeout_s)
+            counts_result = None
+            if own_tx and result.ok:
+                # Counted by a separate session so that a script leaving a transaction open is
+                # never reported with rows that were rolled back.
+                counts_result = await self._psql(
+                    record, service, row_counts_script(), single_transaction=False, timeout_s=120
+                )
         duration_ms = int((time.monotonic() - started) * 1000)
-        base: dict[str, Any] = {"duration_ms": duration_ms, "sqlstate": None, "error_class": None, "line": None}
+        base: dict[str, Any] = {
+            "duration_ms": duration_ms,
+            "sqlstate": None,
+            "error_class": None,
+            "line": None,
+            "own_transaction": own_tx,
+        }
         if result.timed_out:
             return {**base, "loaded": False, "error_class": "timeout"}
         if not result.ok:
-            err = parse_psql_error(result.err_text(4000), line_offset=LOAD_PREAMBLE_LINES)
+            offset = OWN_TX_PREAMBLE_LINES if own_tx else LOAD_PREAMBLE_LINES
+            err = parse_psql_error(result.err_text(4000), line_offset=offset)
             return {**base, "loaded": False, "error_class": err.error_class, "sqlstate": err.sqlstate, "line": err.line}
+        counted = counts_result if counts_result is not None else result
         try:
-            counts = parse_marker_json(result.text(), COUNTS_MARKER)
+            counts = parse_marker_json(counted.text(), COUNTS_MARKER) if counted.ok else {}
         except ValueError:
             counts = {}
         row_counts = {str(k): int(v) for k, v in (counts or {}).items()}
