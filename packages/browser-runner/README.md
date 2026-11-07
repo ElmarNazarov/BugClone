@@ -66,7 +66,7 @@ The following keys are optional runner extensions. Unknown keys are ignored and 
 | `select` | yes | option value | `details.value` |
 | `press` | optional | key name | `url` |
 | `check` | yes | `true` / `false` | `details.value` |
-| `expect_visible` | yes | none | `visible` |
+| `expect_visible` | yes | none | `visible`, and `text` when visible (for `ui_text` checks on the same selector) |
 | `expect_text` | yes | expected substring (whitespace-normalized) | `text`, `visible` |
 | `wait_for` | optional | with a target: `visible` / `hidden` / `attached` / `detached`; without: `load` / `domcontentloaded` / `networkidle`, or `url` set to the expected path | `visible` / `details.count` |
 | `screenshot` | optional | `full_page` | `screenshot_ref` |
@@ -155,8 +155,13 @@ uv run pytest packages/browser-runner -m docker   # builds the image, runs it ag
   - WebKit is unaffected.
   - Dotted aliases under such TLDs (e.g. `api.web`) are not covered.
   - The hint is added to `navigation_failed` errors.
-- **HOME=/tmp/pwuser** in the image, so a read-only rootfs only needs one tmpfs (Firefox needs a
-  writable profile home).
+- **uid/gid 10001 and HOME=/tmp/bugclone** in the image. The runner image uses the same user, so
+  the launcher starts every executor with `--user 10001:10001`. A read-only rootfs only needs one
+  tmpfs at `/tmp` (Firefox needs a writable profile home); the runner creates HOME before the
+  first browser launch because the tmpfs starts empty.
+- **`expect_visible` also reads the element text.** `bugclone_oracle` evaluates a `ui_text` check
+  against the observations of steps with the same target, and approved oracles often probe a
+  summary with `expect_visible` only. Reading the text is best effort; visibility is the result.
 - The Docker pytest lives in `integration/`, not `tests/`, to keep pytest discovery out of the
   vitest folders.
 

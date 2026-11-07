@@ -847,6 +847,18 @@ export class PlanExecutor {
       out.visible = false;
       out.ok = false;
       out.error = formatError("expectation_failed", `element not visible within ${step.timeout_ms}ms`);
+      return out;
+    }
+    // Oracle `ui_text` checks are mapped to the steps that target the same selector, so a visible
+    // element also reports its normalized, bounded text (best effort: the visibility is the result).
+    try {
+      const raw = await this.readText(res.locator, Math.max(1, Math.min(remaining(), 2_000)));
+      const t = truncate(normalizeWhitespace(raw), this.plan.max_text_chars);
+      out.text = t.text;
+      out.textTruncated = t.truncated;
+    } catch (err) {
+      const { code } = classifyError(err);
+      if (code !== "timeout") throw err;
     }
     return out;
   }
