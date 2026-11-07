@@ -138,6 +138,11 @@ def check_script(sql: str, *, allow_transaction_control: bool = False) -> None:
             raise SqlTextError("transaction control statements are managed by the runner")
 
 
+def has_transaction_control(sql: str) -> bool:
+    """Whether the script manages its own transaction (``BEGIN`` / ``COMMIT`` ... outside literals)."""
+    return any(_TX_CONTROL.match(stmt) for stmt in statements(sql))
+
+
 def to_psycopg(sql: str, params: Mapping[str, Any]) -> str:
     """Convert ``:name`` placeholders to psycopg ``%(name)s`` and escape literal ``%``.
 
