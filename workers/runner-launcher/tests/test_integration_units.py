@@ -105,3 +105,172 @@ def test_rendered_datastore_fixture_is_an_own_transaction_script() -> None:
     seed = (root / "seed.sql").read_text(encoding="utf-8")
     assert has_transaction_control(seed)
     own_transaction_script(seed)
+
+
+# ------------------------------------------------------------------------------------- seed plans
+EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
+
+
+class ScriptedRunner(DockerRunner):
+    """DockerRunner whose in-container execs are answered by a script (no Docker engine)."""
+
+    def __init__(self, home: Path, answer: Any) -> None:
+        super().__init__(home=home, docker=DockerCLI(docker=str(home / "no-docker-here")))
+        self.calls: list[tuple[str, list[str], bytes | None]] = []
+        self.answer = answer
+
+    async def _exec_service(  # type: ignore[override]
+        self,
+        record: Any,
+        service: str,
+        argv: list[str],
+        *,
+        timeout_s: float,
+        input_bytes: bytes | None = None,
+        workdir: str | None = None,
+        max_output: int = 1024 * 1024,
+    ) -> Any:
+        from bugclone_runner.proc import ProcResult
+
+        self.calls.append((service, list(argv), input_bytes))
+        code, out, err = self.answer(service, argv, input_bytes or b"")
+        return ProcResult(argv=argv, returncode=code, stdout=out, stderr=err, duration_ms=1)
+
+
+def _ready_runner(tmp_path: Path, h: Any, answer: Any, services: list[dict[str, Any]] | None = None) -> Any:
+    from bugclone_domain.enums import SandboxState
+    from bugclone_runner.sandbox_state import write_record
+
+    runner = ScriptedRunner(tmp_path / "home", answer)
+    app = (
+        h.app_spec(services=services, database_service=services[0]["name"], api_service=None)
+        if services
+        else h.app_spec()
+    )
+    manifest = h.compile_manifest(app)
+    record = _record(h, manifest)
+    record.status = SandboxState.READY
+    record.expires_at = datetime(2099, 1, 1, tzinfo=UTC)
+    write_record(runner.home, record)
+    return runner
+
+
+def _seed_plan(fmt: str, store: str = "db", schema: bool = True) -> Any:
+    from bugclone_domain.protocols import SeedPlan
+
+    phases = [["schema_sql:schema.sql"]] if schema else []
+    return SeedPlan(store=store, format=fmt, statements_ref="art-1", load_order=[*phases, ["fixture:art-1"]])
+
+
+@pytest.mark.req("FR-28", "T-07", "DT-01")
+async def test_fixture_json_seed_plan_is_rendered_by_the_datastore_adapter(tmp_path: Path, h: Any) -> None:
+    import json
+
+    ref = EXAMPLES / "demo-order-system" / "reference"
+
+    def answer(service: str, argv: list[str], data: bytes) -> tuple[int, bytes, bytes]:
+        if b"BCROWCOUNTS" in data and b"BEGIN READ ONLY" in data:
+            return 0, b'BCROWCOUNTS:{"public.customers": 40, "public.orders": 360}', b""
+        return 0, b"", b""
+
+    runner = _ready_runner(tmp_path, h, answer)
+    result = await runner.load_seed_plan(
+        RUNTIME_ID,
+        _seed_plan("fixture_json"),
+        fixture=(ref / "fixture.json").read_bytes(),
+        schema_sql=(EXAMPLES / "demo-order-system" / "schema.sql").read_text(encoding="utf-8"),
+        dataset_schema=json.loads((ref / "dataset-schema.json").read_text(encoding="utf-8")),
+    )
+    assert result["loaded"] and result["own_transaction"] and result["reset"] and result["engine"] == "postgresql"
+    assert result["row_counts"] == {"public.customers": 40, "public.orders": 360} and result["total_rows"] == 400
+    reset, load, counts = runner.calls
+    assert "--single-transaction" in reset[1] and b"DROP SCHEMA" in (reset[2] or b"")
+    assert "--single-transaction" not in load[1]
+    body = (load[2] or b"").decode()
+    assert body.startswith("\\set VERBOSITY sqlstate\n-- BugClone fixture load script (engine: postgresql)")
+    assert "\nBEGIN;\n" in body and "\nCOMMIT;\n" in body and "setval" in body
+    assert body.index('"public"."customers"') < body.index('"public"."orders"')
+    assert b"BCROWCOUNTS" in (counts[2] or b"")
+
+
+@pytest.mark.req("FR-28", "T-07", "DT-01")
+async def test_seed_plan_rejections_are_results_without_values(tmp_path: Path, h: Any) -> None:
+    from bugclone_domain.errors import ValidationFailedError
+
+    runner = _ready_runner(tmp_path, h, lambda *_: (0, b"", b""))
+    schema = (EXAMPLES / "demo-order-system" / "reference" / "dataset-schema.json").read_text(encoding="utf-8")
+    bogus = {"schema_version": "bugclone.fixture.v1", "tables": {"public.nope": [{"secret": "s3cr3t-value"}]}}
+    result = await runner.load_seed_plan(
+        RUNTIME_ID, _seed_plan("fixture_json", schema=False), fixture=bogus, dataset_schema=schema
+    )
+    assert not result["loaded"] and result["error_class"] == "fixture_rejected"
+    assert result["detail"]["kind"] == "unknown_table" and "s3cr3t" not in repr(result)
+    assert runner.calls == []
+    with pytest.raises(ValidationFailedError):  # the plan names a schema phase but none was given
+        await runner.load_seed_plan(RUNTIME_ID, _seed_plan("sql"), fixture="INSERT INTO t VALUES (1);")
+    with pytest.raises(ValidationFailedError):
+        await runner.load_seed_plan(RUNTIME_ID, _seed_plan("json_documents", schema=False), fixture="{}")
+
+
+@pytest.mark.req("FR-28", "TH-13")
+async def test_mysql_and_mongo_seed_paths_keep_secrets_in_the_container(tmp_path: Path, h: Any) -> None:
+    from bugclone_domain.errors import BackendUnavailableError
+    from bugclone_runner.seeding import MONGO_AUTH_SCRIPT, MYSQL_ROOT_PWD_SCRIPT
+
+    services = [
+        {
+            "name": "mysql",
+            "role": "target_database",
+            "image": "mysql:8.4",
+            "internal_port": 3306,
+            "env": {"MYSQL_DATABASE": "shop"},
+            "env_keys": ["MYSQL_ROOT_PASSWORD"],
+            "healthcheck": {"kind": "mysql_ready"},
+        },
+        {
+            "name": "mongo",
+            "role": "target_database",
+            "image": "mongo:7.0",
+            "internal_port": 27017,
+            "env": {"MONGO_INITDB_ROOT_USERNAME": "root"},
+            "env_keys": ["MONGO_INITDB_ROOT_PASSWORD"],
+            "healthcheck": {"kind": "mongo_ready"},
+        },
+    ]
+    runner = _ready_runner(tmp_path, h, lambda *_: (0, b"{}\n", b""), services=services)
+    result = await runner.load_seed_plan(
+        RUNTIME_ID,
+        _seed_plan("sql", store="mysql"),
+        fixture="INSERT INTO t VALUES (1);",
+        schema_sql="CREATE TABLE t (id INT PRIMARY KEY);",
+    )
+    assert result["loaded"] and result["engine"] == "mysql" and result["reset"]
+    reset, load = runner.calls
+    assert reset[1][:4] == ["sh", "-c", MYSQL_ROOT_PWD_SCRIPT, "sh"] and "--database=shop" in reset[1]
+    assert b"DROP DATABASE IF EXISTS `shop`" in (reset[2] or b"") and load[2] == b"INSERT INTO t VALUES (1);"
+    fixture = {"schema_version": "bugclone.fixture.v1", "tables": {"app.items": [{"_id": "a1", "n": 1}]}}
+    runner.calls.clear()
+    with pytest.raises(BackendUnavailableError):  # the scripted introspection document is empty
+        await runner.load_seed_plan(
+            RUNTIME_ID, _seed_plan("json_documents", store="mongo", schema=False), fixture=fixture
+        )
+    write, run_reset = runner.calls[0], runner.calls[1]
+    assert write[1][:3] == ["sh", "-c", 'umask 077 && cat > "$1"'] and b"dropDatabase" in (write[2] or b"")
+    assert run_reset[1][:3] == ["sh", "-c", MONGO_AUTH_SCRIPT] and "mongodb://127.0.0.1:27017/app" in run_reset[1]
+    secret = runner.env.synthetic(RUNTIME_ID, "MYSQL_ROOT_PASSWORD")
+    mongo_secret = runner.env.synthetic(RUNTIME_ID, "MONGO_INITDB_ROOT_PASSWORD")
+    assert all(secret not in " ".join(c[1]) and mongo_secret not in " ".join(c[1]) for c in runner.calls)
+
+
+@pytest.mark.req("FR-28")
+def test_seed_helpers_classify_without_echoing_messages() -> None:
+    from bugclone_runner.seeding import parse_load_order, parse_mongo_error, parse_mysql_error
+
+    phases = parse_load_order([["schema_sql:schema.sql"], ["fixture:art-9"]])
+    assert phases.schema_paths == ["schema.sql"] and phases.fixture_refs == ["art-9"]
+    err = parse_mysql_error("ERROR 1062 (23000) at line 7: Duplicate entry 'alice@example.invalid' for key 'u'")
+    assert err == {"sqlstate": "23000", "error_class": "unique_violation", "line": 7, "code": "1062"}
+    assert parse_mongo_error("MongoBulkWriteError: E11000 duplicate key { email: 'x' }")["error_class"] == (
+        "unique_violation"
+    )
+    assert "alice" not in repr(err)

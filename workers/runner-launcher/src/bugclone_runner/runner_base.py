@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+
+from pydantic import ValidationError as PydanticValidationError
 
 from bugclone_domain.compile import ExecutablePlan, compile_executable_plan
 from bugclone_domain.enums import SandboxState
@@ -36,7 +39,7 @@ from bugclone_domain.models.oracle import (
     UiAction,
     UiObservation,
 )
-from bugclone_domain.protocols import ExecutionLimits
+from bugclone_domain.protocols import ExecutionLimits, SeedPlan
 from bugclone_runner.context import EventPlanBinding, SandboxContext
 from bugclone_runner.envs import (
     ActorCredentials,
@@ -70,10 +73,68 @@ from bugclone_runner.sandbox_state import (
     sandboxes_root,
     write_record,
 )
+from bugclone_runner.seeding import (
+    ENGINE_MONGO,
+    ENGINE_MYSQL,
+    ENGINE_POSTGRES,
+    FORMAT_SQL,
+    as_json,
+    as_text,
+    check_format,
+    last_json_line,
+    mongo_client_argv,
+    mysql_client_argv,
+    parse_load_order,
+    parse_mongo_error,
+    parse_mysql_error,
+    service_engine,
+    write_file_argv,
+)
 from bugclone_runner.segments import Segment, plan_segments, sub_plan, total_actions
 from bugclone_runner.sqltext import SqlTextError, has_transaction_control
 
 SHELL_EXIT_CODES = (125, 126, 127)
+
+_MONGO_COUNTS_SCRIPT = """const bugcloneCounts = {};
+for (const name of db.getCollectionNames()) {
+  if (!name.startsWith('system.')) bugcloneCounts[name] = db.getCollection(name).countDocuments({});
+}
+print(EJSON.stringify(bugcloneCounts, { relaxed: true }));
+"""
+
+
+class _FixtureRejected(Exception):
+    """A fixture the datastore adapter refused to render (an invalid candidate, not an error)."""
+
+    def __init__(self, error_class: str, **detail: Any) -> None:
+        super().__init__(error_class)
+        self.result: dict[str, Any] = {
+            "loaded": False,
+            "error_class": error_class,
+            "sqlstate": None,
+            "line": None,
+            "detail": {k: v for k, v in detail.items() if v is not None},
+        }
+
+
+def _schema_from_rows(datastores: Any, adapter: Any, rows: list[dict[str, Any]]) -> Any:
+    """DatasetSchema from the sandbox introspection; a malformed document is a backend failure."""
+    try:
+        return adapter.schema_from_introspection(rows)
+    except datastores.IntrospectionFormatError as exc:
+        raise BackendUnavailableError("database introspection returned an unexpected document") from exc
+
+
+def _datastores() -> Any:
+    """``bugclone_datastores`` (host-side only; never part of the in-sandbox runner image)."""
+    try:
+        import bugclone_datastores
+    except ImportError as exc:  # pragma: no cover - the workspace always installs it
+        raise UnsupportedError(
+            "seed plans need the bugclone-datastores package on the launcher host",
+            details={"remediation": "install bugclone-runner[host] (uv sync --all-packages in the workspace)"},
+        ) from exc
+    return bugclone_datastores
 
 
 class SandboxRunnerBase(ABC):
@@ -304,6 +365,335 @@ class SandboxRunnerBase(ABC):
         if query is None:
             return [row["r"] for row in rows if isinstance(row, dict) and isinstance(row.get("r"), dict)]
         return [row for row in rows if isinstance(row, dict)]
+
+    # ------------------------------------------------------------------ seed plans (bugclone_datastores)
+    async def load_seed_plan(
+        self,
+        runtime_id: str,
+        plan: SeedPlan,
+        *,
+        fixture: bytes | str | Mapping[str, Any],
+        schema_sql: str | None = None,
+        dataset_schema: Any = None,
+        database: str | None = None,
+        reset: bool | None = None,
+        timeout_s: float = 600.0,
+    ) -> dict[str, Any]:
+        """Load an app adapter's :class:`~bugclone_domain.protocols.SeedPlan` into its store service.
+
+        ``fixture`` is the content of the plan's fixture artifact; ``schema_sql`` the approved schema
+        named by a ``schema_sql:<path>`` phase (the database is reset with it first). Formats:
+
+        * ``sql``: run as-is (own ``BEGIN/COMMIT`` respected, see :meth:`load_fixture_sql`);
+        * ``fixture_json`` (relational): rendered by ``bugclone_datastores`` - FK-ordered inserts,
+          deferred cyclic groups, identity/sequence advancement - against ``dataset_schema`` or,
+          without one, the schema introspected from the sandbox with the adapter's own query;
+        * ``json_documents`` / ``fixture_json`` (MongoDB): the database is always reset first (no
+          transactions), then loaded with ordered ``insertMany``.
+
+        Returns the :meth:`load_fixture_sql` result plus ``engine``, ``format``, ``store``,
+        ``reset``; an invalid fixture is ``loaded: False`` (never row values).
+        """
+        record = self._record(runtime_id)
+        self._require_ready(record)
+        svc = self._service(record, plan.store)
+        engine = service_engine(svc)
+        if engine is None:
+            raise UnsupportedError(
+                f"the engine of seed store {plan.store!r} is not supported by the runner",
+                details={"remediation": "seed PostgreSQL, MySQL 8 or MongoDB services"},
+            )
+        check_format(engine, plan.format)
+        phases = parse_load_order(plan.load_order)
+        if phases.schema_paths and schema_sql is None:
+            raise ValidationFailedError(
+                "the seed plan applies schema SQL first; pass its content as schema_sql",
+                details={"schema_sql": phases.schema_paths},
+            )
+        do_reset = engine == ENGINE_MONGO or (reset if reset is not None else schema_sql is not None)
+        if do_reset and engine != ENGINE_MONGO and schema_sql is None:
+            raise ValidationFailedError("a relational reset needs the approved schema_sql")
+        meta: dict[str, Any] = {"engine": engine, "format": plan.format, "store": plan.store, "reset": do_reset}
+        if engine == ENGINE_POSTGRES:
+            if do_reset:
+                assert schema_sql is not None
+                await self.reset_database(runtime_id, schema_sql=schema_sql, service=plan.store)
+            if plan.format == FORMAT_SQL:
+                sql = as_text(fixture) if not isinstance(fixture, Mapping) else None
+                if sql is None:
+                    raise ValidationFailedError("a sql seed plan needs SQL text")
+            else:
+                try:
+                    sql = await self._render_relational_fixture(
+                        runtime_id, svc, ENGINE_POSTGRES, fixture, dataset_schema
+                    )
+                except _FixtureRejected as exc:
+                    return {**meta, **exc.result}
+            return {**meta, **await self.load_fixture_sql(runtime_id, sql, service=plan.store, timeout_s=timeout_s)}
+        if engine == ENGINE_MYSQL:
+            return {
+                **meta,
+                **await self._load_mysql(
+                    record, svc, plan.format, fixture, schema_sql, dataset_schema, database, do_reset, timeout_s
+                ),
+            }
+        return {
+            **meta,
+            **await self._load_mongo(record, svc, fixture, schema_sql, dataset_schema, database, timeout_s),
+        }
+
+    async def _render_relational_fixture(
+        self, runtime_id: str, svc: ServiceSpec, engine: str, fixture: Any, dataset_schema: Any, database: str = "app"
+    ) -> str:
+        """Fixture IR -> one transactional SQL script via ``bugclone_datastores``."""
+        datastores = _datastores()
+        from bugclone_domain.models.dataset import DatasetSchema, Fixture
+
+        try:
+            fx = Fixture.model_validate(as_json(fixture))
+        except PydanticValidationError as exc:
+            raise _FixtureRejected("fixture_invalid", kind="fixture_model") from exc
+        adapter = (
+            datastores.get_datastore_adapter(engine)
+            if engine == ENGINE_POSTGRES
+            else datastores.get_datastore_adapter(engine, database=database)
+        )
+        try:
+            if dataset_schema is not None:
+                schema = (
+                    dataset_schema
+                    if isinstance(dataset_schema, DatasetSchema)
+                    else DatasetSchema.model_validate(as_json(dataset_schema))
+                )
+            elif engine == ENGINE_POSTGRES:
+                rows = await self.introspect_postgres(runtime_id, service=svc.name, query=adapter.introspection_query())
+                schema = _schema_from_rows(datastores, adapter, rows)
+            else:
+                document = await self._mysql_introspection(runtime_id, svc, database)
+                schema = _schema_from_rows(datastores, adapter, [{"bugclone_introspection": document}])
+            load_order = datastores.dependency_groups(schema, list(fx.tables))
+            return str(adapter.render_fixture(schema, fx, load_order))
+        except PydanticValidationError as exc:
+            raise _FixtureRejected("fixture_invalid", kind="dataset_schema") from exc
+        except (datastores.FixtureValueError, ValidationFailedError) as exc:
+            details = getattr(exc, "details", None) or {}
+            raise _FixtureRejected(
+                "fixture_rejected",
+                kind=str(details.get("kind") or "invalid"),
+                table=details.get("table"),
+                column=details.get("column"),
+            ) from exc
+
+    # ---- MySQL
+    def _mysql_endpoint(self, record: SandboxRecord, svc: ServiceSpec, database: str | None) -> tuple[str, str]:
+        m = record.manifest
+        user = self.env.lookup(record.runtime_id, m, svc, "MYSQL_USER") or "root"
+        dbname = database or self.env.lookup(record.runtime_id, m, svc, "MYSQL_DATABASE")
+        if not dbname:
+            raise ValidationFailedError(
+                "the MySQL database name is unknown", details={"remediation": "set MYSQL_DATABASE or pass database="}
+            )
+        return user, dbname
+
+    async def _mysql_exec(
+        self, record: SandboxRecord, svc: ServiceSpec, database: str, user: str, script: str, timeout_s: float
+    ) -> ProcResult:
+        from bugclone_datastores import mysql_argv
+
+        argv = mysql_client_argv(mysql_argv(database=database, user=user), user)
+        result = await self._exec_service(
+            record, svc.name, argv, timeout_s=timeout_s, input_bytes=script.encode("utf-8"), max_output=64 * 1024 * 1024
+        )
+        if result.returncode in SHELL_EXIT_CODES and not result.stdout:
+            raise BackendUnavailableError("database container is not reachable", details={"service": svc.name})
+        return result
+
+    async def _mysql_introspection(self, runtime_id: str, svc: ServiceSpec, database: str | None) -> str:
+        record = self._record(runtime_id)
+        user, dbname = self._mysql_endpoint(record, svc, database)
+        query = _datastores().get_datastore_adapter(ENGINE_MYSQL, database=dbname).introspection_query()
+        result = await self._mysql_exec(record, svc, dbname, user, query.rstrip().rstrip(";") + ";\n", 120)
+        if not result.ok:
+            details = parse_mysql_error(result.err_text(4000))
+            raise BackendUnavailableError("MySQL introspection failed", details=details)
+        return result.text().strip()
+
+    async def _load_mysql(
+        self,
+        record: SandboxRecord,
+        svc: ServiceSpec,
+        fmt: str,
+        fixture: Any,
+        schema_sql: str | None,
+        dataset_schema: Any,
+        database: str | None,
+        do_reset: bool,
+        timeout_s: float,
+    ) -> dict[str, Any]:
+        user, dbname = self._mysql_endpoint(record, svc, database)
+        adapter = _datastores().get_datastore_adapter(ENGINE_MYSQL, database=dbname)
+        started = time.monotonic()
+        base: dict[str, Any] = {"sqlstate": None, "error_class": None, "line": None, "own_transaction": True}
+        async with self._lock(record.runtime_id):
+            if do_reset:
+                assert schema_sql is not None
+                res = await self._mysql_exec(record, svc, dbname, user, adapter.reset_sql(schema_sql), 300)
+                if not res.ok:
+                    raise ValidationFailedError(
+                        "database reset failed", details={"service": svc.name, **parse_mysql_error(res.err_text(4000))}
+                    )
+        if fmt == FORMAT_SQL:
+            script = as_text(fixture) if not isinstance(fixture, Mapping) else ""
+            tables: list[str] = []
+        else:
+            try:
+                script = await self._render_relational_fixture(
+                    record.runtime_id, svc, ENGINE_MYSQL, fixture, dataset_schema, dbname
+                )
+            except _FixtureRejected as exc:
+                return {**base, **exc.result}
+            from bugclone_domain.models.dataset import Fixture
+
+            tables = sorted(Fixture.model_validate(as_json(fixture)).tables)
+        async with self._lock(record.runtime_id):
+            res = await self._mysql_exec(record, svc, dbname, user, script, timeout_s)
+            counts: dict[str, int] = {}
+            if res.ok and tables:
+                # Only adapter-quoted identifiers and literals of the fixture's own table names.
+                pairs = ", ".join(
+                    f"{adapter.string(t)}, (SELECT COUNT(*) FROM {adapter.table_ref(t)})"  # noqa: S608
+                    for t in tables
+                )
+                counted = await self._mysql_exec(record, svc, dbname, user, f"SELECT JSON_OBJECT({pairs});\n", 120)
+                try:
+                    raw = last_json_line(counted.text()) if counted.ok else {}
+                    counts = {str(k): int(v) for k, v in dict(raw).items()}
+                except (ValueError, TypeError):
+                    counts = {}
+        duration_ms = int((time.monotonic() - started) * 1000)
+        if res.timed_out:
+            return {**base, "loaded": False, "error_class": "timeout", "duration_ms": duration_ms}
+        if not res.ok:
+            err = parse_mysql_error(res.err_text(4000))
+            return {**base, **err, "loaded": False, "duration_ms": duration_ms}
+        return {
+            **base,
+            "loaded": True,
+            "row_counts": counts,
+            "total_rows": sum(counts.values()),
+            "duration_ms": duration_ms,
+        }
+
+    # ---- MongoDB
+    async def _mongo_script(
+        self, record: SandboxRecord, svc: ServiceSpec, database: str, script: str, timeout_s: float
+    ) -> ProcResult:
+        """Write ``script`` to a private file in the db container and run it with mongosh."""
+        path = f"/tmp/bugclone-{secrets.token_hex(8)}.js"  # noqa: S108 - path inside the db container
+        wrote = await self._exec_service(
+            record, svc.name, write_file_argv(path), timeout_s=120, input_bytes=script.encode("utf-8")
+        )
+        if not wrote.ok:
+            raise BackendUnavailableError("could not stage the mongosh script", details={"service": svc.name})
+        names = {*svc.env, *svc.env_keys}
+        argv = mongo_client_argv(
+            database,
+            path,
+            authenticated="MONGO_INITDB_ROOT_USERNAME" in names,
+            port=svc.internal_port or 27017,
+        )
+        try:
+            result = await self._exec_service(record, svc.name, argv, timeout_s=timeout_s, max_output=16 * 1024 * 1024)
+        finally:
+            await self._exec_service(record, svc.name, ["rm", "-f", path], timeout_s=60)
+        if result.returncode in SHELL_EXIT_CODES and not result.stdout:
+            raise BackendUnavailableError("database container is not reachable", details={"service": svc.name})
+        return result
+
+    async def _load_mongo(
+        self,
+        record: SandboxRecord,
+        svc: ServiceSpec,
+        fixture: Any,
+        schema_dump: str | None,
+        dataset_schema: Any,
+        database: str | None,
+        timeout_s: float,
+    ) -> dict[str, Any]:
+        datastores = _datastores()
+        from bugclone_datastores.mongodb import MONGO_SCHEMA_DUMP_FORMAT
+        from bugclone_domain.models.dataset import DatasetSchema, Fixture
+
+        base: dict[str, Any] = {"sqlstate": None, "error_class": None, "line": None, "own_transaction": False}
+        started = time.monotonic()
+        try:
+            fx = Fixture.model_validate(as_json(fixture))
+        except PydanticValidationError:
+            return {**base, "loaded": False, "error_class": "fixture_invalid", "detail": {"kind": "fixture_model"}}
+        namespaces = {name.split(".", 1)[0] for name in fx.tables if "." in name}
+        dbname = database or self.env.lookup(record.runtime_id, record.manifest, svc, "MONGO_INITDB_DATABASE")
+        if not dbname and len(namespaces) == 1:
+            dbname = next(iter(namespaces))
+        if not dbname:
+            raise ValidationFailedError(
+                "the MongoDB database name is unknown",
+                details={"remediation": "set MONGO_INITDB_DATABASE or pass database="},
+            )
+        adapter = datastores.get_datastore_adapter(ENGINE_MONGO, database=dbname)
+        dump: Any = schema_dump if schema_dump is not None else {"format": MONGO_SCHEMA_DUMP_FORMAT, "collections": []}
+        async with self._lock(record.runtime_id):
+            # A standalone server has no transactions: always start from a clean database.
+            reset = await self._mongo_script(record, svc, dbname, adapter.reset_script(dump), 300)
+            if not reset.ok:
+                raise ValidationFailedError(
+                    "database reset failed", details={"service": svc.name, **parse_mongo_error(reset.err_text(4000))}
+                )
+            try:
+                if dataset_schema is not None:
+                    schema = (
+                        dataset_schema
+                        if isinstance(dataset_schema, DatasetSchema)
+                        else DatasetSchema.model_validate(as_json(dataset_schema))
+                    )
+                else:
+                    intro = await self._mongo_script(record, svc, dbname, adapter.introspection_query(), 120)
+                    if not intro.ok:
+                        raise BackendUnavailableError(
+                            "MongoDB introspection failed", details=parse_mongo_error(intro.err_text(4000))
+                        )
+                    schema = _schema_from_rows(datastores, adapter, [{"bugclone_introspection": intro.text().strip()}])
+                script = adapter.render_fixture(schema, fx, datastores.dependency_groups(schema, list(fx.tables)))
+            except PydanticValidationError:
+                return {**base, "loaded": False, "error_class": "fixture_invalid", "detail": {"kind": "dataset_schema"}}
+            except (datastores.FixtureValueError, ValidationFailedError) as exc:
+                details = getattr(exc, "details", None) or {}
+                return {
+                    **base,
+                    "loaded": False,
+                    "error_class": "fixture_rejected",
+                    "detail": {k: details.get(k) for k in ("kind", "table", "column") if details.get(k) is not None},
+                }
+            res = await self._mongo_script(record, svc, dbname, script, timeout_s)
+            counts: dict[str, int] = {}
+            if res.ok:
+                counted = await self._mongo_script(record, svc, dbname, _MONGO_COUNTS_SCRIPT, 120)
+                try:
+                    raw = last_json_line(counted.text()) if counted.ok else {}
+                    counts = {f"{dbname}.{k}": int(v) for k, v in dict(raw).items()}
+                except (ValueError, TypeError):
+                    counts = {}
+        duration_ms = int((time.monotonic() - started) * 1000)
+        if res.timed_out:
+            return {**base, "loaded": False, "error_class": "timeout", "duration_ms": duration_ms}
+        if not res.ok:
+            return {**base, **parse_mongo_error(res.err_text(4000)), "loaded": False, "duration_ms": duration_ms}
+        return {
+            **base,
+            "loaded": True,
+            "row_counts": counts,
+            "total_rows": sum(counts.values()),
+            "duration_ms": duration_ms,
+        }
 
     # ------------------------------------------------------------------ execution
     async def execute(self, runtime_id: str, plan: ApprovedTestPlan, limits: ExecutionLimits) -> ExecutionReceipt:
