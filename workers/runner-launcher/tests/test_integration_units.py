@@ -426,3 +426,33 @@ def test_identical_env_keys_share_one_synthetic_value_per_sandbox(tmp_path: Path
     supplied = SyntheticEnv(load_or_create_key(tmp_path / "k"), {"POSTGRES_PASSWORD": "bcx-supplied-value"})
     values = {supplied.injected_env(RUNTIME_ID, manifest, s)["POSTGRES_PASSWORD"] for s in (db, api)}
     assert values == {"bcx-supplied-value"}
+
+
+# ------------------------------------------------------------------------------------- oracle alignment
+@pytest.mark.req("FR-14", "FR-24", "T-11")
+def test_runner_error_codes_classify_as_the_oracle_expects() -> None:
+    from bugclone_domain.enums import OracleOutcome
+    from bugclone_oracle.evaluator import classify_error
+    from bugclone_runner.sandbox_exec.executor import (
+        ERROR_CONNECTION_REFUSED,
+        ERROR_POLICY_DENIED,
+        ERROR_TIMEOUT,
+        SQL_TIMEOUT_STATES,
+        classify_http_error,
+    )
+
+    assert classify_error(ERROR_TIMEOUT) is OracleOutcome.TIMEOUT
+    assert classify_error(ERROR_POLICY_DENIED) is OracleOutcome.POLICY_DENIED
+    assert classify_error(ERROR_CONNECTION_REFUSED) is OracleOutcome.INFRA_ERROR
+    for state in SQL_TIMEOUT_STATES:
+        assert classify_error(f"sql_timeout:{state}") is OracleOutcome.TIMEOUT
+    assert classify_error("sql_error:42P01") is OracleOutcome.INFRA_ERROR
+    import errno
+
+    import httpx
+
+    group = ExceptionGroup("all attempts failed", [OSError(errno.ECONNREFUSED, "refused")])
+    err = httpx.ConnectError("All connection attempts failed")
+    err.__cause__ = group
+    assert classify_http_error(err) == ERROR_CONNECTION_REFUSED
+    assert classify_http_error(httpx.ReadTimeout("slow")) == ERROR_TIMEOUT
