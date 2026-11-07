@@ -386,3 +386,43 @@ async def test_token_issue_failures_are_typed(tmp_path: Path, h: Any) -> None:
     with pytest.raises(BackendUnavailableError):
         await unreachable.issue_actor_tokens(RUNTIME_ID, decl)
     assert await unreachable.issue_actor_tokens(RUNTIME_ID, AuthDeclaration()) == []
+
+
+# ------------------------------------------------------------------------------------- shared env keys
+@pytest.mark.req("FR-12", "TH-13")
+def test_identical_env_keys_share_one_synthetic_value_per_sandbox(tmp_path: Path, h: Any) -> None:
+    from bugclone_runner.envs import SyntheticEnv, load_or_create_key
+
+    services = [
+        {
+            "name": "db",
+            "role": "target_database",
+            "image": "postgres:17.5-alpine",
+            "internal_port": 5432,
+            "env": {"POSTGRES_DB": "crm", "POSTGRES_USER": "crm"},
+            "env_keys": ["POSTGRES_PASSWORD"],
+            "healthcheck": {"kind": "pg_ready"},
+        },
+        {
+            "name": "api",
+            "role": "backend",
+            "image": "python:3.12.12-slim-bookworm",
+            "internal_port": 8000,
+            "env": {"DB_HOST": "db"},
+            "env_keys": ["POSTGRES_PASSWORD", "DATABASE_URL", "APP_SECRET"],
+            "healthcheck": {"kind": "http_ready", "path": "/healthz"},
+        },
+    ]
+    manifest = h.compile_manifest(h.app_spec(services=services))
+    db, api = manifest.services
+    env = SyntheticEnv(load_or_create_key(tmp_path / "k"))
+    db_env, api_env = env.injected_env(RUNTIME_ID, manifest, db), env.injected_env(RUNTIME_ID, manifest, api)
+    assert db_env["POSTGRES_PASSWORD"] == api_env["POSTGRES_PASSWORD"]
+    assert f":{db_env['POSTGRES_PASSWORD']}@db:5432/crm" in api_env["DATABASE_URL"]
+    assert env.database_endpoint(RUNTIME_ID, manifest, db).password == api_env["POSTGRES_PASSWORD"]
+    other = env.injected_env("another-runtime", manifest, api)
+    assert other["POSTGRES_PASSWORD"] != api_env["POSTGRES_PASSWORD"]  # per runtime, never reused
+    assert api_env["APP_SECRET"] != api_env["POSTGRES_PASSWORD"]
+    supplied = SyntheticEnv(load_or_create_key(tmp_path / "k"), {"POSTGRES_PASSWORD": "bcx-supplied-value"})
+    values = {supplied.injected_env(RUNTIME_ID, manifest, s)["POSTGRES_PASSWORD"] for s in (db, api)}
+    assert values == {"bcx-supplied-value"}
