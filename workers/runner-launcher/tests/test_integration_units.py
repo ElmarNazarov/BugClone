@@ -274,3 +274,115 @@ def test_seed_helpers_classify_without_echoing_messages() -> None:
         "unique_violation"
     )
     assert "alice" not in repr(err)
+
+
+# ------------------------------------------------------------------------------------- synthetic auth
+WAREHOUSE = EXAMPLES / "warehouse-crm"
+TOKENS = {
+    "buyer-01": "wct_buyer01-token-aaaaaaaa",
+    "buyer-02": "wct_buyer02-token-bbbbbbbb",
+    "operator-01": "wct_operator01-token-cccc",
+    "operator-02": "wct_operator02-token-dddd",
+    "test-admin-01": "wct_admin01-token-eeeeeeee",
+}
+
+
+@pytest.mark.req("FR-28", "TH-13")
+def test_auth_declaration_is_read_from_the_app_manifest() -> None:
+    from bugclone_runner.auth import AuthDeclaration
+
+    decl = AuthDeclaration.from_manifest_file(WAREHOUSE / "bugclone.app.yaml")
+    assert decl.issues_tokens and decl.scheme == "bearer" and decl.header == "Authorization"
+    assert decl.service == "api" and decl.argv[:3] == ["python", "-m", "app.issue_tokens"]
+    assert decl.accounts == sorted(TOKENS) and decl.timeout_s == 60
+    assert AuthDeclaration.from_snapshot(WAREHOUSE) == decl
+    assert AuthDeclaration.from_snapshot(EXAMPLES / "demo-api") is not None
+    assert not AuthDeclaration.from_snapshot(EXAMPLES / "demo-api").issues_tokens  # type: ignore[union-attr]
+
+
+@pytest.mark.req("TH-13")
+def test_token_map_validation_never_echoes_tokens() -> None:
+    import json
+
+    from bugclone_domain.errors import ValidationFailedError
+    from bugclone_runner.auth import parse_token_map
+
+    out = ("warming up\n" + json.dumps(TOKENS) + "\n").encode()
+    assert parse_token_map(out, expected=["operator-01"]) == {"operator-01": TOKENS["operator-01"]}
+    for bad in (
+        b"not json",
+        b"[1, 2]",
+        json.dumps({"Bad Account": "wct_xxxxxxxxxxxx"}).encode(),
+        json.dumps({"operator-01": "has space token!!"}).encode(),
+        json.dumps({"operator-01": "short"}).encode(),
+    ):
+        with pytest.raises(ValidationFailedError) as err:
+            parse_token_map(bad)
+        assert "wct_" not in repr(err.value) and "space token" not in repr(err.value.details)
+    with pytest.raises(ValidationFailedError) as missing:
+        parse_token_map(json.dumps({"buyer-01": TOKENS["buyer-01"]}).encode(), expected=["operator-01"])
+    assert missing.value.details == {"accounts": ["operator-01"]}
+
+
+@pytest.mark.req("FR-28", "TH-13")
+async def test_issued_tokens_are_injected_for_actors_and_redacted(tmp_path: Path, h: Any) -> None:
+    import json
+
+    from bugclone_domain.compile import compile_executable_plan
+    from bugclone_domain.models.oracle import OracleSpec
+    from bugclone_runner.auth import AuthDeclaration
+
+    def answer(service: str, argv: list[str], data: bytes) -> tuple[int, bytes, bytes]:
+        if argv == ["timeout", "5", "true"]:
+            return 0, b"", b""
+        assert argv[:4] == ["timeout", "-s", "KILL", "60"] and argv[4:7] == ["python", "-m", "app.issue_tokens"]
+        return 0, json.dumps(TOKENS).encode() + b"\n", b""
+
+    runner = _ready_runner(tmp_path, h, answer)
+    decl = AuthDeclaration.from_manifest_file(WAREHOUSE / "bugclone.app.yaml")
+    accounts = await runner.issue_actor_tokens(RUNTIME_ID, decl)
+    assert accounts == sorted(TOKENS)
+    cred = runner.resolve_actor(RUNTIME_ID, "operator-01")
+    assert cred is not None and cred.headers == {"Authorization": f"Bearer {TOKENS['operator-01']}"}
+    import yaml
+
+    spec = OracleSpec.model_validate(yaml.safe_load((WAREHOUSE / "oracle.yaml").read_text(encoding="utf-8")))
+    _, plan = compile_executable_plan(spec)
+    record = runner._record(RUNTIME_ID)
+    from bugclone_domain.protocols import ExecutionLimits
+
+    ctx = runner._context(
+        record,
+        plan,
+        run_id="r",
+        candidate_hash=None,
+        variables={},
+        timeout_ms=5000,
+        limits=ExecutionLimits(),
+        bodies=None,
+        event_plans=None,
+    )
+    assert ctx.actors["operator-01"].headers["Authorization"].endswith(TOKENS["operator-01"])
+    leaked = f"stdout: Bearer {TOKENS['operator-01']} and {TOKENS['buyer-02']}"
+    redacted = runner._redact(record, leaked)
+    assert "wct_" not in redacted and redacted.count("[REDACTED]") == 2
+    await runner.cleanup(RUNTIME_ID, "test")
+    assert runner.resolve_actor(RUNTIME_ID, "operator-01") is None
+
+
+@pytest.mark.req("TH-13")
+async def test_token_issue_failures_are_typed(tmp_path: Path, h: Any) -> None:
+    from bugclone_domain.errors import BackendUnavailableError, ValidationFailedError
+    from bugclone_runner.auth import AuthDeclaration
+
+    decl = AuthDeclaration(scheme="bearer", service="api", argv=["python", "-m", "app.issue_tokens"], timeout_s=1)
+    refused = _ready_runner(tmp_path / "a", h, lambda s, argv, d: (1 if argv[0] == "timeout" else 2, b"", b"nope"))
+    with pytest.raises(ValidationFailedError) as err:
+        await refused.issue_actor_tokens(RUNTIME_ID, decl)
+    assert err.value.details == {"service": "api", "exit_code": 2}
+    with pytest.raises(ValidationFailedError):
+        await refused.issue_actor_tokens(RUNTIME_ID, decl.model_copy(update={"service": "nope"}))
+    unreachable = _ready_runner(tmp_path / "b", h, lambda *_: (126, b"", b"OCI runtime exec failed"))
+    with pytest.raises(BackendUnavailableError):
+        await unreachable.issue_actor_tokens(RUNTIME_ID, decl)
+    assert await unreachable.issue_actor_tokens(RUNTIME_ID, AuthDeclaration()) == []

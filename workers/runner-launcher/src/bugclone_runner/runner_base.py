@@ -40,7 +40,8 @@ from bugclone_domain.models.oracle import (
     UiObservation,
 )
 from bugclone_domain.protocols import ExecutionLimits, SeedPlan
-from bugclone_runner.context import EventPlanBinding, SandboxContext
+from bugclone_runner.auth import MAX_TOKEN_OUTPUT, AuthDeclaration, TokenVault, parse_token_map
+from bugclone_runner.context import ActorCredential, EventPlanBinding, SandboxContext
 from bugclone_runner.envs import (
     ActorCredentials,
     ActorCredentialSource,
@@ -155,6 +156,7 @@ class SandboxRunnerBase(ABC):
         self.executor_id = executor_id
         self.env = SyntheticEnv(load_or_create_key(sandboxes_root(self.home) / ".launcher.key"), env_values)
         self.actors = ActorCredentials(actor_credentials)
+        self.tokens = TokenVault()
         self.receipt_log_bytes = receipt_log_bytes
         self._locks: dict[str, asyncio.Lock] = {}
         self._timeout_support: dict[tuple[str, str], bool] = {}
@@ -206,12 +208,19 @@ class SandboxRunnerBase(ABC):
 
     def _forget(self, runtime_id: str) -> None:
         self._locks.pop(runtime_id, None)
+        self.tokens.forget(runtime_id)
         self._timeout_support = {k: v for k, v in self._timeout_support.items() if k[0] != runtime_id}
 
     def _redact(self, record: SandboxRecord, text: str) -> str:
+        for value in self.tokens.secret_values(record.runtime_id):
+            text = text.replace(value, "[REDACTED]")
         for value in self.env.all_injected_values(record.runtime_id, record.manifest):
             text = text.replace(value, "[REDACTED]")
         return text
+
+    def resolve_actor(self, runtime_id: str, actor: str) -> ActorCredential | None:
+        """Credentials for ``actor``: tokens minted in this sandbox first, then the static source."""
+        return self.tokens.resolve(runtime_id, actor) or self.actors.resolve(runtime_id, actor)
 
     def _service(self, record: SandboxRecord, name: str) -> ServiceSpec:
         for svc in record.manifest.services:
@@ -365,6 +374,50 @@ class SandboxRunnerBase(ABC):
         if query is None:
             return [row["r"] for row in rows if isinstance(row, dict) and isinstance(row.get("r"), dict)]
         return [row for row in rows if isinstance(row, dict)]
+
+    # ------------------------------------------------------------------ synthetic auth
+    async def issue_actor_tokens(self, runtime_id: str, auth: Any) -> list[str]:
+        """Run the app's trusted token-issue command and keep the tokens in memory for this sandbox.
+
+        ``auth`` is an :class:`~bugclone_runner.auth.AuthDeclaration`, an adapter-SDK
+        ``AppManifest`` or ``AuthSpec``. Call it after every fixture load (a reset drops the app's
+        token table). Returns the account ids that received a token - never the tokens; requests
+        whose ``actor`` names one of them get ``<header>: Bearer <token>``.
+        """
+        declaration = AuthDeclaration.coerce(auth)
+        if not declaration.issues_tokens:
+            self.tokens.forget(runtime_id)
+            return []
+        record = self._record(runtime_id)
+        self._require_ready(record)
+        assert declaration.service is not None
+        self._service(record, declaration.service)
+        argv = list(declaration.argv)
+        timeout_s = declaration.timeout_s
+        async with self._lock(runtime_id):
+            wrapped = await self._supports_timeout(record, declaration.service)
+            if wrapped:
+                argv = ["timeout", "-s", "KILL", str(max(1, int(timeout_s + 0.999))), *argv]
+            result = await self._exec_service(
+                record, declaration.service, argv, timeout_s=timeout_s + 15, max_output=MAX_TOKEN_OUTPUT + 1
+            )
+        killed = wrapped and result.returncode in (124, 137) and result.duration_ms >= timeout_s * 1000 * 0.95
+        if result.timed_out or killed:
+            raise BackendUnavailableError(
+                "token issue command timed out", details={"service": declaration.service, "timeout_s": timeout_s}
+            )
+        if result.returncode in SHELL_EXIT_CODES and not result.stdout:
+            raise BackendUnavailableError(
+                "token issue command could not start", details={"service": declaration.service}
+            )
+        if result.returncode != 0:
+            raise ValidationFailedError(
+                "token issue command failed", details={"service": declaration.service, "exit_code": result.returncode}
+            )
+        if result.stdout_truncated:
+            raise ValidationFailedError("token issue output is too large")
+        tokens = parse_token_map(result.stdout, expected=declaration.accounts)
+        return self.tokens.store(runtime_id, declaration, tokens)
 
     # ------------------------------------------------------------------ seed plans (bugclone_datastores)
     async def load_seed_plan(
@@ -727,7 +780,7 @@ class SandboxRunnerBase(ABC):
         }
         actors = {}
         for actor in sorted({spec.actor for spec in plan.requests.values() if spec.actor}):
-            cred = self.actors.resolve(record.runtime_id, actor)
+            cred = self.resolve_actor(record.runtime_id, actor)
             if cred is not None:
                 actors[actor] = cred
         return SandboxContext(
