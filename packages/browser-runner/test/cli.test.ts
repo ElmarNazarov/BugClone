@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { EXIT_INFRA, EXIT_OK, EXIT_USAGE, EXIT_WRITE_FAILED, main } from "../src/cli.js";
 import type { UiResult } from "../src/contract.js";
+import { ensureHome } from "../src/launcher.js";
 import { fakeLauncher } from "./fakes.js";
 
 let dir: string;
@@ -111,5 +112,16 @@ describe("FR-23 browser-runner CLI always writes ui-result.json", () => {
     writeFileSync(blocker, "x");
     const code = await main(["--out", path.join(blocker, "sub", "ui-result.json")], { launcher: fakeLauncher(), ...io });
     expect(code).toBe(EXIT_WRITE_FAILED);
+  });
+});
+
+describe("FR-23 the image HOME lives on an empty tmpfs", () => {
+  test("ensureHome creates a missing HOME and leaves an existing one alone", async () => {
+    const home = path.join(dir, "tmp", "bugclone");
+    await ensureHome(home);
+    expect(existsSync(home)).toBe(true);
+    await ensureHome(home);
+    await ensureHome(undefined);
+    expect(existsSync(home)).toBe(true);
   });
 });

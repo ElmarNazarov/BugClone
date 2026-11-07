@@ -3,6 +3,7 @@
  * Playwright-matched builds live in PLAYWRIGHT_BROWSERS_PATH=/ms-playwright).
  */
 import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 
 import type { Browser } from "playwright-core";
 
@@ -53,9 +54,19 @@ export function summarizeLaunchError(err: unknown): string {
   return unique.length ? `${head} (${unique.join("; ")})` : head;
 }
 
+/**
+ * The image points HOME into the /tmp tmpfs, which starts empty on every run (read-only root
+ * filesystem). Firefox and WebKit write profile state below HOME, so create it before a launch.
+ */
+export async function ensureHome(home: string | undefined = process.env.HOME): Promise<void> {
+  if (!home || existsSync(home)) return;
+  await mkdir(home, { recursive: true, mode: 0o700 }).catch(() => undefined);
+}
+
 export function createPlaywrightLauncher(): BrowserLauncher {
   return {
     async launch(name: BrowserName, timeoutMs: number): Promise<LaunchedBrowser> {
+      await ensureHome();
       const pw = await loadPlaywright();
       const browser = await pw[name].launch({ ...launchOptionsFor(name), timeout: timeoutMs });
       return { browser, version: browser.version() };

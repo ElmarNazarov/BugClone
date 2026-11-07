@@ -72,6 +72,7 @@ describe("FR-23 UiAction execution", () => {
     const text = result.observations[7]!;
     expect(text.text).toBe("Shipped 18 / Ordered 15");
     expect(text.visible).toBe(true);
+    expect(result.observations[8]).toMatchObject({ action: "expect_visible", visible: true, text: "" });
     expect(result.details[1]).toMatchObject({ value: "5", count: 1, selector_strategy: "testid" });
     expect(result.details[2]!.value).toBe("[masked]");
     expect(result.details[3]!.value).toBe("closed");
@@ -99,6 +100,23 @@ describe("FR-23 UiAction execution", () => {
     expect(result.observations[2]!.screenshot_ref).toBe("ui-actions-a0-s2-chromium.png");
   });
 
+  test("expect_visible also reports the element text for ui_text checks on the same selector", async () => {
+    const launcher = fakeLauncher({ setup: orderPage });
+    const result = await executePlan(
+      plan([item([{ action: "goto", url: "/x" }, { action: "expect_visible", target: { testid: "summary" } }], {}, "observe")]),
+      { launcher },
+    );
+    expect(result.observations[1]).toMatchObject({
+      phase: "observe",
+      action_index: 0,
+      step_index: 1,
+      ok: true,
+      visible: true,
+      text: "Shipped 18 / Ordered 15",
+    });
+    expect(result.details[1]).toMatchObject({ text_truncated: false, selector_strategy: "testid" });
+  });
+
   test("expectation mismatch is evidence: ok=false but the action continues", async () => {
     const launcher = fakeLauncher({ setup: orderPage });
     const result = await executePlan(
@@ -116,8 +134,8 @@ describe("FR-23 UiAction execution", () => {
     const [, text, hidden, missing, click] = result.observations;
     expect(text).toMatchObject({ ok: false, text: "Shipped 18 / Ordered 15" });
     expect(text!.error).toMatch(/^expectation_failed:/);
-    expect(hidden).toMatchObject({ ok: false, visible: false });
-    expect(missing).toMatchObject({ ok: false, visible: false });
+    expect(hidden).toMatchObject({ ok: false, visible: false, text: null });
+    expect(missing).toMatchObject({ ok: false, visible: false, text: null });
     expect(result.details[3]!.count).toBe(0);
     expect(click).toMatchObject({ ok: true });
     expect(result.infra.errors).toEqual([]);
