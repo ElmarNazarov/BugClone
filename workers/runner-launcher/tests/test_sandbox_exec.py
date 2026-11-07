@@ -158,15 +158,16 @@ async def test_target_errors_are_observations_not_crashes(app_url: str) -> None:
     ctx = _ctx(app_url, base_urls={"api": app_url, "dead": f"http://127.0.0.1:{_closed_port()}"})
     receipt = await execute_plan(plan, ctx, sql_backend=FakeSql())
     errors = {o.request: o.error for o in receipt.http}
-    assert errors["refused"] in {"connection_refused", "connect_error"}
-    assert errors["unknown_service"] == "unknown_service"
+    assert errors["refused"] == "connection_refused"
+    assert errors["unknown_service"] == "policy_denied"
     assert errors["missing_var"] == "unresolved_variable:ghost"
     assert errors["no_actor"] == "actor_credentials_missing"
     assert errors["no_body"] == "body_ref_missing"
     assert errors["not_found"] is None
     assert errors["ghost"] == "unknown_request"
     assert next(o for o in receipt.http if o.request == "not_found").status == 404
-    assert "unknown_service:nope" in receipt.infra.errors
+    assert "policy_denied:unknown_service:nope" in receipt.infra.errors
+    assert receipt.infra.policy_denied and receipt.infra.blocked_egress_attempts == 1
     assert "actor_credentials_missing:bob" in receipt.infra.errors
     assert receipt.reached_actions == 7
 
@@ -182,7 +183,9 @@ async def test_sql_errors_report_code_only(app_url: str) -> None:
     )
     receipt = await execute_plan(plan, _ctx(app_url), sql_backend=FakeSql(error="42P01"))
     assert receipt.sql[0].error == "sql_error:42P01"
-    assert receipt.sql[1].error == "unknown_service"
+    assert receipt.sql[1].error == "policy_denied"
+    timeout = await execute_plan(plan, _ctx(app_url), sql_backend=FakeSql(error="57014"))
+    assert timeout.sql[0].error == "sql_timeout:57014"
 
 
 @pytest.mark.req("FR-21")
