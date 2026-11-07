@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -456,3 +459,82 @@ def test_runner_error_codes_classify_as_the_oracle_expects() -> None:
     err.__cause__ = group
     assert classify_http_error(err) == ERROR_CONNECTION_REFUSED
     assert classify_http_error(httpx.ReadTimeout("slow")) == ERROR_TIMEOUT
+
+
+# ------------------------------------------------------------------------------------ browser contract
+@pytest.mark.req("FR-23", "FR-24", "TH-12")
+def test_ui_result_extensions_are_parsed() -> None:
+    from bugclone_runner.receipts import parse_ui_result
+
+    doc = {
+        "observations": [
+            {"phase": "observe", "action_index": 0, "step_index": 0, "action": "expect_visible", "ok": True,
+             "browser": "chromium", "visible": True, "text": "Shipped 18 / Ordered 15"},
+        ],
+        "infra": {"browser_available": True, "errors": [], "timed_out": True, "runner_ok": False,
+                  "blocked_egress_attempts": 2},
+        "screenshots": [],
+        "details": [{"phase": "observe", "action_index": 0, "step_index": 0, "text_truncated": True}, "junk"],
+    }  # fmt: skip
+    ui = parse_ui_result(json.dumps(doc))
+    assert ui.timed_out is True and ui.runner_ok is False and ui.blocked_egress_attempts == 2
+    assert ui.text_truncated is True and len(ui.details) == 1
+    assert ui.observations[0].text == "Shipped 18 / Ordered 15"
+    legacy = parse_ui_result({"observations": [], "infra": {"browser_available": True, "errors": []}})
+    assert legacy.runner_ok is True and legacy.timed_out is False and legacy.blocked_egress_attempts == 0
+    bad = parse_ui_result({"infra": {"browser_available": True, "blocked_egress_attempts": -3, "timed_out": "yes"}})
+    assert bad.blocked_egress_attempts == 0 and bad.timed_out is False
+
+
+@pytest.mark.req("FR-23", "FR-41", "T-24")
+def test_artifact_store_sink_stores_screenshots_as_sanitized_project_artifacts() -> None:
+    from bugclone_domain.enums import DataClassification
+    from bugclone_runner.evidence import artifact_store_sink
+
+    calls: list[tuple[str, bytes, str, DataClassification]] = []
+
+    class Store:
+        async def put_bytes(
+            self, project_id: str, data: bytes, media_type: str, classification: DataClassification
+        ) -> SimpleNamespace:
+            calls.append((project_id, data, media_type, classification))
+            return SimpleNamespace(artifact_id="art-1")
+
+    sink = artifact_store_sink(Store())
+    ref = asyncio.run(sink("prj-1", "ui-observe-a0-s1-chromium.png", b"\x89PNG", "image/png"))
+    assert ref == "artifact:art-1"
+    assert calls == [("prj-1", b"\x89PNG", "image/png", DataClassification.PROJECT_SANITIZED)]
+
+
+@pytest.mark.req("FR-23", "FR-24", "TH-12")
+def test_browser_screenshots_map_to_stored_refs_only_when_verified(tmp_path: Path, h: Any) -> None:
+    import hashlib
+
+    runner = _offline_runner(tmp_path)
+    stored: list[str] = []
+
+    async def sink(project_id: str, name: str, data: bytes, media_type: str) -> str:
+        if name == "boom.png":
+            raise OSError("store down")
+        stored.append(name)
+        return f"artifact:{name}"
+
+    runner.artifact_sink = sink
+    out = tmp_path / "out"
+    (out / "artifacts").mkdir(parents=True)
+    good, boom = b"png-good", b"png-boom"
+    (out / "artifacts" / "good.png").write_bytes(good)
+    (out / "artifacts" / "boom.png").write_bytes(boom)
+    (out / "artifacts" / "bad.png").write_bytes(b"tampered")
+    shots = [
+        {"name": "good.png", "sha256": hashlib.sha256(good).hexdigest(), "path": "/out/artifacts/good.png"},
+        {"name": "boom.png", "sha256": hashlib.sha256(boom).hexdigest(), "path": "/out/artifacts/boom.png"},
+        {"name": "bad.png", "sha256": "0" * 64, "path": "/out/artifacts/bad.png"},
+        {"name": "escape.png", "sha256": "0" * 64, "path": "/out/../../etc/passwd"},
+    ]
+    record = SimpleNamespace(project_id="prj-test", runtime_id=RUNTIME_ID)
+    refs, names, errors = asyncio.run(runner._store_screenshots(record, out, shots))  # type: ignore[arg-type]
+    assert refs == ["artifact:good.png", f"sha256:{hashlib.sha256(boom).hexdigest()}"]
+    assert names == {"good.png": "artifact:good.png", "boom.png": f"sha256:{hashlib.sha256(boom).hexdigest()}"}
+    assert sorted(errors) == ["browser_screenshot_digest_mismatch"] * 2 + ["screenshot_store_failed"]
+    assert stored == ["good.png"]

@@ -571,13 +571,26 @@ def test_hardened_without_runsc_is_denied(tmp_path: Path, runner_image: str, exe
 
 @pytest.mark.req("FR-23", "FR-24", "TH-12")
 def test_ui_items_use_browser_runner_contract(shared: Sandbox, h: Any) -> None:
-    """A stand-in browser image proves the /in/ui-plan.json -> /out/ui-result.json exchange."""
+    """A stand-in browser image proves the hardened /in/ui-plan.json -> /out/ui-result.json exchange.
+
+    The executor runs as uid 10001 on a read-only rootfs with ``--timeout-ms``; actor tokens reach
+    the container but never the saved exchange; verified screenshots go to the artifact sink.
+    """
+    from bugclone_runner.auth import AuthDeclaration
+
     tag = f"bctest/fake-browser:{new_id()[-12:]}"
     built = docker(
         "build", "--network", "none", "--label", f"{LABEL_EXECUTOR_ID}={shared.executor_id}", "--tag", tag,
         str(h.fixtures / "fake-browser"), timeout=600,
     )  # fmt: skip
     assert built.returncode == 0, built.stderr[-2000:]
+    stored: list[tuple[str, str, bytes, str]] = []
+
+    async def sink(project_id: str, name: str, data: bytes, media_type: str) -> str:
+        stored.append((project_id, name, data, media_type))
+        return f"artifact:bctest-{len(stored)}"
+
+    token = "bctest-ui-token-" + "q" * 24
     try:
         plan = ExecutablePlan.model_validate(
             {
@@ -588,6 +601,7 @@ def test_ui_items_use_browser_runner_contract(shared: Sandbox, h: Any) -> None:
                     {
                         "kind": "ui",
                         "service": "api",
+                        "actor": "operator-01",
                         "steps": [{"action": "goto", "url": "/orders/1"}, {"action": "screenshot"}],
                     },
                     {"kind": "ui", "service": "api", "steps": [{"action": "goto", "url": "/healthz"}]},
@@ -595,25 +609,41 @@ def test_ui_items_use_browser_runner_contract(shared: Sandbox, h: Any) -> None:
                 "observe": [{"kind": "http", "request": "h"}],
             }
         )
-        receipt = run(
-            shared.runner(browser_image=tag).execute_plan(
-                shared.runtime_id, plan, run_id="run-ui", candidate_hash=None, limits=LIMITS
-            )
-        )
+        runner = shared.runner(browser_image=tag, artifact_sink=sink)
+        auth = AuthDeclaration(scheme="bearer", header="Authorization", service="api", argv=["true"])
+        runner.tokens.store(shared.runtime_id, auth, {"operator-01": token})
+        receipt = run(runner.execute_plan(shared.runtime_id, plan, run_id="run-ui", candidate_hash=None, limits=LIMITS))
         assert [(o.phase, o.action_index, o.step_index, o.action) for o in receipt.ui] == [
             ("actions", 0, 0, "goto"),
             ("actions", 0, 1, "screenshot"),
             ("actions", 1, 0, "goto"),
         ]
         assert json.loads(receipt.ui[0].text or "{}")["id"] == 1
-        assert receipt.infra.browser_available is True
+        assert receipt.infra.browser_available is True and receipt.infra.runner_ok is True
         assert receipt.http[0].status == 200
-        digest = __import__("hashlib").sha256(b"png-0").hexdigest()
-        assert receipt.evidence_refs == [f"sha256:{digest}"]
+        assert stored == [("prj-test", "shot-0", b"png-0", "image/png")]
+        assert receipt.evidence_refs == ["artifact:bctest-1"]
+        assert receipt.ui[1].screenshot_ref == "artifact:bctest-1"
         assert receipt.infra.errors == ["browser_screenshot_digest_mismatch"]
+        assert receipt.truncated is True  # details[].text_truncated of the second item
         assert receipt.reached_actions == 3 and receipt.total_actions == 3
         artifacts = sandbox_dir(shared.home, shared.runtime_id) / "artifacts"
         assert any(p.name == "shot-0.png" for p in artifacts.rglob("*"))
+        result = json.loads(next(artifacts.rglob("ui-result.json")).read_text(encoding="utf-8"))
+        assert result["probe"] == {
+            "uid": 10001,
+            "gid": 10001,
+            "timeout_ms": result["probe"]["timeout_ms"],
+            "rootfs_writable": False,
+            "in_writable": False,
+            "tmp_writable": True,
+            "actor_headers": {"operator-01": ["Authorization"]},
+        }
+        assert 1_000 <= result["probe"]["timeout_ms"] <= LIMITS.timeout_ms
+        exchange = sandbox_dir(shared.home, shared.runtime_id) / "exchange"
+        saved = [p.read_text(encoding="utf-8") for p in exchange.rglob("ui-plan.json")]
+        assert saved and all(token not in text for text in saved)
+        assert all('"[REDACTED]"' in text for text in saved)
         assert not h.docker_ids("container", "org.bugclone.role=browser")
     finally:
         docker("image", "rm", "--force", tag)
