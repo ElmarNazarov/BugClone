@@ -88,6 +88,10 @@ class SyntheticEnv:
     def injected_env(self, runtime_id: str, manifest: LaunchManifest, service: ServiceSpec) -> dict[str, str]:
         return {name: self.service_value(runtime_id, manifest, service, name) for name in service.env_keys}
 
+    def lookup(self, runtime_id: str, manifest: LaunchManifest, svc: ServiceSpec, name: str) -> str | None:
+        """Value of ``name`` in ``svc``'s environment (literal or injected), ``None`` if not set."""
+        return self._lookup(runtime_id, manifest, svc, name)
+
     def _lookup(self, runtime_id: str, manifest: LaunchManifest, svc: ServiceSpec, name: str) -> str | None:
         if name in svc.env:
             return svc.env[name]
