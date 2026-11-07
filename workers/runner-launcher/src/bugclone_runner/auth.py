@@ -60,7 +60,7 @@ class AuthDeclaration(BaseModel):
     def _from_auth_spec(cls, auth: Any, *, accounts: Iterable[str]) -> AuthDeclaration:
         issue = getattr(auth, "issue_command", None)
         return cls(
-            scheme=str(getattr(auth, "scheme", "none")),  # type: ignore[arg-type]
+            scheme=str(getattr(auth, "scheme", "none")),
             header=str(getattr(auth, "header", "Authorization")),
             service=None if issue is None else str(issue.service),
             argv=[] if issue is None else [str(a) for a in issue.argv],

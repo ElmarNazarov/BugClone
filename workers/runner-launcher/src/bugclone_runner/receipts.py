@@ -194,15 +194,36 @@ class UiResult:
         browser_available: bool,
         errors: list[str],
         screenshots: list[dict[str, str]],
+        *,
+        timed_out: bool = False,
+        runner_ok: bool | None = None,
+        blocked_egress_attempts: int = 0,
+        details: list[dict[str, Any]] | None = None,
     ) -> None:
         self.observations = observations
         self.browser_available = browser_available
         self.errors = errors
         self.screenshots = screenshots
+        self.timed_out = timed_out
+        self.runner_ok = browser_available if runner_ok is None else runner_ok
+        self.blocked_egress_attempts = blocked_egress_attempts
+        self.details = list(details or [])
+
+    @property
+    def text_truncated(self) -> bool:
+        return any(bool(d.get("text_truncated")) for d in self.details)
+
+
+def _int(value: Any) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
 
 def parse_ui_result(data: bytes | str | Mapping[str, Any]) -> UiResult:
-    """Validate the browser-runner output; malformed entries become infra errors, never observations."""
+    """Validate the browser-runner output; malformed entries become infra errors, never observations.
+
+    Reads the guide keys (``observations``, ``infra``, ``screenshots``) and the runner's extensions
+    ``infra.timed_out`` / ``runner_ok`` / ``blocked_egress_attempts`` and ``details[]``.
+    """
     errors: list[str] = []
     if isinstance(data, Mapping):
         doc: Any = data
@@ -219,7 +240,8 @@ def parse_ui_result(data: bytes | str | Mapping[str, Any]) -> UiResult:
             observations.append(UiObservation.model_validate(raw))
         except ValidationError:
             errors.append(f"browser_observation_invalid:{idx}")
-    infra = doc.get("infra") if isinstance(doc.get("infra"), Mapping) else {}
+    raw_infra = doc.get("infra")
+    infra: Mapping[str, Any] = raw_infra if isinstance(raw_infra, Mapping) else {}
     available = bool(infra.get("browser_available", False))
     for err in infra.get("errors") or []:
         errors.append(f"browser:{str(err)[:200]}")
@@ -229,4 +251,15 @@ def parse_ui_result(data: bytes | str | Mapping[str, Any]) -> UiResult:
             shots.append({"name": shot["name"], "sha256": shot["sha256"], "path": shot["path"]})
         else:
             errors.append("browser_screenshot_entry_invalid")
-    return UiResult(observations, available, errors, shots)
+    details = [dict(d) for d in doc.get("details") or [] if isinstance(d, Mapping)]
+    runner_ok = infra.get("runner_ok")
+    return UiResult(
+        observations,
+        available,
+        errors,
+        shots,
+        timed_out=infra.get("timed_out") is True,
+        runner_ok=runner_ok if isinstance(runner_ok, bool) else None,
+        blocked_egress_attempts=_int(infra.get("blocked_egress_attempts")),
+        details=details,
+    )

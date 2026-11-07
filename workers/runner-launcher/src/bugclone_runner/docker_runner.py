@@ -66,11 +66,13 @@ from bugclone_runner.constants import (
     ROLE_BUILD,
     ROLE_EXECUTOR,
     ROLE_PROBE,
+    UI_PLAN_PATH,
     UI_RESULT_PATH,
 )
 from bugclone_runner.context import SandboxContext
 from bugclone_runner.docker_cli import DockerCLI
 from bugclone_runner.envs import ActorCredentialSource, EnvValueSource, is_postgres
+from bugclone_runner.evidence import ArtifactSink
 from bugclone_runner.naming import built_image_tag, from_epoch_seconds, network_name, project_name
 from bugclone_runner.policy import validate_launch_manifest
 from bugclone_runner.proc import ProcResult
@@ -95,6 +97,13 @@ _RUNNING_STATES = {"running"}
 _DEAD_STATES = {"exited", "dead", "removing"}
 _PRESERVED_ON_CLEANUP = {"logs", TOMBSTONE_FILE}
 TOMBSTONE_RETENTION = timedelta(days=7)
+# browser-runner CLI contract (packages/browser-runner/src/cli.ts)
+BROWSER_EXIT_OK = 0
+BROWSER_EXIT_INFRA = 2
+BROWSER_RESULT_EXIT_CODES = (BROWSER_EXIT_OK, BROWSER_EXIT_INFRA)
+BROWSER_MIN_TIMEOUT_MS = 1_000
+BROWSER_MAX_TIMEOUT_MS = 3_600_000
+SCREENSHOT_MEDIA_TYPE = "image/png"
 
 
 class DockerRunner(SandboxRunnerBase):
@@ -121,6 +130,7 @@ class DockerRunner(SandboxRunnerBase):
         browser_shm_mib: int = 512,
         max_artifact_bytes: int = 64 * 1024 * 1024,
         receipt_log_bytes: int = 16 * 1024,
+        artifact_sink: ArtifactSink | None = None,
     ) -> None:
         super().__init__(
             home=home,
@@ -140,6 +150,7 @@ class DockerRunner(SandboxRunnerBase):
         self.browser_memory_mib = browser_memory_mib
         self.browser_shm_mib = browser_shm_mib
         self.max_artifact_bytes = max_artifact_bytes
+        self.artifact_sink = artifact_sink
 
     # =========================================================================== preflight
     async def preflight(self) -> list[CapabilityReport]:
@@ -793,10 +804,30 @@ class DockerRunner(SandboxRunnerBase):
         finally:
             await self.docker.run(["rm", "--force", "--volumes", name], timeout_s=60)
 
+    def _ui_actors(self, record: SandboxRecord, segment: Segment) -> tuple[dict[str, Any], list[str]]:
+        """Browser ``actors`` map (synthetic credentials as extra HTTP headers) for the segment."""
+        actors: dict[str, Any] = {}
+        missing: list[str] = []
+        for item in segment.items:
+            actor = getattr(item.action, "actor", None)
+            if not actor or actor in actors:
+                continue
+            cred = self.resolve_actor(record.runtime_id, actor)
+            if cred is None:
+                missing.append(f"actor_credentials_missing:{actor}")
+                continue
+            actors[actor] = {"extra_http_headers": dict(cred.headers), "http_credentials": None}
+        return actors, sorted(set(missing))
+
     async def _ui_segment(
         self, record: SandboxRecord, segment: Segment, remaining_s: float, run_id: str, candidate_hash: str | None
     ) -> ExecutionReceipt:
-        """Delegate UI items to the browser-runner container (guide §6 I/O contract)."""
+        """Delegate UI items to the browser-runner container (guide §6 I/O contract).
+
+        The container runs as uid 10001 on a read-only root filesystem with a private ``/tmp``
+        tmpfs, gets ``--timeout-ms`` for its own deadline and exits ``0`` (clean) or ``2`` (result
+        written with infrastructure errors); any other exit is an infrastructure failure.
+        """
         started = utcnow()
 
         def unavailable(error: str, *, timed_out: bool = False) -> ExecutionReceipt:
@@ -814,13 +845,27 @@ class DockerRunner(SandboxRunnerBase):
             return unavailable("browser_image_missing")
         name = self._container_name(record, "browser")
         doc = ui_plan_document(segment, self.http_base_urls(record))
-        self._save_exchange(record, "ui-plan.json", json.dumps(doc, indent=2).encode("utf-8"))
+        actors, missing_actors = self._ui_actors(record, segment)
+        if actors:
+            doc["actors"] = actors
+        redacted = {
+            **doc,
+            "actors": {
+                actor: {"extra_http_headers": dict.fromkeys(entry["extra_http_headers"], "[REDACTED]")}
+                for actor, entry in actors.items()
+            },
+        }
+        self._save_exchange(record, "ui-plan.json", json.dumps(redacted, indent=2).encode("utf-8"))
+        timeout_ms = min(max(int(remaining_s * 1000), BROWSER_MIN_TIMEOUT_MS), BROWSER_MAX_TIMEOUT_MS)
         create = [
             "create",
             "--name",
             name,
             *self._executor_hardening(record),
             *self._label_args(record, ROLE_BROWSER),
+            "--user",
+            f"{EXECUTOR_UID}:{EXECUTOR_UID}",
+            "--read-only",
             "--tmpfs",
             f"{CONTAINER_TMP}:rw,nosuid,size=512m",
             "--shm-size",
@@ -838,12 +883,19 @@ class DockerRunner(SandboxRunnerBase):
             "--stop-timeout",
             "5",
             self.browser_image,
+            "--plan",
+            UI_PLAN_PATH,
+            "--out",
+            UI_RESULT_PATH,
+            "--timeout-ms",
+            str(timeout_ms),
         ]
         try:
             created = await self.docker.run(create, timeout_s=120)
             if not created.ok:
                 return unavailable("browser_create_failed")
-            payload = build_tar({"ui-plan.json": json.dumps(doc).encode("utf-8")}, mode=0o644)
+            # Root-owned 0644 files: readable by the runner, never writable by it.
+            payload = build_tar({"ui-plan.json": json.dumps(doc).encode("utf-8")}, uid=0, gid=0, mode=0o644)
             copied = await self.docker.run(["cp", "-", f"{name}:{IN_DIR}"], input_bytes=payload, timeout_s=120)
             if not copied.ok:
                 return unavailable("browser_input_copy_failed")
@@ -851,11 +903,13 @@ class DockerRunner(SandboxRunnerBase):
             if run.timed_out:
                 await self.docker.run(["kill", name], timeout_s=30)
                 return unavailable("browser_timeout", timed_out=True)
+            exit_code = run.returncode
+            exit_errors = [] if exit_code in BROWSER_RESULT_EXIT_CODES else [f"browser_exit:{exit_code}"]
             fetched = await self.docker.run(
                 ["cp", f"{name}:{OUT_DIR}", "-"], timeout_s=300, max_output=self.max_artifact_bytes + 1024 * 1024
             )
             if not fetched.ok:
-                return unavailable("browser_output_missing")
+                return unavailable(exit_errors[0] if exit_errors else "browser_output_missing")
             if fetched.stdout_truncated:
                 return unavailable("browser_output_too_large")
             dest = sandbox_dir(self.home, record.runtime_id) / "artifacts" / name
@@ -865,9 +919,16 @@ class DockerRunner(SandboxRunnerBase):
                 return unavailable("browser_output_invalid")
             result_file = dest / Path(UI_RESULT_PATH).name
             if not result_file.is_file():
-                return unavailable("browser_result_missing")
+                return unavailable(exit_errors[0] if exit_errors else "browser_result_missing")
             ui = parse_ui_result(result_file.read_bytes())
-            refs, errors = self._verify_screenshots(dest, ui.screenshots)
+            if exit_code == BROWSER_EXIT_INFRA and not ui.errors:
+                exit_errors.append(f"browser_exit:{exit_code}")
+            refs, names, shot_errors = await self._store_screenshots(record, dest, ui.screenshots)
+            observations = []
+            for obs in ui.observations:
+                if obs.screenshot_ref is not None:
+                    obs = obs.model_copy(update={"screenshot_ref": names.get(obs.screenshot_ref)})
+                observations.append(obs)
             return ExecutionReceipt(
                 receipt_id=new_id(),
                 run_id=run_id,
@@ -877,12 +938,15 @@ class DockerRunner(SandboxRunnerBase):
                 finished_at=utcnow(),
                 infra=InfraStatus(
                     browser_available=ui.browser_available,
-                    runner_ok=ui.browser_available,
-                    errors=[*ui.errors, *errors],
+                    runner_ok=ui.browser_available and ui.runner_ok and not exit_errors,
+                    timed_out=ui.timed_out,
+                    blocked_egress_attempts=ui.blocked_egress_attempts,
+                    errors=[*missing_actors, *exit_errors, *ui.errors, *shot_errors],
                 ),
-                ui=ui.observations,
-                reached_actions=len({(o.phase, o.action_index) for o in ui.observations}),
+                ui=observations,
+                reached_actions=len({(o.phase, o.action_index) for o in observations}),
                 total_actions=len(segment.items),
+                truncated=ui.text_truncated,
                 evidence_refs=refs,
             )
         finally:
@@ -891,7 +955,14 @@ class DockerRunner(SandboxRunnerBase):
     @staticmethod
     def _verify_screenshots(dest: Path, shots: list[dict[str, str]]) -> tuple[list[str], list[str]]:
         """Only screenshots whose bytes match their declared sha256 become evidence refs."""
-        refs: list[str] = []
+        verified, errors = DockerRunner._verified_screenshots(dest, shots)
+        return [f"sha256:{digest}" for _, digest, _ in verified], errors
+
+    @staticmethod
+    def _verified_screenshots(
+        dest: Path, shots: list[dict[str, str]]
+    ) -> tuple[list[tuple[str, str, bytes]], list[str]]:
+        verified: list[tuple[str, str, bytes]] = []
         errors: list[str] = []
         root = dest.resolve()
         for shot in shots:
@@ -903,10 +974,32 @@ class DockerRunner(SandboxRunnerBase):
                 data = local.read_bytes()
             digest = hashlib.sha256(data).hexdigest() if data else ""
             if digest and digest == shot["sha256"].removeprefix("sha256:"):
-                refs.append(f"sha256:{digest}")
+                verified.append((shot["name"], digest, data))
             else:
                 errors.append("browser_screenshot_digest_mismatch")
-        return refs, errors
+        return verified, errors
+
+    async def _store_screenshots(
+        self, record: SandboxRecord, dest: Path, shots: list[dict[str, str]]
+    ) -> tuple[list[str], dict[str, str], list[str]]:
+        """Verified screenshots -> stored references (artifact sink, else ``sha256:<digest>``).
+
+        Returns the evidence refs, the runner-local name -> ref map for ``screenshot_ref`` and
+        errors. Unverified names map to nothing, so no observation points at unchecked bytes.
+        """
+        verified, errors = self._verified_screenshots(dest, shots)
+        refs: list[str] = []
+        names: dict[str, str] = {}
+        for name, digest, data in verified:
+            ref = f"sha256:{digest}"
+            if self.artifact_sink is not None:
+                try:
+                    ref = await self.artifact_sink(record.project_id, name, data, SCREENSHOT_MEDIA_TYPE)
+                except Exception:
+                    errors.append("screenshot_store_failed")
+            refs.append(ref)
+            names[name] = ref
+        return list(dict.fromkeys(refs)), names, errors
 
     # =========================================================================== logs
     async def collect_logs(self, runtime_id: str, *, max_bytes: int = 65536) -> dict[str, str]:
