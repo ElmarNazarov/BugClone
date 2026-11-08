@@ -169,7 +169,10 @@ uv run pytest workers/runner-launcher -m "not docker" # unit tests only
   - health checks
   - database reset, load and introspection
   - plan execution covering HTTP, SQL, commands (including timeout) and UI, with a merged receipt
-  - the browser I/O contract, via a stand-in image
+  - the hardened browser I/O contract (uid 10001, read-only rootfs, `--timeout-ms`, redacted actor
+    headers, artifact sink), via a stand-in image
+  - MySQL 8 and MongoDB seed plans in real `mysql:8.4` / `mongo:7.0` containers
+    (`tests/test_docker_seeding.py`)
   - two-sandbox isolation (FR-12)
   - cleanup leaves nothing behind (NFR-13)
   - the reaper
