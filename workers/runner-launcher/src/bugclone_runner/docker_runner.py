@@ -366,7 +366,7 @@ class DockerRunner(SandboxRunnerBase):
             runtime_id = new_id()
             existing = await self.docker.run(["network", "inspect", network_name(runtime_id)], timeout_s=30)
             if not existing.ok and not sandbox_dir(self.home, runtime_id).exists():
-                return runtime_id
+                return str(runtime_id)
         raise BackendUnavailableError("could not allocate a unique sandbox name")
 
     def _label_args(self, record: SandboxRecord, role: str) -> list[str]:
@@ -544,7 +544,8 @@ class DockerRunner(SandboxRunnerBase):
             watcher = asyncio.create_task(self._watch_exits(record))
             all_checks = asyncio.gather(*checks, return_exceptions=True)
             try:
-                done, _ = await asyncio.wait({watcher, all_checks}, return_when=asyncio.FIRST_COMPLETED)
+                waiters: set[asyncio.Future[Any]] = {watcher, all_checks}
+                done, _ = await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
                 if watcher in done and not all_checks.done():
                     for name in watcher.result():
                         results.setdefault(name, {}).update(healthy=False, error="service_exited")

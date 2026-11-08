@@ -71,7 +71,7 @@ class SyntheticEnv:
     def service_value(self, runtime_id: str, manifest: LaunchManifest, service: ServiceSpec, name: str) -> str:
         """Value of literal env or injected key ``name`` for ``service``."""
         if name in service.env:
-            return service.env[name]
+            return str(service.env[name])
         supplied = self._supplied(service.name, name)
         if supplied is not None:
             return _check_value(supplied)
@@ -94,7 +94,7 @@ class SyntheticEnv:
 
     def _lookup(self, runtime_id: str, manifest: LaunchManifest, svc: ServiceSpec, name: str) -> str | None:
         if name in svc.env:
-            return svc.env[name]
+            return str(svc.env[name])
         if name in svc.env_keys:
             return self.service_value(runtime_id, manifest, svc, name)
         return None
