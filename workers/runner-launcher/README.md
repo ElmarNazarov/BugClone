@@ -6,7 +6,10 @@ implements `bugclone_domain.protocols.Runner` (implementation guide §6, `bugclo
 
 It depends only on `bugclone-domain` plus `pydantic`, `httpx` and `pyyaml`. `psycopg[binary]` is
 an optional `sandbox` extra installed only in the runner image. The host never imports it:
-Windows Application Control blocks its native wheel there.
+Windows Application Control blocks its native wheel there. The optional `host` extra
+(`bugclone-datastores`, `bugclone-adapter-sdk`) adds seed-plan rendering and `bugclone.app.yaml`
+auth declarations on the launcher host; both are imported lazily and their absence is a typed
+`UnsupportedError` / `ValidationFailedError` with remediation.
 
 ## Public API
 
@@ -16,7 +19,10 @@ Windows Application Control blocks its native wheel there.
 | `analyze_compose(compose, *, compose_dir=".", limits=None) -> ComposePolicyReport` | Decision, warnings (missing limits auto-filled, floating tags, fixed container names) and the normalized document |
 | `compile_launch_manifest(app, *, project_id, run_id, policy, granted, now=None) -> (LaunchManifest, PolicyDecision)` | Limits from `ProjectPolicy`, isolated network, ownership labels, `expires_at`, build egress only with `ENABLE_DEPENDENCY_EGRESS` |
 | `validate_launch_manifest(manifest) -> PolicyDecision` | Re-check before provisioning (manifests may be stored and reloaded) |
-| `DockerRunner(*, home, executor_id="local-docker", runner_image=..., browser_image=..., ...)` | Local Docker Compose v2 sandboxes |
+| `DockerRunner(*, home, executor_id="local-docker", runner_image=..., browser_image=..., artifact_sink=None, ...)` | Local Docker Compose v2 sandboxes; `artifact_sink` stores verified browser screenshots |
+| `artifact_store_sink(store, *, classification=PROJECT_SANITIZED) -> ArtifactSink` (`bugclone_runner.evidence`) | Adapts a `bugclone_artifacts` store (`put_bytes`) to the sink; refs are `artifact:<artifact_id>` |
+| `AuthDeclaration` / `TokenVault` / `parse_token_map` (`bugclone_runner.auth`) | App auth declaration (from `bugclone.app.yaml`), in-memory per-sandbox token store, validated issue-command output |
+| `LABEL_MANAGED` (`io.bugclone.managed`) (`bugclone_runner.constants`) | Set to `true` on every Docker resource next to the `org.bugclone.*` labels |
 | `KubernetesRunner(*, home, executor_id="kubernetes", kubectl=None, context=None, runtime_class=None, ...)` | Cluster profile: namespace per sandbox |
 | `python -m bugclone_runner.sandbox_exec --plan --context --out` | In-sandbox executor (runner image entrypoint) |
 | `python -m bugclone_runner.probe --spec <json>` | HTTP/TCP health probe run from inside the sandbox network |
@@ -29,7 +35,12 @@ Runner methods (both backends) follow the guide:
 - `preflight`
 - `provision(manifest, lease, *, snapshot_dir=None)`
 - `reset_database`
-- `load_fixture_sql`
+- `load_fixture_sql` (detects seed scripts with their own `BEGIN`/`COMMIT`)
+- `load_seed_plan(runtime_id, plan, *, fixture, schema_sql=None, dataset_schema=None, database=None, reset=None, timeout_s=600)`:
+  loads an app adapter `SeedPlan` (PostgreSQL, MySQL 8, MongoDB) through `bugclone_datastores`
+- `issue_actor_tokens(runtime_id, auth) -> list[str]`: runs the app's token-issue command and keeps
+  the tokens in memory (returns account ids only)
+- `resolve_actor(runtime_id, actor)`: minted token first, then the static `actor_credentials`
 - `introspect_postgres`
 - `execute`
 - `execute_plan`
@@ -54,7 +65,8 @@ Configuration: `BUGCLONE_HOME` (default `~/.bugclone`), `BUGCLONE_RUNNER_IMAGE` 
   - Volumes are named, sandbox-scoped, and removed with `down -v`.
 - Every container, network, volume and built image carries the labels `org.bugclone.runtime_id`,
   `run_id`, `project_id`, `expires_at` (epoch seconds), `executor_id`, `manifest_id`, `profile`,
-  `role` and `service`.
+  `role` and `service`, plus `io.bugclone.managed=true`. Manifests and compose files may not set
+  either prefix themselves (`label_reserved`).
 - Target services:
   - `cpus`/`mem_limit`/`memswap_limit`/`pids_limit` come from an even split of the manifest budget.
   - `no-new-privileges:true`, `cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SETFCAP]`, `restart: "no"`,
@@ -73,9 +85,17 @@ Configuration: `BUGCLONE_HOME` (default `~/.bugclone`), `BUGCLONE_RUNNER_IMAGE` 
     *created, not yet started* container's anonymous `/in` volume.
   - Output: the receipt is copied back out of `/out`. Nothing is bind-mounted.
   - UI items go to the browser-runner container under the same file contract:
-    - in: `/in/ui-plan.json`
-    - out: `/out/ui-result.json` plus `/out/artifacts`
-    - A screenshot becomes an evidence ref only if its bytes match the declared sha256.
+    - argv: `--plan /in/ui-plan.json --out /out/ui-result.json --timeout-ms <remaining run time>`
+    - uid 10001, read-only root FS, private `/tmp` tmpfs (HOME), 512 MiB `/dev/shm`
+    - in: `/in/ui-plan.json` (root-owned, read-only for the runner), with an `actors` map of
+      synthetic extra HTTP headers; the copy saved in the sandbox exchange directory is redacted
+    - out: `/out/ui-result.json` plus `/out/artifacts`; exit `0` or `2` (result written), any other
+      exit is `browser_exit:<code>`
+    - A screenshot becomes an evidence ref only if its bytes match the declared sha256. With an
+      `artifact_sink` the bytes are stored and the returned ref replaces the runner-local
+      `screenshot_ref`; without one the ref is `sha256:<digest>`.
+    - `infra.timed_out` / `runner_ok` / `blocked_egress_attempts` and `details[].text_truncated`
+      are carried into the receipt.
   - `ApprovedCommand` actions run with `docker compose exec -T` in the named service. They are
     wrapped in `timeout -s KILL` when the image provides it.
   - Segments run in plan order: consecutive actions of the same executor kind form one segment, and
@@ -84,8 +104,24 @@ Configuration: `BUGCLONE_HOME` (default `~/.bugclone`), `BUGCLONE_RUNNER_IMAGE` 
 - Database access goes through `docker compose exec -T db psql -X -f - --single-transaction` with
   `ON_ERROR_STOP`, and the SQL is sent on stdin.
   - Fixture loads run in one transaction with `SET CONSTRAINTS ALL DEFERRED` and report exact
-    per-table row counts.
+    per-table row counts. A script that manages its own transaction (`BEGIN ... setval ...
+    COMMIT`, as the demos' `seed.sql` and the datastore-rendered fixtures) runs unwrapped and the
+    rows are counted in a separate read-only session.
   - Errors are reported as SQLSTATE and line only (`VERBOSITY sqlstate`), never values.
+- Seed plans (`load_seed_plan`):
+  - PostgreSQL: reset with the approved `schema_sql`, then `sql` plans run as-is and
+    `fixture_json` plans are rendered by `PostgresAdapter.render_fixture` (FK-ordered inserts,
+    deferred cyclic groups, identity/sequence advancement) against the given dataset schema or the
+    one introspected with `PostgresAdapter.introspection_query()`.
+  - MySQL 8: `MySQLAdapter.reset_sql(schema)` then the rendered or given SQL through the `mysql`
+    client in the service; the password comes from the container env (`MYSQL_PWD`).
+  - MongoDB: always reset first (`reset_script`), then the rendered `mongosh` script; credentials
+    from the container env.
+- Synthetic auth: `issue_actor_tokens` runs the manifest's `auth.issue_command` in its service
+  (for warehouse-crm `python -m app.issue_tokens <accounts>`, `APP_TEST_MODE=1` is in the service
+  env). The `{account: token}` output is validated, kept only in memory per sandbox, injected as
+  `<header>: Bearer <token>` for `HttpRequestSpec.actor` / `UiAction.actor` and redacted from logs
+  and receipts. Re-issue after every load: a reset drops the app's token table.
 - Cleanup, on every terminal path including failed provisioning:
   1. Remove the executor containers by label.
   2. Run `compose down --volumes --remove-orphans`.
@@ -116,8 +152,16 @@ uv run pytest workers/runner-launcher                 # everything (Docker tests
 uv run pytest workers/runner-launcher -m "not docker" # unit tests only
 ```
 
-- Docker tests are marked `docker` and `integration`. Each test uses a unique `bctest-` executor id
-  and force-removes everything carrying that label.
+- Docker tests are marked `docker` and `integration` (the demo tests also `slow`). Each test uses
+  a unique `bctest-` executor id and force-removes everything carrying that label.
+- `tests/test_demo_integration.py` runs all four demos of `examples/` end to end: provision from
+  `bugclone.app.yaml` through `bugclone_adapters_apps` and `compile_launch_manifest`, load the
+  reference fixture through the adapter's `SeedPlan` (datastore-rendered `fixture.json` with and
+  without a dataset schema, and `seed.sql`), mint warehouse-crm tokens, execute the compiled
+  oracle plans (HTTP, SQL, commands, and the demo-order-system UI oracle in the real
+  browser-runner image) and judge them with `DefaultOracleEvaluator`: `MATCHED_FAILURE` on the
+  bugged tree, `PASS` on a patched copy. A role-guard plan checks buyer/operator/anonymous access.
+  Cleanup is verified by runtime, compose-project and executor labels.
 - They cover:
   - provisioning `postgres:16.16-alpine` plus a stdlib HTTP service built from
     `tests/fixtures/app` (build context sanitization asserted in its Dockerfile, T-31)
@@ -188,8 +232,11 @@ uv run pytest workers/runner-launcher -m "not docker" # unit tests only
 16. HTTP/TCP health checks run inside the sandbox network from a short-lived runner-image probe
     container. Engine-specific checks (`pg_isready` over TCP, `redis-cli`, `mysqladmin`, `mongosh`,
     custom argv) run via `compose exec`. Service exits are detected while waiting.
-17. The browser container is not read-only, because Chromium needs a writable profile. It still
-    runs with `--cap-drop ALL`, `no-new-privileges`, limits and a 512 MiB `/dev/shm`.
+17. The browser container runs like the other executors: uid 10001 (both images use the same
+    user), read-only root FS, `--cap-drop ALL`, `no-new-privileges`, limits, a 512 MiB `/dev/shm`
+    and a private `nosuid` tmpfs at `/tmp`, where the image puts HOME and the Chromium policy
+    directory. The tmpfs is not `noexec` because browsers map executable memory from their
+    profile directory. The run deadline is passed as `--timeout-ms` (clamped to 1 s .. 1 h).
 18. The reaper scope is restricted to the runner's own `executor_id`, so foreign sandboxes and
     unlabelled resources are never touched.
 19. The cluster profile:
@@ -197,6 +244,19 @@ uv run pytest workers/runner-launcher -m "not docker" # unit tests only
     - delivers plan and context through a per-execution Secret mounted at `/in`
     - reads the receipt from Job logs (`--out -`, marker-delimited)
     - reports UI items as unavailable, because Job file outputs cannot be retrieved
+20. Error codes follow `bugclone_oracle.classify_error`: a request or SQL observation naming a
+    service outside the sandbox is never attempted and reports `policy_denied` (with
+    `infra.policy_denied` and `blocked_egress_attempts`); statement/lock timeouts (SQLSTATE
+    57014, 55P03, 25P03, 25P04) report `sql_timeout:<state>`; refused connections, including those
+    behind anyio exception groups, report `connection_refused`.
+21. Minted tokens take precedence over the static `actor_credentials` provider for the same actor,
+    and `cleanup` forgets them. They never leave the launcher process except as the request
+    header (HTTP executor context, browser plan).
+22. PostgreSQL seed plans reset with the runner's own `reset_database` (drops every user schema)
+    rather than `PostgresAdapter.reset_sql`, so extensions and extra schemas from an earlier load
+    cannot survive.
+23. MySQL/Mongo client commands read credentials from the service's environment through a
+    constant `sh -c` script (argv list, no host shell); passwords never appear in argv or logs.
 
 ## Contract gaps
 
@@ -213,6 +273,17 @@ uv run pytest workers/runner-launcher -m "not docker" # unit tests only
 - `EventPlan` has no transport binding. `EventPlanBinding` / `HttpEventTransport` are local models.
 - The load-result shape of `load_fixture_sql` is a plain dict (see Decision 11); there is no domain
   model.
+- `AppSpec` has no auth field. The token-issue declaration is read from `bugclone.app.yaml` with
+  the adapter SDK's `AppManifest.auth` into the local `AuthDeclaration`
+  (`issue_actor_tokens(runtime_id, manifest_or_declaration)`).
+- `SeedPlan` names its fixture only by artifact id (`statements_ref`) and its schema by path
+  (`schema_sql:<path>`); there is no resolver contract, so `load_seed_plan` takes the content
+  (`fixture`, `schema_sql`, `dataset_schema`) from the caller.
+- `UiObservation.screenshot_ref` has no defined namespace: the launcher writes the stored ref
+  (`artifact:<id>` with an artifact sink, else `sha256:<digest>`). `ExecutionReceipt` has no field
+  for per-step `details[]`; only `text_truncated` is reflected (`truncated`).
+- The UI plan has no domain field for actor credentials; the browser runner's local `actors` map
+  is used.
 
 ## Known limitations
 
@@ -231,8 +302,12 @@ uv run pytest workers/runner-launcher -m "not docker" # unit tests only
   - NetworkPolicy isolation depends on the cluster CNI (reported as `experimental`).
   - The live test was skipped here: no cluster was reachable.
   - The cluster profile does not support UI items.
-- The `bugclone/browser-runner:dev` image is owned by another package. Without it, UI items yield
-  `browser_image_missing` observations and infra errors. The contract is tested with a stand-in
-  image.
+- Without the `bugclone/browser-runner:dev` image, UI items yield `browser_image_missing`
+  observations and infra errors. The demo tests build it from the current sources; the file
+  contract is also tested with a stand-in image.
+- The demo tests need dependency egress for the demo image builds (`pip`/`npm` with hash-locked
+  requirements) and take several minutes; they are marked `slow`.
+- Approved artifacts are not uploaded by the runner itself: without an `artifact_sink` the
+  screenshots stay in the sandbox directory until cleanup and the receipt carries content digests.
 - `timeout -s KILL` is used only when the service image provides `timeout`. Otherwise a timed-out
   `compose exec` client is killed, and the receipt notes `command_may_still_run:<id>`.
