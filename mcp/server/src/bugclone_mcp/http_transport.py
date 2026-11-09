@@ -56,7 +56,7 @@ class BugCloneUser(AuthenticatedUser):
 
     def __init__(self, access_token: AccessToken, identity: Identity) -> None:
         super().__init__(access_token)
-        self.identity = identity
+        self.principal = identity
 
 
 def http_caller(server: Server[Any, Any]) -> Caller:
@@ -69,8 +69,8 @@ def http_caller(server: Server[Any, Any]) -> Caller:
     return Caller(
         token=user.access_token.token,
         transport="streamable-http",
-        principal_id=user.identity.id,
-        scopes=frozenset(user.identity.token_scopes),
+        principal_id=user.principal.id,
+        scopes=frozenset(user.principal.token_scopes),
     )
 
 
