@@ -9,6 +9,7 @@ Every request targets a sandbox service by name; redirects are never followed (T
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import re
 import socket
@@ -83,21 +84,42 @@ def substitute_value(value: Any, variables: Mapping[str, Any]) -> Any:
     return value
 
 
+# Error codes shared with ``bugclone_oracle.evaluator.classify_error``: a code containing "timeout"
+# is TIMEOUT, one containing "policy" is POLICY_DENIED, everything else INFRA_ERROR.
+ERROR_TIMEOUT = "timeout"
+ERROR_CONNECTION_REFUSED = "connection_refused"
+ERROR_POLICY_DENIED = "policy_denied"
+# SQLSTATEs of a statement/lock/idle timeout: reported as ``sql_timeout:<state>`` (TIMEOUT).
+SQL_TIMEOUT_STATES = frozenset({"57014", "55P03", "25P03", "25P04"})
+
+
+def _refused(exc: BaseException) -> bool:
+    if isinstance(exc, ConnectionRefusedError):
+        return True
+    if isinstance(exc, OSError) and exc.errno in (errno.ECONNREFUSED, getattr(errno, "WSAECONNREFUSED", -1)):
+        return True
+    if isinstance(exc, BaseExceptionGroup):
+        return bool(exc.exceptions) and all(_refused(e) for e in exc.exceptions)
+    return False
+
+
 def classify_http_error(exc: BaseException) -> str:
     if isinstance(exc, httpx.TimeoutException):
-        return "timeout"
+        return ERROR_TIMEOUT
     cause: BaseException | None = exc
-    while cause is not None:
+    seen: set[int] = set()
+    while cause is not None and id(cause) not in seen:
+        seen.add(id(cause))
         if isinstance(cause, socket.gaierror):
             return "dns"
-        if isinstance(cause, ConnectionRefusedError):
-            return "connection_refused"
+        if _refused(cause):
+            return ERROR_CONNECTION_REFUSED
         cause = cause.__cause__ or cause.__context__
     text = str(exc).lower()
     if "name or service not known" in text or "temporary failure in name resolution" in text or "getaddrinfo" in text:
         return "dns"
     if isinstance(exc, httpx.ConnectError):
-        return "connection_refused" if "refused" in text else "connect_error"
+        return ERROR_CONNECTION_REFUSED if "refused" in text else "connect_error"
     if isinstance(exc, httpx.RemoteProtocolError):
         return "protocol_error"
     return "http_error"
@@ -201,6 +223,12 @@ class PlanExecutor:
         if action.save_as and obs.error is None:
             self.variables[action.save_as] = obs.json_body if obs.json_body is not None else obs.text_excerpt
 
+    def _deny(self, error: str) -> None:
+        """A plan step that targets something outside the sandbox: denied by policy, never attempted."""
+        self.infra.policy_denied = True
+        self.infra.blocked_egress_attempts += 1
+        self.infra.errors.append(f"{ERROR_POLICY_DENIED}:{error}")
+
     def _actor_headers(self, actor: str | None) -> dict[str, str] | None:
         if actor is None:
             return {}
@@ -222,14 +250,15 @@ class PlanExecutor:
                 error=f"unresolved_variable:{exc.name}",
             )
         if base is None:
-            self.infra.errors.append(f"unknown_service:{spec.service}")
+            # Not a sandbox service: the request would leave the sandbox, so it is never sent.
+            self._deny(f"unknown_service:{spec.service}")
             return HttpObservation(
                 phase=phase,
                 request=name,
                 method=spec.method,
                 path=path,
                 operation_id=spec.operation_id,
-                error="unknown_service",
+                error=ERROR_POLICY_DENIED,
             )
         actor_headers = self._actor_headers(spec.actor)
         if actor_headers is None:
@@ -351,8 +380,8 @@ class PlanExecutor:
             return
         endpoint = self.ctx.databases.get(spec.service)
         if endpoint is None:
-            self.infra.errors.append(f"unknown_database_service:{spec.service}")
-            self.sql.append(SqlObservationResult(phase=phase, name=action.observation, error="unknown_service"))
+            self._deny(f"unknown_database_service:{spec.service}")
+            self.sql.append(SqlObservationResult(phase=phase, name=action.observation, error=ERROR_POLICY_DENIED))
             return
         params = {k: substitute_value(v, self.variables) for k, v in spec.params.items()}
         try:
@@ -364,7 +393,8 @@ class PlanExecutor:
                 statement_timeout_ms=self.ctx.statement_timeout_ms,
             )
         except SqlQueryError as exc:
-            self.sql.append(SqlObservationResult(phase=phase, name=action.observation, error=f"sql_error:{exc.code}"))
+            code = f"sql_timeout:{exc.code}" if exc.code in SQL_TIMEOUT_STATES else f"sql_error:{exc.code}"
+            self.sql.append(SqlObservationResult(phase=phase, name=action.observation, error=code))
             return
         if result.truncated:
             self.truncated = True
@@ -409,7 +439,7 @@ class PlanExecutor:
         if step.action in ("publish", "redeliver"):
             target = self._event_target(binding, transport.publish_path, step)
             if target is None:
-                self.infra.errors.append(f"unknown_service:{transport.service}")
+                self._deny(f"unknown_service:{transport.service}")
                 return
             key = (plan_id, step.key or step.correlation_token or step.channel)
             if step.action == "redeliver":
@@ -456,7 +486,7 @@ class PlanExecutor:
             return
         target = self._event_target(binding, transport.observe_path, step)
         if target is None:
-            self.infra.errors.append(f"unknown_service:{transport.service}")
+            self._deny(f"unknown_service:{transport.service}")
             return
         url, display = target
         deadline = time.monotonic() + step.timeout_ms / 1000
