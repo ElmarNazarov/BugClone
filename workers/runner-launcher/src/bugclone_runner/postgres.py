@@ -129,6 +129,26 @@ def load_script(fixture_sql: str) -> str:
     return _LOAD_PREAMBLE + body + "\n" + _ROW_COUNTS
 
 
+_OWN_TX_PREAMBLE = "\\set VERBOSITY sqlstate\n"
+OWN_TX_PREAMBLE_LINES = _OWN_TX_PREAMBLE.count("\n")
+
+
+def own_transaction_script(script_sql: str) -> str:
+    """A script that manages its own transaction(s) - a rendered fixture or a reference ``seed.sql``
+    with ``BEGIN; ... COMMIT;`` and ``setval`` - run as-is with ``ON_ERROR_STOP`` (never wrapped in
+    ``--single-transaction`` a second time). Meta-commands and ``COPY ... PROGRAM`` stay rejected."""
+    check_script(script_sql, allow_transaction_control=True)
+    body = script_sql.rstrip()
+    if body and not body.endswith(";"):
+        body += ";"
+    return _OWN_TX_PREAMBLE + body + "\n"
+
+
+def row_counts_script() -> str:
+    """Exact per-table row counts of every user table (one ``BCROWCOUNTS:`` JSON object)."""
+    return "\\set VERBOSITY sqlstate\nBEGIN READ ONLY;\n" + _ROW_COUNTS + "ROLLBACK;\n"
+
+
 def query_script(query: str, *, statement_timeout_ms: int = 30_000) -> str:
     """Read-only query returning its rows as one JSON array after :data:`JSON_MARKER`."""
     check_script(query, allow_transaction_control=False)

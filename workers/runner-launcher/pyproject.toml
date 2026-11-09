@@ -14,12 +14,17 @@ dependencies = [
 [project.optional-dependencies]
 # Installed only inside the Linux runner image (psycopg's native wheels are blocked on the Windows dev host).
 sandbox = ["psycopg[binary]>=3.2,<4"]
+# Launcher-host integrations, imported lazily (never inside the runner image): seed-plan rendering
+# (bugclone_datastores) and the bugclone.app.yaml auth declaration (bugclone_adapter_sdk).
+host = ["bugclone-datastores", "bugclone-adapter-sdk"]
 
 [project.scripts]
 bugclone-runner = "bugclone_runner.__main__:main"
 
 [tool.uv.sources]
 bugclone-domain = { workspace = true }
+bugclone-datastores = { workspace = true }
+bugclone-adapter-sdk = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.25"]

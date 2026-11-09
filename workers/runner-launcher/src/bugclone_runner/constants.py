@@ -18,6 +18,13 @@ LABEL_LEASE_ID: Final = "org.bugclone.lease_id"
 LABEL_TTL_SECONDS: Final = "org.bugclone.ttl_seconds"
 LABEL_OCI_RUNTIME: Final = "org.bugclone.oci_runtime"
 LABEL_POLICY_VERSION: Final = "org.bugclone.policy_version"
+# Cross-tool ownership marker on every Docker resource the launcher creates (``doctor``/cleanup
+# tooling filters on it); the ``org.bugclone.*`` labels above stay authoritative for the reaper.
+LABEL_MANAGED: Final = "io.bugclone.managed"
+LABEL_MANAGED_VALUE: Final = "true"
+MANAGED_LABEL_PREFIX: Final = "io.bugclone."
+# Label prefixes that user compose files may never set (TH-14 label spoofing).
+RESERVED_LABEL_PREFIXES: Final = (LABEL_PREFIX, MANAGED_LABEL_PREFIX)
 
 ROLE_TARGET: Final = "target"
 ROLE_EXECUTOR: Final = "executor"

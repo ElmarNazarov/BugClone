@@ -170,7 +170,7 @@ def _exchange_dirs(tmp_path: Path, plan: dict[str, Any] | str) -> tuple[Path, Pa
     out_dir = tmp_path / "out"
     in_dir.mkdir()
     out_dir.mkdir()
-    # uid 1001 inside the container must be able to write the exchange dir on Linux hosts too.
+    # uid 10001 inside the container must be able to write the exchange dir on Linux hosts too.
     out_dir.chmod(0o777)
     text = plan if isinstance(plan, str) else json.dumps(plan)
     (in_dir / "ui-plan.json").write_text(text, encoding="utf-8")
@@ -365,9 +365,24 @@ def test_image_flushes_partial_result_on_sigterm(runner_image: str, sandbox: str
 @pytest.mark.req("FP-07", "FT-05")
 def test_image_probe_reports_exact_browser_versions_as_non_root(runner_image: str) -> None:
     user = _docker("image", "inspect", "-f", "{{.Config.User}}", runner_image, timeout=30, check=True).stdout.strip()
-    assert user == "pwuser"
+    assert user == "10001:10001"  # the runner image's user: the launcher runs every executor as 10001
     uid = _docker("run", "--rm", "--entrypoint", "id", runner_image, "-u", timeout=120, check=True).stdout.strip()
-    assert uid == "1001"
+    assert uid == "10001"
+    owners = _docker(
+        "run",
+        "--rm",
+        "--entrypoint",
+        "stat",
+        runner_image,
+        "-c",
+        "%u:%a",
+        "/in",
+        "/out",
+        "/out/artifacts",
+        timeout=120,
+        check=True,
+    ).stdout.split()
+    assert owners == ["0:755", "10001:750", "10001:750"]  # /in read-only for the runner, /out its own
     proc = _docker(
         "run",
         "--rm",
