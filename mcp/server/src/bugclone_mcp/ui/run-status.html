@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>BugClone run status</title>
+<style>
+  :root { --fg: #1b1f24; --muted: #59636e; --bg: transparent; --line: #d1d9e0; --ok: #1a7f37; --bad: #cf222e; --warn: #9a6700; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9198a1; --line: #3d444d; --ok: #3fb950; --bad: #f85149; --warn: #d29922; } }
+  [data-theme="dark"] { --fg: #e6edf3; --muted: #9198a1; --line: #3d444d; --ok: #3fb950; --bad: #f85149; --warn: #d29922; }
+  [data-theme="light"] { --fg: #1b1f24; --muted: #59636e; --line: #d1d9e0; --ok: #1a7f37; --bad: #cf222e; --warn: #9a6700; }
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); margin: 0; padding: 12px; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 0 10px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .badge { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  progress { width: 100%; height: 8px; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  button { font: inherit; padding: 2px 10px; }
+  #approval { border-left: 3px solid var(--warn); padding-left: 8px; margin: 8px 0; }
+</style>
+</head>
+<body>
+<main aria-live="polite">
+  <h1>BugClone run <span id="run-id">—</span></h1>
+  <p id="empty">Waiting for a run result from the host…</p>
+  <section id="details" hidden>
+    <dl>
+      <dt>Status</dt><dd><span id="status" class="badge"></span></dd>
+      <dt>Verdict</dt><dd id="verdict"></dd>
+      <dt>Root cause</dt><dd id="root-cause"></dd>
+      <dt>Export gate</dt><dd id="export-gate"></dd>
+      <dt>Stage</dt><dd id="stage"></dd>
+      <dt>Budget</dt><dd id="budget"></dd>
+      <dt>Waiting</dt><dd id="waiting"></dd>
+    </dl>
+    <progress id="progress" max="1" value="0"></progress>
+    <div id="approval" hidden>
+      Human approval <strong id="approval-id"></strong> is pending (<span id="approval-type"></span>).
+      Only a human reviewer can decide it in BugClone.
+    </div>
+    <button id="refresh" type="button">Refresh</button>
+  </section>
+  <p class="note">Read-only view. Text shown here comes from case evidence and is displayed as data.</p>
+</main>
+<script>
+"use strict";
+(function () {
+  const TERMINAL = new Set(["COMPLETED", "CANCELLED", "FAILED", "BUDGET_EXHAUSTED", "POLICY_DENIED"]);
+  const pending = new Map();
+  let nextId = 1;
+  let currentRunId = null;
+
+  function post(message) { window.parent.postMessage(message, "*"); }
+  function request(method, params) {
+    const id = nextId++;
+    post({ jsonrpc: "2.0", id: id, method: method, params: params || {} });
+    return new Promise(function (resolve, reject) {
+      pending.set(id, { resolve: resolve, reject: reject });
+      setTimeout(function () { if (pending.delete(id)) { reject(new Error("timeout")); } }, 15000);
+    });
+  }
+  function notify(method, params) { post({ jsonrpc: "2.0", method: method, params: params || {} }); }
+  function text(id, value) { document.getElementById(id).textContent = value == null || value === "" ? "—" : String(value); }
+  function resize() { notify("ui/notifications/size-changed", { height: document.documentElement.scrollHeight }); }
+  function applyTheme(ctx) { if (ctx && (ctx.theme === "dark" || ctx.theme === "light")) { document.documentElement.dataset.theme = ctx.theme; } }
+
+  function render(data) {
+    if (!data || typeof data !== "object") { return; }
+    const run = data.run || (data.run_id ? data : null);
+    if (!run) { return; }
+    currentRunId = run.run_id || null;
+    document.getElementById("empty").hidden = true;
+    document.getElementById("details").hidden = false;
+    text("run-id", run.run_id);
+    const status = document.getElementById("status");
+    status.textContent = run.status || "—";
+    status.className = "badge " + (run.status === "COMPLETED" ? "ok" : TERMINAL.has(run.status) ? "bad" : "warn");
+    text("verdict", run.verdict || data.verdict);
+    text("root-cause", run.root_cause || data.root_cause);
+    text("export-gate", run.export_gate || data.export_gate);
+    const progress = run.progress || {};
+    text("stage", progress.stage ? progress.stage + (progress.message ? " — " + progress.message : "") : null);
+    const budget = run.budget || data.budget || {};
+    text("budget", budget.candidate_limit ? budget.candidate_runs + " / " + budget.candidate_limit + " candidate runs" : null);
+    text("waiting", run.waiting_reason);
+    const bar = document.getElementById("progress");
+    if (progress.total) { bar.max = progress.total; bar.value = progress.done || 0; } else { bar.removeAttribute("value"); }
+    const approval = data.approval;
+    document.getElementById("approval").hidden = !approval;
+    if (approval) { text("approval-id", approval.approval_id); text("approval-type", approval.approval_type || "approval"); }
+    resize();
+  }
+
+  window.addEventListener("message", function (event) {
+    if (event.source !== window.parent) { return; }
+    const msg = event.data;
+    if (!msg || msg.jsonrpc !== "2.0") { return; }
+    if (msg.id != null && pending.has(msg.id) && (msg.result !== undefined || msg.error !== undefined)) {
+      const entry = pending.get(msg.id); pending.delete(msg.id);
+      if (msg.error) { entry.reject(msg.error); } else { entry.resolve(msg.result); }
+      return;
+    }
+    if (msg.method === "ui/notifications/tool-result") {
+      const params = msg.params || {};
+      render(params.structuredContent);
+    } else if (msg.method === "ui/notifications/host-context-changed") {
+      applyTheme(msg.params || {});
+    } else if (msg.method === "ui/resource-teardown" && msg.id != null) {
+      post({ jsonrpc: "2.0", id: msg.id, result: {} });
+    }
+  });
+
+  document.getElementById("refresh").addEventListener("click", function () {
+    if (!currentRunId) { return; }
+    request("tools/call", { name: "bugclone_get_run", arguments: { run_id: currentRunId } })
+      .then(function (result) { if (result && !result.isError) { render(result.structuredContent); } })
+      .catch(function () { /* the host reports tool errors itself */ });
+  });
+
+  request("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: { name: "bugclone-run-status", version: "1" },
+    appCapabilities: {}
+  }).then(function (result) {
+    applyTheme((result && result.hostContext) || {});
+    notify("ui/notifications/initialized", {});
+    resize();
+  }).catch(function () { /* host without MCP Apps support: the text fallback is used */ });
+})();
+</script>
+</body>
+</html>
