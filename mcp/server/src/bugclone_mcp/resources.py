@@ -178,7 +178,7 @@ TEMPLATES: tuple[Template, ...] = (
 def list_resources() -> list[types.Resource]:
     return [
         types.Resource(
-            uri=v.uri,  # type: ignore[arg-type]
+            uri=v.uri,
             name=v.name,
             title=v.title,
             description=v.description,
