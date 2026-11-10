@@ -1,0 +1,124 @@
+"""Unit tests: output bounding, configuration, error mapping, log redaction, Host/Origin guard."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+import pytest
+
+from bugclone_domain.enums import ErrorCode
+from bugclone_domain.errors import ValidationFailedError
+from bugclone_mcp.config import HttpSettings, ServerConfig, normalize_origin
+from bugclone_mcp.errors import ToolError, from_api_error, from_exception, scrub
+from bugclone_mcp.http_transport import FailureLimiter, OriginHostGuard
+from bugclone_mcp.logs import RedactingFilter, redact
+from bugclone_mcp.output import bound, json_size
+from bugclone_sdk.errors import ApprovalRequired, ConnectionFailed, NotFound, RateLimited
+
+TOKEN = "bct_" + "Z" * 43
+
+
+@pytest.mark.req("FR-41")
+def test_bound_cuts_long_text_and_lists_and_respects_the_byte_budget() -> None:
+    value = {"items": [{"text": "x" * 5000} for _ in range(200)], "id": "keep"}
+    result = bound(value, max_bytes=8000, max_items=50, max_text=2000)
+    assert result.truncated is True
+    assert result.size <= 8000
+    assert json_size(result.value) == result.size
+    assert result.value["id"] == "keep"
+    assert len(result.value["items"]) < 200
+    assert result.omitted and any("items" in note for note in result.omitted)
+    small = bound({"a": "b"}, max_bytes=8000, max_items=50, max_text=2000)
+    assert small.truncated is False and small.value == {"a": "b"}
+
+
+@pytest.mark.req("FR-41")
+def test_bound_refuses_values_that_cannot_fit() -> None:
+    value = {f"k{i}": "v" * 60 for i in range(500)}
+    with pytest.raises(ToolError) as excinfo:
+        bound(value, max_bytes=1024, max_items=50, max_text=2000)
+    assert excinfo.value.code == ErrorCode.PAYLOAD_TOO_LARGE
+
+
+@pytest.mark.req("FR-41", "NFR-25")
+def test_config_from_env_and_origin_rules(tmp_path: Path) -> None:
+    env = {
+        "BUGCLONE_API_URL": "http://127.0.0.1:7460",
+        "BUGCLONE_PUBLIC_URL": "https://bugs.example.test",
+        "BUGCLONE_MCP_ALLOWED_ORIGINS": "https://ide.example.test, http://localhost:3000",
+        "BUGCLONE_MCP_MAX_OUTPUT_BYTES": "4096",
+        "BUGCLONE_TOKEN": TOKEN,
+    }
+    config = ServerConfig.from_env(env, home=tmp_path)
+    assert config.limits.max_output_bytes == 4096
+    assert config.local_token(env) == TOKEN
+    assert config.local_token({}) is None
+    (tmp_path / "token").write_text(TOKEN + "\n", encoding="utf-8")
+    assert config.local_token({}) == TOKEN
+    origins = config.http.effective_allowed_origins()
+    assert {"https://bugs.example.test", "https://ide.example.test", "http://localhost:3000"} <= origins
+    assert "http://127.0.0.1:7462" in origins
+    hosts = config.http.effective_allowed_hosts()
+    assert {"bugs.example.test", "bugs.example.test:443", "127.0.0.1:7462"} <= hosts
+    with pytest.raises(ValidationFailedError):
+        ServerConfig.from_env({"BUGCLONE_MCP_MAX_OUTPUT_BYTES": "12"}, home=tmp_path)
+    with pytest.raises(ValidationFailedError):
+        normalize_origin("https://example.test/path")
+    assert normalize_origin("HTTPS://Example.TEST/") == "https://example.test"
+
+
+@pytest.mark.req("TH-15", "NFR-25")
+def test_origin_host_guard() -> None:
+    guard = OriginHostGuard(HttpSettings(port=7462, public_url="https://bugs.example.test"))
+    assert guard.host_ok("127.0.0.1:7462") and guard.host_ok("localhost:9999") and guard.host_ok("[::1]:7462")
+    assert guard.host_ok("bugs.example.test")
+    assert not guard.host_ok("evil.example:7462") and not guard.host_ok(None) and not guard.host_ok("")
+    assert guard.origin_ok(None)
+    assert guard.origin_ok("http://localhost:7462") and guard.origin_ok("https://bugs.example.test")
+    assert not guard.origin_ok("https://evil.example") and not guard.origin_ok("null")
+    assert not guard.origin_ok("http://localhost:3000")
+
+
+@pytest.mark.req("TH-15")
+def test_failure_limiter_blocks_after_burst() -> None:
+    limiter = FailureLimiter(burst=3, window=60)
+    for _ in range(3):
+        assert limiter.blocked_for("10.0.0.1") == 0
+        limiter.record("10.0.0.1")
+    assert limiter.blocked_for("10.0.0.1") >= 1
+    assert limiter.blocked_for("10.0.0.2") == 0
+
+
+@pytest.mark.req("FR-41", "T-27")
+def test_error_mapping_is_typed_and_sanitized() -> None:
+    approval = from_api_error(ApprovalRequired("needs approval", status_code=403, details={"approval_id": "a-1"}))
+    assert approval.code == ErrorCode.APPROVAL_REQUIRED and approval.details["approval_id"] == "a-1"
+    assert "MCP clients can never approve" in (approval.remediation or "")
+    limited = from_api_error(RateLimited("slow down", status_code=429, retry_after=3))
+    assert limited.retryable is True and limited.details["retry_after"] == 3
+    gone = from_api_error(ConnectionFailed("boom"))
+    assert gone.code == ErrorCode.BACKEND_UNAVAILABLE and gone.retryable is True
+    leaky = from_api_error(NotFound(f"token {TOKEN} not found", status_code=404, details={"secret": TOKEN}))
+    assert TOKEN not in leaky.message and "secret" not in leaky.details
+    internal = from_exception(RuntimeError(f"db password {TOKEN}"))
+    assert internal.code == ErrorCode.INTERNAL and TOKEN not in internal.message
+    assert scrub("Authorization: Bearer abc.def.ghi") == "Authorization: [redacted]"
+
+
+@pytest.mark.req("NFR-25", "TH-15")
+def test_log_redaction_covers_tokens_bearer_headers_jwts_and_link_tokens() -> None:
+    jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+    text = f"t={TOKEN} Authorization: Bearer {jwt} url=/download?token=abc123&x=1"
+    cleaned = redact(text)
+    assert TOKEN not in cleaned and jwt not in cleaned and "abc123" not in cleaned
+    record = logging.LogRecord("x", logging.INFO, __file__, 1, "token %s", (TOKEN,), None)
+    try:
+        raise RuntimeError(f"failure with {TOKEN}")
+    except RuntimeError:
+        import sys
+
+        record.exc_info = sys.exc_info()
+    assert RedactingFilter().filter(record)
+    assert TOKEN not in record.getMessage()
+    assert record.exc_text is not None and TOKEN not in record.exc_text
