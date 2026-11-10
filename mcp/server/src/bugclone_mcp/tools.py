@@ -819,7 +819,7 @@ async def _capsule_result(ctx: ToolContext, capsule: CapsuleOut) -> ToolResult:
     outcome = _capsule_outcome(capsule)
     approval = await _approval_handle(ctx, capsule.pending_approval_id) if capsule.pending_approval_id else None
     out = CapsuleOutput(
-        outcome=outcome,  # type: ignore[arg-type]
+        outcome=outcome,
         capsule=views.capsule_view(capsule),
         approval=approval,
         next_step=_CAPSULE_NEXT[outcome],
@@ -959,7 +959,7 @@ def _campaign_result(
     campaign: CampaignOut, outcome: str, approval: ApprovalHandle | None = None, poll: int = 5
 ) -> ToolResult:
     view = views.campaign_view(campaign)
-    out = CampaignOutput(outcome=outcome, campaign=view, approval=approval, next_poll_seconds=poll)  # type: ignore[arg-type]
+    out = CampaignOutput(outcome=outcome, campaign=view, approval=approval, next_poll_seconds=poll)
     return ToolResult(
         out,
         f"Discovery campaign {campaign.id}: {view.status}, {view.findings_count} finding(s). "
@@ -1093,7 +1093,7 @@ async def reproduce_discovery_finding(ctx: ToolContext, inp: ReproduceFindingInp
     else:
         outcome = "started"
     out = ReproduceFindingOutput(
-        outcome=outcome,  # type: ignore[arg-type]
+        outcome=outcome,
         finding_id=result.finding_id or inp.finding_id,
         case_id=result.case_id,
         run_id=result.run_id,

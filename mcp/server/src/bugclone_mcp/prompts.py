@@ -78,7 +78,7 @@ def _embedded(uri: str, data: object) -> types.EmbeddedResource:
     return types.EmbeddedResource(
         type="resource",
         resource=types.TextResourceContents(
-            uri=uri,  # type: ignore[arg-type]
+            uri=uri,
             mimeType="application/json",
             text=json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str),
         ),
