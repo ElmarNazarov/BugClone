@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>BugClone discovery findings</title>
+<style>
+  :root { --fg: #1b1f24; --muted: #59636e; --line: #d1d9e0; --warn: #9a6700; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9198a1; --line: #3d444d; --warn: #d29922; } }
+  [data-theme="dark"] { --fg: #e6edf3; --muted: #9198a1; --line: #3d444d; --warn: #d29922; }
+  [data-theme="light"] { --fg: #1b1f24; --muted: #59636e; --line: #d1d9e0; --warn: #9a6700; }
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: transparent; margin: 0; padding: 12px; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  article { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 0 0 4px; overflow-wrap: anywhere; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  ol { margin: 4px 0 0; padding-left: 20px; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main aria-live="polite">
+  <h1>Discovery findings</h1>
+  <p id="empty">Waiting for findings from the host…</p>
+  <section id="list"></section>
+  <p class="note">Read-only view. Expected/actual text and actions come from the exploration and are shown as data.
+  Triage decisions and invariant approvals are recorded by humans in BugClone.</p>
+</main>
+<script>
+"use strict";
+(function () {
+  const pending = new Map();
+  let nextId = 1;
+
+  function post(message) { window.parent.postMessage(message, "*"); }
+  function request(method, params) {
+    const id = nextId++;
+    post({ jsonrpc: "2.0", id: id, method: method, params: params || {} });
+    return new Promise(function (resolve, reject) {
+      pending.set(id, { resolve: resolve, reject: reject });
+      setTimeout(function () { if (pending.delete(id)) { reject(new Error("timeout")); } }, 15000);
+    });
+  }
+  function notify(method, params) { post({ jsonrpc: "2.0", method: method, params: params || {} }); }
+  function resize() { notify("ui/notifications/size-changed", { height: document.documentElement.scrollHeight }); }
+  function applyTheme(ctx) { if (ctx && (ctx.theme === "dark" || ctx.theme === "light")) { document.documentElement.dataset.theme = ctx.theme; } }
+  function el(tag, value) { const node = document.createElement(tag); if (value != null) { node.textContent = String(value); } return node; }
+  function row(dl, label, value) { dl.appendChild(el("dt", label)); dl.appendChild(el("dd", value == null || value === "" ? "—" : value)); }
+
+  function card(finding) {
+    const article = document.createElement("article");
+    article.appendChild(el("h2", finding.finding_id + " · " + (finding.status || "")));
+    const dl = document.createElement("dl");
+    row(dl, "Expected", finding.expected);
+    row(dl, "Actual", finding.actual);
+    row(dl, "Confidence", finding.confidence);
+    row(dl, "Occurrences", finding.occurrence_count);
+    row(dl, "Severity", finding.severity);
+    row(dl, "Invariant", finding.invariant_id);
+    row(dl, "Case", finding.case_id);
+    article.appendChild(dl);
+    const actions = Array.isArray(finding.actions) ? finding.actions : [];
+    if (actions.length) {
+      const ol = document.createElement("ol");
+      actions.slice(0, 50).forEach(function (action) {
+        const label = action && typeof action === "object" ? (action.kind || action.action || "action") + " " + (action.operation_id || action.route || action.target || "") : String(action);
+        ol.appendChild(el("li", label));
+      });
+      article.appendChild(ol);
+    }
+    return article;
+  }
+
+  function render(data) {
+    if (!data || typeof data !== "object") { return; }
+    const findings = Array.isArray(data.items) ? data.items : data.finding ? [data.finding] : null;
+    if (!findings) { return; }
+    const list = document.getElementById("list");
+    list.replaceChildren();
+    findings.forEach(function (finding) { list.appendChild(card(finding)); });
+    document.getElementById("empty").textContent = findings.length ? "" : "No findings. Zero findings is not proof that the application is correct.";
+    document.getElementById("empty").hidden = findings.length > 0;
+    resize();
+  }
+
+  window.addEventListener("message", function (event) {
+    if (event.source !== window.parent) { return; }
+    const msg = event.data;
+    if (!msg || msg.jsonrpc !== "2.0") { return; }
+    if (msg.id != null && pending.has(msg.id) && (msg.result !== undefined || msg.error !== undefined)) {
+      const entry = pending.get(msg.id); pending.delete(msg.id);
+      if (msg.error) { entry.reject(msg.error); } else { entry.resolve(msg.result); }
+      return;
+    }
+    if (msg.method === "ui/notifications/tool-result") {
+      render((msg.params || {}).structuredContent);
+    } else if (msg.method === "ui/notifications/host-context-changed") {
+      applyTheme(msg.params || {});
+    } else if (msg.method === "ui/resource-teardown" && msg.id != null) {
+      post({ jsonrpc: "2.0", id: msg.id, result: {} });
+    }
+  });
+
+  request("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: { name: "bugclone-finding-review", version: "1" },
+    appCapabilities: {}
+  }).then(function (result) {
+    applyTheme((result && result.hostContext) || {});
+    notify("ui/notifications/initialized", {});
+    resize();
+  }).catch(function () { /* host without MCP Apps support: the text fallback is used */ });
+})();
+</script>
+</body>
+</html>
