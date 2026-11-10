@@ -68,8 +68,10 @@ def test_schemas_are_strict_and_annotations_accurate() -> None:
             assert annotations.readOnlyHint is True and annotations.destructiveHint is False
         assert tool.meta is not None and tool.meta["io.bugclone/tool_contract"] == "1"
         assert not any(word in tool.name for word in ("approve", "decide", "decision")), tool.name
-    assert TOOLS_BY_NAME["bugclone_cancel_run"].definition().annotations.destructiveHint is True  # type: ignore[union-attr]
-    assert TOOLS_BY_NAME["bugclone_get_run"].definition().annotations.readOnlyHint is True  # type: ignore[union-attr]
+    cancel = TOOLS_BY_NAME["bugclone_cancel_run"].definition().annotations
+    get_run = TOOLS_BY_NAME["bugclone_get_run"].definition().annotations
+    assert cancel is not None and cancel.destructiveHint is True
+    assert get_run is not None and get_run.readOnlyHint is True
 
 
 @pytest.mark.req("FR-41", "FT-19")

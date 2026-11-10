@@ -11,7 +11,7 @@ from pydantic import AnyUrl
 from bugclone_domain.enums import Verdict
 from mcp import types
 
-from .conftest import PLAN, ApiEnv, resource_json, structured
+from .conftest import PLAN, ApiEnv, error_body, resource_json, structured
 
 UI_MIME = "text/html;profile=mcp-app"
 
@@ -42,12 +42,14 @@ async def test_ui_resources_are_mcp_apps_views_bound_to_tools(api: ApiEnv) -> No
             assert "http://" not in html and "https://" not in html, "views load no external resources"
             assert "innerHTML" not in html, "views render text only via textContent"
         tools = {t.name: t for t in (await mcp.list_tools()).tools}
-        assert tools["bugclone_get_run"].meta is not None
-        assert tools["bugclone_get_run"].meta["ui"]["resourceUri"] == "ui://bugclone/run-status.html"
-        assert tools["bugclone_request_capsule"].meta["ui"]["resourceUri"] == "ui://bugclone/capsule-summary.html"
-        assert (
-            tools["bugclone_list_discovery_findings"].meta["ui"]["resourceUri"] == "ui://bugclone/finding-review.html"
-        )
+        bindings = {
+            "bugclone_get_run": "ui://bugclone/run-status.html",
+            "bugclone_request_capsule": "ui://bugclone/capsule-summary.html",
+            "bugclone_list_discovery_findings": "ui://bugclone/finding-review.html",
+        }
+        for name, ui_uri in bindings.items():
+            meta = tools[name].meta
+            assert meta is not None and meta["ui"]["resourceUri"] == ui_uri, name
         templates = {t.uriTemplate for t in (await mcp.list_resource_templates()).resourceTemplates}
         assert "bugclone://runs/{run_id}/report" in templates
         assert "bugclone://capsules/{capsule_id}/manifest" in templates
@@ -83,7 +85,7 @@ async def test_report_and_capsule_manifest_resources(api: ApiEnv) -> None:
     async with api.mcp() as mcp:
         with pytest.raises(McpError) as early:
             await mcp.read_resource(AnyUrl(f"bugclone://runs/{run['id']}/report"))
-        assert early.value.error.data["error"]["code"] == "CONFLICT"
+        assert error_body(early.value)["code"] == "CONFLICT"
         await api.complete_run(run["id"], verdict=Verdict.NO_REPRODUCTION, report={"summary": "not reproduced"})
         report = resource_json(await mcp.read_resource(AnyUrl(f"bugclone://runs/{run['id']}/report")))
         assert report["data"]["verdict"] == "NO_REPRODUCTION"
@@ -95,7 +97,7 @@ async def test_report_and_capsule_manifest_resources(api: ApiEnv) -> None:
         capsule_id = requested["capsule"]["capsule_id"]
         with pytest.raises(McpError) as unbuilt:
             await mcp.read_resource(AnyUrl(f"bugclone://capsules/{capsule_id}/manifest"))
-        assert unbuilt.value.error.data["error"]["code"] == "CONFLICT"
+        assert error_body(unbuilt.value)["code"] == "CONFLICT"
         await api.build_capsule(capsule_id, project_id=project["id"], run_id=run["id"], case_id=case["id"])
         manifest = resource_json(await mcp.read_resource(AnyUrl(f"bugclone://capsules/{capsule_id}/manifest")))
         assert manifest["data"]["manifest"]["files"][0]["path"] == "README.md"
