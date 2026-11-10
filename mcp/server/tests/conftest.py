@@ -20,6 +20,7 @@ from typing import Any
 
 import httpx
 import pytest
+from mcp.shared.exceptions import McpError
 from mcp.shared.memory import create_connected_server_and_client_session
 from sqlalchemy import select, text
 
@@ -179,7 +180,7 @@ async def fake_scan(path: Path, media_type: str) -> ScanOutcome:
 
 
 def make_ports() -> Ports:
-    return Ports(store=InMemoryArtifactStore(), validate_upload=fake_validate, scan_content=fake_scan)  # type: ignore[arg-type]
+    return Ports(store=InMemoryArtifactStore(), validate_upload=fake_validate, scan_content=fake_scan)
 
 
 # ------------------------------------------------------------------------------------------ template DB
@@ -390,6 +391,7 @@ class ApiEnv:
                 requested_by=self.owner.id,
                 approval_ttl_seconds=3600,
             )
+            assert capsule.pending_approval_id is None or isinstance(capsule.pending_approval_id, str)
             return capsule.pending_approval_id
 
     # ------------------------------------------------------------------ MCP
@@ -451,6 +453,13 @@ def resource_json(result: types.ReadResourceResult) -> dict[str, Any]:
     content = result.contents[0]
     assert isinstance(content, types.TextResourceContents)
     return dict(json.loads(content.text))
+
+
+def error_body(exc: McpError) -> dict[str, Any]:
+    """The typed BugClone error body carried in a JSON-RPC error's ``data``."""
+    data = exc.error.data
+    assert isinstance(data, dict) and isinstance(data.get("error"), dict)
+    return dict(data["error"])
 
 
 Structured = Callable[[types.CallToolResult], dict[str, Any]]
