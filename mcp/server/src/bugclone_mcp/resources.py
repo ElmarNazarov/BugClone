@@ -395,22 +395,27 @@ async def _artifact_preview(ctx: _Ctx, uri: str, artifact_id: str) -> str:
 
 async def _capsule_manifest(ctx: _Ctx, uri: str, capsule_id: str) -> str:
     capsule = await ctx.client.get_capsule(capsule_id)
-    if not capsule.manifest:
+    try:
+        payload = await ctx.backend.get_json(ctx.caller, f"/capsules/{views.seg(capsule_id)}/manifest")
+    except Conflict as exc:
         raise ToolError(
             ErrorCode.CONFLICT,
             "the capsule manifest is not built yet",
             http_status=409,
             remediation="poll bugclone_get_capsule",
             retryable=True,
-        )
+        ) from exc
+    manifest = payload.get("manifest") if isinstance(payload, dict) else None
+    if not isinstance(manifest, dict):
+        raise ToolError(ErrorCode.SCHEMA_MISMATCH, "the API returned an unexpected capsule manifest shape")
     data = {
         "capsule_id": capsule.id,
-        "manifest_hash": capsule.manifest_hash,
+        "manifest_hash": payload.get("manifest_hash") or capsule.manifest_hash,
         "verification_state": capsule.verification_state.value,
         "export_gate": capsule.export_gate.value,
-        "manifest": capsule.manifest,
+        "manifest": manifest,
     }
-    return _document(uri, data, ctx.limits, f"/api/v1/capsules/{views.seg(capsule_id)}", untrusted=False)
+    return _document(uri, data, ctx.limits, f"/api/v1/capsules/{views.seg(capsule_id)}/manifest", untrusted=False)
 
 
 async def _campaign_summary(ctx: _Ctx, uri: str, campaign_id: str) -> str:
