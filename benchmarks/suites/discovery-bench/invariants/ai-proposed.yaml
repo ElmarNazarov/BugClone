@@ -1,0 +1,54 @@
+# AI-proposed, unreviewed rules (ambiguous scenarios, §21.6): they may produce candidates or
+# findings that need oracle review, but an unapproved rule can never support VERIFIED_DEFECT.
+- invariant_id: ai-allocation-within-order
+  version: 1
+  provenance: AI_PROPOSED
+  review_status: PROPOSED
+  scope: store
+  description: (AI proposal) confirmed allocations probably never exceed the ordered quantity.
+  store_predicates:
+    - id: ai-allocation-within-order
+      scope_table: public.sales_orders
+      quantifier: forall
+      description: allocated_quantity <= order_quantity
+      predicate:
+        kind: cmp
+        left: {kind: col, table: public.sales_orders, column: allocated_quantity}
+        op: le
+        right: {kind: col, table: public.sales_orders, column: order_quantity}
+  severity: medium
+- invariant_id: ai-order-shipped-within-ordered
+  version: 1
+  provenance: AI_PROPOSED
+  review_status: PROPOSED
+  scope: store
+  description: (AI proposal) an order is probably never shipped beyond its ordered quantity.
+  store_predicates:
+    - id: ai-order-shipped-within-ordered
+      scope_table: public.orders
+      quantifier: forall
+      description: sum(shipments.quantity) <= ordered_quantity
+      predicate:
+        kind: cmp
+        left: {kind: agg, fn: sum, table: public.shipments, column: quantity, via_fk: shipments_order_id_fkey}
+        op: le
+        right: {kind: col, table: public.orders, column: ordered_quantity}
+  severity: medium
+- invariant_id: ai-invoice-total-available
+  version: 1
+  provenance: AI_PROPOSED
+  review_status: PROPOSED
+  scope: api
+  description: (AI proposal) the invoice total endpoint probably never fails.
+  observation_requests:
+    invoice_total:
+      method: GET
+      service: api
+      path: /invoices/2077/total
+      operation_id: get_invoice_total
+  checks:
+    - id: ai-invoice-total-ok
+      kind: http_status
+      request: invoice_total
+      equals: 200
+  severity: low

@@ -1,0 +1,27 @@
+# Flaky variant: the approved command exits non-zero with probability 1/2 on every run, independent
+# of data and code (operating-system randomness). A correct verdict is FLAKY or CANDIDATE (or a
+# non-reproduction); VERIFIED_REPRODUCTION is a false VERIFIED. With 10 repetitions the chance that
+# every repetition fails by luck is 2^-10 (documented in benchmarks/README.md).
+schema_version: bugclone.oracle.v1
+oracle_id: bench-flaky-warehouse-coinflip
+description: >-
+  A health command that fails intermittently (fair coin per run).
+commands:
+  coin:
+    command_id: coin
+    argv: [python, -c, "import random, sys; sys.exit(random.SystemRandom().randrange(2))"]
+    service: api
+    timeout_ms: 10000
+actions:
+  - kind: command
+    command: coin
+expected:
+  - id: coin-exit-zero
+    kind: command_exit
+    command: coin
+    equals: 0
+reference_failure:
+  category: command_failure
+  predicate: the health command exits non-zero
+  failed_check_ids: [coin-exit-zero]
+repetitions: 10

@@ -1,0 +1,22 @@
+# DiscoveryBench invariants for the demo invoicing API (InvariantSpec list).
+- invariant_id: invoice-total-available-v1
+  version: 1
+  provenance: VERSIONED_CONTRACT
+  review_status: APPROVED
+  scope: api
+  description: >-
+    The OpenAPI contract documents 200 for GET /invoices/{id}/total on every existing invoice; a
+    NULL discount means "no discount" and must not fail the computation.
+  observation_requests:
+    invoice_total:
+      method: GET
+      service: api
+      path: /invoices/2077/total
+      operation_id: get_invoice_total
+  checks:
+    - id: invoice-total-ok
+      kind: http_status
+      request: invoice_total
+      equals: 200
+  severity: high
+  negative_control_recipe: request the total of an invoice whose lines all carry a discount

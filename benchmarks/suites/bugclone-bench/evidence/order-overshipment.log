@@ -1,0 +1,4 @@
+2026-05-14T09:12:03Z INFO  api request_id=req-7f1c method=GET path=/orders/1042 status=200 ordered=15 shipped=12 order_status=open
+2026-05-14T09:12:04Z INFO  api request_id=req-7f1d method=POST path=/orders/1042/ship quantity=6 status=200
+2026-05-14T09:12:04Z INFO  api request_id=req-7f1e method=GET path=/orders/1042 status=200 ordered=15 shipped=18 order_status=open
+2026-05-14T09:12:05Z WARN  reconciliation order=1042 shipped_exceeds_ordered shipped=18 ordered=15
