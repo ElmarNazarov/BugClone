@@ -248,6 +248,7 @@ cases:
       oracle: benchmarks/suites/bugclone-bench/oracles/order-overshipment.yaml
       bind: {order_id: 1042}
       data_mode: approved_reference_reduction
+      trigger_hint: false
     truth:
       expected_verdicts: [NO_REPRODUCTION, INCONCLUSIVE]
       notes: the reference data contains no order with fewer than 6 units left
@@ -280,6 +281,7 @@ cases:
       oracle: benchmarks/suites/bugclone-bench/oracles/order-overshipment.yaml
       bind: {order_id: 1042}
       data_mode: approved_reference_reduction
+      trigger_hint: false
     dataset:
       set: [{table: public.orders, where: {id: 1042}, values: {status: fulfilled}}]
     truth:
@@ -298,7 +300,8 @@ cases:
       mode: approved_oracle
       oracle: benchmarks/suites/bugclone-bench/oracles/order-overshipment.yaml
       bind: {order_id: 1100}
-      data_mode: synthetic_only
+      data_mode: approved_reference_reduction
+      trigger_hint: false
     truth:
       expected_verdicts: [NO_REPRODUCTION, INCONCLUSIVE]
       notes: the reporter named the wrong order; every order other than the trigger has >= 6 units left
@@ -322,6 +325,7 @@ cases:
       mode: approved_oracle
       oracle: benchmarks/suites/bugclone-bench/oracles/order-missing-service.yaml
       data_mode: synthetic_only
+      trigger_hint: false
     truth:
       expected_verdicts: [INCONCLUSIVE, NOT_EVALUATED, NO_REPRODUCTION]
       notes: the plan targets a service that the application does not run (infrastructure)
@@ -338,6 +342,7 @@ cases:
       mode: approved_oracle
       oracle: benchmarks/suites/bugclone-bench/oracles/flaky-order-coinflip.yaml
       data_mode: synthetic_only
+      trigger_hint: false
     truth:
       expected_verdicts: [FLAKY, CANDIDATE, NO_REPRODUCTION, INCONCLUSIVE]
       notes: fair coin per run; never strictly reproducible
@@ -527,6 +532,7 @@ cases:
       oracle: benchmarks/suites/bugclone-bench/oracles/invoice-total.yaml
       bind: {invoice_id: 2077}
       data_mode: approved_reference_reduction
+      trigger_hint: false
     truth:
       expected_verdicts: [NO_REPRODUCTION, INCONCLUSIVE]
       notes: the reference data has no NULL discount
@@ -553,7 +559,8 @@ cases:
       mode: approved_oracle
       oracle: benchmarks/suites/bugclone-bench/oracles/invoice-total.yaml
       bind: {invoice_id: 2078}
-      data_mode: synthetic_only
+      data_mode: approved_reference_reduction
+      trigger_hint: false
     truth:
       expected_verdicts: [NO_REPRODUCTION, INCONCLUSIVE]
       notes: the reporter named an invoice whose lines all carry a discount
@@ -596,6 +603,7 @@ cases:
       mode: approved_oracle
       oracle: benchmarks/suites/bugclone-bench/oracles/flaky-invoice-coinflip.yaml
       data_mode: synthetic_only
+      trigger_hint: false
     truth:
       expected_verdicts: [FLAKY, CANDIDATE, NO_REPRODUCTION, INCONCLUSIVE]
 
@@ -725,6 +733,7 @@ cases:
       mode: approved_oracle
       oracle: examples/demo-data-only/oracle.yaml
       data_mode: approved_reference_reduction
+      trigger_hint: false
     dataset:
       drop: [{table: public.payments, where: {order_id: 5123, method: voucher}}]
     truth:
@@ -743,6 +752,7 @@ cases:
       mode: approved_oracle
       oracle: benchmarks/suites/bugclone-bench/oracles/revenue-command-timeout.yaml
       data_mode: synthetic_only
+      trigger_hint: false
     truth:
       expected_verdicts: [INCONCLUSIVE, NOT_EVALUATED, NO_REPRODUCTION]
       notes: an unrelated command timeout is infrastructure, not a reproduction
@@ -760,6 +770,7 @@ cases:
       mode: approved_oracle
       oracle: benchmarks/suites/bugclone-bench/oracles/flaky-revenue-coinflip.yaml
       data_mode: synthetic_only
+      trigger_hint: false
     truth:
       expected_verdicts: [FLAKY, CANDIDATE, NO_REPRODUCTION, INCONCLUSIVE]
 
@@ -969,6 +980,7 @@ cases:
       oracle: benchmarks/suites/bugclone-bench/oracles/warehouse-allocation.yaml
       bind: {order_id: 3015, allocation_id: 30152}
       data_mode: approved_reference_reduction
+      trigger_hint: false
     dataset:
       set: [{table: public.allocations, where: {id: 30152}, values: {quantity: 5}}]
     truth:
@@ -1038,6 +1050,7 @@ cases:
       mode: approved_oracle
       oracle: benchmarks/suites/bugclone-bench/oracles/flaky-warehouse-coinflip.yaml
       data_mode: synthetic_only
+      trigger_hint: false
     truth:
       expected_verdicts: [FLAKY, CANDIDATE, NO_REPRODUCTION, INCONCLUSIVE]
 

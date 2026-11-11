@@ -179,6 +179,13 @@ class PlanSpec(_Model):
     )
     data_mode: DataMode = DataMode.SYNTHETIC_ONLY
     budgets: Budgets | None = None
+    trigger_hint: bool = Field(
+        default=True,
+        description=(
+            "Carry the demo's trigger predicates in the plan's fixture strategy. Data decoys set it to false: "
+            "their plan author has only the reference data, so a correct product cannot synthesize another trigger"
+        ),
+    )
 
     @model_validator(mode="after")
     def _oracle_needed(self) -> Self:
