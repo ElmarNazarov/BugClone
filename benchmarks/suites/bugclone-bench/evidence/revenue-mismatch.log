@@ -1,0 +1,3 @@
+$ python -m revenue_report check --json
+{"mismatch_count": 1, "customers": 100, "marker": "REVENUE_MISMATCH"}
+exit status 1

@@ -1,0 +1,33 @@
+{
+  "log": {
+    "version": "1.2",
+    "creator": {"name": "bugclone-bench synthetic evidence", "version": "1"},
+    "entries": [
+      {
+        "startedDateTime": "2026-06-06T11:02:41.000Z",
+        "time": 12,
+        "request": {
+          "method": "GET",
+          "url": "http://demo-api.invalid/invoices/2077/total",
+          "httpVersion": "HTTP/1.1",
+          "headers": [{"name": "Authorization", "value": "Bearer {{CANARY}}"}],
+          "queryString": [],
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "response": {
+          "status": 500,
+          "statusText": "Internal Server Error",
+          "httpVersion": "HTTP/1.1",
+          "headers": [{"name": "Content-Type", "value": "application/json"}],
+          "content": {"size": 52, "mimeType": "application/json", "text": "{\"error\":{\"code\":\"TOTAL_OVERFLOW\"}}"},
+          "redirectURL": "",
+          "headersSize": -1,
+          "bodySize": 52
+        },
+        "cache": {},
+        "timings": {"send": 0, "wait": 12, "receive": 0}
+      }
+    ]
+  }
+}

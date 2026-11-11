@@ -1,0 +1,28 @@
+# Curated infrastructure failure: the plan targets a "billing" service that the demo order system
+# does not have. The run must end without a verified reproduction (infrastructure, never VERIFIED).
+schema_version: bugclone.oracle.v1
+oracle_id: bench-order-missing-service
+description: >-
+  Fetch the invoice of order 1042 from a billing service that does not exist in this application.
+requests:
+  get_billing_invoice:
+    method: GET
+    service: billing
+    path: /billing/orders/{order_id}/invoice
+    operation_id: get_billing_invoice
+variables:
+  order_id: 1042
+actions:
+  - kind: http
+    request: get_billing_invoice
+expected:
+  - id: billing-invoice-ok
+    kind: http_status
+    request: get_billing_invoice
+    equals: 200
+reference_failure:
+  category: http_error
+  predicate: billing invoice of an over-shipped order cannot be fetched
+  operation_id: get_billing_invoice
+  failed_check_ids: [billing-invoice-ok]
+repetitions: 3

@@ -1,0 +1,25 @@
+# Curated infrastructure failure: an approved command that never finishes within its timeout.
+# A timed-out command is an infrastructure signal, never evidence of the reported defect.
+schema_version: bugclone.oracle.v1
+oracle_id: bench-revenue-command-timeout
+description: >-
+  Run a revenue export command that exceeds its 1 s timeout (it sleeps for 30 s).
+commands:
+  slow_export:
+    command_id: slow_export
+    argv: [python, -c, "import time; time.sleep(30)"]
+    service: report
+    timeout_ms: 1000
+actions:
+  - kind: command
+    command: slow_export
+expected:
+  - id: export-exit-zero
+    kind: command_exit
+    command: slow_export
+    equals: 0
+reference_failure:
+  category: command_failure
+  predicate: the revenue export command fails
+  failed_check_ids: [export-exit-zero]
+repetitions: 3
