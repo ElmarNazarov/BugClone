@@ -186,12 +186,16 @@ class PlanSpec(_Model):
             raise ValueError("approved_oracle plans need an oracle file")
         return self
 
-    def merged(self, bind: dict[str, Scalar] | None, data_mode: DataMode | None) -> PlanSpec:
+    def merged(
+        self, bind: dict[str, Scalar] | None, data_mode: DataMode | None, budgets: Budgets | None = None
+    ) -> PlanSpec:
         update: dict[str, Any] = {}
         if bind:
             update["bind"] = {**self.bind, **bind}
         if data_mode is not None:
             update["data_mode"] = data_mode
+        if budgets is not None:
+            update["budgets"] = budgets
         return self.model_copy(update=update) if update else self
 
 
@@ -248,10 +252,12 @@ class CaseVariant(_Model):
     dataset: DatasetVariant | None = None
     bind: dict[str, Scalar] | None = None
     data_mode: DataMode | None = None
+    budgets: Budgets | None = None
     truth: GroundTruth | None = None
     flags: CaseFlags | None = None
     title: str | None = Field(default=None, max_length=300)
     observed: str | None = Field(default=None, max_length=2000)
+    evidence: list[EvidenceFile] | None = Field(default=None, description="Replaces the template's evidence")
 
 
 class CaseTemplate(_Model):
@@ -289,10 +295,14 @@ class CaseTemplate(_Model):
 
     def _case(self, variant: CaseVariant | None) -> BenchCase:
         report = self.report
-        if variant is not None and (variant.title or variant.observed):
-            report = report.model_copy(
-                update={k: v for k, v in {"title": variant.title, "observed": variant.observed}.items() if v}
-            )
+        if variant is not None:
+            update: dict[str, Any] = {
+                k: v for k, v in {"title": variant.title, "observed": variant.observed}.items() if v
+            }
+            if variant.evidence is not None:
+                update["evidence"] = list(variant.evidence)
+            if update:
+                report = report.model_copy(update=update)
         return BenchCase(
             id=self.id if variant is None else f"{self.id}--{variant.suffix}",
             template_id=self.id,
@@ -304,7 +314,11 @@ class CaseTemplate(_Model):
             split=(variant.split if variant and variant.split else self.split),
             revision=(variant.revision if variant and variant.revision else self.revision),
             report=report,
-            plan=self.plan.merged(variant.bind if variant else None, variant.data_mode if variant else None),
+            plan=self.plan.merged(
+                variant.bind if variant else None,
+                variant.data_mode if variant else None,
+                variant.budgets if variant else None,
+            ),
             dataset=self.dataset.merged(variant.dataset if variant else None),
             truth=(variant.truth if variant and variant.truth else self.truth),
             flags=(variant.flags if variant and variant.flags else self.flags),
