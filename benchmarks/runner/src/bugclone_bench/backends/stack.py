@@ -49,6 +49,7 @@ from bugclone_domain.enums import (
     ApprovalType,
     ArtifactRole,
     CampaignStatus,
+    CapsuleVerificationState,
     FindingStatus,
     RunKind,
     RunStatus,
@@ -229,6 +230,14 @@ T = TypeVar("T")
 CapsuleCheck = Callable[[Path, CaseInput], Awaitable[T]]
 
 
+class _ExportRefused(Exception):
+    """The capsule was not exported (product decision or not ready): replay and fix are not attempted."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 class _Blocked(Exception):
     def __init__(self, reason: str, remediation: str = APPROVE_REMEDIATION) -> None:
         super().__init__(reason)
@@ -369,6 +378,20 @@ class SdkBackend:
         except BugCloneAPIError as exc:
             return case_result(
                 item, ResultStatus.ERROR, error=f"API error: {_api_error(exc)}", approvals_granted=counters["approvals"]
+            )
+        except TimeoutError:
+            return case_result(
+                item,
+                ResultStatus.TIMEOUT,
+                error="a BugClone call did not finish in time",
+                approvals_granted=counters["approvals"],
+            )
+        except Exception as exc:  # one broken case must not abort the whole benchmark; class name only
+            return case_result(
+                item,
+                ResultStatus.ERROR,
+                error=f"benchmark backend failure: {exc.__class__.__name__}",
+                approvals_granted=counters["approvals"],
             )
 
     async def _run_case(self, item: CaseInput, counters: dict[str, int]) -> CaseResult:
@@ -610,24 +633,28 @@ class SdkBackend:
 
     # ------------------------------------------------------------------ capsules
     async def _capsule(self, item: CaseInput, run: RunOut, counters: dict[str, int]) -> str:
+        """Request the capsule and wait for its artifact, deciding the export approval when allowed."""
         capsule = await self.client.request_capsule(
             run.id, CapsuleCreate(idempotency_key=item.key("capsule")), idempotency_key=item.key("capsule")
         )
-        if capsule.pending_approval_id:
-            await self._approve(capsule.pending_approval_id)
-            counters["approvals"] += 1
-        ready = await self.client.wait_for_capsule(
-            capsule.id, timeout=self.options.case_timeout_s, poll_interval=self.options.poll_interval_s
-        )
-        if ready.pending_approval_id and ready.pending_approval_id != capsule.pending_approval_id:
-            await self._approve(ready.pending_approval_id)
-            counters["approvals"] += 1
-            ready = await self.client.wait_for_capsule(
-                capsule.id, timeout=self.options.case_timeout_s, poll_interval=self.options.poll_interval_s
-            )
-        if not ready.artifact_id:
-            raise _Blocked(f"capsule {ready.verification_state.value}: no exportable artifact", "inspect the capsule")
-        return ready.id
+        decided: set[str] = set()
+        deadline = self._clock() + self.options.case_timeout_s
+        while not capsule.artifact_id:
+            if capsule.revoked or capsule.verification_state == CapsuleVerificationState.BLOCKED:
+                raise _ExportRefused(
+                    "the product refused the export (privacy gate or revocation)"
+                    if capsule.verification_state == CapsuleVerificationState.BLOCKED
+                    else "the capsule was revoked"
+                )
+            if capsule.pending_approval_id and capsule.pending_approval_id not in decided:
+                await self._approve(capsule.pending_approval_id)
+                decided.add(capsule.pending_approval_id)
+                counters["approvals"] += 1
+            if self._clock() >= deadline:
+                raise _ExportRefused(f"capsule not ready within {self.options.case_timeout_s:.0f} s")
+            await self._sleep(self.options.poll_interval_s)
+            capsule = await self.client.get_capsule(capsule.id)
+        return capsule.id
 
     async def _follow(self, run: RunOut, counters: dict[str, int]) -> RunOut:
         timing = TimingObs()
@@ -650,10 +677,15 @@ class SdkBackend:
         fix = FixObs()
         try:
             capsule_id = await self._capsule(item, run, counters)
-        except (_Blocked, ApprovalRequired, Forbidden) as exc:
-            detail = exc.reason if isinstance(exc, _Blocked) else "export approval required"
+        except (_Blocked, _ExportRefused, ApprovalRequired, Forbidden) as exc:
+            detail = exc.reason if isinstance(exc, _Blocked | _ExportRefused) else "export approval required"
             replay = ReplayObs(attempted=False, detail=f"not attempted: {detail}")
             fix = FixObs(attempted=False, detail=f"not attempted: {detail}")
+            if item.canaries:
+                leaks, checked = scan_for_canaries(
+                    {"report.json": report.model_dump_json().encode("utf-8")}, item.canaries
+                )
+                privacy = privacy.model_copy(update={"leaks": leaks, "checked": checked})
             return run.capsule_id, replay, fix, privacy.model_copy(update={"detail": f"capsule not exported: {detail}"})
 
         local_checks = self.capsule_replayer is not None or self.fix_verifier is not None
@@ -728,17 +760,16 @@ class SdkBackend:
             return await self._run_scenario(item, counters)
         except (BenchBlocked, _Blocked) as exc:
             return blocked_scenario(item, exc.reason, exc.remediation, approvals_granted=counters["approvals"])
-        except NotFound as exc:
-            return blocked_scenario(
-                item,
-                f"discovery API not available on this server ({_api_error(exc)})",
-                "deploy a BugClone build with the discovery routes (/projects/{id}/discovery/campaigns)",
-                approvals_granted=counters["approvals"],
-            )
         except (ConnectionFailed, ServerUnavailable) as exc:
             return scenario_result(item, ResultStatus.ERROR, error=f"API unavailable: {_api_error(exc)}")
         except BugCloneAPIError as exc:
             return scenario_result(item, ResultStatus.ERROR, error=f"API error: {_api_error(exc)}")
+        except TimeoutError:
+            return scenario_result(item, ResultStatus.TIMEOUT, error="a BugClone call did not finish in time")
+        except Exception as exc:  # one broken scenario must not abort the whole benchmark; class name only
+            return scenario_result(
+                item, ResultStatus.ERROR, error=f"benchmark backend failure: {exc.__class__.__name__}"
+            )
 
     async def _run_scenario(self, item: ScenarioInput, counters: dict[str, int]) -> DiscoveryResult:
         scenario = item.scenario
@@ -750,9 +781,16 @@ class SdkBackend:
                 return scenario_result(item, ResultStatus.ERROR, error=f"source rejected: {_api_error(exc)}")
             raise
         for invariant in item.invariants:
-            created = await self.client.create_invariant(
-                project_id, invariant, idempotency_key=item.key("invariant", invariant.invariant_id)
-            )
+            try:
+                created = await self.client.create_invariant(
+                    project_id, invariant, idempotency_key=item.key("invariant", invariant.invariant_id)
+                )
+            except NotFound as exc:
+                raise _Blocked(
+                    f"discovery API not available on this server ({_api_error(exc)})",
+                    "deploy a BugClone build with the discovery routes (/projects/{id}/invariants and "
+                    "/projects/{id}/discovery/campaigns)",
+                ) from exc
             wanted = invariant.review_status.value
             if str(created.review_status) != wanted and wanted == "APPROVED":
                 raise _Blocked(
@@ -825,7 +863,9 @@ class SdkBackend:
                 replay_attempted += 1
                 if await self._replay_finding(item, finding.finding_id, source_id, counters):
                     replay_success += 1
-        status = ResultStatus.COMPLETED if campaign.status != CampaignStatus.FAILED else ResultStatus.ERROR
+        status = ResultStatus.COMPLETED if campaign.status == CampaignStatus.COMPLETED else ResultStatus.ERROR
+        if campaign.status in WAITING_CAMPAIGN:
+            await self._cancel_campaign(campaign.id, item.key("cancel-waiting"))
         return self._scenario_out(
             item,
             campaign,
@@ -891,5 +931,7 @@ class SdkBackend:
             replay_attempted=replay_attempted,
             replay_success=replay_success,
             approvals_granted=counters["approvals"],
-            error=None if status == ResultStatus.COMPLETED else campaign.stop_reason,
+            error=None
+            if status == ResultStatus.COMPLETED
+            else f"campaign ended {campaign.status.value}: {campaign.stop_reason or 'no stop reason'}",
         )
