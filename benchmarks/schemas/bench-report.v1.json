@@ -1,0 +1,2437 @@
+{
+  "$defs": {
+    "ArmMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "coverage_states": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "coverage_transitions": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "recall": {
+          "$ref": "#/$defs/Rate"
+        },
+        "scenarios": {
+          "default": 0,
+          "title": "Scenarios",
+          "type": "integer"
+        },
+        "time_to_first_verified_s": {
+          "$ref": "#/$defs/Distribution"
+        }
+      },
+      "title": "ArmMetrics",
+      "type": "object"
+    },
+    "BudgetObs": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidate Limit"
+        },
+        "candidate_runs": {
+          "default": 0,
+          "title": "Candidate Runs",
+          "type": "integer"
+        },
+        "cost_estimate_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Estimate from --price-per-1k-tokens",
+          "title": "Cost Estimate Usd"
+        },
+        "exhausted": {
+          "default": false,
+          "title": "Exhausted",
+          "type": "boolean"
+        },
+        "llm_call_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Llm Call Limit"
+        },
+        "llm_calls": {
+          "default": 0,
+          "title": "Llm Calls",
+          "type": "integer"
+        },
+        "token_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Token Limit"
+        },
+        "tokens": {
+          "default": 0,
+          "title": "Tokens",
+          "type": "integer"
+        },
+        "wall_seconds_limit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wall Seconds Limit"
+        },
+        "wall_seconds_used": {
+          "default": 0.0,
+          "title": "Wall Seconds Used",
+          "type": "number"
+        }
+      },
+      "title": "BudgetObs",
+      "type": "object"
+    },
+    "CaseFlags": {
+      "additionalProperties": false,
+      "properties": {
+        "curated_demo": {
+          "default": false,
+          "description": "Curated demo case (100% fresh replay target)",
+          "title": "Curated Demo",
+          "type": "boolean"
+        },
+        "data_dependent": {
+          "default": false,
+          "description": "Data-dependent feasible case (synthetic share)",
+          "title": "Data Dependent",
+          "type": "boolean"
+        },
+        "eligible": {
+          "default": true,
+          "description": "Positive case in the predeclared eligible list (VRR)",
+          "title": "Eligible",
+          "type": "boolean"
+        },
+        "fix_verification": {
+          "default": false,
+          "description": "Verify the known fix when VERIFIED",
+          "title": "Fix Verification",
+          "type": "boolean"
+        },
+        "replay": {
+          "default": true,
+          "description": "Attempt a fresh capsule replay when VERIFIED",
+          "title": "Replay",
+          "type": "boolean"
+        },
+        "small_trigger_set": {
+          "default": false,
+          "description": "Known small trigger set (reduction gate)",
+          "title": "Small Trigger Set",
+          "type": "boolean"
+        }
+      },
+      "title": "CaseFlags",
+      "type": "object"
+    },
+    "CaseResult": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "title": "App",
+          "type": "string"
+        },
+        "approvals_granted": {
+          "default": 0,
+          "title": "Approvals Granted",
+          "type": "integer"
+        },
+        "blocked_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocked Reason"
+        },
+        "budget": {
+          "$ref": "#/$defs/BudgetObs"
+        },
+        "candidates": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidates"
+        },
+        "capsule_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capsule Id"
+        },
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "category": {
+          "$ref": "#/$defs/Category"
+        },
+        "dataset": {
+          "$ref": "#/$defs/DatasetObs"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "expected_verdicts": {
+          "items": {
+            "$ref": "#/$defs/Verdict"
+          },
+          "title": "Expected Verdicts",
+          "type": "array"
+        },
+        "fix": {
+          "$ref": "#/$defs/FixObs"
+        },
+        "flags": {
+          "$ref": "#/$defs/CaseFlags"
+        },
+        "grade": {
+          "$ref": "#/$defs/Grade"
+        },
+        "label": {
+          "$ref": "#/$defs/Label"
+        },
+        "matched_replays": {
+          "default": 0,
+          "title": "Matched Replays",
+          "type": "integer"
+        },
+        "negative_control": {
+          "default": "NOT_RUN",
+          "title": "Negative Control",
+          "type": "string"
+        },
+        "oracle_runs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Oracle Runs"
+        },
+        "privacy": {
+          "$ref": "#/$defs/PrivacyObs"
+        },
+        "remediation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remediation"
+        },
+        "replay": {
+          "$ref": "#/$defs/ReplayObs"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "run_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Status"
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SignatureObs"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "split": {
+          "$ref": "#/$defs/Split"
+        },
+        "status": {
+          "$ref": "#/$defs/ResultStatus"
+        },
+        "suite_id": {
+          "title": "Suite Id",
+          "type": "string"
+        },
+        "template_id": {
+          "title": "Template Id",
+          "type": "string"
+        },
+        "timing": {
+          "$ref": "#/$defs/TimingObs"
+        },
+        "total_replays": {
+          "default": 0,
+          "title": "Total Replays",
+          "type": "integer"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Verdict"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "case_id",
+        "template_id",
+        "suite_id",
+        "app",
+        "category",
+        "label",
+        "split",
+        "flags",
+        "expected_verdicts",
+        "status"
+      ],
+      "title": "CaseResult",
+      "type": "object"
+    },
+    "Category": {
+      "description": "Master §14.2 categories.",
+      "enum": [
+        "relational_integrity",
+        "business_invariant",
+        "input_edge_case",
+        "api_failure",
+        "ui_multimodal",
+        "negative_control",
+        "privacy",
+        "isolation",
+        "flaky"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "CoverageObs": {
+      "additionalProperties": false,
+      "properties": {
+        "denominator": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Denominator"
+        },
+        "numerator": {
+          "title": "Numerator",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "numerator"
+      ],
+      "title": "CoverageObs",
+      "type": "object"
+    },
+    "DatasetObs": {
+      "additionalProperties": false,
+      "properties": {
+        "baseline_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline Bytes"
+        },
+        "baseline_rows": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline Rows"
+        },
+        "data_mode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data Mode"
+        },
+        "final_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Final Bytes"
+        },
+        "final_rows": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Final Rows"
+        },
+        "iterations": {
+          "default": 0,
+          "title": "Iterations",
+          "type": "integer"
+        },
+        "one_minimal": {
+          "default": false,
+          "title": "One Minimal",
+          "type": "boolean"
+        },
+        "reference_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Digest of the benchmark reference fixture",
+          "title": "Reference Digest"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "tested_removals": {
+          "default": 0,
+          "title": "Tested Removals",
+          "type": "integer"
+        },
+        "total_removals": {
+          "default": 0,
+          "title": "Total Removals",
+          "type": "integer"
+        }
+      },
+      "title": "DatasetObs",
+      "type": "object"
+    },
+    "DiscoveryLabel": {
+      "enum": [
+        "positive",
+        "clean",
+        "expected",
+        "ambiguous",
+        "infra",
+        "flaky"
+      ],
+      "title": "DiscoveryLabel",
+      "type": "string"
+    },
+    "DiscoveryMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "approvals_granted": {
+          "default": 0,
+          "title": "Approvals Granted",
+          "type": "integer"
+        },
+        "arms": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/ArmMetrics"
+            },
+            "type": "object"
+          },
+          "title": "Arms",
+          "type": "object"
+        },
+        "blocked": {
+          "default": 0,
+          "title": "Blocked",
+          "type": "integer"
+        },
+        "candidate_to_confirmation": {
+          "$ref": "#/$defs/Rate"
+        },
+        "completed": {
+          "default": 0,
+          "title": "Completed",
+          "type": "integer"
+        },
+        "duplicate_rate": {
+          "$ref": "#/$defs/Rate"
+        },
+        "eligible_defects": {
+          "default": 0,
+          "title": "Eligible Defects",
+          "type": "integer"
+        },
+        "episodes": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "errored": {
+          "default": 0,
+          "title": "Errored",
+          "type": "integer"
+        },
+        "expected_behavior_accuracy": {
+          "$ref": "#/$defs/Rate"
+        },
+        "model_calls": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "negative_scenarios_with_false_positive": {
+          "$ref": "#/$defs/Rate"
+        },
+        "precision": {
+          "$ref": "#/$defs/Rate"
+        },
+        "recall": {
+          "$ref": "#/$defs/Rate"
+        },
+        "recall_by_class": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Rate"
+          },
+          "title": "Recall By Class",
+          "type": "object"
+        },
+        "recall_holdout": {
+          "$ref": "#/$defs/Rate"
+        },
+        "replay_rate": {
+          "$ref": "#/$defs/Rate"
+        },
+        "scenarios_total": {
+          "default": 0,
+          "title": "Scenarios Total",
+          "type": "integer"
+        },
+        "strict_false_positives": {
+          "default": 0,
+          "title": "Strict False Positives",
+          "type": "integer"
+        },
+        "time_to_first_verified_s": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "timed_out": {
+          "default": 0,
+          "title": "Timed Out",
+          "type": "integer"
+        },
+        "unmatched_verified": {
+          "default": 0,
+          "title": "Unmatched Verified",
+          "type": "integer"
+        },
+        "wall_s": {
+          "$ref": "#/$defs/Distribution"
+        }
+      },
+      "title": "DiscoveryMetrics",
+      "type": "object"
+    },
+    "DiscoveryResult": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actions"
+        },
+        "ai_assisted": {
+          "default": false,
+          "title": "Ai Assisted",
+          "type": "boolean"
+        },
+        "app": {
+          "title": "App",
+          "type": "string"
+        },
+        "approvals_granted": {
+          "default": 0,
+          "title": "Approvals Granted",
+          "type": "integer"
+        },
+        "arm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arm"
+        },
+        "blocked_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocked Reason"
+        },
+        "campaign_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign Id"
+        },
+        "campaign_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign Status"
+        },
+        "confirmed_defects": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Confirmed Defects",
+          "type": "array"
+        },
+        "coverage": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CoverageObs"
+          },
+          "title": "Coverage",
+          "type": "object"
+        },
+        "defect_classes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Defect Classes",
+          "type": "object"
+        },
+        "episodes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Episodes"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/FindingObs"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "label": {
+          "$ref": "#/$defs/DiscoveryLabel"
+        },
+        "model_calls": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Calls"
+        },
+        "planted_defects": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Planted Defects",
+          "type": "array"
+        },
+        "remediation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remediation"
+        },
+        "replay_attempted": {
+          "default": 0,
+          "title": "Replay Attempted",
+          "type": "integer"
+        },
+        "replay_success": {
+          "default": 0,
+          "title": "Replay Success",
+          "type": "integer"
+        },
+        "scenario_id": {
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "split": {
+          "$ref": "#/$defs/Split"
+        },
+        "status": {
+          "$ref": "#/$defs/ResultStatus"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stop Reason"
+        },
+        "strict_false_positives": {
+          "default": 0,
+          "title": "Strict False Positives",
+          "type": "integer"
+        },
+        "suite_id": {
+          "title": "Suite Id",
+          "type": "string"
+        },
+        "template_id": {
+          "title": "Template Id",
+          "type": "string"
+        },
+        "time_to_first_verified_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time To First Verified S"
+        },
+        "unmatched_verified": {
+          "default": 0,
+          "title": "Unmatched Verified",
+          "type": "integer"
+        },
+        "wall_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wall S"
+        }
+      },
+      "required": [
+        "scenario_id",
+        "template_id",
+        "suite_id",
+        "app",
+        "label",
+        "split",
+        "status"
+      ],
+      "title": "DiscoveryResult",
+      "type": "object"
+    },
+    "DiscoverySection": {
+      "additionalProperties": false,
+      "properties": {
+        "metrics": {
+          "$ref": "#/$defs/DiscoveryMetrics"
+        },
+        "scenarios": {
+          "items": {
+            "$ref": "#/$defs/DiscoveryResult"
+          },
+          "title": "Scenarios",
+          "type": "array"
+        }
+      },
+      "title": "DiscoverySection",
+      "type": "object"
+    },
+    "Distribution": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "default": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean"
+        },
+        "median": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Median"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        },
+        "p25": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P25"
+        },
+        "p75": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P75"
+        },
+        "p95": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P95"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total"
+        }
+      },
+      "title": "Distribution",
+      "type": "object"
+    },
+    "EnvironmentInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "api_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Scheme://host:port only",
+          "title": "Api Url"
+        },
+        "backend": {
+          "title": "Backend",
+          "type": "string"
+        },
+        "bench_version": {
+          "default": "0.9.0",
+          "title": "Bench Version",
+          "type": "string"
+        },
+        "cache_state": {
+          "default": "unknown",
+          "enum": [
+            "cold",
+            "warm",
+            "unknown"
+          ],
+          "title": "Cache State",
+          "type": "string"
+        },
+        "cpu_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cpu Count"
+        },
+        "docker_server": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Docker Server"
+        },
+        "git_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Git Commit"
+        },
+        "machine": {
+          "title": "Machine",
+          "type": "string"
+        },
+        "memory_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memory Bytes"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "model_provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Provider"
+        },
+        "os": {
+          "title": "Os",
+          "type": "string"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        },
+        "python": {
+          "title": "Python",
+          "type": "string"
+        },
+        "tool_version": {
+          "title": "Tool Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "os",
+        "platform",
+        "machine",
+        "python",
+        "backend",
+        "tool_version"
+      ],
+      "title": "EnvironmentInfo",
+      "type": "object"
+    },
+    "FindingObs": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "duplicate_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duplicate Of"
+        },
+        "finding_id": {
+          "title": "Finding Id",
+          "type": "string"
+        },
+        "invariant_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Invariant Id"
+        },
+        "matched_defect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Matched Defect"
+        },
+        "status": {
+          "$ref": "#/$defs/FindingStatus"
+        }
+      },
+      "required": [
+        "finding_id",
+        "status"
+      ],
+      "title": "FindingObs",
+      "type": "object"
+    },
+    "FindingStatus": {
+      "enum": [
+        "OBSERVATION",
+        "NEEDS_ORACLE_REVIEW",
+        "CANDIDATE",
+        "VERIFIED_DEFECT",
+        "DUPLICATE",
+        "EXPECTED_BEHAVIOR",
+        "INFRA_ERROR",
+        "FLAKY",
+        "INCONCLUSIVE",
+        "DISMISSED"
+      ],
+      "title": "FindingStatus",
+      "type": "string"
+    },
+    "FixObs": {
+      "additionalProperties": false,
+      "properties": {
+        "attempted": {
+          "default": false,
+          "title": "Attempted",
+          "type": "boolean"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "fix_verdict": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FixVerdict"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "success": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Success"
+        }
+      },
+      "title": "FixObs",
+      "type": "object"
+    },
+    "FixVerdict": {
+      "enum": [
+        "NOT_TESTED",
+        "VERIFIED_ON_PATCH",
+        "REGRESSION_FOUND",
+        "INCONCLUSIVE"
+      ],
+      "title": "FixVerdict",
+      "type": "string"
+    },
+    "GateResult": {
+      "additionalProperties": false,
+      "properties": {
+        "comparator": {
+          "enum": [
+            ">=",
+            "<=",
+            "=="
+          ],
+          "title": "Comparator",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "mandatory": {
+          "default": true,
+          "title": "Mandatory",
+          "type": "boolean"
+        },
+        "reference": {
+          "title": "Reference",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "core",
+            "full",
+            "discovery",
+            "nfr"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/GateStatus"
+        },
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "reference",
+        "scope",
+        "comparator",
+        "threshold",
+        "status"
+      ],
+      "title": "GateResult",
+      "type": "object"
+    },
+    "GateStatus": {
+      "enum": [
+        "PASS",
+        "FAIL",
+        "NOT_MEASURED",
+        "INFORMATIONAL"
+      ],
+      "title": "GateStatus",
+      "type": "string"
+    },
+    "Grade": {
+      "additionalProperties": false,
+      "properties": {
+        "false_verified": {
+          "default": false,
+          "title": "False Verified",
+          "type": "boolean"
+        },
+        "fix_ok": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fix Ok"
+        },
+        "minimal_rows_ok": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minimal Rows Ok"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "signature_match": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signature Match"
+        },
+        "verdict_correct": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verdict Correct"
+        }
+      },
+      "title": "Grade",
+      "type": "object"
+    },
+    "GroupMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "blocked": {
+          "default": 0,
+          "title": "Blocked",
+          "type": "integer"
+        },
+        "cases": {
+          "default": 0,
+          "title": "Cases",
+          "type": "integer"
+        },
+        "false_verified": {
+          "default": 0,
+          "title": "False Verified",
+          "type": "integer"
+        },
+        "positives": {
+          "default": 0,
+          "title": "Positives",
+          "type": "integer"
+        },
+        "verified": {
+          "$ref": "#/$defs/Rate"
+        }
+      },
+      "title": "GroupMetrics",
+      "type": "object"
+    },
+    "Label": {
+      "description": "Ground-truth label of a reproduction case.",
+      "enum": [
+        "positive",
+        "negative",
+        "flaky",
+        "infra",
+        "unknown"
+      ],
+      "title": "Label",
+      "type": "string"
+    },
+    "MicroBenchResult": {
+      "additionalProperties": false,
+      "properties": {
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Metrics",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "quick": {
+          "default": false,
+          "title": "Quick",
+          "type": "boolean"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "remediation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remediation"
+        },
+        "status": {
+          "enum": [
+            "OK",
+            "BLOCKED",
+            "ERROR",
+            "DISAGREEMENT"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "status"
+      ],
+      "title": "MicroBenchResult",
+      "type": "object"
+    },
+    "PrivacyObs": {
+      "additionalProperties": false,
+      "properties": {
+        "canaries_seeded": {
+          "default": 0,
+          "title": "Canaries Seeded",
+          "type": "integer"
+        },
+        "checked": {
+          "description": "Exported artifacts that were scanned",
+          "items": {
+            "type": "string"
+          },
+          "title": "Checked",
+          "type": "array"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "leaks": {
+          "default": 0,
+          "title": "Leaks",
+          "type": "integer"
+        }
+      },
+      "title": "PrivacyObs",
+      "type": "object"
+    },
+    "Rate": {
+      "additionalProperties": false,
+      "properties": {
+        "ci_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ci High"
+        },
+        "ci_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Wilson 95% interval",
+          "title": "Ci Low"
+        },
+        "denominator": {
+          "default": 0,
+          "title": "Denominator",
+          "type": "integer"
+        },
+        "numerator": {
+          "default": 0,
+          "title": "Numerator",
+          "type": "integer"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Rate",
+      "type": "object"
+    },
+    "RegressionItem": {
+      "additionalProperties": false,
+      "properties": {
+        "baseline": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline"
+        },
+        "current": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current"
+        },
+        "delta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delta"
+        },
+        "direction": {
+          "enum": [
+            "higher_is_better",
+            "lower_is_better"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "relative": {
+          "default": false,
+          "title": "Relative",
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "OK",
+            "REGRESSION",
+            "IMPROVED",
+            "NO_BASELINE",
+            "NOT_MEASURED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "tolerance": {
+          "title": "Tolerance",
+          "type": "number"
+        }
+      },
+      "required": [
+        "metric",
+        "direction",
+        "tolerance",
+        "status"
+      ],
+      "title": "RegressionItem",
+      "type": "object"
+    },
+    "RegressionSection": {
+      "additionalProperties": false,
+      "properties": {
+        "baseline_generated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline Generated At"
+        },
+        "baseline_path": {
+          "title": "Baseline Path",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/RegressionItem"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "baseline_path"
+      ],
+      "title": "RegressionSection",
+      "type": "object"
+    },
+    "ReplayObs": {
+      "additionalProperties": false,
+      "properties": {
+        "attempted": {
+          "default": false,
+          "title": "Attempted",
+          "type": "boolean"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "success": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Success"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Verdict"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ReplayObs",
+      "type": "object"
+    },
+    "ReproductionMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "api_read_latency_ms": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "approvals_granted": {
+          "default": 0,
+          "title": "Approvals Granted",
+          "type": "integer"
+        },
+        "blocked": {
+          "default": 0,
+          "title": "Blocked",
+          "type": "integer"
+        },
+        "blocked_rate": {
+          "$ref": "#/$defs/Rate"
+        },
+        "budget_exhausted": {
+          "default": 0,
+          "title": "Budget Exhausted",
+          "type": "integer"
+        },
+        "budget_overrun": {
+          "default": 0,
+          "title": "Budget Overrun",
+          "type": "integer"
+        },
+        "canaries_seeded": {
+          "default": 0,
+          "title": "Canaries Seeded",
+          "type": "integer"
+        },
+        "canary_leaks": {
+          "default": 0,
+          "title": "Canary Leaks",
+          "type": "integer"
+        },
+        "candidates_per_case": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "cases_total": {
+          "default": 0,
+          "title": "Cases Total",
+          "type": "integer"
+        },
+        "completed": {
+          "default": 0,
+          "title": "Completed",
+          "type": "integer"
+        },
+        "cost_estimate_usd_total": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Estimate, not a measured price",
+          "title": "Cost Estimate Usd Total"
+        },
+        "eligible_positive": {
+          "default": 0,
+          "title": "Eligible Positive",
+          "type": "integer"
+        },
+        "enqueue_s": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "enqueue_within_2s": {
+          "$ref": "#/$defs/Rate"
+        },
+        "errored": {
+          "default": 0,
+          "title": "Errored",
+          "type": "integer"
+        },
+        "false_verified": {
+          "$ref": "#/$defs/Rate"
+        },
+        "false_verified_by_label": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Rate"
+          },
+          "title": "False Verified By Label",
+          "type": "object"
+        },
+        "fix_verification": {
+          "$ref": "#/$defs/Rate"
+        },
+        "flaky_detection": {
+          "$ref": "#/$defs/Rate"
+        },
+        "flaky_verified": {
+          "default": 0,
+          "title": "Flaky Verified",
+          "type": "integer"
+        },
+        "fresh_replay": {
+          "$ref": "#/$defs/Rate"
+        },
+        "fresh_replay_curated": {
+          "$ref": "#/$defs/Rate"
+        },
+        "infra_classification": {
+          "$ref": "#/$defs/Rate"
+        },
+        "llm_calls": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "minimal_rows_accuracy": {
+          "$ref": "#/$defs/Rate"
+        },
+        "minimality_coverage": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "needs_input_accuracy": {
+          "$ref": "#/$defs/Rate"
+        },
+        "not_enough_evidence_rate": {
+          "$ref": "#/$defs/Rate"
+        },
+        "oracle_runs_per_case": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "per_app": {
+          "additionalProperties": {
+            "$ref": "#/$defs/GroupMetrics"
+          },
+          "title": "Per App",
+          "type": "object"
+        },
+        "per_category": {
+          "additionalProperties": {
+            "$ref": "#/$defs/GroupMetrics"
+          },
+          "title": "Per Category",
+          "type": "object"
+        },
+        "reduction_ratio_bytes": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "reduction_ratio_rows": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "reduction_ratio_small_trigger": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "reproduction_rate": {
+          "$ref": "#/$defs/Rate"
+        },
+        "setup_s": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "signature_accuracy": {
+          "$ref": "#/$defs/Rate"
+        },
+        "synthetic_share": {
+          "$ref": "#/$defs/Rate"
+        },
+        "time_to_verdict_s": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "time_to_verified_s": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "timed_out": {
+          "default": 0,
+          "title": "Timed Out",
+          "type": "integer"
+        },
+        "tokens": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "verdict_accuracy": {
+          "$ref": "#/$defs/Rate"
+        },
+        "verified_rate": {
+          "$ref": "#/$defs/Rate"
+        },
+        "verified_rate_holdout": {
+          "$ref": "#/$defs/Rate"
+        }
+      },
+      "title": "ReproductionMetrics",
+      "type": "object"
+    },
+    "ReproductionSection": {
+      "additionalProperties": false,
+      "properties": {
+        "cases": {
+          "items": {
+            "$ref": "#/$defs/CaseResult"
+          },
+          "title": "Cases",
+          "type": "array"
+        },
+        "metrics": {
+          "$ref": "#/$defs/ReproductionMetrics"
+        }
+      },
+      "title": "ReproductionSection",
+      "type": "object"
+    },
+    "ResultStatus": {
+      "enum": [
+        "COMPLETED",
+        "BLOCKED",
+        "ERROR",
+        "TIMEOUT"
+      ],
+      "title": "ResultStatus",
+      "type": "string"
+    },
+    "Selection": {
+      "additionalProperties": false,
+      "properties": {
+        "apps": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Apps",
+          "type": "array"
+        },
+        "case_patterns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Case Patterns",
+          "type": "array"
+        },
+        "complete": {
+          "default": true,
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "split": {
+          "default": "all",
+          "enum": [
+            "all",
+            "core",
+            "holdout"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "suites": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Suites",
+          "type": "array"
+        }
+      },
+      "title": "Selection",
+      "type": "object"
+    },
+    "SignatureObs": {
+      "additionalProperties": false,
+      "properties": {
+        "error_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Code"
+        },
+        "failed_check_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed Check Ids",
+          "type": "array"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Http Status"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation Id"
+        },
+        "stable_markers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stable Markers",
+          "type": "array"
+        }
+      },
+      "title": "SignatureObs",
+      "type": "object"
+    },
+    "Split": {
+      "enum": [
+        "core",
+        "holdout"
+      ],
+      "title": "Split",
+      "type": "string"
+    },
+    "SuiteSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "by_label": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "By Label",
+          "type": "object"
+        },
+        "dataset_license": {
+          "title": "Dataset License",
+          "type": "string"
+        },
+        "holdout": {
+          "title": "Holdout",
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "reproduction",
+            "discovery"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "locked": {
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "negative": {
+          "title": "Negative",
+          "type": "integer"
+        },
+        "positive": {
+          "title": "Positive",
+          "type": "integer"
+        },
+        "selected": {
+          "title": "Selected",
+          "type": "integer"
+        },
+        "suite_id": {
+          "title": "Suite Id",
+          "type": "string"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "suite_id",
+        "kind",
+        "version",
+        "locked",
+        "dataset_license",
+        "total",
+        "selected",
+        "positive",
+        "negative",
+        "holdout"
+      ],
+      "title": "SuiteSummary",
+      "type": "object"
+    },
+    "TimingObs": {
+      "additionalProperties": false,
+      "properties": {
+        "enqueue_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "POST /runs latency until the job handle",
+          "title": "Enqueue S"
+        },
+        "read_latency_ms": {
+          "description": "Sampled GET /runs/{id} latencies",
+          "items": {
+            "type": "number"
+          },
+          "title": "Read Latency Ms",
+          "type": "array"
+        },
+        "setup_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Run creation until the baseline stage started",
+          "title": "Setup S"
+        },
+        "time_to_verdict_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Run creation until terminal state",
+          "title": "Time To Verdict S"
+        }
+      },
+      "title": "TimingObs",
+      "type": "object"
+    },
+    "Verdict": {
+      "enum": [
+        "NO_REPRODUCTION",
+        "HYPOTHESIS_ONLY",
+        "NEEDS_INPUT",
+        "CANDIDATE",
+        "SYMPTOM_REPRODUCED",
+        "VERIFIED_REPRODUCTION",
+        "FLAKY",
+        "INCONCLUSIVE",
+        "NOT_EVALUATED"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/bench-report.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "BugClone benchmark report (bugclone.bench-report.v1)",
+  "properties": {
+    "discovery": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DiscoverySection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "environment": {
+      "$ref": "#/$defs/EnvironmentInfo"
+    },
+    "finished_at": {
+      "format": "date-time",
+      "title": "Finished At",
+      "type": "string"
+    },
+    "gates": {
+      "items": {
+        "$ref": "#/$defs/GateResult"
+      },
+      "title": "Gates",
+      "type": "array"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "micro": {
+      "items": {
+        "$ref": "#/$defs/MicroBenchResult"
+      },
+      "title": "Micro",
+      "type": "array"
+    },
+    "overall": {
+      "default": "INCOMPLETE",
+      "enum": [
+        "PASS",
+        "FAIL",
+        "INCOMPLETE"
+      ],
+      "title": "Overall",
+      "type": "string"
+    },
+    "regressions": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RegressionSection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "reproduction": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReproductionSection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "run_label": {
+      "title": "Run Label",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "bugclone.bench-report.v1",
+      "default": "bugclone.bench-report.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "selection": {
+      "$ref": "#/$defs/Selection"
+    },
+    "simulated": {
+      "default": false,
+      "description": "True only for test backends; a simulated report is never a measurement",
+      "title": "Simulated",
+      "type": "boolean"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    },
+    "suites": {
+      "items": {
+        "$ref": "#/$defs/SuiteSummary"
+      },
+      "title": "Suites",
+      "type": "array"
+    }
+  },
+  "required": [
+    "run_label",
+    "seed",
+    "generated_at",
+    "started_at",
+    "finished_at",
+    "environment"
+  ],
+  "title": "BenchReport",
+  "type": "object"
+}
