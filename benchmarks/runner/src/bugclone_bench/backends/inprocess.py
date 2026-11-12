@@ -20,6 +20,7 @@ import importlib.util
 import inspect
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -36,11 +37,26 @@ from bugclone_bench.inputs import CaseInput, ScenarioInput
 from bugclone_bench.results import CaseResult, DiscoveryResult, FixObs, ReplayObs
 from bugclone_bench.suite import Revision
 from bugclone_domain.enums import FixVerdict, Verdict
+from bugclone_sdk import BugCloneClient
 
 ORCHESTRATOR = "bugclone_orchestrator"
 API = "bugclone_api"
 WORKER_STOP_TIMEOUT_S = 15.0
 LOOPBACK = "http://127.0.0.1"
+
+
+def remove_tree(path: Path) -> None:
+    """Delete a directory tree, including read-only files (git object files on Windows)."""
+
+    def make_writable(func: Any, target: str, _exc: BaseException) -> None:
+        try:
+            os.chmod(target, stat.S_IWRITE | stat.S_IREAD)
+            func(target)
+        except OSError:
+            return
+
+    if path.exists():
+        shutil.rmtree(path, onexc=make_writable)
 
 
 def module_available(name: str) -> bool:
@@ -67,6 +83,47 @@ async def call_public(fn: Any, *args: Any, **kwargs: Any) -> Any:
     return await anyio.to_thread.run_sync(partial(fn, *args, **kwargs))
 
 
+class EmbeddedApi:
+    """The control-plane API inside this process: ASGI transport from a loopback client address, its
+    own BugClone home and SQLite database, bootstrap token from the home's token file."""
+
+    def __init__(self, home: Path) -> None:
+        self.home = home
+        self._http: httpx.AsyncClient | None = None
+        self._state: Any = None
+
+    async def start(self) -> BugCloneClient:
+        if not module_available(API):
+            raise BenchBlocked(
+                "bugclone_api is not importable in this environment",
+                "install the API package (`uv sync --all-packages`), or run against a running stack",
+            )
+        from bugclone_api.app import create_app
+        from bugclone_api.bootstrap import bootstrap
+        from bugclone_api.settings import Settings
+
+        await anyio.Path(self.home).mkdir(parents=True, exist_ok=True)
+        database = (self.home / "bugclone.db").resolve().as_posix()
+        settings = Settings(home=self.home, database_url=f"sqlite+aiosqlite:///{database}")
+        info = await bootstrap(settings)
+        token = (await anyio.Path(str(info["token_file"])).read_text(encoding="utf-8")).strip()
+        app = create_app(settings)
+        self._state = app.state.bugclone
+        await self._state.ensure_ready()
+        transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 50001))
+        self._http = httpx.AsyncClient(transport=transport, base_url=LOOPBACK, timeout=60.0)
+        return BugCloneClient(LOOPBACK, token, home=self.home, http_client=self._http)
+
+    async def stop(self) -> None:
+        if self._http is not None:
+            await self._http.aclose()
+            self._http = None
+        if self._state is not None:
+            with contextlib.suppress(Exception):
+                await self._state.close()
+            self._state = None
+
+
 class InProcessBackend:
     name = "in-process"
     simulated = False
@@ -86,8 +143,7 @@ class InProcessBackend:
         self._home: Path | None = None
         self._owns_home = False
         self._inner: SdkBackend | None = None
-        self._http: httpx.AsyncClient | None = None
-        self._state: Any = None
+        self._api: EmbeddedApi | None = None
         self._worker: subprocess.Popen[bytes] | None = None
         self._worker_log: Any = None
 
@@ -107,26 +163,13 @@ class InProcessBackend:
 
     async def open(self) -> None:
         self.check_available()
-        from bugclone_api.app import create_app
-        from bugclone_api.bootstrap import bootstrap
-        from bugclone_api.settings import Settings
-        from bugclone_sdk import BugCloneClient
-
         if self._home_arg is not None:
             self._home = self._home_arg
-            self._home.mkdir(parents=True, exist_ok=True)
         else:
             self._home = Path(tempfile.mkdtemp(prefix="bugclone-bench-home-"))
             self._owns_home = True
-        settings = Settings(home=self._home)
-        info = await bootstrap(settings)
-        token = (await anyio.Path(str(info["token_file"])).read_text(encoding="utf-8")).strip()
-        app = create_app(settings)
-        self._state = app.state.bugclone
-        await self._state.ensure_ready()
-        transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 50001))
-        self._http = httpx.AsyncClient(transport=transport, base_url=LOOPBACK, timeout=60.0)
-        client = BugCloneClient(LOOPBACK, token, home=self._home, http_client=self._http)
+        self._api = EmbeddedApi(self._home)
+        client = await self._api.start()
         self._start_worker()
         if self.options.work_dir is None:
             self.options.work_dir = self._home / "bench-work"
@@ -193,7 +236,7 @@ class InProcessBackend:
         except Exception as exc:  # public entry point of another package: report the class, never values
             return FixObs(attempted=True, success=False, detail=f"fix verification failed: {exc.__class__.__name__}")
         finally:
-            shutil.rmtree(checkout, ignore_errors=True)
+            remove_tree(checkout)
         verdict = _enum(FixVerdict, getattr(result, "fix_verdict", None))
         expected = item.case.truth.fix_verdict
         return FixObs(
@@ -244,13 +287,9 @@ class InProcessBackend:
         if self._inner is not None:
             await self._inner.close()
             self._inner = None
-        if self._http is not None:
-            await self._http.aclose()
-            self._http = None
-        if self._state is not None:
-            with contextlib.suppress(Exception):
-                await self._state.close()
-            self._state = None
+        if self._api is not None:
+            await self._api.stop()
+            self._api = None
         if self._home is not None and self._owns_home and not self._keep_home:
-            shutil.rmtree(self._home, ignore_errors=True)
+            remove_tree(self._home)
             self._home = None
