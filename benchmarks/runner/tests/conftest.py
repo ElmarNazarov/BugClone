@@ -7,6 +7,8 @@ can be tested end to end without a stack. Reports it produces are marked simulat
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from bugclone_bench.backends.base import case_result, scenario_result
+from bugclone_bench.demo_repos import DemoRepo
 from bugclone_bench.inputs import CaseInput, ScenarioInput
 from bugclone_bench.loader import LoadedSuite, find_suite
 from bugclone_bench.results import (
@@ -30,7 +33,7 @@ from bugclone_bench.results import (
     SignatureObs,
     TimingObs,
 )
-from bugclone_bench.suite import DiscoveryLabel, Label
+from bugclone_bench.suite import DiscoveryLabel
 from bugclone_domain.enums import FindingStatus, Verdict
 
 FIXED_START = datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)
@@ -223,5 +226,26 @@ class FakeBackend:
         )
 
 
-def positive_label(label: Label) -> bool:
-    return label == Label.POSITIVE
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, timeout=60
+    ).stdout.strip()
+
+
+@pytest.fixture
+def demo_repo(tmp_path: Path) -> DemoRepo:
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    repo = tmp_path / "demo-repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "bench@example.invalid")
+    _git(repo, "config", "user.name", "bench")
+    _git(repo, "config", "commit.gpgsign", "false")
+    (repo / "app.py").write_text("STATE = 'bugged'\n", encoding="utf-8")
+    _git(repo, "add", "app.py")
+    _git(repo, "commit", "-q", "-m", "bugged")
+    bugged = _git(repo, "rev-parse", "HEAD")
+    (repo / "app.py").write_text("STATE = 'fixed'\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "fixed")
+    return DemoRepo(path=str(repo), bugged_sha=bugged, fixed_sha=_git(repo, "rev-parse", "HEAD"))

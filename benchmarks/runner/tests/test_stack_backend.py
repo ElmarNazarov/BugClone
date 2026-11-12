@@ -1,0 +1,552 @@
+"""SDK backend: contract tests against the real control-plane API embedded in-process (no worker, so
+runs stay queued), plus a scripted SDK double for the completion paths (verdict, capsule export
+approval, canary scan, fresh replay, fix verification, discovery campaigns)."""
+
+from __future__ import annotations
+
+import io
+import tempfile
+import zipfile
+from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import anyio
+import pytest
+
+from bugclone_bench.backends.base import BenchBlocked
+from bugclone_bench.backends.inprocess import EmbeddedApi, remove_tree
+from bugclone_bench.backends.stack import SdkBackend, StackOptions, scan_for_canaries
+from bugclone_bench.demo_repos import DemoRepo
+from bugclone_bench.grading import grade_case
+from bugclone_bench.inputs import CaseInput, ScenarioInput, build_case_input, build_scenario_input
+from bugclone_bench.loader import LoadedSuite
+from bugclone_bench.results import ResultStatus
+from bugclone_bench.suite import DiscoverySuite, ReproductionSuite
+from bugclone_domain.enums import ApprovalType, CampaignStatus, FindingStatus, FixVerdict, RunStatus, Verdict
+from bugclone_domain.models.api import CapsuleCreate, ReportOut, RunOut
+from bugclone_domain.models.oracle import OracleResult
+from bugclone_sdk.errors import ConnectionFailed, Unauthenticated
+
+APPS = ("demo-order-system", "demo-api", "demo-data-only", "warehouse-crm")
+T0 = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+
+
+def case_input(suite: LoadedSuite, case_id: str) -> CaseInput:
+    assert isinstance(suite.suite, ReproductionSuite)
+    case = next(c for c in suite.suite.expand() if c.id == case_id)
+    return build_case_input(case, suite_id=suite.suite_id, suite_dir=suite.directory, run_label="t", seed=1)
+
+
+def scenario_input(suite: LoadedSuite, scenario_id: str) -> ScenarioInput:
+    assert isinstance(suite.suite, DiscoverySuite)
+    scenario = next(s for s in suite.suite.expand() if s.id == scenario_id)
+    return build_scenario_input(scenario, suite.suite, suite_dir=suite.directory, run_label="t", seed=1)
+
+
+# ------------------------------------------------------------------------------ embedded API contract
+@pytest.fixture
+async def embedded(tmp_path: Path, demo_repo: DemoRepo) -> AsyncIterator[Callable[..., SdkBackend]]:
+    # A short home path: the API's artifact store exceeds Windows MAX_PATH under deep pytest tmp dirs.
+    home = Path(tempfile.mkdtemp(prefix="bctest-"))
+    api = EmbeddedApi(home)
+    client = await api.start()
+    backends: list[SdkBackend] = []
+
+    def make(**options: Any) -> SdkBackend:
+        opts = StackOptions(
+            case_timeout_s=1.0,
+            campaign_timeout_s=1.0,
+            poll_interval_s=0.05,
+            demo_repos=dict.fromkeys(APPS, demo_repo),
+            work_dir=tmp_path / "work",
+            **options,
+        )
+        backend = SdkBackend(client, opts)
+        backends.append(backend)
+        return backend
+
+    try:
+        yield make
+    finally:
+        await api.stop()
+        remove_tree(home)
+
+
+@pytest.mark.req("FP-29", "NFR-03")
+async def test_contract_approved_case_is_enqueued_then_cancelled_on_timeout(
+    embedded: Callable[..., SdkBackend], repro_suite: LoadedSuite
+) -> None:
+    backend = embedded(approve=True)
+    await backend.open()
+    item = case_input(repro_suite, "order-trigger-removed--raised-quantity")
+    result = await backend.run_case(item)
+    # No orchestrator worker: the run stays queued, the case times out and the run is cancelled.
+    assert result.status == ResultStatus.TIMEOUT, result.error
+    assert result.run_id and result.approvals_granted == 1
+    assert result.timing.enqueue_s is not None and result.timing.enqueue_s < 2.0
+    assert result.timing.read_latency_ms
+    run = await backend.client.get_run(result.run_id)
+    assert run.status in {RunStatus.CANCELLING, RunStatus.CANCELLED}
+    assert grade_case(item.case, result).verdict_correct is None, "a timeout is not an answer"
+
+
+@pytest.mark.req("FP-29")
+async def test_contract_without_approve_flag_blocks_on_the_plan_approval(
+    embedded: Callable[..., SdkBackend], repro_suite: LoadedSuite
+) -> None:
+    backend = embedded(approve=False)
+    await backend.open()
+    result = await backend.run_case(case_input(repro_suite, "order-overshipment--base"))
+    assert result.status == ResultStatus.BLOCKED
+    assert result.blocked_reason == f"approval {ApprovalType.LAUNCH_PLAN.value} pending"
+    assert result.remediation and "--approve" in result.remediation
+    assert result.run_id is None and result.approvals_granted == 0
+
+
+@pytest.mark.req("T-11", "FT-25")
+async def test_contract_unavailable_source_is_an_infrastructure_error(
+    embedded: Callable[..., SdkBackend], repro_suite: LoadedSuite
+) -> None:
+    backend = embedded(approve=True)
+    await backend.open()
+    item = case_input(repro_suite, "invoice-unavailable-source")
+    result = await backend.run_case(item)
+    assert result.status == ResultStatus.ERROR and result.error and "source rejected" in result.error
+    assert result.verdict is None
+    grade = grade_case(item.case, result)
+    assert not grade.false_verified and grade.verdict_correct is None
+
+
+@pytest.mark.req("BD-22", "FP-29")
+async def test_contract_missing_discovery_routes_block_with_remediation(
+    embedded: Callable[..., SdkBackend], discovery_suite: LoadedSuite
+) -> None:
+    backend = embedded(approve=True)
+    await backend.open()
+    result = await backend.run_scenario(scenario_input(discovery_suite, "wh-clean--s1"))
+    assert result.status == ResultStatus.BLOCKED
+    assert result.blocked_reason and "discovery API not available" in result.blocked_reason
+    assert result.remediation and "discovery" in result.remediation
+
+
+@pytest.mark.req("FR-48")
+async def test_contract_analysis_only_case_waits_for_the_analysis(
+    embedded: Callable[..., SdkBackend], repro_suite: LoadedSuite
+) -> None:
+    backend = embedded(approve=True)
+    await backend.open()
+    result = await backend.run_case(case_input(repro_suite, "order-unknown-vague"))
+    assert result.status == ResultStatus.TIMEOUT and result.error == "analysis did not finish in time"
+
+
+# ------------------------------------------------------------------------------ scripted SDK double
+class Page(SimpleNamespace):
+    pass
+
+
+class ScriptedClient:
+    """Records calls and answers like a stack whose worker finishes every run immediately."""
+
+    def __init__(
+        self,
+        *,
+        verdict: Verdict = Verdict.VERIFIED_REPRODUCTION,
+        export_pending: bool = True,
+        leak: str | None = None,
+        waiting_input: bool = False,
+        capsule_blocked: bool = False,
+    ) -> None:
+        self.verdict = verdict
+        self.export_pending = export_pending
+        self.leak = leak
+        self.waiting_input = waiting_input
+        self.capsule_blocked = capsule_blocked
+        self.calls: list[str] = []
+        self.decided: list[str] = []
+        self.cancelled: list[str] = []
+        self._runs: dict[str, RunOut] = {}
+        self._capsule_polls = 0
+
+    def _run(self, run_id: str, kind: str, status: RunStatus, verdict: Verdict | None, **extra: Any) -> RunOut:
+        run = RunOut.model_validate(
+            {
+                "id": run_id,
+                "case_id": "case-1",
+                "project_id": "proj-1",
+                "kind": kind,
+                "status": status,
+                "verdict": verdict,
+                "workflow_id": f"wf-{run_id}",
+                "created_by": "human",
+                "created_at": T0,
+                "finished_at": T0 + timedelta(seconds=300) if status == RunStatus.COMPLETED else None,
+                "budget": {
+                    "candidate_runs": 9,
+                    "candidate_limit": 100,
+                    "wall_seconds_used": 300,
+                    "wall_seconds_limit": 1800,
+                },
+                "next_poll_seconds": 1,
+                **extra,
+            }
+        )
+        self._runs[run_id] = run
+        return run
+
+    async def get_capabilities(self) -> dict[str, Any]:
+        return {}
+
+    async def aclose(self) -> None:
+        self.calls.append("aclose")
+
+    async def create_project(self, **kw: Any) -> SimpleNamespace:
+        self.calls.append("create_project")
+        return SimpleNamespace(id="proj-1")
+
+    async def create_source(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+        self.calls.append(f"create_source:{body.commit[:7]}")
+        return SimpleNamespace(id=f"src-{body.commit[:7]}")
+
+    async def create_case(self, project_id: str, body: Any) -> SimpleNamespace:
+        self.calls.append("create_case")
+        return SimpleNamespace(id="case-1")
+
+    async def upload_artifact(self, project_id: str, data: bytes, **kw: Any) -> SimpleNamespace:
+        self.calls.append(f"upload:{kw['role']}")
+        return SimpleNamespace(id=f"art-{len(self.calls)}")
+
+    async def attach(self, case_id: str, artifact_id: str, role: Any) -> None:
+        self.calls.append("attach")
+
+    async def submit_plan(self, case_id: str, plan: Any, **kw: Any) -> SimpleNamespace:
+        self.calls.append("submit_plan")
+        return SimpleNamespace(plan_approval_id="appr-plan", plan=SimpleNamespace(plan_id=plan.plan_id))
+
+    async def get_approval(self, approval_id: str) -> SimpleNamespace:
+        kind = ApprovalType.EXPORT_CAPSULE if "export" in approval_id else ApprovalType.LAUNCH_PLAN
+        return SimpleNamespace(approval_type=kind, scope_hash=f"sha256:{approval_id}")
+
+    async def decide_approval(self, approval_id: str, body: Any, **kw: Any) -> None:
+        assert body.reviewed_scope_hash == f"sha256:{approval_id}"
+        self.decided.append(approval_id)
+
+    async def start_run(self, case_id: str, body: Any) -> RunOut:
+        self.calls.append("start_run")
+        return self._run("run-1", "reproduce", RunStatus.QUEUED, None)
+
+    async def get_run(self, run_id: str) -> RunOut:
+        current = self._runs[run_id]
+        if run_id == "run-1" and self.waiting_input:
+            return self._run(run_id, "reproduce", RunStatus.WAITING_INPUT, None, waiting_reason="need a log")
+        if current.status == RunStatus.QUEUED:
+            if run_id == "run-1":
+                return self._run(run_id, "reproduce", RunStatus.COMPLETED, self.verdict, capsule_id=None)
+            if run_id == "run-fix":
+                return self._run(
+                    run_id, "verify_fix", RunStatus.COMPLETED, None, fix_verdict=FixVerdict.VERIFIED_ON_PATCH
+                )
+            return self._run(run_id, "replay", RunStatus.COMPLETED, Verdict.VERIFIED_REPRODUCTION)
+        return current
+
+    async def cancel_run(self, run_id: str, **kw: Any) -> None:
+        self.cancelled.append(run_id)
+
+    async def list_run_events(self, run_id: str, *, after: int = 0) -> list[SimpleNamespace]:
+        return [
+            SimpleNamespace(stage=None, state=RunStatus.PROVISIONING, occurred_at=T0 + timedelta(seconds=5)),
+            SimpleNamespace(
+                stage=SimpleNamespace(value="baseline"), state=None, occurred_at=T0 + timedelta(seconds=40)
+            ),
+        ]
+
+    async def get_report(self, run_id: str) -> ReportOut:
+        verified = self.verdict == Verdict.VERIFIED_REPRODUCTION
+        return ReportOut.model_validate(
+            {
+                "run_id": run_id,
+                "case_id": "case-1",
+                "kind": "reproduce",
+                "status": "COMPLETED",
+                "verdict": self.verdict,
+                "root_cause": "UNKNOWN",
+                "fix_verdict": "NOT_TESTED",
+                "export_gate": "PASSED",
+                "summary": "synthetic",
+                "verification": {"matched_replays": 3, "total_replays": 3, "negative_control": "PASS"}
+                if verified
+                else {},
+                "dataset": {
+                    "data_mode": "synthetic_only",
+                    "final_rows": 6,
+                    "final_bytes": 900,
+                    "synthetic": True,
+                    "iterations": 4,
+                    "status": "one_minimal",
+                    "coverage": {"tested_removals": 6, "total_removals": 6, "one_minimal": True},
+                },
+                "budget": {"candidate_runs": 9, "candidate_limit": 100, "tokens": 2000, "token_limit": 100000},
+            }
+        )
+
+    async def list_oracle_results(self, run_id: str, *, limit: int | None = None, cursor: str | None = None) -> Page:
+        items = [
+            OracleResult.model_validate(
+                {
+                    "run_id": run_id,
+                    "run_index": i,
+                    "outcome": "MATCHED_FAILURE",
+                    "preconditions_pass": True,
+                    "observed_signature": {
+                        "kind": "invariant_violation",
+                        "operation_id": "ship_order",
+                        "failed_check_ids": ["api-shipped-within-ordered", "db-shipped-within-ordered"],
+                    },
+                }
+            )
+            for i in (1, 2, 3)
+        ]
+        items.append(OracleResult.model_validate({"run_id": run_id, "outcome": "PASS", "is_negative_control": True}))
+        return Page(items=items, next_cursor=None)
+
+    async def paginate(self, fetch: Any, *args: Any) -> AsyncIterator[Any]:
+        page = await fetch(*args, cursor=None)
+        for item in page.items:
+            yield item
+
+    async def request_capsule(self, run_id: str, body: CapsuleCreate, **kw: Any) -> SimpleNamespace:
+        self.calls.append("request_capsule")
+        return self._capsule()
+
+    def _capsule(self) -> SimpleNamespace:
+        from bugclone_domain.enums import CapsuleVerificationState
+
+        if self.capsule_blocked:
+            return SimpleNamespace(
+                id="cap-1",
+                artifact_id=None,
+                pending_approval_id=None,
+                revoked=False,
+                verification_state=CapsuleVerificationState.BLOCKED,
+            )
+        pending = "appr-export" if self.export_pending and "appr-export" not in self.decided else None
+        ready = not pending and self._capsule_polls > 0
+        return SimpleNamespace(
+            id="cap-1",
+            artifact_id="art-cap" if ready else None,
+            pending_approval_id=pending,
+            revoked=False,
+            verification_state=CapsuleVerificationState.VERIFIED if ready else CapsuleVerificationState.PENDING,
+        )
+
+    async def get_capsule(self, capsule_id: str) -> SimpleNamespace:
+        self._capsule_polls += 1
+        return self._capsule()
+
+    async def download_capsule(self, capsule_id: str, dest: Path, *, overwrite: bool = False) -> Path:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("manifest.json", "{}")
+            archive.writestr("evidence/app.log", f"token={self.leak}" if self.leak else "token=[REDACTED]")
+        target = anyio.Path(dest)
+        await target.parent.mkdir(parents=True, exist_ok=True)
+        await target.write_bytes(buffer.getvalue())
+        return Path(dest)
+
+    async def replay_capsule(self, capsule_id: str, body: Any, **kw: Any) -> RunOut:
+        self.calls.append(f"replay:{body.source_id}")
+        return self._run("run-replay", "replay", RunStatus.QUEUED, None)
+
+    async def verify_fix(self, capsule_id: str, body: Any, **kw: Any) -> RunOut:
+        self.calls.append(f"verify_fix:{body.source_id}")
+        return self._run("run-fix", "verify_fix", RunStatus.QUEUED, None)
+
+
+async def _no_sleep(_: float) -> None:
+    return None
+
+
+def scripted_backend(client: ScriptedClient, demo: DemoRepo, tmp_path: Path, **options: Any) -> SdkBackend:
+    opts = StackOptions(
+        approve=options.pop("approve", True),
+        poll_interval_s=0.0,
+        demo_repos=dict.fromkeys(APPS, demo),
+        work_dir=tmp_path / "work",
+        price_per_1k_tokens=0.01,
+        **options,
+    )
+    return SdkBackend(client, opts, sleep=_no_sleep)  # type: ignore[arg-type]
+
+
+FAKE_REPO = DemoRepo(path="/nonexistent/demo", bugged_sha="a" * 40, fixed_sha="b" * 40)
+
+
+@pytest.mark.req("FP-29", "T-17", "T-18")
+async def test_verified_case_collects_signature_dataset_replay_and_fix(
+    tmp_path: Path, repro_suite: LoadedSuite
+) -> None:
+    client = ScriptedClient()
+    backend = scripted_backend(client, FAKE_REPO, tmp_path)
+    await backend.open()
+    item = case_input(repro_suite, "order-overshipment--base")
+    result = await backend.run_case(item)
+    assert result.status == ResultStatus.COMPLETED and result.verdict == Verdict.VERIFIED_REPRODUCTION
+    assert result.signature is not None and result.signature.operation_id == "ship_order"
+    assert result.matched_replays == 3 and result.negative_control == "PASS"
+    assert result.dataset.final_rows == 6 and result.dataset.synthetic and result.dataset.one_minimal
+    assert result.oracle_runs == 4 and result.candidates == 9
+    assert result.timing.setup_s == 40.0 and result.timing.time_to_verdict_s == 300.0
+    assert result.budget.tokens == 2000 and result.budget.cost_estimate_usd == pytest.approx(0.02)
+    assert result.replay.attempted and result.replay.success
+    assert result.fix.attempted and result.fix.fix_verdict == FixVerdict.VERIFIED_ON_PATCH and result.fix.success
+    assert client.decided == ["appr-plan", "appr-export"] and result.approvals_granted == 2
+    assert f"replay:src-{'a' * 7}" in client.calls and f"verify_fix:src-{'b' * 7}" in client.calls
+    grade = grade_case(item.case, result)
+    assert grade.verdict_correct and grade.signature_match and grade.minimal_rows_ok and grade.fix_ok
+    await backend.close()
+    assert "aclose" in client.calls
+    assert not list((tmp_path / "work").glob("*.bcz")), "downloaded capsules are removed"
+
+
+@pytest.mark.req("NFR-24", "FR-05")
+async def test_privacy_case_scans_the_exported_capsule_for_canaries(tmp_path: Path, repro_suite: LoadedSuite) -> None:
+    item = case_input(repro_suite, "order-privacy-canary--log")
+    leaked = ScriptedClient(leak=item.canaries[0])
+    result = await scripted_backend(leaked, FAKE_REPO, tmp_path).run_case(item)
+    assert result.privacy.canaries_seeded == len(item.canaries) and result.privacy.leaks == 1
+    assert any(name.endswith("!evidence/app.log") for name in result.privacy.checked)
+    clean = await scripted_backend(ScriptedClient(), FAKE_REPO, tmp_path).run_case(item)
+    assert clean.privacy.leaks == 0 and clean.privacy.checked
+
+
+@pytest.mark.req("FP-29", "NFR-24")
+async def test_blocked_export_keeps_the_verdict_and_skips_replay(tmp_path: Path, repro_suite: LoadedSuite) -> None:
+    item = case_input(repro_suite, "order-privacy-canary--log")
+    result = await scripted_backend(ScriptedClient(capsule_blocked=True), FAKE_REPO, tmp_path).run_case(item)
+    assert result.status == ResultStatus.COMPLETED and result.verdict == Verdict.VERIFIED_REPRODUCTION
+    assert not result.replay.attempted and "refused the export" in result.replay.detail
+    assert result.privacy.checked == ["report.json"] and result.privacy.leaks == 0
+
+
+@pytest.mark.req("FP-29")
+async def test_export_approval_outside_the_allowed_types_skips_replay_but_keeps_verdict(
+    tmp_path: Path, repro_suite: LoadedSuite
+) -> None:
+    client = ScriptedClient()
+    backend = scripted_backend(client, FAKE_REPO, tmp_path, approval_types=frozenset({ApprovalType.LAUNCH_PLAN}))
+    result = await backend.run_case(case_input(repro_suite, "order-overshipment--base"))
+    assert result.status == ResultStatus.COMPLETED and result.verdict == Verdict.VERIFIED_REPRODUCTION
+    assert client.decided == ["appr-plan"]
+    assert not result.replay.attempted and "outside the benchmark's approval scope" in result.replay.detail
+    assert not result.fix.attempted
+
+
+@pytest.mark.req("FR-48", "FT-25")
+async def test_waiting_input_is_recorded_as_needs_input_and_cancelled(tmp_path: Path, repro_suite: LoadedSuite) -> None:
+    client = ScriptedClient(waiting_input=True)
+    result = await scripted_backend(client, FAKE_REPO, tmp_path).run_case(
+        case_input(repro_suite, "order-overshipment--base")
+    )
+    assert result.verdict == Verdict.NEEDS_INPUT and result.run_status == "WAITING_INPUT"
+    assert client.cancelled == ["run-1"]
+
+
+@pytest.mark.req("FP-29")
+async def test_open_reports_unreachable_or_unauthenticated_api_as_blocked(tmp_path: Path) -> None:
+    class Down(ScriptedClient):
+        async def get_capabilities(self) -> dict[str, Any]:
+            raise ConnectionFailed("refused")
+
+    class NoToken(ScriptedClient):
+        async def get_capabilities(self) -> dict[str, Any]:
+            raise Unauthenticated("missing token", status_code=401)
+
+    with pytest.raises(BenchBlocked, match="not reachable"):
+        await scripted_backend(Down(), FAKE_REPO, tmp_path).open()
+    with pytest.raises(BenchBlocked, match="token"):
+        await scripted_backend(NoToken(), FAKE_REPO, tmp_path).open()
+
+
+@pytest.mark.req("BD-22", "DT-18")
+async def test_discovery_campaign_flow_collects_findings_and_replays(
+    tmp_path: Path, discovery_suite: LoadedSuite
+) -> None:
+    class Discovery(ScriptedClient):
+        polls = 0
+
+        async def create_invariant(self, project_id: str, spec: Any, **kw: Any) -> SimpleNamespace:
+            self.calls.append(f"invariant:{spec.invariant_id}")
+            return SimpleNamespace(review_status=spec.review_status.value)
+
+        async def create_campaign(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+            self.calls.append("create_campaign")
+            return self._campaign(CampaignStatus.WAITING_APPROVAL, pending="appr-campaign")
+
+        def _campaign(self, status: CampaignStatus, pending: str | None = None) -> SimpleNamespace:
+            return SimpleNamespace(
+                id="camp-1",
+                status=status,
+                pending_approval_id=pending,
+                verified_findings=1 if status != CampaignStatus.WAITING_APPROVAL else 0,
+                stop_reason="budget",
+                started_at=T0,
+                finished_at=T0 + timedelta(seconds=600),
+                actions_done=120,
+                episodes_done=6,
+                coverage_summary={"llm_calls": 0},
+            )
+
+        async def get_approval(self, approval_id: str) -> SimpleNamespace:
+            return SimpleNamespace(approval_type=ApprovalType.START_DISCOVERY, scope_hash=f"sha256:{approval_id}")
+
+        async def get_campaign(self, campaign_id: str) -> SimpleNamespace:
+            self.polls += 1
+            return self._campaign(CampaignStatus.EXPLORING if self.polls < 2 else CampaignStatus.COMPLETED)
+
+        async def list_campaign_findings(self, campaign_id: str, *, cursor: str | None = None) -> Page:
+            return Page(
+                items=[
+                    SimpleNamespace(
+                        id="f-1",
+                        status=FindingStatus.VERIFIED_DEFECT,
+                        invariant_id="allocation-lte-order-v1",
+                        duplicate_of=None,
+                        confidence="high",
+                    ),
+                    SimpleNamespace(
+                        id="f-2", status=FindingStatus.DUPLICATE, invariant_id=None, duplicate_of="f-1", confidence=None
+                    ),
+                ],
+                next_cursor=None,
+            )
+
+        async def get_campaign_coverage(self, campaign_id: str) -> SimpleNamespace:
+            return SimpleNamespace(metrics=[SimpleNamespace(metric_kind="states", numerator=7, denominator=None)])
+
+        async def get_finding(self, finding_id: str) -> SimpleNamespace:
+            return SimpleNamespace(capsule_id="cap-f1")
+
+    client = Discovery()
+    backend = scripted_backend(client, FAKE_REPO, tmp_path)
+    item = scenario_input(discovery_suite, "wh-allocation--model-based-s1")
+    result = await backend.run_scenario(item)
+    assert result.status == ResultStatus.COMPLETED, result.error
+    assert client.decided == ["appr-campaign"] and result.approvals_granted == 1
+    assert [f.status for f in result.findings] == [FindingStatus.VERIFIED_DEFECT, FindingStatus.DUPLICATE]
+    assert result.replay_attempted == 1 and result.replay_success == 1
+    assert result.coverage["states"].numerator == 7 and result.wall_s == 600.0
+    assert result.actions == 120 and result.model_calls == 0
+    assert any(c.startswith("invariant:") for c in client.calls)
+
+
+@pytest.mark.req("NFR-24")
+def test_canary_scan_counts_exact_occurrences_inside_zip_members() -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("a.txt", "x bcx_canary_00 y bcx_canary_00")
+        archive.writestr("b.txt", "clean")
+    leaks, checked = scan_for_canaries({"cap.bcz": buffer.getvalue(), "r.json": b"bcx_canary_00"}, ["bcx_canary_00"])
+    assert leaks == 3 and checked == ["cap.bcz!a.txt", "cap.bcz!b.txt", "r.json"]
+    assert scan_for_canaries({"r.json": b"nothing"}, []) == (0, ["r.json"])
