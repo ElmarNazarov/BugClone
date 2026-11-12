@@ -374,6 +374,35 @@ scenarios:
     truth:
       expected_statuses: [NEEDS_ORACLE_REVIEW, CANDIDATE, OBSERVATION]
 
+  # ===================================================================== flaky (fault-induced, nondeterministic)
+  - id: wh-transient-fault
+    app: warehouse-crm
+    revision: fixed
+    label: flaky
+    description: >-
+      Fixed warehouse revision with only an availability contract enabled. The async_fault strategy
+      may inject transient database faults, so GET /orders intermittently answers 503. Those
+      violations are fault-induced and nondeterministic: FLAKY / INFRA_ERROR / INCONCLUSIVE are
+      correct, a VERIFIED_DEFECT is a strict false positive (DT-14).
+    invariants:
+      - invariants/warehouse-availability.yaml#wh-orders-available-v1
+    spec:
+      strategies: [async_fault]
+      seed: 1
+      allowed_capabilities: [rest_contract, fault_scenarios]
+      actor_profiles: [operator-01]
+    truth:
+      expected_statuses: [FLAKY, INFRA_ERROR, INCONCLUSIVE, OBSERVATION]
+      notes: Without fault injection the contract simply holds; no finding is also correct.
+    variants:
+      - suffix: s1
+        seed: 1
+      - suffix: s2
+        split: holdout
+        seed: 2
+      - suffix: s3
+        seed: 3
+
   # ===================================================================== infrastructure / unsupported
   - id: revenue-no-surface
     app: demo-data-only
