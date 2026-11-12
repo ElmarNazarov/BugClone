@@ -124,6 +124,8 @@ def _repro_metrics(m: ReproductionMetrics) -> list[str]:
         "",
     ]
     lines += _table(["Metric", "Value", "95% CI"], [[name, fmt_rate(r), fmt_ci(r)] for name, r in rates])
+    if m.false_verified_by_label:
+        lines.append("")
     for label, r in m.false_verified_by_label.items():
         lines.append(f"- False VERIFIED on `{label}` cases: {fmt_rate(r)}")
     lines += [
