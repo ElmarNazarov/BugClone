@@ -224,6 +224,17 @@ def _engine_gate(meta: Meta, micro: Sequence[MicroBenchResult]) -> GateResult:
     detail = f"minimum Rust/Python speedup over operations at {rows} rows"
     if engine.quick:
         return _gate(meta, ">=", 2.0, value, GateStatus.NOT_MEASURED, detail + " (quick mode is not a measurement)")
+    if engine.details.get("runner") == "container":
+        roundtrip = engine.metrics.get("min_speedup_roundtrip_at_largest")
+        return _gate(
+            meta,
+            ">=",
+            2.0,
+            value,
+            GateStatus.NOT_MEASURED,
+            detail + f"; container mode adds a `docker run` start to every timed call (round-trip speedup over the "
+            f"long-lived container: {roundtrip}); measure NFR-11 with a native binary (BUGCLONE_ENGINE_BIN)",
+        )
     return _gate(meta, ">=", 2.0, value, GateStatus.PASS if value + EPS >= 2.0 else GateStatus.FAIL, detail)
 
 
