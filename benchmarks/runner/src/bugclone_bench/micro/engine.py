@@ -36,6 +36,11 @@ def _engine_image(image: str | None) -> Iterator[None]:
             os.environ[ENV_IMAGE] = previous
 
 
+def runner_kind() -> str:
+    """``container`` when the engine runs through ``docker run`` (each ``once`` call pays container start)."""
+    return "container" if os.environ.get(ENV_IMAGE) and not os.environ.get(ENV_BIN) else "binary"
+
+
 def summarize(report: dict[str, Any], *, quick: bool) -> MicroBenchResult:
     """Turn a ``bugclone_engine.bench.run`` report into a micro-benchmark result."""
     status = str(report.get("status", "ERROR"))
@@ -58,11 +63,14 @@ def summarize(report: dict[str, Any], *, quick: bool) -> MicroBenchResult:
     metrics: dict[str, float] = {
         "largest_rows": float(largest),
         "min_speedup_at_largest": float(min(float(r["speedup"]) for r in at_largest)),
+        "min_speedup_roundtrip_at_largest": float(min(float(r["speedup_roundtrip"]) for r in at_largest)),
     }
     for r in results:
         key = f"{str(r['operation']).replace('.', '_')}_{int(r['rows'])}"
         metrics[f"speedup_{key}"] = float(r["speedup"])
+        metrics[f"speedup_roundtrip_{key}"] = float(r["speedup_roundtrip"])
         metrics[f"rust_process_s_{key}"] = float(r["rust_process_s"])
+        metrics[f"rust_roundtrip_s_{key}"] = float(r["rust_roundtrip_s"])
         metrics[f"python_s_{key}"] = float(r["python_s"])
     summary = report.get("summary") or {}
     return MicroBenchResult(
@@ -75,7 +83,7 @@ def summarize(report: dict[str, Any], *, quick: bool) -> MicroBenchResult:
             "meets_target_at_largest_size": bool(summary.get("meets_target_at_largest_size")),
             "all_agree": bool(summary.get("all_agree")),
             "method": report.get("method"),
-            "runner": "container" if os.environ.get(ENV_IMAGE) and not os.environ.get(ENV_BIN) else "binary",
+            "runner": runner_kind(),
         },
         reason=None if status == "OK" else "Rust and Python results disagree",
     )
