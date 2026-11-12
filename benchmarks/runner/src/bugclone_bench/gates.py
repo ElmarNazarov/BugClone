@@ -425,7 +425,7 @@ def evaluate_gates(
         zero_gate(
             Meta(
                 "discovery.strict_false_positives",
-                "Zero VERIFIED_DEFECT on clean/expected/ambiguous/infra",
+                "Zero VERIFIED_DEFECT on clean/expected/ambiguous/infra/flaky",
                 "§21.10, DT-18",
                 "discovery",
             ),

@@ -1,0 +1,25 @@
+# DiscoveryBench flaky fixture: an availability contract that holds on a healthy stack and is only
+# violated while the campaign itself injects transient faults (async_fault / fault_scenarios).
+# A violation observed under an injected fault is an infrastructure symptom, never a product defect.
+- invariant_id: wh-orders-available-v1
+  version: 1
+  provenance: VERSIONED_CONTRACT
+  review_status: APPROVED
+  scope: api
+  description: >-
+    The OpenAPI contract documents 200 for GET /orders for an authenticated operator; 503 is
+    documented only for a database outage.
+  observation_requests:
+    list_orders:
+      method: GET
+      service: api
+      path: /orders
+      operation_id: list_orders
+      actor: operator-01
+  checks:
+    - id: orders-listed
+      kind: http_status
+      request: list_orders
+      equals: 200
+  severity: low
+  negative_control_recipe: list orders on a healthy stack without fault injection
