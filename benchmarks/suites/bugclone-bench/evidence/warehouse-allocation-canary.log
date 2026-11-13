@@ -1,0 +1,4 @@
+2026-04-23T08:15:00Z INFO  api request_id=req-c001 actor=operator-01 method=POST path=/allocations/30151/confirm status=200
+2026-04-23T08:15:02Z DEBUG auth bearer={{CANARY}} actor=operator-01
+2026-04-23T08:15:03Z INFO  api request_id=req-c002 actor=operator-01 method=POST path=/allocations/30152/confirm status=200
+2026-04-23T08:15:03Z WARN  stock order=3015 allocated=18 ordered=15

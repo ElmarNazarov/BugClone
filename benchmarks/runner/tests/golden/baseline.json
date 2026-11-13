@@ -1,0 +1,16 @@
+{
+  "schema_version": "bugclone.bench-baseline.v1",
+  "generated_at": "2026-11-30T12:00:00Z",
+  "source": "golden-fixture",
+  "environment": {"os": "TestOS 1", "backend": "fake"},
+  "notes": ["Test fixture for the golden report; not a measurement."],
+  "thresholds": {},
+  "metrics": {
+    "reproduction.verified_rate": 1.0,
+    "reproduction.false_verified": 0.0,
+    "reproduction.time_to_verified_s.median": 300.0,
+    "reproduction.candidates_per_case.median": 4.0,
+    "discovery.recall": 0.5,
+    "micro.oracle.evaluations_per_s": 4000.0
+  }
+}

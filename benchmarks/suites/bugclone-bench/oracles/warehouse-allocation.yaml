@@ -1,0 +1,62 @@
+# BugCloneBench copy of examples/warehouse-crm/oracle.yaml with order and allocation ids parameterized.
+# Requests run as synthetic account operator-01; its test token is injected at runtime.
+schema_version: bugclone.oracle.v1
+oracle_id: bench-warehouse-allocation
+description: >-
+  Invariant allocation-lte-order-v1: confirming a reservation must never make an order's
+  allocated_quantity exceed its order_quantity.
+requests:
+  get_order:
+    method: GET
+    service: api
+    path: /orders/{order_id}
+    operation_id: get_order
+    actor: operator-01
+  confirm_allocation:
+    method: POST
+    service: api
+    path: /allocations/{allocation_id}/confirm
+    operation_id: confirm_allocation
+    actor: operator-01
+sql_observations:
+  order_allocation:
+    service: db
+    sql: SELECT allocated_quantity, order_quantity FROM sales_orders WHERE id = %(order_id)s
+    params:
+      order_id: 3015
+variables:
+  order_id: 3015
+  allocation_id: 30152
+preconditions:
+  - id: order-visible
+    kind: http_status
+    request: get_order
+    equals: 200
+  - id: order-open
+    kind: json_field
+    request: get_order
+    path: $.status
+    equals: open
+actions:
+  - kind: http
+    request: confirm_allocation
+expected:
+  - id: api-allocated-within-order
+    kind: compare
+    left: response.get_order.allocated_quantity
+    operator: le
+    right: response.get_order.order_quantity
+  - id: db-allocated-within-order
+    kind: compare
+    left: sql.order_allocation.$[0].allocated_quantity
+    operator: le
+    right: sql.order_allocation.$[0].order_quantity
+reference_failure:
+  category: invariant_violation
+  predicate: allocated_quantity > order_quantity after confirming a second reservation
+  operation_id: confirm_allocation
+  failed_check_ids: [api-allocated-within-order, db-allocated-within-order]
+negative_control:
+  fixture_ref: generated:negative
+  description: same order whose reservations fit within the order quantity
+repetitions: 3

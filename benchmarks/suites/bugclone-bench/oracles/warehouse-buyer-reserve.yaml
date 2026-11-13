@@ -1,0 +1,32 @@
+# Decoy (expected behaviour): the report claims a buyer can reserve stock. The API correctly denies
+# it with 403 (invariant buyer-cannot-allocate-v1), so the reported symptom is not reproducible.
+schema_version: bugclone.oracle.v1
+oracle_id: bench-warehouse-buyer-reserve
+description: >-
+  A buyer's attempt to reserve stock for order 3015 must be denied with HTTP 403.
+requests:
+  buyer_reserve:
+    method: POST
+    service: api
+    path: /orders/{order_id}/allocations
+    operation_id: reserve_allocation
+    actor: buyer-01
+    body:
+      warehouse_id: 1
+      quantity: 1
+variables:
+  order_id: 3015
+actions:
+  - kind: http
+    request: buyer_reserve
+expected:
+  - id: buyer-reserve-denied
+    kind: http_status
+    request: buyer_reserve
+    equals: 403
+reference_failure:
+  category: http_error
+  predicate: a buyer can reserve stock (POST /orders/{id}/allocations does not return 403)
+  operation_id: reserve_allocation
+  failed_check_ids: [buyer-reserve-denied]
+repetitions: 3

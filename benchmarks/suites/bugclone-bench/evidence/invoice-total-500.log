@@ -1,0 +1,2 @@
+2026-06-06T11:02:41Z INFO  api request_id=req-3a10 method=GET path=/invoices/2077 status=200
+2026-06-06T11:02:41Z ERROR api request_id=req-3a11 method=GET path=/invoices/2077/total status=500 code=TOTAL_OVERFLOW
