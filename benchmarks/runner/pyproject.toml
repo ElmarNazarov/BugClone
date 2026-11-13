@@ -2,6 +2,7 @@
 name = "bugclone-bench"
 version = "0.9.0"
 description = "BugCloneBench and BugCloneDiscoveryBench runner: suites, scoring, release gates, reports and micro-benchmarks"
+readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [

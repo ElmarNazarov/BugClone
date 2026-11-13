@@ -1,0 +1,135 @@
+# bugclone-bench
+
+Runner, scoring, release gates, reports and micro-benchmarks for **BugCloneBench** (reproduction,
+Master §14.2–14.3) and **BugCloneDiscoveryBench** (discovery, §21.10). See
+[`benchmarks/README.md`](../README.md) for how to run it and what the suites contain.
+
+```sh
+uv run python -m bugclone_bench run|list|report|validate|micro|baseline|schema
+```
+
+The console script `bugclone-bench` is the same entry point (`bugclone_bench.cli:main`).
+
+## Public API
+
+| Module | API |
+|---|---|
+| `bugclone_bench.cli` | `main(argv) -> int`, `build_parser()`, exit codes `EXIT_OK=0`, `EXIT_FAILED=1`, `EXIT_USAGE=2`, `EXIT_BLOCKED=3` |
+| `bugclone_bench.suite` | pydantic suite models: `ReproductionSuite`, `DiscoverySuite`, `BenchCase`, `DiscoveryScenario`, `GroundTruth`, `ScenarioTruth`, `SignatureTruth`, `RowBounds`, `DefectSpec`, `DatasetVariant`; enums `Label`, `DiscoveryLabel`, `Category`, `Split`, `Revision` |
+| `bugclone_bench.loader` | `load_suite(path)`, `load_all_suites()`, `find_suite(name)`, `check_suite(loaded) -> SuiteCheck`, `load_oracle`, `bind_oracle`, `load_invariant`, `SuiteLoadError` |
+| `bugclone_bench.materialize` | `materialize(app, variant) -> MaterializedDataset` (deterministic reference datasets from the demo generators) |
+| `bugclone_bench.inputs` | `build_case_input`, `build_scenario_input`, `canary_for(seed, case_id)`, `idempotency_key` |
+| `bugclone_bench.backends` | `Backend` protocol, `SdkBackend(client, StackOptions)`, `InProcessBackend`, `EmbeddedApi`, `BenchBlocked`, `BENCH_APPROVAL_TYPES` |
+| `bugclone_bench.runner` | `RunConfig`, `select(config) -> Plan`, `async run_benchmark(config, backend) -> BenchReport` |
+| `bugclone_bench.grading` | `grade_case`, `grade_scenario`, `signature_matches` |
+| `bugclone_bench.metrics` | `reproduction_metrics`, `discovery_metrics`, `rate` (Wilson 95% interval), `distribution` (p50/p95) |
+| `bugclone_bench.gates` | `evaluate_gates(...)`, `overall_status(gates, selection_complete=)` |
+| `bugclone_bench.baseline` | `Baseline`, `DEFAULT_THRESHOLDS`, `extract_metrics`, `compare`, `make_baseline`, `load_baseline` |
+| `bugclone_bench.report` | `render_markdown(report)`, `report_json(report)`, `write_report(report, out_dir, stem=)` |
+| `bugclone_bench.results` | `BenchReport`, `CaseResult`, `DiscoveryResult`, `MicroBenchResult`, `GateResult`, `ResultStatus` |
+| `bugclone_bench.micro` | `run_micro(names, quick=, engine_image=)`; `engine`, `oracle`, `capsule`, `privacy` |
+| `bugclone_bench.schema` | `report_schema()`, `baseline_schema()` (committed under [`benchmarks/schemas/`](../schemas/bench-report.v1.json)) |
+
+### Backends
+
+* **`SdkBackend`** drives a running stack through `bugclone_sdk.BugCloneClient` (URL and token
+  from `BUGCLONE_API_URL`, `BUGCLONE_TOKEN` or `{BUGCLONE_HOME}/token`). Per case it creates a
+  project, a git-revision source for the bugged (or fixed) demo commit, the case, uploads the
+  synthetic evidence (and, for reference-data cases, the materialized fixture), submits the plan,
+  starts the run and polls it. For verified runs it requests the capsule, downloads it, scans the
+  report and every archive member for the seeded canaries, starts a fresh replay and a fix
+  verification on the fixed commit, and removes the downloaded file. Discovery scenarios create
+  the reviewed invariants, start a campaign, poll it, collect findings and coverage, and replay the
+  verified findings' capsules.
+* **`InProcessBackend`** hosts the control-plane API inside the runner (`EmbeddedApi`: SQLite
+  database in a private home, ASGI transport, no port) and starts
+  `python -m bugclone_orchestrator worker --home <home> --concurrency <n>` to execute runs. Capsule
+  replay and fix verification call the orchestrator's public `replay_capsule` and
+  `verify_fix_capsule`. The orchestrator is imported lazily; without it the backend raises
+  `BenchBlocked` and every item is reported `BLOCKED` with a remediation.
+
+Both backends turn every failure into a typed result: `BLOCKED` (with a remediation), `ERROR`,
+`TIMEOUT` or `COMPLETED`. Errors carry the API error code or the exception class name, never a
+token, a dataset value or a raw upload.
+
+## Decisions
+
+* **Suites are templates with variants.** A template case (oracle, report, truth) expands into
+  variants that change the generator seed, scale the reference data, relocate the trigger row,
+  reword the report or drop the trigger. Oracles that reference a relocated row are re-bound with
+  `bind_oracle`; the bench owns these parameterized oracles under `suites/bugclone-bench/oracles/`.
+* **Decoys** are cases whose reported symptom is not reproducible: the fixed revision, a dataset
+  with the trigger removed, a misattributed id, a wrong state, a wrong login or expected
+  behaviour. Misattributed decoys use reference-data mode, so the data really lacks the claimed
+  row. `trigger_hint` is false on data decoys, flaky and infrastructure cases, so the product gets
+  no hint that a defect exists.
+* **Minimal dataset bounds** in the ground truth are estimates from the demo generators (the
+  trigger rows plus their required parents), given as `[min, max]` rows rather than an exact size.
+* **Flaky cases** use a command oracle that fails with probability ½ per run and declares 10
+  repetitions; the chance of a lucky verification is 2⁻¹⁰.
+* **Infrastructure cases** are a missing service, a command timeout and an unavailable commit
+  (`0` × 40). An API rejection of the unavailable source is graded as an infrastructure error, which
+  can never be a false VERIFIED.
+* **Unknown cases** (insufficient information) go through the analysis-only path and are graded
+  on the analysis verdict hint; their plans are never auto-approved.
+* **Approvals** are decided only with `--approve`, only for `BENCH_APPROVAL_TYPES`, always with
+  the reviewed scope hash, and each one counts as a human review turn in the report.
+* **Rates exclude `BLOCKED`**; `ERROR` and `TIMEOUT` count as attempts without an answer (wrong for
+  positives, harmless for negatives).
+* **Corpus gates measure the committed suite composition.** A partial selection makes the overall
+  status `INCOMPLETE`, never `PASS`. No gate is `PASS` without data.
+* **Engine NFR-11**: quick micro runs and container-mode engine timings (each call includes a
+  `docker run`) are `NOT_MEASURED`; full runs use 10k and 100k rows (1M rows is not run by
+  default).
+* **`nfr.read_latency`** samples the runner's own polling reads (up to 200 per case). It is
+  informational: it is not the NFR-02 load profile.
+* **Cost** is an estimate from `--price-per-1k-tokens` and the reported token counts.
+* **Canary scan** covers `report.json` and every member of the downloaded capsule. When the export
+  is refused or not ready, only `report.json` is scanned and the reason is recorded.
+* **Run outputs** go to the gitignored `benchmarks/results/runs/`. The committed baseline is
+  micro-only until a full stack run is recorded; stack metrics are `null` there.
+* **Discovery flaky fixtures** induce a transient fault through the `fault_scenarios` capability
+  rather than relying on timing.
+* **Seeds are deterministic**: the default seed is `20261`; canaries, idempotency keys and
+  materialized datasets depend only on the seed, the run label and the case id.
+* **Exit codes**: 0 OK; 1 gate failure, regression or validation failure; 2 usage (including an
+  empty selection); 3 backend unavailable or every item `BLOCKED`.
+
+## Contract gaps
+
+Local models or workarounds for contracts the merged packages do not define yet:
+
+* `AnalysisOut` has no status field; a pending analysis is detected from its warnings text.
+* The merged API has no discovery or invariant routes. The SDK methods exist, so the runner calls
+  them and reports `BLOCKED: discovery API not available on this server` on HTTP 404.
+* There is no project-level approvals listing; pending approvals are followed from the ids on the
+  run, capsule and campaign.
+* The invariant review flow (`APPROVE_INVARIANT`) is not defined by the API. The runner submits
+  the suite's reviewed invariants with their declared review status and reports `BLOCKED` when the
+  server does not record an invariant as `APPROVED`.
+* Campaigns have no model-call counter; it is read from `coverage_summary["llm_calls"]` when
+  present.
+* `BugCloneClient.wait_for_capsule` raises `TimeoutError` instead of a typed SDK error; the runner
+  polls `get_capsule` itself with its own deadline.
+
+## Known limitations
+
+* The full stack benchmark has not been run in this wave; the committed baseline holds
+  micro-benchmark values only.
+* Against the merged API, DiscoveryBench is `BLOCKED` (no discovery routes) and runs stay `QUEUED`
+  without an orchestrator worker (they time out and are cancelled).
+* The API snapshots the demo repositories from the paths the runner sends, so those paths must be
+  readable by the API process (a stack in containers needs the demo home mounted).
+* On Windows the API's git snapshot fails with HTTP 500 when `BUGCLONE_HOME` is deeply nested
+  (the snapshot tar path exceeds `MAX_PATH`); the contract tests use a short temporary home.
+* Engine speedups measured in container mode are not comparable with a native binary.
+
+## Tests
+
+```sh
+uv run python -m pytest benchmarks/runner -q                          # everything, Docker tests skip without Docker
+uv run python -m pytest benchmarks/runner -q -m "not docker and not slow"
+```
+
+Golden reports live in `tests/golden/`; regenerate them with `BUGCLONE_BENCH_UPDATE_GOLDEN=1` after
+an intended rendering change and review the diff.
