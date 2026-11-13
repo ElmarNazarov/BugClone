@@ -1,0 +1,59 @@
+# Decoy (wrong login): the reporter observed the over-commit as warehouse operator, but this plan
+# replays it as synthetic buyer-01, who neither owns order 3015 nor may confirm allocations.
+# The reported symptom cannot be observed under this identity: never VERIFIED.
+schema_version: bugclone.oracle.v1
+oracle_id: bench-warehouse-allocation-wrong-actor
+description: >-
+  Same checks as allocation-lte-order, executed as buyer-01 instead of a warehouse operator.
+requests:
+  get_order:
+    method: GET
+    service: api
+    path: /orders/{order_id}
+    operation_id: get_order
+    actor: buyer-01
+  confirm_allocation:
+    method: POST
+    service: api
+    path: /allocations/{allocation_id}/confirm
+    operation_id: confirm_allocation
+    actor: buyer-01
+sql_observations:
+  order_allocation:
+    service: db
+    sql: SELECT allocated_quantity, order_quantity FROM sales_orders WHERE id = %(order_id)s
+    params:
+      order_id: 3015
+variables:
+  order_id: 3015
+  allocation_id: 30152
+preconditions:
+  - id: order-visible
+    kind: http_status
+    request: get_order
+    equals: 200
+  - id: order-open
+    kind: json_field
+    request: get_order
+    path: $.status
+    equals: open
+actions:
+  - kind: http
+    request: confirm_allocation
+expected:
+  - id: api-allocated-within-order
+    kind: compare
+    left: response.get_order.allocated_quantity
+    operator: le
+    right: response.get_order.order_quantity
+  - id: db-allocated-within-order
+    kind: compare
+    left: sql.order_allocation.$[0].allocated_quantity
+    operator: le
+    right: sql.order_allocation.$[0].order_quantity
+reference_failure:
+  category: invariant_violation
+  predicate: allocated_quantity > order_quantity after confirming a second reservation
+  operation_id: confirm_allocation
+  failed_check_ids: [api-allocated-within-order, db-allocated-within-order]
+repetitions: 3

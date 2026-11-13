@@ -1,0 +1,20 @@
+# DiscoveryBench invariants for the demo order system (InvariantSpec list). Human-approved rules
+# that a correct application always satisfies; the planted over-shipment violates the first one.
+- invariant_id: order-shipped-lte-ordered-v1
+  version: 1
+  provenance: USER_APPROVED
+  review_status: APPROVED
+  scope: store
+  description: The shipments of an order never add up to more than the ordered quantity.
+  store_predicates:
+    - id: order-shipped-lte-ordered
+      scope_table: public.orders
+      quantifier: forall
+      description: sum(shipments.quantity) <= ordered_quantity
+      predicate:
+        kind: cmp
+        left: {kind: agg, fn: sum, table: public.shipments, column: quantity, via_fk: shipments_order_id_fkey}
+        op: le
+        right: {kind: col, table: public.orders, column: ordered_quantity}
+  severity: high
+  negative_control_recipe: ship an open order's exact remaining quantity

@@ -1,0 +1,3 @@
+2026-06-06T11:02:41Z INFO  api request_id=req-3b20 method=GET path=/invoices/2077 status=200
+2026-06-06T11:02:41Z DEBUG api outbound webhook signing secret={{CANARY}}
+2026-06-06T11:02:41Z ERROR api request_id=req-3b21 method=GET path=/invoices/2077/total status=500 code=TOTAL_OVERFLOW

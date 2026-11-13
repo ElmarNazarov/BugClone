@@ -1,0 +1,3 @@
+2026-05-20T16:40:11Z INFO  api request_id=req-90b2 method=GET path=/orders/1042 status=200 ordered=15 shipped=15 order_status=fulfilled
+2026-05-20T16:40:12Z INFO  api request_id=req-90b3 method=POST path=/orders/1042/ship quantity=6 status=409 error=ORDER_NOT_OPEN
+2026-05-20T16:40:12Z WARN  client retry scheduled after 409 (the reporter believes the shipment endpoint over-ships)

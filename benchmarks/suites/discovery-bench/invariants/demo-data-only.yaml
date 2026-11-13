@@ -1,0 +1,19 @@
+# DiscoveryBench invariant for the data-only reporting job (InvariantSpec list). The job has no API
+# or UI surface to explore, so campaigns against it are expected to stop as unsupported (infra).
+- invariant_id: revenue-payments-within-total-v1
+  version: 1
+  provenance: USER_APPROVED
+  review_status: APPROVED
+  scope: store
+  description: The payments of an order never exceed its total.
+  store_predicates:
+    - id: revenue-payments-within-total
+      scope_table: public.orders
+      quantifier: forall
+      description: sum(payments.amount_cents) <= total_cents
+      predicate:
+        kind: cmp
+        left: {kind: agg, fn: sum, table: public.payments, column: amount_cents, via_fk: payments_order_id_fkey}
+        op: le
+        right: {kind: col, table: public.orders, column: total_cents}
+  severity: medium
