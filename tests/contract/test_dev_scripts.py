@@ -75,6 +75,15 @@ def test_rust_tests_blocked_without_cargo(tmp_path: Path, run_script: Callable[.
 
 
 @pytest.mark.req("G-08", "FR-48")
+def test_rust_tests_docker_mode_blocked_without_docker(tmp_path: Path, run_script: Callable[..., Any]) -> None:
+    _write(tmp_path, "packages/engine-rs/Cargo.toml", '[package]\nname = "x"\nversion = "0.9.0"\n')
+    env = {"PATH": str(Path(sys.executable).parent)}
+    proc = run_script(RUST, "--root", str(tmp_path), "--mode", "docker", env=env)
+    assert proc.returncode == EXIT_BLOCKED
+    assert "BLOCKED" in proc.stderr and "docker CLI not found" in proc.stderr
+
+
+@pytest.mark.req("G-08", "FR-48")
 def test_js_tests_skip_without_workspace_packages(tmp_path: Path, run_script: Callable[..., Any]) -> None:
     proc = run_script(JS, "--root", str(tmp_path))
     assert proc.returncode == EXIT_OK

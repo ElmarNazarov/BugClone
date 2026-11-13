@@ -45,12 +45,23 @@ def run_native(cargo: str, manifest: Path, root: Path, cargo_args: list[str]) ->
     return completed.returncode, blocked
 
 
-def run_docker(root: Path, cargo_args: list[str]) -> int:
+RUSTUP_HINT = (
+    "Install Rust with rustup (Windows: stable-x86_64-pc-windows-gnu, "
+    "see docs/adr/0011-rust-gnu-toolchain-on-windows.md)"
+)
+
+
+def run_docker(root: Path, cargo_args: list[str], *, cargo_missing: bool = False) -> int:
     docker = shutil.which("docker")
     if docker is None:
-        return devlib.report(
-            devlib.Outcome(devlib.EXIT_BLOCKED, "BLOCKED: docker CLI not found; cannot run cargo test in a container.")
-        )
+        if cargo_missing:
+            message = (
+                "BLOCKED: cargo not found on PATH or in ~/.cargo/bin, and the docker CLI is not available for the "
+                f"container fallback. {RUSTUP_HINT}, or install Docker."
+            )
+        else:
+            message = "BLOCKED: docker CLI not found; cannot run cargo test in a container."
+        return devlib.report(devlib.Outcome(devlib.EXIT_BLOCKED, message))
     engine_dir = (root / devlib.ENGINE_MANIFEST).parent
     argv = [
         docker,
@@ -97,13 +108,12 @@ def main(argv: list[str] | None = None) -> int:
             return devlib.report(
                 devlib.Outcome(
                     devlib.EXIT_BLOCKED,
-                    "BLOCKED: cargo not found on PATH or in ~/.cargo/bin. Install Rust with rustup "
-                    "(Windows: stable-x86_64-pc-windows-gnu, see docs/adr/0011-rust-gnu-toolchain-on-windows.md).",
+                    f"BLOCKED: cargo not found on PATH or in ~/.cargo/bin. {RUSTUP_HINT}.",
                 )
             )
         if cargo is None:
             print("cargo not found; running the Rust tests in a container", flush=True)
-            code = run_docker(root, args.cargo_args)
+            code = run_docker(root, args.cargo_args, cargo_missing=True)
         else:
             code, blocked = run_native(cargo, manifest, root, args.cargo_args)
             if blocked and args.mode == "auto":
