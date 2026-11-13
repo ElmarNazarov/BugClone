@@ -4,7 +4,10 @@ requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
-    "python_full_version < '3.15'",
+    "python_full_version == '3.14.*' and sys_platform == 'win32'",
+    "python_full_version == '3.14.*' and sys_platform != 'win32'",
+    "python_full_version < '3.14' and sys_platform == 'win32'",
+    "python_full_version < '3.14' and sys_platform != 'win32'",
 ]
 
 [manifest]
@@ -14,17 +17,21 @@ members = [
     "bugclone-analysis",
     "bugclone-api",
     "bugclone-artifacts",
+    "bugclone-bench",
     "bugclone-capsule",
     "bugclone-cli",
     "bugclone-datastores",
     "bugclone-dependencies",
     "bugclone-devices",
+    "bugclone-discovery",
     "bugclone-domain",
     "bugclone-engine",
     "bugclone-integrations",
     "bugclone-llm",
+    "bugclone-mcp",
     "bugclone-media",
     "bugclone-oracle",
+    "bugclone-orchestrator",
     "bugclone-privacy",
     "bugclone-runner",
     "bugclone-sdk",
@@ -391,8 +398,10 @@ dependencies = [
     { name = "aiosqlite" },
     { name = "alembic" },
     { name = "asyncpg" },
+    { name = "bugclone-adapter-sdk" },
     { name = "bugclone-artifacts" },
     { name = "bugclone-domain" },
+    { name = "bugclone-integrations" },
     { name = "bugclone-media" },
     { name = "bugclone-privacy" },
     { name = "fastapi" },
@@ -412,8 +421,10 @@ requires-dist = [
     { name = "aiosqlite", specifier = ">=0.20" },
     { name = "alembic", specifier = ">=1.14,<2" },
     { name = "asyncpg", specifier = ">=0.30" },
+    { name = "bugclone-adapter-sdk", editable = "packages/adapter-sdk" },
     { name = "bugclone-artifacts", editable = "packages/artifact-store" },
     { name = "bugclone-domain", editable = "packages/domain" },
+    { name = "bugclone-integrations", editable = "adapters/integrations" },
     { name = "bugclone-media", editable = "workers/media-worker" },
     { name = "bugclone-privacy", editable = "packages/privacy" },
     { name = "fastapi", specifier = ">=0.115,<1" },
@@ -444,6 +455,44 @@ requires-dist = [
     { name = "bugclone-domain", editable = "packages/domain" },
     { name = "pydantic", specifier = ">=2.9,<3" },
 ]
+
+[[package]]
+name = "bugclone-bench"
+version = "0.9.0"
+source = { editable = "benchmarks/runner" }
+dependencies = [
+    { name = "anyio" },
+    { name = "bugclone-capsule" },
+    { name = "bugclone-domain" },
+    { name = "bugclone-engine" },
+    { name = "bugclone-oracle" },
+    { name = "bugclone-privacy" },
+    { name = "bugclone-sdk" },
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
+
+[package.optional-dependencies]
+inprocess = [
+    { name = "bugclone-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "anyio", specifier = ">=4.4,<5" },
+    { name = "bugclone-api", marker = "extra == 'inprocess'", editable = "apps/api" },
+    { name = "bugclone-capsule", editable = "packages/capsule" },
+    { name = "bugclone-domain", editable = "packages/domain" },
+    { name = "bugclone-engine", editable = "packages/engine-bridge" },
+    { name = "bugclone-oracle", editable = "packages/oracle" },
+    { name = "bugclone-privacy", editable = "packages/privacy" },
+    { name = "bugclone-sdk", editable = "packages/sdk-python" },
+    { name = "httpx", specifier = ">=0.27,<1" },
+    { name = "pydantic", specifier = ">=2.9,<3" },
+    { name = "pyyaml", specifier = ">=6.0" },
+]
+provides-extras = ["inprocess"]
 
 [[package]]
 name = "bugclone-capsule"
@@ -576,6 +625,33 @@ requires-dist = [
 ]
 
 [[package]]
+name = "bugclone-discovery"
+version = "0.9.0"
+source = { editable = "packages/discovery" }
+dependencies = [
+    { name = "bugclone-adapter-sdk" },
+    { name = "bugclone-api" },
+    { name = "bugclone-domain" },
+    { name = "bugclone-oracle" },
+    { name = "bugclone-runner" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "bugclone-adapter-sdk", editable = "packages/adapter-sdk" },
+    { name = "bugclone-api", editable = "apps/api" },
+    { name = "bugclone-domain", editable = "packages/domain" },
+    { name = "bugclone-oracle", editable = "packages/oracle" },
+    { name = "bugclone-runner", editable = "workers/runner-launcher" },
+    { name = "pydantic", specifier = ">=2.9,<3" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36,<2.1" },
+]
+
+[[package]]
 name = "bugclone-domain"
 version = "0.9.0"
 source = { editable = "packages/domain" }
@@ -586,7 +662,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "pydantic", specifier = ">=2.9,<3" },
+    { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "pyyaml", specifier = ">=6.0" },
 ]
 
@@ -649,6 +725,41 @@ requires-dist = [
 ]
 
 [[package]]
+name = "bugclone-mcp"
+version = "0.9.0"
+source = { editable = "mcp/server" }
+dependencies = [
+    { name = "anyio" },
+    { name = "bugclone-domain" },
+    { name = "bugclone-sdk" },
+    { name = "httpx" },
+    { name = "mcp" },
+    { name = "pydantic" },
+    { name = "starlette" },
+    { name = "uvicorn" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "bugclone-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "anyio", specifier = ">=4.4,<5" },
+    { name = "bugclone-domain", editable = "packages/domain" },
+    { name = "bugclone-sdk", editable = "packages/sdk-python" },
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "mcp", specifier = ">=1.20,<2" },
+    { name = "pydantic", specifier = ">=2.9,<3" },
+    { name = "starlette", specifier = ">=0.40" },
+    { name = "uvicorn", specifier = ">=0.32" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "bugclone-api", editable = "apps/api" }]
+
+[[package]]
 name = "bugclone-media"
 version = "0.9.0"
 source = { editable = "workers/media-worker" }
@@ -687,6 +798,53 @@ requires-dist = [
 ]
 
 [[package]]
+name = "bugclone-orchestrator"
+version = "0.9.0"
+source = { editable = "workers/orchestrator" }
+dependencies = [
+    { name = "bugclone-adapter-sdk" },
+    { name = "bugclone-adapters-apps" },
+    { name = "bugclone-analysis" },
+    { name = "bugclone-api" },
+    { name = "bugclone-artifacts" },
+    { name = "bugclone-capsule" },
+    { name = "bugclone-datastores" },
+    { name = "bugclone-domain" },
+    { name = "bugclone-engine" },
+    { name = "bugclone-media" },
+    { name = "bugclone-oracle" },
+    { name = "bugclone-privacy" },
+    { name = "bugclone-runner" },
+    { name = "prometheus-client" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+    { name = "sqlalchemy" },
+    { name = "temporalio", marker = "sys_platform == 'linux'" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "bugclone-adapter-sdk", editable = "packages/adapter-sdk" },
+    { name = "bugclone-adapters-apps", editable = "adapters/apps" },
+    { name = "bugclone-analysis", editable = "packages/analysis" },
+    { name = "bugclone-api", editable = "apps/api" },
+    { name = "bugclone-artifacts", editable = "packages/artifact-store" },
+    { name = "bugclone-capsule", editable = "packages/capsule" },
+    { name = "bugclone-datastores", editable = "adapters/datastores" },
+    { name = "bugclone-domain", editable = "packages/domain" },
+    { name = "bugclone-engine", editable = "packages/engine-bridge" },
+    { name = "bugclone-media", editable = "workers/media-worker" },
+    { name = "bugclone-oracle", editable = "packages/oracle" },
+    { name = "bugclone-privacy", editable = "packages/privacy" },
+    { name = "bugclone-runner", editable = "workers/runner-launcher" },
+    { name = "prometheus-client", specifier = ">=0.21" },
+    { name = "pydantic", specifier = ">=2.9,<3" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "sqlalchemy", specifier = ">=2.0.36,<2.1" },
+    { name = "temporalio", marker = "sys_platform == 'linux'", specifier = ">=1.9,<2" },
+]
+
+[[package]]
 name = "bugclone-privacy"
 version = "0.9.0"
 source = { editable = "packages/privacy" }
@@ -713,19 +871,25 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+host = [
+    { name = "bugclone-adapter-sdk" },
+    { name = "bugclone-datastores" },
+]
 sandbox = [
     { name = "psycopg", extra = ["binary"] },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "bugclone-adapter-sdk", marker = "extra == 'host'", editable = "packages/adapter-sdk" },
+    { name = "bugclone-datastores", marker = "extra == 'host'", editable = "adapters/datastores" },
     { name = "bugclone-domain", editable = "packages/domain" },
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'sandbox'", specifier = ">=3.2,<4" },
     { name = "pydantic", specifier = ">=2.9,<3" },
     { name = "pyyaml", specifier = ">=6.0" },
 ]
-provides-extras = ["sandbox"]
+provides-extras = ["sandbox", "host"]
 
 [[package]]
 name = "bugclone-sdk"
@@ -1303,6 +1467,15 @@ wheels = [
 ]
 
 [[package]]
+name = "httpx-sse"
+version = "0.4.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/4c/751061ffa58615a32c31b2d82e8482be8dd4a89154f003147acee90f2be9/httpx_sse-0.4.3.tar.gz", hash = "sha256:9b1ed0127459a66014aec3c56bebd93da3c1bc8bb6618c8082039a44889a755d", size = 15943, upload-time = "2025-10-10T21:48:22.271Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d2/fd/6668e5aec43ab844de6fc74927e155a3b37bf40d7c3790e49fc0406b6578/httpx_sse-0.4.3-py3-none-any.whl", hash = "sha256:0ac1c9fe3c0afad2e0ebb25a934a59f4c7823b60792691f779fad2c5568830fc", size = 8960, upload-time = "2025-10-10T21:48:21.158Z" },
+]
+
+[[package]]
 name = "hypothesis"
 version = "6.155.7"
 source = { registry = "https://pypi.org/simple" }
@@ -1669,6 +1842,31 @@ wheels = [
 ]
 
 [[package]]
+name = "mcp"
+version = "1.30.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "httpx" },
+    { name = "httpx-sse" },
+    { name = "jsonschema" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "pyjwt", extra = ["crypto"] },
+    { name = "python-multipart" },
+    { name = "pywin32", marker = "sys_platform == 'win32'" },
+    { name = "sse-starlette" },
+    { name = "starlette" },
+    { name = "typing-extensions" },
+    { name = "typing-inspection" },
+    { name = "uvicorn", marker = "sys_platform != 'emscripten'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ba/93/0142dc84a666daf8ad51a34268f34c12fd6fda4f3810c4be2504eecc8212/mcp-1.30.0.tar.gz", hash = "sha256:445414625fce5c295faa505bb11bacece661ab6f4028d57c935db57820b7a3e4", size = 680511, upload-time = "2026-09-07T14:34:15.845Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f5/f4/e58bc33317c92a0203664daaf00bf6f41166cc0149e5d6870a03f7cd004a/mcp-1.30.0-py3-none-any.whl", hash = "sha256:666edb5009503e1047c9d60346a756f94b261f05cc2625f23d41c728ffc484d0", size = 234581, upload-time = "2026-09-07T14:34:14.266Z" },
+]
+
+[[package]]
 name = "mdurl"
 version = "0.1.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1885,6 +2083,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d0/6f/43edf3be2748d0e40974a5ee046a8bb4c9961a4bdd3e7d5c6dcbf32d1af6/mypy_extensions-1.2.0.tar.gz", hash = "sha256:c6e275a07f1c2fc096b62940452d0eaa3f3af7de45d704787866240a7c6d5a51", size = 6566, upload-time = "2026-11-03T16:26:33.692Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b5/99/7b1adac7e97ce7bbda34792dc6e9b2f5cc5cffd1875883f78a818b2a2687/mypy_extensions-1.2.0-py3-none-any.whl", hash = "sha256:993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768", size = 5114, upload-time = "2026-11-03T16:26:32.731Z" },
+]
+
+[[package]]
+name = "nexus-rpc"
+version = "1.6.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/17/18/ba511fc6889802b0e797d60d8cfcaa51cf4c5037d52e5f62962599a51a21/nexus_rpc-1.6.0.tar.gz", hash = "sha256:c1981fb45ef42dd46529035d5fa5fd6748cbfbd4428fc9d3a0c1acb559e708e2", size = 101303, upload-time = "2026-11-23T19:04:46.535Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cf/d9/c0f4df94d0f0b0c69243aafaa79144d13e8f35953c4236ba213991864a73/nexus_rpc-1.6.0-py3-none-any.whl", hash = "sha256:a8220f62bd7cccdb9ab60a01bc2c095d1a9cc6a0ec65075efbad557554e339f6", size = 31563, upload-time = "2026-11-23T19:04:45.12Z" },
 ]
 
 [[package]]
@@ -2124,6 +2334,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/d4/ef/8bae0a316d406644450522f2f3d44a4e19632f5f3bb60d1d0e6c53842616/propcache-0.5.4-cp315-cp315t-win_amd64.whl", hash = "sha256:02c0a34f16889cf800f10f0247a564d8ce6eeab6ffcd7c87198f769067eb8432", size = 48574, upload-time = "2026-09-16T00:17:10.077Z" },
     { url = "https://files.pythonhosted.org/packages/57/be/bcc053f66a97355683884b448198e79580fae8e8fa4d96b9bb01614e9913/propcache-0.5.4-cp315-cp315t-win_arm64.whl", hash = "sha256:dc4242ca653c9b30ab51c5f8193323e7bc0928f897ee9103201e59a43abcb72e", size = 45625, upload-time = "2026-09-16T00:17:11.377Z" },
     { url = "https://files.pythonhosted.org/packages/f5/cd/785c64ed382f3f04201870267b02783f63b4678c2acfddc177a3ebcc2727/propcache-0.5.4-py3-none-any.whl", hash = "sha256:62c60aec739ed00124573cce1178138fd690c7676352d67a37328c1cf51d7468", size = 16338, upload-time = "2026-09-16T00:17:13.106Z" },
+]
+
+[[package]]
+name = "protobuf"
+version = "7.37.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/09/7c/fce343fae4aba7b09f027d29c98eb005dc464f7ba12eb3b6b43187c3a178/protobuf-7.37.1.tar.gz", hash = "sha256:31850dc4fd9169be656bcf8f02821cf58f952e50470e5d528490e07d0cdf6019", size = 542364, upload-time = "2026-12-18T21:01:35.325Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0b/b6/abbc80fa6221c7fd927a65eb7b2e1b2796532f0f275f9af2a43f9dcef36c/protobuf-7.37.1-cp310-abi3-manylinux2014_aarch64.whl", hash = "sha256:c494ba8431716cae99d878cf5c7bacb778e4037b0da3c9b060e93e799705801b", size = 359446, upload-time = "2026-12-18T21:01:28.398Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/33/a2787776bf762e965670a3545bd05fda2ae98a0e054ff89c83c1752ee779/protobuf-7.37.1-cp310-abi3-manylinux2014_s390x.whl", hash = "sha256:df4e4918134e239a426cc4299403cb00c1ea09675929037f54b7505728307b9e", size = 377679, upload-time = "2026-12-18T21:01:29.475Z" },
+    { url = "https://files.pythonhosted.org/packages/75/4d/b7a3fe939b2401acba4492e7b19881c001cc3de7a2e500147cb7832b880c/protobuf-7.37.1-cp310-abi3-manylinux2014_x86_64.whl", hash = "sha256:bd78ca54d30a0569dafd4230d20891906145c06a98343e83bf71b186fca81417", size = 360691, upload-time = "2026-12-18T21:01:30.749Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/bc/b6e53029e29a62f5c1d0390027f4e05232454fa94a4dc888e99aaa7d78ae/protobuf-7.37.1-py3-none-any.whl", hash = "sha256:4bd055200f6efc2ce1a7bdfc73c9849092b2c12b3a3f6be4d39cc1d1c4a7331d", size = 181457, upload-time = "2026-12-18T21:01:34.288Z" },
 ]
 
 [[package]]
@@ -2529,6 +2751,25 @@ wheels = [
 ]
 
 [[package]]
+name = "pywin32"
+version = "312"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/83/ff/32aa7d2ed0ab12b323aaa64f9b75e6ad4f8fd09f9ccfc28c79414d46838d/pywin32-312-cp312-cp312-win32.whl", hash = "sha256:dab4f65ac9c4e48400a2a0530c46c3c579cd5905ecd11b80692373915269208b", size = 6371877, upload-time = "2026-06-04T07:49:28.836Z" },
+    { url = "https://files.pythonhosted.org/packages/03/d9/77040d3b43df3f3be32ea289433d660d2727f5ba327bc73be835127d9d60/pywin32-312-cp312-cp312-win_amd64.whl", hash = "sha256:b457f6d628a47e8a7346ce22acb7e1a46a4a78b52e1d17e1af56871bd19a93bc", size = 6914841, upload-time = "2026-06-04T07:49:31.85Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/cc/7b1ec671775756020a0ee7f4feeaf3c568f0ab86bd3900088cf986937a92/pywin32-312-cp312-cp312-win_arm64.whl", hash = "sha256:6017c58e12f6809fbb0555b75df144c2922a9ffd18e4b9b5afa863b6c1a9d950", size = 6727901, upload-time = "2026-06-04T07:49:34.244Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/41/12fbfd7f36ed2146d8bc9de96c2741296bf0d490b98508496cff322e274c/pywin32-312-cp313-cp313-win32.whl", hash = "sha256:7a27df850933d16a8eabfbaeb73d52b273e2da667f80d70b01a89d1f6828d02c", size = 6370184, upload-time = "2026-06-04T07:49:36.253Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/db/36a78e3403099d31d9746d13fdcde5accc43c1155f375a34d15983a479a7/pywin32-312-cp313-cp313-win_amd64.whl", hash = "sha256:c53e878d15a1c44788082bfe712a905433473aa38f86375b7cf8b45e3acbaaf9", size = 6914298, upload-time = "2026-06-04T07:49:38.876Z" },
+    { url = "https://files.pythonhosted.org/packages/84/37/c1697194092b76de9ed47ca124323f02c57ffc8a45c06f88a3d5acaf01eb/pywin32-312-cp313-cp313-win_arm64.whl", hash = "sha256:59aba5d5940842075343a5ddc6b11f1cdf0d1567fe745290359dfbcc7c2eb831", size = 6727640, upload-time = "2026-06-04T07:49:41.083Z" },
+    { url = "https://files.pythonhosted.org/packages/fc/2b/1f3cded5822fd49c02f40544cbb5f58c7cfd6b1694869fd476cb6170ee97/pywin32-312-cp314-cp314-win32.whl", hash = "sha256:a77a90fbb6881238d2ca9c6fd797b25817f3768fe78d214a90137ff055a75f5b", size = 6468928, upload-time = "2026-06-04T07:49:43.188Z" },
+    { url = "https://files.pythonhosted.org/packages/21/82/3bf86d2e2808902013132e1ce905a7da0da53790f3836c64bf44d55e24f3/pywin32-312-cp314-cp314-win_amd64.whl", hash = "sha256:a4dd3a848290ef724347b19f301045831d8e802fa4464f491b98b1e0a081432e", size = 7024157, upload-time = "2026-06-04T07:49:45.34Z" },
+    { url = "https://files.pythonhosted.org/packages/a4/0e/73f6d6800b4f27655abd9e9f6aaeaefcddb2b946e4674efa2bab184a7f7b/pywin32-312-cp314-cp314-win_arm64.whl", hash = "sha256:9fce94568364e0155e6dfb781ac5d95903be8baf28670632beab1b523f300daa", size = 6839598, upload-time = "2026-06-04T07:49:47.613Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/61/caa39686032d2ebdd04ff0ab5cbe163126c0066d98e00c9018646e42393b/pywin32-312-cp315-cp315-win32.whl", hash = "sha256:5c1fbe4a937a73ae9297384a3da38518cbc694c68ad8a809b2e19acd350f03ed", size = 6471159, upload-time = "2026-06-04T07:49:50.035Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/cd/7e1de64a4a6f69c04214169657ccab0d93a670ea50e35eb8f489d7378249/pywin32-312-cp315-cp315-win_amd64.whl", hash = "sha256:c2f03a0f73f804a13c2735b99392b0cd426bb4f2c4d0178e5ac966a0f21618d5", size = 7025293, upload-time = "2026-06-04T07:49:54.857Z" },
+    { url = "https://files.pythonhosted.org/packages/23/ed/4532e9388e65fa16b46776ef47ad631a64eda1631884488af707666350ed/pywin32-312-cp315-cp315-win_arm64.whl", hash = "sha256:a8597d28f267b39074aef51fa593530082b39cbe5a074226096857b1fed2dfb9", size = 6840337, upload-time = "2026-06-04T07:49:57.531Z" },
+]
+
+[[package]]
 name = "pywin32-ctypes"
 version = "0.2.3"
 source = { registry = "https://pypi.org/simple" }
@@ -2898,6 +3139,24 @@ wheels = [
 ]
 
 [[package]]
+name = "temporalio"
+version = "1.38.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "nexus-rpc" },
+    { name = "protobuf" },
+    { name = "types-protobuf" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/26/bd/c7517e9fb1f53a4c57483f04537d205135ca82908e6561d5d1ad37ec1423/temporalio-1.38.0.tar.gz", hash = "sha256:fc32ccbf5f7df67b451aef1c943f348891bb504c5475994176524f84cd610ff5", size = 3270286, upload-time = "2026-12-09T00:32:53.846Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/70/ef/bdf8e943657b68e19dabf580ad79495a5e2ae076e65aa91ac4a35749662f/temporalio-1.38.0-cp311-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:bcc524dbbbda1191bc51bd128a63618874f6c4c9c93cca0852c0422b09f16972", size = 12585489, upload-time = "2026-12-09T00:32:39.94Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/10/0a1f9c27ec1858d01407c0b0f56a3b836f01db6ccb3fa910e6a7b47dc39c/temporalio-1.38.0-cp311-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:699b5037cb0d75c87af0069f5a7ec562dd75ddde2554d8826145bdcef3d625e8", size = 13149013, upload-time = "2026-12-09T00:32:42.467Z" },
+    { url = "https://files.pythonhosted.org/packages/97/36/51f47fc77141a330be6aeca005fcb1b117ca4daac45b755b32dc78995061/temporalio-1.38.0-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:04324067c715f89f8a342f1c9973452bc507ea65e424fc42c5c2f6cfe7f9abfb", size = 12688627, upload-time = "2026-12-09T00:32:45.438Z" },
+    { url = "https://files.pythonhosted.org/packages/b0/fd/08beb6bfcf60a25c50b4966c5d7cf7dded5c88dc9b1455fcd9d66285cd77/temporalio-1.38.0-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:741e687bb4736d2d4785c0aaade80adfa2ae3cdaa79e6f623f069cf1819cb2eb", size = 13321597, upload-time = "2026-12-09T00:32:48.097Z" },
+]
+
+[[package]]
 name = "typer"
 version = "0.29.5"
 source = { registry = "https://pypi.org/simple" }
@@ -2911,6 +3170,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a8/84/3551659d0d3d54c329b8ac35754c17e4e1270f59910c2c1e5a13f7366d29/typer-0.29.5.tar.gz", hash = "sha256:10a9806f2b03a5579ab2ebce39c5daba9c268b61b1a3e485db040ea0e1342e68", size = 209246, upload-time = "2026-12-18T15:48:00.796Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0b/83/931bcfca2b987c78713060d24dcd017f39584588d0a6e0caafff037a4089/typer-0.29.5-py3-none-any.whl", hash = "sha256:4faa8363dddaf3637e17aa3c172ae6d8e036da07cf8956d405e9acaff78d737b", size = 124255, upload-time = "2026-12-18T15:47:59.879Z" },
+]
+
+[[package]]
+name = "types-protobuf"
+version = "7.37.0.20261218"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/53/de/14a83cfebc7892d3cb2ef7ce0999d17c5b2be070b3667ffffb7e3066bcfd/types_protobuf-7.37.0.20261218.tar.gz", hash = "sha256:9dcb16e91504a1ba8675e98dcb6ffb1f63e0dc763fd573b662efb215f0d0b2e5", size = 72445, upload-time = "2026-12-18T07:27:04.79Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d8/f6/3d3e03d717461b579e9c9b2b6978fff2b73ffb36f996ebc7c1f5b41ab49a/types_protobuf-7.37.0.20261218-py3-none-any.whl", hash = "sha256:cbf9833990e64b7a1127237ca5cdd64042d2abefcd6907e276ae1c24b0d09834", size = 90766, upload-time = "2026-12-18T07:27:03.96Z" },
 ]
 
 [[package]]
