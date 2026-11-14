@@ -117,7 +117,18 @@ def test_audit_list_and_export(cli: Any, api: respx.MockRouter, project_found: N
     api.get("/projects/p1/audit").mock(return_value=httpx.Response(200, json={"items": [event], "next_cursor": None}))
     assert as_json(cli("audit", "list", "--project", "p1", "--json"))["items"][0]["operation"] == "run.start"
     route = api.post("/projects/p1/audit-exports").mock(
-        return_value=httpx.Response(202, json={"id": "x1", "status": "QUEUED"})
+        return_value=httpx.Response(
+            201,
+            json={
+                "id": "x1",
+                "project_id": "p1",
+                "status": "COMPLETED",
+                "artifact_id": "a1",
+                "event_count": 1,
+                "chain_verified": True,
+                "created_at": NOW,
+            },
+        )
     )
     result = cli("audit", "export", "--project", "p1", "--since", "2026-12-01", "--until", "2026-12-20")
     assert result.exit_code == 0, result.stderr
