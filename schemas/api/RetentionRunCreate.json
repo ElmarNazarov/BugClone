@@ -1,0 +1,15 @@
+{
+  "$id": "https://bugclone.dev/schemas/RetentionRunCreate",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "dry_run": {
+      "default": false,
+      "description": "Report what would be deleted without deleting anything",
+      "title": "Dry Run",
+      "type": "boolean"
+    }
+  },
+  "title": "RetentionRunCreate",
+  "type": "object"
+}

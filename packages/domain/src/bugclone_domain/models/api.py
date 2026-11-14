@@ -8,10 +8,11 @@ request models are strict.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from bugclone_domain.enums import (
     ApprovalStatus,
@@ -26,6 +27,7 @@ from bugclone_domain.enums import (
     DataClassification,
     DataMode,
     ExportGate,
+    FieldLevel,
     FindingStatus,
     FixVerdict,
     PrincipalKind,
@@ -195,6 +197,9 @@ class ArtifactScan(LenientModel):
     blocked_external: bool = True
     truncated: bool = False
     notes: list[str] = Field(default_factory=list)
+    gate: ExportGate | None = Field(
+        default=None, description="Privacy leak-gate decision of the scan; null when the content was not scanned"
+    )
 
 
 class ArtifactOut(LenientModel):
@@ -291,6 +296,9 @@ class AnalysisOut(LenientModel):
     plan_approval_id: str | None = None
     verdict_hint: str = "NEEDS_INPUT"
     warnings: list[str] = Field(default_factory=list)
+    status: Literal["PENDING", "RUNNING", "DONE", "FAILED"] | None = Field(
+        default=None, description="State of the latest analysis request; null when none was requested"
+    )
 
 
 class PlanSubmit(StrictModel):
@@ -556,6 +564,7 @@ class WebhookAck(LenientModel):
     delivery_id: str | None = None
     receipt_id: str | None = None
     reason: str | None = None
+    accepted: bool | None = Field(default=None, description="True when status is accepted (set by the API)")
 
 
 # ------------------------------------------------------------------------------ capabilities / adapters
@@ -575,6 +584,18 @@ class AdapterValidateRequest(StrictModel):
     manifest: AdapterManifest
 
 
+class AdapterValidationOut(AdapterOut):
+    """``POST /adapters/validate``: ``AdapterOut`` plus the evidence behind ``level`` (FP-24)."""
+
+    distribution: str | None = None
+    distribution_version: str | None = None
+    trust_verdict: str | None = None
+    trust_reason: str | None = None
+    approval_id: str | None = None
+    problems: list[str] = Field(default_factory=list)
+    reports: list[CapabilityReport] = Field(default_factory=list)
+
+
 # ------------------------------------------------------------------------------ experiments / fixes / visual
 class ExperimentCreate(StrictModel):
     kind: Literal["flaky_repeat", "fault_injection", "cross_browser", "event_order", "differential"]
@@ -591,6 +612,10 @@ class ExperimentOut(LenientModel):
     status: RunStatus
     result: ExperimentResult | None = None
     created_at: datetime
+    project_id: str | None = None
+    kind: str | None = Field(default=None, description="Experiment kind as requested (ExperimentCreate.kind)")
+    attempts: int | None = Field(default=None, ge=1, description="Requested number of attempts")
+    finished_at: datetime | None = None
 
 
 class FixProposalCreate(StrictModel):
@@ -600,14 +625,65 @@ class FixProposalCreate(StrictModel):
 
 
 class FixProposalOut(LenientModel):
+    """A review-only fix proposal (FP-17). ``PENDING`` until the generator reports, ``FAILED`` when it could not."""
+
     id: str
     case_id: str
     run_id: str
-    status: Literal["PROPOSED", "NEEDS_INPUT", "REJECTED"]
+    status: Literal["PENDING", "PROPOSED", "NEEDS_INPUT", "REJECTED", "FAILED"]
     diff_artifact_id: str | None = None
     rationale: str = ""
     evidence_refs: list[str] = Field(default_factory=list)
     requires_approval_for_pr: bool = True
+    files_artifact_id: str | None = Field(default=None, description="Proposed full file contents (JSON artifact)")
+    max_context_files: int | None = Field(default=None, ge=1, le=50)
+    created_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+_GIT_REPO_RE = r"^[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+$"
+_GIT_REF_RE = re.compile(
+    r"^(?!-)(?!/)(?!.*\.\.)(?!.*//)(?!.*@\{)(?!.*/$)(?!.*\.lock$)(?!.*\.$)[A-Za-z0-9._/\-]{1,200}$"
+)
+
+
+class PullRequestCreate(StrictModel):
+    """``POST /fix-proposals/{id}/pull-request``: request an approval-gated *draft* pull request (FP-17)."""
+
+    repo: str = Field(pattern=_GIT_REPO_RE, max_length=200, description="owner/name")
+    base: str = Field(max_length=200)
+    head_branch: str = Field(max_length=200)
+    title: str | None = Field(default=None, max_length=250)
+    idempotency_key: str = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _valid_branches(self) -> PullRequestCreate:
+        for name in (self.base, self.head_branch):
+            if not _GIT_REF_RE.match(name):
+                raise ValueError("invalid git branch name")
+        if self.base == self.head_branch:
+            raise ValueError("head branch must differ from base branch")
+        return self
+
+
+class PublicationOut(LenientModel):
+    """An outbound integration publication (issue comment, check run, chat message, pull request) (FP-21)."""
+
+    id: str
+    project_id: str
+    provider: str
+    kind: str
+    destination: str
+    status: str = Field(description="PENDING_APPROVAL | QUEUED | PUBLISHED | FAILED | REJECTED")
+    approval_id: str | None = None
+    spec_hash: str
+    case_id: str | None = None
+    run_id: str | None = None
+    subject_ref: str | None = None
+    receipt: dict[str, Any] | None = None
+    error: str | None = None
+    created_at: datetime
+    published_at: datetime | None = None
 
 
 class VisualComparisonOut(LenientModel):
@@ -621,6 +697,64 @@ class VisualComparisonOut(LenientModel):
     dom_differences: list[str] = Field(default_factory=list)
     conclusion: Literal["DIFFERENT", "SAME", "INCONCLUSIVE"] = "INCONCLUSIVE"
     notes: list[str] = Field(default_factory=list)
+
+
+# ------------------------------------------------------------------------------ data governance (FP-32, FT-23)
+class MaskedFieldOut(LenientModel):
+    table: str
+    column: str
+    level: FieldLevel
+    values_masked: int = Field(default=0, ge=0)
+
+
+class MaskedArtifactViewOut(LenientModel):
+    """``GET /artifacts/{id}/masked-view``: a JSON dataset/evidence artifact as the caller's role may see it.
+
+    Field values classified above the role's ``max_visible_level`` are masked (never hashed); ``secret`` values
+    are always masked. Callers without ``artifact:restricted-read`` see only ``public`` fields of restricted
+    artifacts.
+    """
+
+    artifact_id: str
+    project_id: str
+    role: Role | None = None
+    max_visible_level: FieldLevel
+    mask: Literal["redact", "type_only", "drop"]
+    content: Any = None
+    masked_fields: list[MaskedFieldOut] = Field(default_factory=list)
+    truncated: bool = False
+    notes: list[str] = Field(default_factory=list)
+
+
+class RetentionRunCreate(StrictModel):
+    dry_run: bool = Field(default=False, description="Report what would be deleted without deleting anything")
+
+
+class RetentionRunOut(LenientModel):
+    """Result of one execution of the retention policy for a project (§9.3, FP-32)."""
+
+    project_id: str
+    dry_run: bool
+    started_at: datetime
+    finished_at: datetime
+    artifacts_deleted: int = Field(default=0, ge=0)
+    artifacts_kept_in_use: int = Field(default=0, ge=0, description="Due artifacts still used by live runs")
+    bytes_removed: int = Field(default=0, ge=0)
+    metadata_rows_pruned: dict[str, int] = Field(default_factory=dict)
+    cutoffs: dict[str, datetime] = Field(default_factory=dict)
+    audit_event_id: str | None = None
+
+
+class DeletionManifest(LenientModel):
+    """What a structured case/project deletion removed, per store (§9.3, T-25). Recorded in the audit chain."""
+
+    scope: Literal["case", "project"]
+    subject_id: str
+    done: bool
+    stores: dict[str, int] = Field(default_factory=dict, description="Rows/objects removed per store")
+    bytes_removed: int = Field(default=0, ge=0)
+    revoked_tokens: int = Field(default=0, ge=0)
+    pending_reason: str | None = None
 
 
 class AuditExportCreate(StrictModel):

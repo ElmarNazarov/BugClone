@@ -24,6 +24,7 @@ SINGLE_USE_TYPES: frozenset[ApprovalType] = frozenset(
         ApprovalType.SEND_SANITIZED_TO_PROVIDER,
         ApprovalType.PUBLISH_CHECK_RUN,
         ApprovalType.PUBLISH_CHAT,
+        ApprovalType.DOWNLOAD_ARTIFACT,
     }
 )
 

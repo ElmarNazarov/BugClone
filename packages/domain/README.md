@@ -81,6 +81,29 @@ After a schema change, also regenerate the TypeScript SDK types
     names or `<kind>:<ref>` steps such as `schema_sql:schema.sql`, then `fixture:<artifact>`).
     `deferred=True` hands table ordering to the datastore adapter at load time.
 
+11. **Wave-3 (0.10) API DTO additions are plain optional fields.** `FixProposalOut` (`PENDING`/`FAILED`,
+    `files_artifact_id`, `max_context_files`, `created_at`, `finished_at`), `ArtifactScan.gate`,
+    `AnalysisOut.status`, `WebhookAck.accepted` and `ExperimentOut.project_id/kind/attempts/finished_at`
+    are response-only DTOs: no content hash covers them and every reader is lenient, and the API already
+    emitted most of these keys from local copies. So they serialize normally (also as `null`) and the
+    API's wire output stays byte-compatible. `ProjectPolicy.data_governance` is part of a hashed,
+    pinned document and therefore uses `exclude_if=omit_none` (Decision 1).
+    `PullRequestCreate`, `PublicationOut` and `AdapterValidationOut` move from the API into the domain
+    with the same fields. `PullRequestCreate` carries the git-ref and `base != head_branch` validation
+    itself (the same expressions as `bugclone_integrations.PullRequestTarget`).
+12. **Data governance (FP-32, FT-23).** `DataGovernancePolicy` (`ProjectPolicy.data_governance`) holds
+    the per-project data policy:
+    - column classification `public < internal < sensitive < secret` (`FieldLevel`, `store`/`table`
+      may be `*`; when several entries match, the most restrictive level wins);
+    - masked views per role (`DEFAULT_MASKED_VIEWS`: owner up to `sensitive`, developer and reviewer
+      up to `internal`, operator and agent `public`; a view can never reveal `secret`);
+    - the classifications whose downloads need a single-use `DOWNLOAD_ARTIFACT` approval;
+    - `secret_upload_action` (`restrict` | `reject`) for uploads whose scan finds `SECRET_FINDING_KINDS`.
+
+    A missing `data_governance` keeps the 0.9 behaviour: no masking and no download approvals.
+    `MaskedArtifactViewOut`, `RetentionRunCreate`/`RetentionRunOut` and `DeletionManifest` are the
+    matching REST DTOs.
+
 ## Contract gaps
 
 Consumers still need to adopt these 0.9 additions (the shared contract is ready; they are listed
@@ -94,9 +117,12 @@ again in the wave-2 report):
   `selector`; its contract-drift test compares the key list with the schema exactly.
 - `apps/web`: `src/lib/api/types.gen.ts` must be regenerated (`pnpm --filter @bugclone/web gen:types`)
   from the new `/schemas/api` files.
-- `apps/api` local copies (`views.MeOut`, `views.AuditExportOut`, `ports.ArtifactStorePort`,
-  `ValidationOutcome`) can switch to `models.api.MeOut`/`AuditExportOut`,
-  `protocols.InternalArtifactStore` and `models.media.UploadValidation`.
+- `apps/api` now uses the shared `MeOut`, `AuditExportOut`, `FixProposalOut`, `PullRequestCreate`,
+  `PublicationOut`, `AdapterValidationOut`, `WebhookAck`, `InternalArtifactStore` and
+  `UploadValidation` (wave 3).
+- `packages/sdk-typescript` (`pnpm --filter @bugclone/sdk generate:types`) and `apps/web`
+  (`pnpm --filter @bugclone/web gen:types`) must regenerate their types from the 0.10 `/schemas/api`
+  files (new DTOs, `ApprovalType.DOWNLOAD_ARTIFACT`, `ProjectPolicy.data_governance`).
 - `packages/adapter-sdk` (`AuthSpec`, `TokenIssueCommand`), `workers/runner-launcher`
   (`EventPlanBinding`, `HttpEventTransport`; copy `auth`/`shared_env` into the LaunchManifest),
   `adapters/datastores` (`ForeignKey.origin`, `CheckConstraint.enforced`, `ColumnDefaultMeta`,

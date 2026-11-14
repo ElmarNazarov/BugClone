@@ -1,0 +1,43 @@
+{
+  "$defs": {
+    "FieldLevel": {
+      "description": "Classification of one dataset column / evidence field (FP-32, FT-23), least to most sensitive.\n\n``secret`` values are never shown in a masked view, whatever the role.",
+      "enum": [
+        "public",
+        "internal",
+        "sensitive",
+        "secret"
+      ],
+      "title": "FieldLevel",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/MaskedFieldOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "column": {
+      "title": "Column",
+      "type": "string"
+    },
+    "level": {
+      "$ref": "#/$defs/FieldLevel"
+    },
+    "table": {
+      "title": "Table",
+      "type": "string"
+    },
+    "values_masked": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Values Masked",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "table",
+    "column",
+    "level"
+  ],
+  "title": "MaskedFieldOut",
+  "type": "object"
+}
