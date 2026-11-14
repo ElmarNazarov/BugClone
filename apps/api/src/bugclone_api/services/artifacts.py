@@ -25,14 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import Artifact, Project
 from bugclone_api.errors import PayloadTooLargeError, UnsupportedMediaError
-from bugclone_api.ports import (
-    ArtifactStorePort,
-    Ports,
-    SanitizedContent,
-    ScanOutcome,
-    ValidationOutcome,
-    iter_file,
-)
+from bugclone_api.ports import Ports, SanitizedContent, ScanOutcome, iter_file
 from bugclone_api.principal import AuthPrincipal
 from bugclone_api.services import access, outbox
 from bugclone_api.services._common import sanitize_text, utcnow
@@ -44,8 +37,9 @@ from bugclone_domain.errors import (
     NotFoundError,
     ValidationFailedError,
 )
+from bugclone_domain.models.media import UploadValidation
 from bugclone_domain.models.policy import ProjectPolicy, UploadLimits
-from bugclone_domain.protocols import ArtifactRef, ScanReceipt
+from bugclone_domain.protocols import ArtifactRef, InternalArtifactStore, ScanReceipt
 
 LIVE_STATUSES = frozenset({ArtifactStatus.QUARANTINED, ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED})
 READABLE_STATUSES = frozenset({ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED})
@@ -66,7 +60,7 @@ class IngestResult:
     pending_validation: bool
 
 
-def require_store(ports: Ports) -> ArtifactStorePort:
+def require_store(ports: Ports) -> InternalArtifactStore:
     if ports.store is None:
         raise BackendUnavailableError(
             "artifact store is not available",
@@ -121,18 +115,19 @@ def _scan_dict(scan: ScanOutcome, *, truncated: bool) -> dict[str, Any]:
     return out
 
 
-def _raise_rejection(outcome: ValidationOutcome) -> None:
+def _raise_rejection(outcome: UploadValidation) -> None:
     """413 for size/pixel/page/zip-bomb limits, 415 for type problems, 422 for everything else."""
     reason = sanitize_text(outcome.reason or "upload rejected by validator", max_len=300)
+    rejection = outcome.code or "invalid"
     details = {
         "reason": reason,
-        "code": sanitize_text(outcome.code, max_len=64),
+        "code": sanitize_text(outcome.reason_code or rejection, max_len=64),
         "media_type": outcome.media_type,
         "status": ArtifactStatus.REJECTED.value,
     }
-    if outcome.rejection == "too_large":
+    if rejection == "too_large":
         raise PayloadTooLargeError(f"upload rejected: {reason}", details=details)
-    if outcome.rejection == "unsupported_media":
+    if rejection == "unsupported_media":
         raise UnsupportedMediaError(f"upload rejected: {reason}", details=details)
     raise ValidationFailedError(f"upload rejected: {reason}", details=details)
 
@@ -176,7 +171,7 @@ async def ingest_upload(
     if existing is not None and existing.status in LIVE_STATUSES:
         return IngestResult(existing, created=False, pending_validation=existing.status == ArtifactStatus.QUARANTINED)
 
-    outcome: ValidationOutcome | None = None
+    outcome: UploadValidation | None = None
     if ports.validate_upload is not None:
         outcome = await ports.validate_upload(upload.path, declared_media_type, role, limits)
         if not outcome.ok:
@@ -276,7 +271,7 @@ async def _store_sanitized(
     session: AsyncSession,
     *,
     ports: Ports,
-    store: ArtifactStorePort,
+    store: InternalArtifactStore,
     project: Project,
     source: Artifact,
     sanitized: SanitizedContent,
@@ -336,7 +331,7 @@ async def complete_validation(
     *,
     ports: Ports,
     artifact_id: str,
-    outcome: ValidationOutcome,
+    outcome: UploadValidation,
     scan: ScanOutcome | None,
 ) -> Artifact:
     """Worker-side completion of a QUARANTINED artifact: publish (VALIDATED) or reject (bytes removed)."""

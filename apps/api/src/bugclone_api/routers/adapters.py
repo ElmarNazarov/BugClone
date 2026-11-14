@@ -9,12 +9,12 @@ from bugclone_api.auth import Ctx, get_ctx
 from bugclone_api.services import access, adapters
 from bugclone_domain.enums import Scope
 from bugclone_domain.errors import ForbiddenError
-from bugclone_domain.models.api import AdapterValidateRequest
+from bugclone_domain.models.api import AdapterValidateRequest, AdapterValidationOut
 
 router = APIRouter(tags=["adapters"])
 
 
-@router.post("/adapters/validate", response_model=adapters.AdapterValidationOut)
+@router.post("/adapters/validate", response_model=AdapterValidationOut)
 async def validate_adapter(
     body: AdapterValidateRequest,
     project_id: str | None = Query(None, max_length=64, description="Project that asks for INSTALL_ADAPTER"),

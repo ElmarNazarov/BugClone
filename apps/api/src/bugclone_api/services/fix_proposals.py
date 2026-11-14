@@ -8,9 +8,9 @@ Nothing is ever applied automatically: a draft pull request is only opened throu
 from __future__ import annotations
 
 import json
-from typing import Any, Literal, cast
+from typing import Literal, cast
 
-from pydantic import Field, model_validator
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,8 +23,8 @@ from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import ArtifactRole, DataClassification, RunStatus
 from bugclone_domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from bugclone_domain.ids import new_id
-from bugclone_domain.models.api import FixProposalCreate
-from bugclone_domain.models.common import LenientModel, StrictModel
+from bugclone_domain.models.api import FixProposalCreate, FixProposalOut, PullRequestCreate
+from bugclone_domain.models.common import StrictModel
 from bugclone_integrations import FileChange, PullRequestProposal, PullRequestTarget, report_document_from_text
 
 GENERATE_EVENT = "fix_proposal.generate"
@@ -40,23 +40,6 @@ MAX_RATIONALE_CHARS = 20_000
 FixProposalStatus = Literal["PENDING", "PROPOSED", "NEEDS_INPUT", "REJECTED", "FAILED"]
 
 
-class FixProposalRecordOut(LenientModel):
-    """``FixProposalOut`` plus the queue states PENDING / FAILED (contract gap: the shared DTO lacks them)."""
-
-    id: str
-    case_id: str
-    run_id: str
-    status: FixProposalStatus
-    diff_artifact_id: str | None = None
-    files_artifact_id: str | None = None
-    rationale: str = ""
-    evidence_refs: list[str] = Field(default_factory=list)
-    requires_approval_for_pr: bool = True
-    max_context_files: int = 5
-    created_at: Any = None
-    finished_at: Any = None
-
-
 class FixProposalResult(StrictModel):
     """What the generator reports (worker side)."""
 
@@ -67,27 +50,14 @@ class FixProposalResult(StrictModel):
     evidence_refs: list[str] = Field(default_factory=list, max_length=200)
 
 
-class PullRequestCreate(StrictModel):
-    """``POST /fix-proposals/{id}/pull-request`` (contract gap: no shared DTO)."""
-
-    repo: str
-    base: str
-    head_branch: str
-    title: str | None = Field(default=None, max_length=250)
-    idempotency_key: str = Field(min_length=1, max_length=200)
-
-    @model_validator(mode="after")
-    def _valid_target(self) -> PullRequestCreate:
-        PullRequestTarget(repo=self.repo, base=self.base, head_branch=self.head_branch)
-        return self
-
-    def target(self) -> PullRequestTarget:
-        return PullRequestTarget(repo=self.repo, base=self.base, head_branch=self.head_branch)
+def pull_request_target(body: PullRequestCreate) -> PullRequestTarget:
+    """The integrations publication target of a validated ``PullRequestCreate`` (always a draft PR)."""
+    return PullRequestTarget(repo=body.repo, base=body.base, head_branch=body.head_branch)
 
 
-def record_out(row: FixProposal) -> FixProposalRecordOut:
+def record_out(row: FixProposal) -> FixProposalOut:
     params = row.parameters or {}
-    return FixProposalRecordOut(
+    return FixProposalOut(
         id=row.id,
         case_id=row.case_id,
         run_id=row.run_id,
@@ -246,7 +216,7 @@ async def request_pull_request(
         files = [FileChange.model_validate(item) for item in json.loads(raw.decode("utf-8"))]
     except (ValueError, TypeError) as exc:
         raise ValidationFailedError("stored fix proposal files are unreadable") from exc
-    target = body.target()
+    target = pull_request_target(body)
     paragraphs = [row.rationale or "BugClone fix proposal.", f"Fix proposal {row.id} for case {row.case_id}."]
     proposal = PullRequestProposal(
         title=body.title or f"BugClone fix proposal for case {row.case_id}",
