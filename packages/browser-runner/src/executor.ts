@@ -604,6 +604,9 @@ export class PlanExecutor {
       url: null,
       screenshot_ref: out.screenshotRef ?? failureShot,
       browser: item.action.browser,
+      value: out.value,
+      count: out.count,
+      selector: step.target ?? null,
     };
     const detail: StepDetail = {
       phase: item.phase,
