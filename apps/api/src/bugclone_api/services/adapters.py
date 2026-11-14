@@ -15,7 +15,6 @@ from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
 from typing import Any
 
-from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,7 +35,7 @@ from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import ApprovalStatus, ApprovalType, SupportLevel
 from bugclone_domain.errors import BackendUnavailableError
 from bugclone_domain.ids import new_id
-from bugclone_domain.models.api import AdapterOut
+from bugclone_domain.models.api import AdapterValidationOut
 from bugclone_domain.models.approvals import ApprovalScope
 from bugclone_domain.models.platform import AdapterManifest, CapabilityReport
 
@@ -44,18 +43,6 @@ INSTALL_ACTION = "install_adapter"
 TRUST_POLICY_FILES = ("trust-policy.yaml", "trust-policy.yml", "trust-policy.json")
 
 EntryPointSource = Callable[[], Iterable[EntryPoint]]
-
-
-class AdapterValidationOut(AdapterOut):
-    """``AdapterOut`` plus the evidence behind ``level`` (extra fields; contract gap noted in the README)."""
-
-    distribution: str | None = None
-    distribution_version: str | None = None
-    trust_verdict: str | None = None
-    trust_reason: str | None = None
-    approval_id: str | None = None
-    problems: list[str] = Field(default_factory=list)
-    reports: list[CapabilityReport] = Field(default_factory=list)
 
 
 def load_trust_policy(path: Path | None, home: Path) -> TrustPolicy:

@@ -14,7 +14,6 @@ from bugclone_api.routers._common import CursorQuery, LimitQuery, parse_if_match
 from bugclone_api.services import access, approvals, artifacts, audit, projects
 from bugclone_api.services.access import ProjectAccess
 from bugclone_api.views import (
-    AuditExportOut,
     approval_out,
     audit_export_out,
     audit_out,
@@ -29,6 +28,7 @@ from bugclone_domain.models.api import (
     ApprovalOut,
     AuditEventOut,
     AuditExportCreate,
+    AuditExportOut,
     MemberOut,
     MemberSet,
     Page,
