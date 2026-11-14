@@ -108,7 +108,8 @@
         "CREATE_PULL_REQUEST",
         "PUBLISH_CHECK_RUN",
         "PUBLISH_CHAT",
-        "FETCH_ATTACHMENT"
+        "FETCH_ATTACHMENT",
+        "DOWNLOAD_ARTIFACT"
       ],
       "title": "ApprovalType",
       "type": "string"

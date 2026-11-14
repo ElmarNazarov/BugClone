@@ -1,10 +1,24 @@
 {
   "$id": "https://bugclone.dev/schemas/FixProposalOut",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A review-only fix proposal (FP-17). ``PENDING`` until the generator reports, ``FAILED`` when it could not.",
   "properties": {
     "case_id": {
       "title": "Case Id",
       "type": "string"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created At"
     },
     "diff_artifact_id": {
       "anyOf": [
@@ -25,9 +39,49 @@
       "title": "Evidence Refs",
       "type": "array"
     },
+    "files_artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Proposed full file contents (JSON artifact)",
+      "title": "Files Artifact Id"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finished At"
+    },
     "id": {
       "title": "Id",
       "type": "string"
+    },
+    "max_context_files": {
+      "anyOf": [
+        {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Max Context Files"
     },
     "rationale": {
       "default": "",
@@ -45,9 +99,11 @@
     },
     "status": {
       "enum": [
+        "PENDING",
         "PROPOSED",
         "NEEDS_INPUT",
-        "REJECTED"
+        "REJECTED",
+        "FAILED"
       ],
       "title": "Status",
       "type": "string"
