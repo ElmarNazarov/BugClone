@@ -44,7 +44,10 @@ export type ApprovalType =
   | "START_DISCOVERY"
   | "APPROVE_INVARIANT"
   | "INSTALL_ADAPTER"
-  | "CREATE_PULL_REQUEST";
+  | "CREATE_PULL_REQUEST"
+  | "PUBLISH_CHECK_RUN"
+  | "PUBLISH_CHAT"
+  | "FETCH_ATTACHMENT";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "ApprovalStatus".
@@ -84,7 +87,9 @@ export type ArtifactRole =
   | "receipt"
   | "report"
   | "capsule"
-  | "other";
+  | "other"
+  | "dom_snapshot"
+  | "network_log";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "ArtifactStatus".
@@ -190,6 +195,35 @@ export type CaseState =
   "DRAFT" | "NEEDS_INPUT" | "READY" | "IN_PROGRESS" | "CLOSED" | "DELETING" | "DELETED";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ErrorCode".
+ */
+export type ErrorCode =
+  | "INVALID_REQUEST"
+  | "UNAUTHENTICATED"
+  | "FORBIDDEN"
+  | "POLICY_DENIED"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "IDEMPOTENCY_CONFLICT"
+  | "VERSION_CONFLICT"
+  | "PAYLOAD_TOO_LARGE"
+  | "VALIDATION_FAILED"
+  | "UNSUPPORTED_MEDIA"
+  | "QUOTA_EXCEEDED"
+  | "BACKEND_UNAVAILABLE"
+  | "APPROVAL_REQUIRED"
+  | "APPROVAL_EXPIRED"
+  | "APPROVAL_SCOPE_MISMATCH"
+  | "UNSUPPORTED_CONSTRAINT"
+  | "UNSUPPORTED_PROFILE"
+  | "BUDGET_EXHAUSTED"
+  | "DEPENDENCY_MISMATCH"
+  | "INTEGRITY_ERROR"
+  | "ENGINE_ERROR"
+  | "SCHEMA_MISMATCH"
+  | "INTERNAL";
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "RunStatus".
  */
 export type RunStatus =
@@ -239,6 +273,16 @@ export type InvariantProvenance =
 export type InvariantReviewStatus = "PROPOSED" | "APPROVED" | "REJECTED" | "SUPERSEDED";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PrincipalKind".
+ */
+export type PrincipalKind = "user" | "service";
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "Role".
+ */
+export type Role = "owner" | "developer" | "reviewer" | "operator" | "agent";
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "Scope".
  */
 export type Scope =
@@ -257,16 +301,6 @@ export type Scope =
   | "audit:read"
   | "project:admin"
   | "workers:admin";
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "Role".
- */
-export type Role = "owner" | "developer" | "reviewer" | "operator" | "agent";
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "PrincipalKind".
- */
-export type PrincipalKind = "user" | "service";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "ProjectStatus".
@@ -349,11 +383,13 @@ export interface ApiDtos {
   AdapterOut: AdapterOut;
   AdapterValidateRequest: AdapterValidateRequest;
   AnalysisOut: AnalysisOut;
+  ApprovalDecision: ApprovalDecision;
   ApprovalOut: ApprovalOut;
   ArtifactOut: ArtifactOut;
   ArtifactScan: ArtifactScan;
   AuditEventOut: AuditEventOut;
   AuditExportCreate: AuditExportCreate;
+  AuditExportOut: AuditExportOut;
   BudgetUsage: BudgetUsage;
   CampaignCreate: CampaignCreate;
   CampaignOut: CampaignOut;
@@ -369,10 +405,14 @@ export interface ApiDtos {
   CoverageOut: CoverageOut;
   DatasetOut: DatasetOut;
   DownloadLinkOut: DownloadLinkOut;
+  ErrorBody: ErrorBody;
+  ErrorCode: ErrorCode;
+  ErrorEnvelope: ErrorEnvelope;
   ExperimentCreate: ExperimentCreate;
   ExperimentOut: ExperimentOut;
   FindingOut: FindingOut;
   FindingReproduce: FindingReproduce;
+  FindingReproduceOut: FindingReproduceOut;
   FindingReview: FindingReview;
   FixProposalCreate: FixProposalCreate;
   FixProposalOut: FixProposalOut;
@@ -384,8 +424,10 @@ export interface ApiDtos {
   IntegrationTestOut: IntegrationTestOut;
   InvariantCreate: InvariantCreate;
   InvariantOut: InvariantOut;
+  MeOut: MeOut;
   MemberOut: MemberOut;
   MemberSet: MemberSet;
+  Page: Page;
   PlanSubmit: PlanSubmit;
   PrincipalOut: PrincipalOut;
   ProjectCreate: ProjectCreate;
@@ -407,6 +449,7 @@ export interface ApiDtos {
   TokenOut: TokenOut;
   VerifyFixRequest: VerifyFixRequest;
   VisualComparisonOut: VisualComparisonOut;
+  WebhookAck: WebhookAck;
   WorkerOut: WorkerOut;
   WorkerPoolOut: WorkerPoolOut;
   CapsuleManifest: CapsuleManifest;
@@ -550,11 +593,18 @@ export interface Observation {
 /**
  * Exact pointer into an evidence artifact (FR-08): page, time range, frame, event, line, bbox, path.
  *
+ * ``bbox`` is ``(x0, y0, x1, y1)``: the left, top, right and bottom edges of the region as fractions
+ * of the image (or page) width and height, origin at the top-left corner, so a well-formed region has
+ * ``x0 <= x1`` and ``y0 <= y1``; ``(0, 0, 1, 1)`` is the whole image.
+ *
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "Locator".
  */
 export interface Locator {
   artifact_id: string;
+  /**
+   * (x0, y0, x1, y1): left, top, right and bottom edges normalized to [0..1], origin top-left
+   */
   bbox?: [number, number, number, number] | null;
   end_ms?: number | null;
   event_id?: string | null;
@@ -1050,6 +1100,18 @@ export interface PlanProvenance {
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ApprovalDecision".
+ */
+export interface ApprovalDecision {
+  comment?: string | null;
+  decision: "approve" | "reject";
+  /**
+   * The scope hash the human actually reviewed
+   */
+  reviewed_scope_hash: string;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "ApprovalOut".
  */
 export interface ApprovalOut {
@@ -1152,6 +1214,27 @@ export interface AuditEventOut {
  */
 export interface AuditExportCreate {
   since?: string | null;
+  until?: string | null;
+}
+/**
+ * ``POST /projects/{id}/audit-exports``: a verified JSONL export of the project's audit chain (FR-43, FP-25).
+ *
+ * ``chain_verified`` reports whether the hash chain verified up to ``head_hash`` when the export was
+ * taken; the export itself is a ``PROJECT_SANITIZED`` artifact (``artifact_id``).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "AuditExportOut".
+ */
+export interface AuditExportOut {
+  artifact_id?: string | null;
+  chain_verified?: boolean;
+  created_at: string;
+  event_count?: number;
+  head_hash?: string | null;
+  id: string;
+  project_id: string;
+  since?: string | null;
+  status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
   until?: string | null;
 }
 /**
@@ -1507,6 +1590,25 @@ export interface DownloadLinkOut {
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ErrorBody".
+ */
+export interface ErrorBody {
+  code: ErrorCode;
+  details?: {
+    [k: string]: unknown | undefined;
+  };
+  message: string;
+  request_id?: string | null;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ErrorEnvelope".
+ */
+export interface ErrorEnvelope {
+  error: ErrorBody;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "ExperimentCreate".
  */
 export interface ExperimentCreate {
@@ -1605,6 +1707,28 @@ export interface FindingOut {
  */
 export interface FindingReproduce {
   idempotency_key: string;
+}
+/**
+ * ``POST /discovery/findings/{id}/reproduce``: a deduplicated case/run handle or a pending approval (BD-17).
+ *
+ * ``status`` is ``QUEUED`` (a case exists and reproduction was enqueued), ``WAITING_APPROVAL``
+ * (``approval_id`` must be decided by a human first) or ``DEDUPLICATED`` (an earlier request for the
+ * same finding already owns ``case_id``/``run_id``; ``deduplicated`` is then true). It is a string,
+ * not an enum, until the producing endpoint has shipped, so clients must tolerate further values.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "FindingReproduceOut".
+ */
+export interface FindingReproduceOut {
+  approval_id?: string | null;
+  case_id?: string | null;
+  deduplicated?: boolean;
+  finding_id: string;
+  run_id?: string | null;
+  /**
+   * QUEUED | WAITING_APPROVAL | DEDUPLICATED
+   */
+  status?: string;
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -1949,6 +2073,42 @@ export interface InvariantOut {
   version: number;
 }
 /**
+ * ``GET /me``: the calling principal plus everything that decides what it may do (FR-01, FP-25).
+ *
+ * Effective rights are the intersection of the principal's roles and the token's scopes; the UI uses
+ * this only to hide controls, the server enforces independently.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "MeOut".
+ */
+export interface MeOut {
+  auth_method?: "token" | "oidc" | "system";
+  disabled?: boolean;
+  display_name: string;
+  id: string;
+  is_bootstrap_admin?: boolean;
+  kind: PrincipalKind;
+  /**
+   * project_id -> role
+   */
+  project_roles?: {
+    [k: string]: Role | undefined;
+  };
+  subject: string;
+  /**
+   * Deployment-wide roles, e.g. operator
+   */
+  system_roles?: string[];
+  /**
+   * Projects the token is restricted to; null = every project of the principal
+   */
+  token_project_ids?: string[] | null;
+  /**
+   * Scopes of the presented token
+   */
+  token_scopes?: Scope[];
+}
+/**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "MemberOut".
  */
@@ -1967,6 +2127,16 @@ export interface MemberSet {
   additional_scopes?: Scope[];
   principal_id: string;
   role: Role;
+}
+/**
+ * Cursor pagination envelope (limit default 20, max 100). `items` holds the DTO named by the endpoint; pass `next_cursor` as `cursor` to fetch the next page; null means the last page. Cursors are opaque.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "Page".
+ */
+export interface Page {
+  items: unknown[];
+  next_cursor?: string | null;
 }
 /**
  * A human-edited or human-written TestPlan submitted for approval.
@@ -2054,6 +2224,10 @@ export interface UploadLimits {
   max_case_mib?: number;
   max_file_mib?: number;
   max_image_megapixels?: number;
+  /**
+   * PDFs with more pages are rejected before any page is decoded (added in 0.9)
+   */
+  max_pdf_pages?: number;
   max_video_frames?: number;
   max_video_seconds?: number;
 }
@@ -2388,6 +2562,24 @@ export interface VisualComparisonOut {
     [k: string]: unknown | undefined;
   }[];
   viewport?: [number, number] | null;
+}
+/**
+ * ``POST /integrations/{provider}/webhooks`` acknowledgement (FP-22, FT-17).
+ *
+ * The signature is verified before anything else. ``duplicate``: the delivery id was seen before and
+ * nothing was processed again; ``ignored``: the event type is not handled. Providers that expect a
+ * specific body (e.g. a URL-verification challenge) receive it instead; such bodies parse as
+ * ``accepted``. An empty response body also means ``accepted``.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "WebhookAck".
+ */
+export interface WebhookAck {
+  delivery_id?: string | null;
+  provider?: string | null;
+  reason?: string | null;
+  receipt_id?: string | null;
+  status?: "accepted" | "duplicate" | "ignored";
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
