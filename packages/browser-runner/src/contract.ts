@@ -166,6 +166,9 @@ export const UI_OBSERVATION_KEYS = [
   "url",
   "screenshot_ref",
   "browser",
+  "value",
+  "count",
+  "selector",
 ] as const;
 
 /** Mirror of `bugclone_domain.models.oracle.UiObservation` (strict: exactly these keys). */
@@ -181,6 +184,12 @@ export interface UiObservation {
   url: string | null;
   screenshot_ref: string | null;
   browser: string | null;
+  /** 0.9: value observed in a form control (passwords are reported as "[masked]"). */
+  value: string | null;
+  /** 0.9: number of elements that matched the step's target. */
+  count: number | null;
+  /** 0.9: the step's target selector as planned. */
+  selector: Selector | null;
 }
 
 /** Extension: per-step details that do not fit the strict domain `UiObservation`. */
