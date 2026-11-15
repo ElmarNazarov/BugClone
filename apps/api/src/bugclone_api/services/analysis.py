@@ -8,6 +8,8 @@ plan's spec hash, so any edit after approval invalidates it (T-29).
 
 from __future__ import annotations
 
+from typing import Literal, cast
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -311,4 +313,14 @@ async def to_out(session: AsyncSession, case: Case) -> AnalysisOut:
         plan_approval_id=plan_record.approval_id if plan_record else None,
         verdict_hint=analysis.verdict_hint if analysis else "NEEDS_INPUT",
         warnings=warnings,
+        status=_status(analysis),
     )
+
+
+def _status(analysis: Analysis | None) -> Literal["PENDING", "RUNNING", "DONE", "FAILED"] | None:
+    if analysis is None:
+        return None
+    status = analysis.status
+    if status in (PENDING, RUNNING, DONE, FAILED):
+        return cast(Literal["PENDING", "RUNNING", "DONE", "FAILED"], status)
+    return None

@@ -109,7 +109,7 @@ def _scan_dict(scan: ScanOutcome, *, truncated: bool) -> dict[str, Any]:
         "scanned": scan.scanned,
     }
     if scan.gate is not None:
-        # ArtifactScan has no gate field (contract gap): keep it in the row and surface it as the first note.
+        # Served as ArtifactScan.gate; the leading note is kept for readers that predate the field.
         out["gate"] = scan.gate
         out["notes"] = [f"privacy gate {scan.gate}", *out["notes"]]
     return out
