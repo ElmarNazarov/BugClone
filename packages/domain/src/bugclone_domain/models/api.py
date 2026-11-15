@@ -748,6 +748,7 @@ class RetentionRunOut(LenientModel):
     bytes_removed: int = Field(default=0, ge=0)
     metadata_rows_pruned: dict[str, int] = Field(default_factory=dict)
     cutoffs: dict[str, datetime] = Field(default_factory=dict)
+    remaining_due: int = Field(default=0, ge=0, description="Due artifacts left for the next run (batch limit)")
     audit_event_id: str | None = None
 
 
@@ -761,6 +762,7 @@ class DeletionManifest(LenientModel):
     bytes_removed: int = Field(default=0, ge=0)
     revoked_tokens: int = Field(default=0, ge=0)
     pending_reason: str | None = None
+    notes: list[str] = Field(default_factory=list)
 
 
 class AuditExportCreate(StrictModel):
