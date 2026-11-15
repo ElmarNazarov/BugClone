@@ -62,6 +62,13 @@
       "title": "Project Id",
       "type": "string"
     },
+    "remaining_due": {
+      "default": 0,
+      "description": "Due artifacts left for the next run (batch limit)",
+      "minimum": 0,
+      "title": "Remaining Due",
+      "type": "integer"
+    },
     "started_at": {
       "format": "date-time",
       "title": "Started At",

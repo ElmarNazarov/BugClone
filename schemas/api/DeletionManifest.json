@@ -13,6 +13,13 @@
       "title": "Done",
       "type": "boolean"
     },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
     "pending_reason": {
       "anyOf": [
         {
