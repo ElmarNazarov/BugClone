@@ -142,6 +142,7 @@ class SanitizedContent(BaseModel):
 
 UploadValidator = Callable[[Path, str | None, ArtifactRole, UploadLimits], Awaitable[UploadValidation]]
 ContentScanner = Callable[[Path, str], Awaitable[ScanOutcome]]
+BytesScanner = Callable[[bytes, str], Awaitable[ScanOutcome]]
 ContentSanitizer = Callable[[Path, str, ArtifactRole], Awaitable[SanitizedContent | None]]
 TextRedactor = Callable[[str], tuple[str, int]]
 ToolReporter = Callable[[], list[CapabilityReport]]
@@ -180,6 +181,8 @@ class Ports:
     store: InternalArtifactStore | None = None
     validate_upload: UploadValidator | None = None
     scan_content: ContentScanner | None = None
+    #: Secret/privacy scan of in-memory internal outputs (evidence, reports); ``None`` leaves them unscanned.
+    scan_bytes: BytesScanner | None = None
     redact_text: TextRedactor = builtin_redact_text
     sanitize_content: ContentSanitizer | None = None
     media_tools: ToolReporter | None = None
@@ -313,28 +316,49 @@ def privacy_scanner(module: Any, *, max_bytes: int = DEFAULT_SCAN_MAX_BYTES) -> 
     images, PDFs and video are ``NEEDS_REVIEW`` (pixels cannot be machine-scanned)."""
 
     def _scan(path: Path, media_type: str) -> ScanOutcome:
-        size = path.stat().st_size
-        if size > max_bytes:
-            return ScanOutcome(
-                scanned=False,
-                blocked=True,
-                gate="BLOCKED",
-                notes=[f"content larger than {max_bytes // MIB} MiB was not scanned; external use denied"],
-            )
-        report = module.leak_gate({"upload": path.read_bytes()}, scope="upload")
-        gate = str(getattr(report.gate, "value", report.gate))
-        counts: dict[str, int] = dict(report.counts_by_kind)
-        return ScanOutcome(
-            scanned=True,
-            findings_count=len(report.findings),
-            finding_kinds=sorted(counts),
-            blocked=gate != "PASSED",
-            notes=_clean_notes(list(report.notes)),
-            gate=gate if gate in ("PASSED", "NEEDS_REVIEW", "BLOCKED") else "BLOCKED",  # type: ignore[arg-type]
-        )
+        if path.stat().st_size > max_bytes:
+            return _too_large(max_bytes)
+        return _leak_gate(module, path.read_bytes(), "upload")
 
     async def scan(path: Path, media_type: str) -> ScanOutcome:
         return await asyncio.to_thread(_scan, path, media_type)
+
+    return scan
+
+
+def _too_large(max_bytes: int) -> ScanOutcome:
+    return ScanOutcome(
+        scanned=False,
+        blocked=True,
+        gate="BLOCKED",
+        notes=[f"content larger than {max_bytes // MIB} MiB was not scanned; external use denied"],
+    )
+
+
+def _leak_gate(module: Any, data: bytes, scope: str) -> ScanOutcome:
+    report = module.leak_gate({scope: data}, scope=scope)
+    gate = str(getattr(report.gate, "value", report.gate))
+    counts: dict[str, int] = dict(report.counts_by_kind)
+    return ScanOutcome(
+        scanned=True,
+        findings_count=len(report.findings),
+        finding_kinds=sorted(counts),
+        blocked=gate != "PASSED",
+        notes=_clean_notes(list(report.notes)),
+        gate=gate if gate in ("PASSED", "NEEDS_REVIEW", "BLOCKED") else "BLOCKED",  # type: ignore[arg-type]
+    )
+
+
+def privacy_bytes_scanner(module: Any, *, max_bytes: int = DEFAULT_SCAN_MAX_BYTES) -> BytesScanner:
+    """``bugclone_privacy.leak_gate`` over an internal output held in memory (evidence secret scan, FP-32)."""
+
+    def _scan(data: bytes) -> ScanOutcome:
+        if len(data) > max_bytes:
+            return _too_large(max_bytes)
+        return _leak_gate(module, data, "evidence")
+
+    async def scan(data: bytes, media_type: str) -> ScanOutcome:
+        return await asyncio.to_thread(_scan, data)
 
     return scan
 
@@ -454,6 +478,7 @@ def load_default_ports(settings: Any) -> Ports:
         scan_max = int(getattr(settings, "upload_scan_max_mib", DEFAULT_SCAN_MAX_BYTES // MIB)) * MIB
         sanitize_max = int(getattr(settings, "upload_sanitize_max_mib", DEFAULT_SANITIZE_MAX_BYTES // MIB)) * MIB
         ports.scan_content = privacy_scanner(privacy, max_bytes=scan_max)
+        ports.scan_bytes = privacy_bytes_scanner(privacy, max_bytes=scan_max)
         ports.redact_text = privacy_redactor(privacy)
         ports.sanitize_content = content_sanitizer(privacy, media, max_bytes=sanitize_max)
         ports.details["privacy-scanner"] = (
