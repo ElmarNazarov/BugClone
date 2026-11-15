@@ -32,6 +32,7 @@ from bugclone_domain.models.api import (
     ReportOut,
     RunEventOut,
     RunOut,
+    RunResume,
     RunRetry,
 )
 from bugclone_domain.models.dataset import DatasetReport
@@ -181,6 +182,25 @@ async def retry_run(run_id: str, body: RunRetry, ctx: Ctx = Depends(get_ctx)) ->
         )
     await ctx.commit()
     return await run_out(ctx.session, result.run)
+
+
+@router.post("/runs/{run_id}/resume", response_model=RunOut, status_code=202)
+async def resume_run(run_id: str, body: RunResume | None = None, ctx: Ctx = Depends(get_ctx)) -> RunOut:
+    """Continue a ``WAITING_INPUT`` run after the missing input was supplied (queues ``run.resume``).
+
+    409 when the run is not waiting for input. Repeating the request for the same pause is idempotent.
+    """
+    run, _ = await access.require_run(ctx.session, ctx.principal, run_id, Scope.RUN_WRITE, for_write=True)
+    reason = body.reason if body is not None else ""
+    message = await runs.request_resume(ctx.session, run.id, actor=ctx.principal.id, reason=reason)
+    await ctx.audit(
+        "run.resume",
+        project_id=run.project_id,
+        subject_ref=f"run:{run.id}",
+        metadata={"outbox_id": message.id, "pause_seq": int(message.payload.get("pause_seq", 0))},
+    )
+    await ctx.commit()
+    return await run_out(ctx.session, run)
 
 
 @router.get("/runs/{run_id}/datasets", response_model=DatasetOut)

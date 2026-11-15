@@ -1,0 +1,17 @@
+{
+  "$id": "https://bugclone.dev/schemas/RunResume",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``POST /runs/{id}/resume``: continue a ``WAITING_INPUT`` run after the missing input was supplied.",
+  "properties": {
+    "reason": {
+      "default": "",
+      "description": "What was supplied (audited, sanitized)",
+      "maxLength": 500,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "title": "RunResume",
+  "type": "object"
+}
