@@ -326,6 +326,12 @@ class RunRetry(StrictModel):
     idempotency_key: str = Field(min_length=1, max_length=200)
 
 
+class RunResume(StrictModel):
+    """``POST /runs/{id}/resume``: continue a ``WAITING_INPUT`` run after the missing input was supplied."""
+
+    reason: str = Field(default="", max_length=500, description="What was supplied (audited, sanitized)")
+
+
 class RunProgress(LenientModel):
     stage: Stage | None = None
     done: int = 0
