@@ -260,12 +260,17 @@ async def experiment_out(session: AsyncSession, experiment: Experiment) -> Exper
                 sample_count=len(rows),
                 parameters=_parameters(experiment.spec),
             )
+    attempts = (experiment.spec or {}).get("attempts")
     return ExperimentOut(
         id=experiment.id,
         case_id=experiment.case_id,
         status=experiment.status,
         result=result,
         created_at=experiment.created_at,
+        project_id=experiment.project_id,
+        kind=experiment.kind,
+        attempts=attempts if isinstance(attempts, int) and attempts >= 1 else None,
+        finished_at=experiment.finished_at,
     )
 
 
