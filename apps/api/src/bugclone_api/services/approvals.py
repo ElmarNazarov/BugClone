@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import Approval, Run
@@ -36,6 +36,22 @@ def effective_status(approval: Approval) -> ApprovalStatus:
     if approval.status in (ApprovalStatus.PENDING, ApprovalStatus.APPROVED) and approval.expires_at <= utcnow():
         return ApprovalStatus.EXPIRED
     return approval.status
+
+
+_LIVE = (ApprovalStatus.PENDING, ApprovalStatus.APPROVED)
+
+
+def effective_status_clause(status: ApprovalStatus) -> Any:
+    """SQL filter on the *effective* status: PENDING/APPROVED past ``expires_at`` read as EXPIRED."""
+    now = utcnow()
+    if status in _LIVE:
+        return and_(Approval.status == status, Approval.expires_at > now)
+    if status == ApprovalStatus.EXPIRED:
+        return or_(
+            Approval.status == ApprovalStatus.EXPIRED,
+            and_(Approval.status.in_(_LIVE), Approval.expires_at <= now),
+        )
+    return Approval.status == status
 
 
 async def get(session: AsyncSession, approval_id: str) -> Approval:

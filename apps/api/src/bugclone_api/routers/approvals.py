@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import and_, or_, select
+from sqlalchemy import select
 
 from bugclone_api.auth import Ctx, get_ctx
 from bugclone_api.db.models import Approval
 from bugclone_api.pagination import paginate
 from bugclone_api.routers._common import CursorQuery, LimitQuery
 from bugclone_api.services import access, approvals, effects
-from bugclone_api.services._common import utcnow
 from bugclone_api.views import approval_out
 from bugclone_domain.enums import ApprovalStatus, ApprovalType, Scope
 from bugclone_domain.errors import BugCloneError
@@ -20,21 +17,6 @@ from bugclone_domain.models.api import ApprovalOut, Page
 from bugclone_domain.models.approvals import ApprovalDecision
 
 router = APIRouter(tags=["approvals"])
-
-_LIVE = (ApprovalStatus.PENDING, ApprovalStatus.APPROVED)
-
-
-def _status_filter(status: ApprovalStatus) -> Any:
-    """Filter on the *effective* status: PENDING/APPROVED past ``expires_at`` read as EXPIRED."""
-    now = utcnow()
-    if status in _LIVE:
-        return and_(Approval.status == status, Approval.expires_at > now)
-    if status == ApprovalStatus.EXPIRED:
-        return or_(
-            Approval.status == ApprovalStatus.EXPIRED,
-            and_(Approval.status.in_(_LIVE), Approval.expires_at <= now),
-        )
-    return Approval.status == status
 
 
 @router.get("/projects/{project_id}/approvals", response_model=Page[ApprovalOut])
@@ -50,7 +32,7 @@ async def list_project_approvals(
     await access.require_project(ctx.session, ctx.principal, project_id)
     stmt = select(Approval).where(Approval.project_id == project_id)
     if status is not None:
-        stmt = stmt.where(_status_filter(status))
+        stmt = stmt.where(approvals.effective_status_clause(status))
     if approval_type is not None:
         stmt = stmt.where(Approval.approval_type == approval_type)
     rows, next_cursor = await paginate(ctx.session, stmt, Approval.id, limit=limit, cursor=cursor)
