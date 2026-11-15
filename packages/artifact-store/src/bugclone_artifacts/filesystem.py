@@ -10,13 +10,16 @@ Layout under ``root`` (``{BUGCLONE_HOME}/cas`` by default)::
 
 Writes are atomic (temp file + ``os.replace``), digests are computed while streaming, and every path
 component is a validated id/digest/enum, so traversal is impossible. ``os.replace`` is retried on
-Windows sharing violations.
+Windows sharing violations. On Windows, paths that would exceed ``MAX_PATH`` are used in their
+extended-length form (``\\\\?\\``), so a long ``BUGCLONE_HOME`` works without the LongPathsEnabled policy; a
+path the host still refuses raises ``StoragePathTooLongError`` (503) instead of a raw ``OSError``.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -24,13 +27,13 @@ import secrets
 import shutil
 import threading
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO, TypeVar
 
 from bugclone_artifacts.access import check_read_access
-from bugclone_artifacts.errors import ArtifactNotFoundError
+from bugclone_artifacts.errors import ArtifactNotFoundError, StoragePathTooLongError
 from bugclone_artifacts.ids import (
     blob_key,
     quarantine_key,
@@ -48,6 +51,55 @@ from bugclone_domain.protocols import ArtifactRef, Principal, ScanReceipt
 T = TypeVar("T")
 
 _REPLACE_ATTEMPTS = 20
+#: Paths at least this long use the extended-length form on Windows (MAX_PATH is 260 including the NUL;
+#: the margin covers temp suffixes such as ``.part`` added to a directory below the limit).
+WINDOWS_LONG_PATH_THRESHOLD = 240
+_EXTENDED_PREFIX = "\\\\?\\"
+_ERROR_FILENAME_EXCED_RANGE = 206
+_ERROR_PATH_NOT_FOUND = 3
+
+
+def long_path(path: Path, *, force: bool = False) -> Path:
+    """Extended-length (``\\\\?\\``) form of an absolute Windows path near or above ``MAX_PATH``.
+
+    Identity on other platforms, for relative paths, for paths that already carry the prefix and for short
+    paths (unless ``force``). UNC paths become ``\\\\?\\UNC\\server\\share\\...``.
+    """
+    if os.name != "nt":
+        return path
+    text = str(path)
+    if text.startswith(_EXTENDED_PREFIX) or not path.is_absolute():
+        return path
+    if not force and len(text) < WINDOWS_LONG_PATH_THRESHOLD:
+        return path
+    if text.startswith("\\\\"):
+        return Path(_EXTENDED_PREFIX + "UNC\\" + text[2:])
+    return Path(_EXTENDED_PREFIX + text)
+
+
+def is_path_too_long_error(exc: OSError) -> bool:
+    """True for the host's "path too long" failures (ENAMETOOLONG, Windows 206, or Windows 3 on a long path)."""
+    if exc.errno == errno.ENAMETOOLONG:
+        return True
+    winerror = getattr(exc, "winerror", None)
+    if winerror == _ERROR_FILENAME_EXCED_RANGE:
+        return True
+    if winerror == _ERROR_PATH_NOT_FOUND:
+        names = [os.fsdecode(name) for name in (exc.filename, exc.filename2) if name is not None]
+        return any(len(name) >= 260 and not name.startswith(_EXTENDED_PREFIX) for name in names)
+    return False
+
+
+@contextlib.contextmanager
+def translate_path_errors() -> Iterator[None]:
+    """Re-raise the host's "path too long" ``OSError`` as :class:`StoragePathTooLongError`."""
+    try:
+        yield
+    except OSError as exc:
+        if is_path_too_long_error(exc):
+            names = [os.fsdecode(n) for n in (exc.filename, exc.filename2) if n is not None]
+            raise StoragePathTooLongError(max((len(n) for n in names), default=0)) from exc
+        raise
 
 
 def _replace(src: Path, dst: Path) -> None:
@@ -93,8 +145,9 @@ class FilesystemCAS:
 
     def __init__(self, root: Path) -> None:
         self.root = Path(root).expanduser().resolve()
-        for sub in ("tmp", "quarantine", "projects", "refs"):
-            (self.root / sub).mkdir(parents=True, exist_ok=True)
+        with translate_path_errors():
+            for sub in ("tmp", "quarantine", "projects", "refs"):
+                long_path(self.root / sub).mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
 
     # ------------------------------------------------------------------ paths
@@ -102,17 +155,21 @@ class FilesystemCAS:
         path = (self.root / key).resolve()
         if not path.is_relative_to(self.root):
             raise ValidationFailedError("storage key escapes the store root")
-        return path
+        return long_path(path)
 
     def _quarantine_paths(self, artifact_id: str) -> tuple[Path, Path]:
         base = self._path(quarantine_key(artifact_id))
-        return base.with_name(f"{artifact_id}.bin"), base.with_name(f"{artifact_id}.json")
+        return long_path(base.with_name(f"{artifact_id}.bin")), long_path(base.with_name(f"{artifact_id}.json"))
 
     def _ref_path(self, project_id: str, artifact_id: str) -> Path:
         return self._path(f"refs/{project_id}/{artifact_id}.json")
 
     def _marker_dir(self, blob: Path) -> Path:
-        return blob.with_name(blob.name + ".refs")
+        return long_path(blob.with_name(blob.name + ".refs"))
+
+    @staticmethod
+    def _marker(markers: Path, artifact_id: str) -> Path:
+        return long_path(markers / artifact_id)
 
     def _write_json_atomic(self, path: Path, payload: dict[str, object]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -136,7 +193,7 @@ class FilesystemCAS:
         return await asyncio.to_thread(self._locked, fn)
 
     def _locked(self, fn: Callable[[], T]) -> T:
-        with self._lock:
+        with self._lock, translate_path_errors():
             return fn()
 
     # ------------------------------------------------------------------ write path
@@ -152,7 +209,7 @@ class FilesystemCAS:
         artifact_id = new_id()
         tmp = self._path(f"tmp/{secrets.token_hex(16)}.part")
         try:
-            with tmp.open("xb") as fh:
+            with translate_path_errors(), tmp.open("xb") as fh:
                 spooled = await spool_to_file(stream, fh, max_bytes)
                 await asyncio.to_thread(os.fsync, fh.fileno())
         except BaseException:
@@ -199,8 +256,8 @@ class FilesystemCAS:
         return await self._run(lambda: self._publish_sync(artifact_id, classification))
 
     def _find_published(self, artifact_id: str) -> ArtifactRef | None:
-        for project_dir in (self.root / "refs").iterdir():
-            candidate = project_dir / f"{artifact_id}.json"
+        for project_dir in long_path(self.root / "refs", force=True).iterdir():
+            candidate = long_path(project_dir / f"{artifact_id}.json")
             data = self._read_json(candidate)
             if data is not None:
                 return ArtifactRef.model_validate(data)
@@ -238,7 +295,7 @@ class FilesystemCAS:
             raise IntegrityError("quarantined content is missing", details={"artifact_id": artifact_id})
         markers = self._marker_dir(blob)
         markers.mkdir(parents=True, exist_ok=True)
-        (markers / artifact_id).touch(exist_ok=True)
+        self._marker(markers, artifact_id).touch(exist_ok=True)
         ref = quarantined.model_copy(
             update={
                 "classification": classification,
@@ -315,7 +372,8 @@ class FilesystemCAS:
         check_read_access(principal, project_id, ref.classification)
         path = self._expected_path(ref)
         try:
-            fh = await asyncio.to_thread(path.open, "rb")
+            with translate_path_errors():
+                fh = await asyncio.to_thread(path.open, "rb")
         except FileNotFoundError as exc:
             raise ArtifactNotFoundError() from exc
         return self._stream_file(fh, ref)
@@ -343,7 +401,7 @@ class FilesystemCAS:
         def _read() -> bytes:
             if (
                 ref.status != ArtifactStatus.QUARANTINED.value
-                and not (self._marker_dir(path) / ref.artifact_id).exists()
+                and not self._marker(self._marker_dir(path), ref.artifact_id).exists()
             ):
                 raise ArtifactNotFoundError()
             try:
@@ -351,7 +409,8 @@ class FilesystemCAS:
             except FileNotFoundError as exc:
                 raise ArtifactNotFoundError() from exc
 
-        data = await asyncio.to_thread(_read)
+        with translate_path_errors():
+            data = await asyncio.to_thread(_read)
         if hashlib.sha256(data).hexdigest() != ref.sha256:
             raise IntegrityError("stored content does not match its digest", details={"artifact_id": ref.artifact_id})
         return data
@@ -365,14 +424,16 @@ class FilesystemCAS:
         """Materialize verified bytes at ``dest`` (e.g. for decoders that need a file path)."""
         data = await self.read_bytes(ref)
         dest = Path(dest)
+        target = long_path(dest.absolute())
 
         def _write() -> None:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            tmp = dest.with_name(f".{dest.name}.{secrets.token_hex(8)}.part")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = long_path(target.with_name(f".{target.name}.{secrets.token_hex(8)}.part"))
             tmp.write_bytes(data)
-            _replace(tmp, dest)
+            _replace(tmp, target)
 
-        await asyncio.to_thread(_write)
+        with translate_path_errors():
+            await asyncio.to_thread(_write)
         return dest
 
     # ------------------------------------------------------------------ delete / housekeeping
@@ -390,7 +451,7 @@ class FilesystemCAS:
         def _delete_published() -> bool:
             ref_file = self._ref_path(ref.project_id, ref.artifact_id)
             markers = self._marker_dir(path)
-            removed = _unlink(markers / ref.artifact_id)
+            removed = _unlink(self._marker(markers, ref.artifact_id))
             removed = _unlink(ref_file) or removed
             if markers.exists() and not any(markers.iterdir()):
                 markers.rmdir()
@@ -408,7 +469,7 @@ class FilesystemCAS:
 
         def _purge() -> int:
             removed = 0
-            for folder in (self.root / "quarantine", self.root / "tmp"):
+            for folder in (long_path(self.root / "quarantine", force=True), long_path(self.root / "tmp", force=True)):
                 for entry in folder.iterdir():
                     if entry.is_file() and entry.stat().st_mtime < cutoff and _unlink(entry):
                         removed += 1
@@ -418,16 +479,17 @@ class FilesystemCAS:
 
     async def usage_bytes(self, project_id: str | None = None) -> int:
         """Bytes of published blobs (one project or all) — feeds ``artifact_storage_bytes``."""
-        base = self.root / "projects"
+        base = long_path(self.root / "projects", force=True)
         if project_id is not None:
-            base = self._path(f"projects/{safe_id(project_id, field='project_id')}")
+            base = long_path(self._path(f"projects/{safe_id(project_id, field='project_id')}"), force=True)
 
         def _sum() -> int:
             if not base.exists():
                 return 0
             return sum(p.stat().st_size for p in base.rglob("*") if p.is_file() and p.parent.suffix != ".refs")
 
-        return await asyncio.to_thread(_sum)
+        with translate_path_errors():
+            return await asyncio.to_thread(_sum)
 
     async def wipe_project(self, project_id: str) -> None:
         """Remove every published blob and reference of a project (project deletion job)."""
