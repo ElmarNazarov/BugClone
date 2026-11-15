@@ -3,11 +3,16 @@
 A *logical key* names one side-effecting step of a run (``provision:baseline``, ``oracle:<hash>:2``...).
 ``begin`` returns the stored receipt when the step already succeeded, so a resumed worker never repeats an
 irreversible side effect; otherwise it opens a new attempt with a lease. ``complete`` writes exactly one
-receipt per (run, logical key); a conflicting second receipt is rejected.
+receipt per (scope, logical key); a conflicting second receipt is rejected.
+
+Every activity belongs to a *scope*: ``run:<run_id>`` for run activities (``begin(run_id=...)``; the run's
+status gates new attempts) or another aggregate for run-less work such as case analysis, capsule builds or
+deletions (``begin(scope="case:<id>")``), so those share the same durable receipts table.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -21,9 +26,33 @@ from bugclone_api.errors import IdempotencyConflictError
 from bugclone_api.services._common import sanitize_text, utcnow
 from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import ActivityState
-from bugclone_domain.errors import ConflictError, InvalidStateTransition, NotFoundError
+from bugclone_domain.errors import ConflictError, InvalidStateTransition, NotFoundError, ValidationFailedError
 from bugclone_domain.ids import new_id
 from bugclone_domain.state import RUN_TERMINAL
+
+_SCOPE_RE = re.compile(r"^[a-z][a-z_]{0,31}:[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
+
+
+def run_scope(run_id: str) -> str:
+    return f"run:{run_id}"
+
+
+def resolve_scope(*, run_id: str | None, scope: str | None) -> tuple[str, str | None]:
+    """``(scope, run_id)`` of an activity; ``run:<id>`` scopes always carry their run id."""
+    if run_id is not None:
+        expected = run_scope(run_id)
+        if scope is not None and scope != expected:
+            raise ValidationFailedError("scope does not match run_id", details={"scope": scope[:100]})
+        return expected, run_id
+    if scope is None:
+        raise ValidationFailedError("an activity needs run_id or scope")
+    if len(scope) > 100 or not _SCOPE_RE.match(scope):
+        raise ValidationFailedError(
+            "activity scope must look like '<kind>:<id>' (e.g. case:<id>)", details={"scope": scope[:100]}
+        )
+    if scope.startswith("run:"):
+        return scope, scope.removeprefix("run:")
+    return scope, None
 
 
 @dataclass(frozen=True)
@@ -40,10 +69,16 @@ def _receipt_payload(receipt: dict[str, Any] | BaseModel) -> dict[str, Any]:
     return dict(receipt)
 
 
-async def get_receipt(session: AsyncSession, run_id: str, logical_key: str) -> ActivityReceipt | None:
+async def get_receipt(
+    session: AsyncSession, run_id: str | None, logical_key: str, *, scope: str | None = None
+) -> ActivityReceipt | None:
+    """Stored receipt of ``logical_key`` in the run (``run_id``) or another ``scope``."""
+    key_scope, _ = resolve_scope(run_id=run_id, scope=scope)
     return (
         await session.execute(
-            select(ActivityReceipt).where(ActivityReceipt.run_id == run_id, ActivityReceipt.logical_key == logical_key)
+            select(ActivityReceipt).where(
+                ActivityReceipt.scope == key_scope, ActivityReceipt.logical_key == logical_key
+            )
         )
     ).scalar_one_or_none()
 
@@ -51,24 +86,31 @@ async def get_receipt(session: AsyncSession, run_id: str, logical_key: str) -> A
 async def begin(
     session: AsyncSession,
     *,
-    run_id: str,
+    run_id: str | None = None,
+    scope: str | None = None,
     type: str,
     logical_key: str,
     worker_id: str,
     lease_seconds: float = 60.0,
     allow_terminal: bool = False,
 ) -> ActivityStart:
-    """Start (or resume) a logical activity. ``allow_terminal`` is for cleanup steps after a terminal status."""
-    status = (await session.execute(select(Run.status).where(Run.id == run_id))).scalar_one_or_none()
-    if status is None:
-        raise NotFoundError("run not found")
-    receipt = await get_receipt(session, run_id, logical_key)
+    """Start (or resume) a logical activity of a run (``run_id``) or of another aggregate (``scope``).
+
+    ``allow_terminal`` is for cleanup steps after a terminal run status; run-less scopes have no status gate.
+    """
+    key_scope, run_id = resolve_scope(run_id=run_id, scope=scope)
+    status = None
+    if run_id is not None:
+        status = (await session.execute(select(Run.status).where(Run.id == run_id))).scalar_one_or_none()
+        if status is None:
+            raise NotFoundError("run not found")
+    receipt = await get_receipt(session, None, logical_key, scope=key_scope)
     if receipt is not None:
         activity = await session.get(Activity, receipt.activity_id)
         if activity is None:  # pragma: no cover - FK guarantees the activity exists
             raise NotFoundError("activity of stored receipt not found")
         return ActivityStart(activity, dict(receipt.receipt), already_completed=True)
-    if status in RUN_TERMINAL and not allow_terminal:
+    if status is not None and status in RUN_TERMINAL and not allow_terminal:
         raise InvalidStateTransition(
             "run is terminal; only cleanup activities may start", details={"run_id": run_id, "logical_key": logical_key}
         )
@@ -76,7 +118,7 @@ async def begin(
     latest = (
         await session.execute(
             select(Activity)
-            .where(Activity.run_id == run_id, Activity.logical_key == logical_key)
+            .where(Activity.scope == key_scope, Activity.logical_key == logical_key)
             .order_by(Activity.attempt.desc())
             .limit(1)
             .execution_options(populate_existing=True)
@@ -101,6 +143,7 @@ async def begin(
     activity = Activity(
         id=new_id(),
         run_id=run_id,
+        scope=key_scope,
         type=type[:64],
         logical_key=logical_key,
         attempt=attempt,
@@ -141,7 +184,7 @@ async def complete(
         raise NotFoundError("activity not found")
     payload = _receipt_payload(receipt)
     digest = content_hash(payload)
-    existing = await get_receipt(session, activity.run_id, activity.logical_key)
+    existing = await get_receipt(session, None, activity.logical_key, scope=activity.scope)
     if existing is not None:
         if existing.receipt_hash != digest:
             raise IdempotencyConflictError(
@@ -161,6 +204,7 @@ async def complete(
         id=new_id(),
         activity_id=activity.id,
         run_id=activity.run_id,
+        scope=activity.scope,
         logical_key=activity.logical_key,
         receipt=payload,
         receipt_hash=digest,

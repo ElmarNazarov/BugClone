@@ -110,17 +110,30 @@ class RunEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
 
 
+def _scope_from_run(context: Any) -> str:
+    """Default ``scope`` of run activities: ``run:<run_id>`` (rows written before scopes existed)."""
+    run_id = context.get_current_parameters().get("run_id")
+    if not run_id:
+        raise ValueError("activities without a run need an explicit scope such as 'case:<id>'")
+    return f"run:{run_id}"
+
+
 class Activity(Base):
-    """Durable activity attempts with idempotent logical keys (FR-39, T-19)."""
+    """Durable activity attempts with idempotent logical keys (FR-39, T-19).
+
+    ``scope`` names the aggregate the logical key belongs to: ``run:<id>`` for run activities (then
+    ``run_id`` is set too), ``case:<id>``, ``capsule:<id>``, ``project:<id>`` ... for run-less work.
+    """
 
     __tablename__ = "activities"
     __table_args__ = (
-        sa.UniqueConstraint("run_id", "logical_key", "attempt"),
+        sa.UniqueConstraint("scope", "logical_key", "attempt"),
         sa.Index("ix_activities_reaper", "state", "lease_until"),
     )
 
     id: Mapped[str] = id_pk()
-    run_id: Mapped[str] = fk("runs.id")
+    run_id: Mapped[str | None] = fk("runs.id", nullable=True)
+    scope: Mapped[str] = mapped_column(sa.String(100), nullable=False, default=_scope_from_run)
     type: Mapped[str] = mapped_column(sa.String(64), nullable=False)
     logical_key: Mapped[str] = mapped_column(sa.String(300), nullable=False)
     attempt: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=1)
@@ -137,14 +150,15 @@ class Activity(Base):
 
 
 class ActivityReceipt(Base):
-    """Authoritative result of a logical activity; exactly one per (run, logical key)."""
+    """Authoritative result of a logical activity; exactly one per (scope, logical key)."""
 
     __tablename__ = "activity_receipts"
-    __table_args__ = (sa.UniqueConstraint("run_id", "logical_key"),)
+    __table_args__ = (sa.UniqueConstraint("scope", "logical_key"),)
 
     id: Mapped[str] = id_pk()
     activity_id: Mapped[str] = fk("activities.id")
-    run_id: Mapped[str] = fk("runs.id", index=False)
+    run_id: Mapped[str | None] = fk("runs.id", nullable=True, index=False)
+    scope: Mapped[str] = mapped_column(sa.String(100), nullable=False, default=_scope_from_run)
     logical_key: Mapped[str] = mapped_column(sa.String(300), nullable=False)
     receipt: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False)
     receipt_hash: Mapped[str] = mapped_column(sa.String(80), nullable=False)
