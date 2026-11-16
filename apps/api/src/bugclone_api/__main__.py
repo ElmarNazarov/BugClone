@@ -1,8 +1,10 @@
 """Command line (also installed as ``bugclone-api``)::
 
 python -m bugclone_api serve | bootstrap
-python -m bugclone_api retention [--project ID] [--dry-run]      # retention job (cron-able)
+python -m bugclone_api retention [--project ID] [--dry-run]        # retention job (cron-able)
 python -m bugclone_api verify-audit-export FILE                    # offline audit export check
+python -m bugclone_api backup --home H --out FILE                  # consistent home backup
+python -m bugclone_api restore --from FILE --home NEW [--database-url URL]
 """
 
 from __future__ import annotations
@@ -108,6 +110,32 @@ def _cmd_verify_audit_export(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def _cmd_backup(args: argparse.Namespace) -> int:
+    from bugclone_api.backup import create_backup, report_dict
+    from bugclone_domain.errors import BugCloneError
+
+    try:
+        report = create_backup(_settings(args.home), Path(args.out))
+    except BugCloneError as exc:
+        sys.stderr.write(f"backup failed: {exc.message} {json.dumps(exc.details, sort_keys=True)}\n")
+        return 2
+    sys.stdout.write(json.dumps(report_dict(report), indent=2, sort_keys=True) + "\n")
+    return 0
+
+
+def _cmd_restore(args: argparse.Namespace) -> int:
+    from bugclone_api.backup import report_dict, restore_backup
+    from bugclone_domain.errors import BugCloneError
+
+    try:
+        report = restore_backup(Path(args.source), Path(args.home), database_url=args.database_url)
+    except BugCloneError as exc:
+        sys.stderr.write(f"restore failed: {exc.message} {json.dumps(exc.details, sort_keys=True)}\n")
+        return 2
+    sys.stdout.write(json.dumps(report_dict(report), indent=2, sort_keys=True) + "\n")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bugclone-api", description="BugClone control-plane API")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -128,6 +156,17 @@ def build_parser() -> argparse.ArgumentParser:
     verify = sub.add_parser("verify-audit-export", help="verify a JSONL audit export offline (hash chain)")
     verify.add_argument("file", help="path of the exported .jsonl file")
     verify.set_defaults(func=_cmd_verify_audit_export)
+    backup = sub.add_parser("backup", help="write a consistent backup (metadata DB snapshot, CAS, keys)")
+    backup.add_argument("--home", default=None, help="BugClone home directory (default BUGCLONE_HOME)")
+    backup.add_argument("--out", required=True, help="new backup file (never overwritten)")
+    backup.set_defaults(func=_cmd_backup)
+    restore = sub.add_parser("restore", help="restore a backup into a new, empty home (verifies every hash)")
+    restore.add_argument("--from", dest="source", required=True, help="backup file")
+    restore.add_argument("--home", required=True, help="new, empty BugClone home directory")
+    restore.add_argument(
+        "--database-url", default=None, help="target database (required for PostgreSQL backups; must be empty)"
+    )
+    restore.set_defaults(func=_cmd_restore)
     return parser
 
 
