@@ -3,7 +3,7 @@
 python -m bugclone_api serve | bootstrap
 python -m bugclone_api retention [--project ID] [--dry-run]        # retention job (cron-able)
 python -m bugclone_api verify-audit-export FILE                    # offline audit export check
-python -m bugclone_api backup --home H --out FILE                  # consistent home backup
+python -m bugclone_api backup --home H --out FILE [--exclude-restricted]   # consistent home backup
 python -m bugclone_api restore --from FILE --home NEW [--database-url URL]
 """
 
@@ -115,7 +115,7 @@ def _cmd_backup(args: argparse.Namespace) -> int:
     from bugclone_domain.errors import BugCloneError
 
     try:
-        report = create_backup(_settings(args.home), Path(args.out))
+        report = create_backup(_settings(args.home), Path(args.out), include_restricted=not args.exclude_restricted)
     except BugCloneError as exc:
         sys.stderr.write(f"backup failed: {exc.message} {json.dumps(exc.details, sort_keys=True)}\n")
         return 2
@@ -159,6 +159,11 @@ def build_parser() -> argparse.ArgumentParser:
     backup = sub.add_parser("backup", help="write a consistent backup (metadata DB snapshot, CAS, keys)")
     backup.add_argument("--home", default=None, help="BugClone home directory (default BUGCLONE_HOME)")
     backup.add_argument("--out", required=True, help="new backup file (never overwritten)")
+    backup.add_argument(
+        "--exclude-restricted",
+        action="store_true",
+        help="leave raw/restricted objects (PROJECT_RESTRICTED, SECRET_REF, quarantine) out of the archive",
+    )
     backup.set_defaults(func=_cmd_backup)
     restore = sub.add_parser("restore", help="restore a backup into a new, empty home (verifies every hash)")
     restore.add_argument("--from", dest="source", required=True, help="backup file")

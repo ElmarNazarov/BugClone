@@ -10,6 +10,9 @@
 * ``cas/...`` - the filesystem content-addressed store (objects, refs, markers, quarantine). With the S3 backend
   the objects stay in the bucket (bucket versioning/replication is the operator's backup) and the manifest
   says so.
+  ``--exclude-restricted`` (NFR-19: the operator decides about raw/restricted objects) leaves out the
+  ``PROJECT_RESTRICTED`` and ``SECRET_REF`` object trees and the quarantine; their metadata rows stay, so the
+  restored artifacts exist but have no bytes (downloads fail with not-found) and the manifest counts them.
 * ``keys/...`` and ``signing.key`` - the capsule signing key pair and the download-link signing key, so that
   restored capsules keep verifying against the same key id.
 * ``MANIFEST.json`` - format, tool version, schema revision, snapshot time and the sha256/size of every file.
@@ -58,6 +61,7 @@ PG_TOOLS_IMAGE_ENV = "BUGCLONE_PG_TOOLS_IMAGE"
 DEFAULT_PG_TOOLS_IMAGE = "postgres:16.16-alpine"
 KEY_FILES = ("signing.key",)
 KEY_DIRS = ("keys",)
+RESTRICTED_CLASS_DIRS = frozenset({"PROJECT_RESTRICTED", "SECRET_REF"})
 _CHUNK = 1024 * 1024
 _LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 
@@ -76,6 +80,8 @@ class BackupReport:
     cas_files: int
     missing_objects: int
     duration_seconds: float
+    include_restricted: bool = True
+    excluded_objects: int = 0
     notes: list[str] = field(default_factory=list)
 
 
@@ -252,6 +258,15 @@ def _home_files(root: Path, prefix: str) -> Iterator[tuple[Path, str]]:
             yield full, f"{prefix}/{rel}"
 
 
+def is_restricted_member(name: str) -> bool:
+    """True for CAS members that hold raw or restricted bytes (``cas/quarantine/...`` and
+    ``cas/projects/<pid>/<PROJECT_RESTRICTED|SECRET_REF>/...``)."""
+    parts = name.split("/")
+    if len(parts) > 2 and parts[0] == "cas" and parts[1] == "quarantine":
+        return True
+    return len(parts) > 4 and parts[0] == "cas" and parts[1] == "projects" and parts[3] in RESTRICTED_CLASS_DIRS
+
+
 class _Archive:
     def __init__(self, tar: tarfile.TarFile) -> None:
         self.tar = tar
@@ -275,8 +290,11 @@ class _Archive:
         self.tar.addfile(info, io.BytesIO(data))
 
 
-def create_backup(settings: Settings, out: Path) -> BackupReport:
-    """Write a consistent backup of ``settings.home`` to ``out`` (refuses to overwrite)."""
+def create_backup(settings: Settings, out: Path, *, include_restricted: bool = True) -> BackupReport:
+    """Write a consistent backup of ``settings.home`` to ``out`` (refuses to overwrite).
+
+    ``include_restricted=False`` leaves raw and restricted objects out of the archive (see the module docs).
+    """
     started = time.perf_counter()
     out = out.absolute()
     if out.exists():
@@ -318,6 +336,8 @@ def create_backup(settings: Settings, out: Path) -> BackupReport:
             cas_names: set[str] = set()
             if settings.artifact_backend == "fs":
                 for path, name in _home_files(cas_root, "cas"):
+                    if not include_restricted and is_restricted_member(name):
+                        continue
                     archive.add(path, name)
                     cas_names.add(name)
             else:
@@ -331,9 +351,16 @@ def create_backup(settings: Settings, out: Path) -> BackupReport:
             for directory in KEY_DIRS:
                 for path, name in _home_files(settings.home / directory, directory):
                     archive.add(path, name)
-            missing = 0
+            missing = excluded = 0
             if settings.artifact_backend == "fs":
-                missing = sum(1 for key in live_objects if f"cas/{key}" not in cas_names)
+                absent = [f"cas/{key}" for key in live_objects if f"cas/{key}" not in cas_names]
+                excluded = 0 if include_restricted else sum(1 for name in absent if is_restricted_member(name))
+                missing = len(absent) - excluded
+                if excluded:
+                    notes.append(
+                        f"{excluded} restricted object(s) were excluded by the backup policy; "
+                        "their artifacts are restored without bytes"
+                    )
                 if missing:
                     notes.append(f"{missing} published object(s) referenced by the snapshot are missing from the CAS")
             notes.append("the plaintext owner token is not included; run 'bootstrap' after restoring")
@@ -346,6 +373,8 @@ def create_backup(settings: Settings, out: Path) -> BackupReport:
                 "snapshot_finished_at": snapshot_finished.isoformat(),
                 "artifact_backend": settings.artifact_backend,
                 "missing_objects": missing,
+                "include_restricted": include_restricted,
+                "excluded_objects": excluded,
                 "files": archive.files,
                 "notes": notes,
             }
@@ -371,6 +400,8 @@ def create_backup(settings: Settings, out: Path) -> BackupReport:
         cas_files=len(cas_names),
         missing_objects=missing,
         duration_seconds=round(time.perf_counter() - started, 3),
+        include_restricted=include_restricted,
+        excluded_objects=excluded,
         notes=notes,
     )
 
