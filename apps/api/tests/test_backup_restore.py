@@ -385,6 +385,45 @@ def test_restore_refuses_existing_data_and_tampered_archives(tmp_path: Path) -> 
     assert not (tmp_path / "ok" / "token").exists()
 
 
+@pytest.mark.req("FT-22", "NFR-19")
+def test_backup_can_leave_out_restricted_objects(tmp_path: Path) -> None:
+    home = tmp_path / "h"
+    asyncio.run(bootstrap(_settings(home)))
+    objects = {
+        "cas/projects/p1/PROJECT_SANITIZED/ab/abc": b"sanitized synthetic bytes",
+        "cas/projects/p1/PROJECT_RESTRICTED/cd/cde": b"restricted synthetic bytes",
+        "cas/projects/p1/SECRET_REF/ef/efg": b"secret-ref synthetic bytes",
+        "cas/quarantine/0001.bin": b"raw synthetic upload",
+        "cas/refs/p1/a1.json": b"{}",
+    }
+    for name, data in objects.items():
+        target = home / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    full = create_backup(_settings(home), tmp_path / "full.tar")
+    assert full.include_restricted and full.excluded_objects == 0
+    lean = create_backup(_settings(home), tmp_path / "lean.tar", include_restricted=False)
+    with tarfile.open(tmp_path / "lean.tar") as tar:
+        names = set(tar.getnames())
+        manifest = json.loads(tar.extractfile(MANIFEST_NAME).read())  # type: ignore[union-attr]
+    assert "cas/projects/p1/PROJECT_SANITIZED/ab/abc" in names and "cas/refs/p1/a1.json" in names
+    assert not names & {
+        "cas/projects/p1/PROJECT_RESTRICTED/cd/cde",
+        "cas/projects/p1/SECRET_REF/ef/efg",
+        "cas/quarantine/0001.bin",
+    }
+    assert manifest["include_restricted"] is False and lean.cas_files == full.cas_files - 3
+    restored = restore_backup(tmp_path / "lean.tar", tmp_path / "r")
+    assert restored.audit_chains_verified
+    assert not (tmp_path / "r" / "cas" / "quarantine").exists()
+
+    code, report, stderr, _ = _cli(
+        "backup", "--home", str(home), "--out", str(tmp_path / "cli.tar"), "--exclude-restricted"
+    )
+    assert code == 0, stderr
+    assert report is not None and report["include_restricted"] is False
+
+
 async def _seed_scoped_activities(db: Database) -> tuple[str, str]:
     from bugclone_api.db.models import Principal
 
