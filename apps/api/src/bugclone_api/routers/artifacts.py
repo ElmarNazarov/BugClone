@@ -1,4 +1,10 @@
-"""Artifact upload, metadata and short-lived signed downloads (FR-03, FR-05, NFR-25, TH-05/06/07)."""
+"""Artifact upload, metadata, short-lived signed downloads and masked views (FR-03, FR-05, NFR-25, TH-05/06/07,
+FP-32).
+
+Downloads of classifications listed in the project's ``data_governance.download_approval_classifications``
+need a single-use ``DOWNLOAD_ARTIFACT`` approval: ``download-link`` requests it (403 ``APPROVAL_REQUIRED``
+with ``approval_id``) and issues the link once a human approved it; the download consumes it.
+"""
 
 from __future__ import annotations
 
@@ -22,14 +28,14 @@ from bugclone_api.db.models import Artifact
 from bugclone_api.errors import QuotaExceededError
 from bugclone_api.pagination import paginate
 from bugclone_api.routers._common import CursorQuery, LimitQuery
-from bugclone_api.services import access, artifacts, audit, capsules
+from bugclone_api.services import access, approvals, artifacts, audit, capsules, governance
 from bugclone_api.signing import sign_download, verify_download
 from bugclone_api.state import AppState
 from bugclone_api.uploads import spool_multipart
 from bugclone_api.views import artifact_out
-from bugclone_domain.enums import ArtifactRole, ArtifactStatus, DataClassification, Scope
-from bugclone_domain.errors import ForbiddenError, ValidationFailedError
-from bugclone_domain.models.api import ArtifactOut, DownloadLinkOut, Page
+from bugclone_domain.enums import ApprovalStatus, ArtifactRole, ArtifactStatus, DataClassification, Scope
+from bugclone_domain.errors import ApprovalRequiredError, ForbiddenError, ValidationFailedError
+from bugclone_domain.models.api import ArtifactOut, DownloadLinkOut, MaskedArtifactViewOut, Page
 from bugclone_domain.models.policy import ProjectPolicy
 
 router = APIRouter(tags=["artifacts"])
@@ -71,18 +77,30 @@ async def upload_artifact(project_id: str, request: Request, ctx: Ctx = Depends(
         if role in (ArtifactRole.CAPSULE, ArtifactRole.RECEIPT, ArtifactRole.REPORT):
             raise ValidationFailedError(f"role '{role.value}' is reserved for internal outputs")
         declared = upload.fields.get("media_type") or upload.content_type
-        result = await artifacts.ingest_upload(
-            ctx.session,
-            ports=ctx.state.ports,
-            project=project_access.project,
-            uploader_id=ctx.principal.id,
-            upload=artifacts.SpooledUpload(
-                path=upload.path, sha256=upload.sha256, size=upload.size, filename=upload.filename
-            ),
-            declared_media_type=declared,
-            role=role,
-            limits=limits,
-        )
+        try:
+            result = await artifacts.ingest_upload(
+                ctx.session,
+                ports=ctx.state.ports,
+                project=project_access.project,
+                uploader_id=ctx.principal.id,
+                upload=artifacts.SpooledUpload(
+                    path=upload.path, sha256=upload.sha256, size=upload.size, filename=upload.filename
+                ),
+                declared_media_type=declared,
+                role=role,
+                limits=limits,
+            )
+        except artifacts.SecretDetectedError as exc:
+            # The refusal is an access decision: record it even though nothing else is kept.
+            await ctx.session.rollback()
+            await ctx.audit(
+                "artifact.upload",
+                project_id=project_id,
+                outcome="denied",
+                metadata={"role": role.value, "reason": artifacts.SECRET_DETECTED, "finding_kinds": exc.finding_kinds},
+            )
+            await ctx.commit()
+            raise
     finally:
         upload.cleanup()
     artifact = result.artifact
@@ -147,6 +165,27 @@ async def create_download_link(artifact_id: str, ctx: Ctx = Depends(get_ctx)) ->
         capsule = await capsules.capsule_for_artifact(ctx.session, artifact.id)
         if capsule is not None:
             await capsules.check_export_allowed(ctx.session, capsule, consume=False)
+    project_access = await access.require_project(ctx.session, ctx.principal, artifact.project_id)
+    approval_id: str | None = None
+    if governance.needs_download_approval(project_access.project, artifact):
+        approval, created = await governance.download_approval(
+            ctx.session, artifact, ctx.principal.id, ttl_seconds=ctx.settings.approval_ttl_seconds
+        )
+        if approvals.effective_status(approval) != ApprovalStatus.APPROVED:
+            if created:
+                await ctx.audit(
+                    "artifact.download_approval_requested",
+                    project_id=artifact.project_id,
+                    subject_ref=f"artifact:{artifact.id}",
+                    metadata={"approval_id": approval.id, "classification": artifact.classification.value},
+                )
+                await ctx.commit()
+            raise ApprovalRequiredError(
+                "downloading this artifact requires an approved DOWNLOAD_ARTIFACT approval",
+                approval_id=approval.id,
+                details={"scope_hash": approval.scope_hash},
+            )
+        approval_id = approval.id
     assert ctx.state.signing_key is not None
     token, expires_at = sign_download(
         ctx.state.signing_key,
@@ -156,7 +195,12 @@ async def create_download_link(artifact_id: str, ctx: Ctx = Depends(get_ctx)) ->
         credential_id=ctx.principal.credential_id,
         ttl_s=ctx.settings.download_link_ttl_seconds,
     )
-    await ctx.audit("artifact.download_link", project_id=artifact.project_id, subject_ref=f"artifact:{artifact.id}")
+    await ctx.audit(
+        "artifact.download_link",
+        project_id=artifact.project_id,
+        subject_ref=f"artifact:{artifact.id}",
+        metadata={"approval_id": approval_id} if approval_id else None,
+    )
     await ctx.commit()
     # Relative to the API origin (always under /api/v1) so the link works behind any proxy / web origin.
     url = f"/api/v1/artifacts/{quote(artifact.id, safe='')}/download?token={quote(token, safe='')}"
@@ -205,13 +249,17 @@ async def download_artifact(
             if capsule is not None:
                 await capsules.check_export_allowed(session, capsule, consume=True)
         project_access = await access.require_project(session, principal, artifact.project_id)
+        metadata: dict[str, Any] = {"bytes": artifact.bytes, "role": artifact.role.value}
+        if governance.needs_download_approval(project_access.project, artifact):
+            consumed = await governance.consume_download_approval(session, artifact, principal.id)
+            metadata["approval_id"] = consumed.id
         await audit.record(
             session,
             operation="artifact.download",
             project_id=artifact.project_id,
             principal_id=principal.id,
             subject_ref=f"artifact:{artifact.id}",
-            metadata={"bytes": artifact.bytes, "role": artifact.role.value},
+            metadata=metadata,
         )
         await session.commit()
         roles = {artifact.project_id: project_access.role.value} if project_access.role else {}
@@ -227,3 +275,25 @@ async def download_artifact(
         "X-Content-Type-Options": "nosniff",
     }
     return StreamingResponse(_iterate(stream), media_type=media_type, headers=headers)
+
+
+@router.get("/artifacts/{artifact_id}/masked-view", response_model=MaskedArtifactViewOut)
+async def masked_view(artifact_id: str, ctx: Ctx = Depends(get_ctx)) -> MaskedArtifactViewOut:
+    """JSON/text evidence as the caller's project role may see it (FP-32 masked views; audited)."""
+    artifact, project_access = await access.require_artifact(ctx.session, ctx.principal, artifact_id)
+    if artifact.status == ArtifactStatus.DELETED:
+        raise access.not_found("artifact")
+    view = await governance.masked_view(
+        ctx.session, artifact=artifact, project_access=project_access, ports=ctx.state.ports
+    )
+    await ctx.audit(
+        "artifact.masked_view",
+        project_id=artifact.project_id,
+        subject_ref=f"artifact:{artifact.id}",
+        metadata={
+            "max_visible_level": view.max_visible_level.value,
+            "values_masked": sum(f.values_masked for f in view.masked_fields),
+        },
+    )
+    await ctx.commit()
+    return view
