@@ -9,6 +9,7 @@ detects edited, deleted, reordered or inserted events.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
@@ -237,3 +238,79 @@ async def count_events(session: AsyncSession, project_id: str) -> int:
             )
         ).scalar_one()
     )
+
+
+AUDIT_EXPORT_FORMAT = "bugclone.audit-export.v1"
+
+
+@dataclass(frozen=True)
+class ExportVerification:
+    """Offline verification of a JSONL audit export (``POST /projects/{id}/audit-exports``)."""
+
+    ok: bool
+    checked: int
+    complete: bool
+    head_hash: str | None
+    first_broken_seq: int | None = None
+    reason: str | None = None
+
+
+def verify_export(data: bytes) -> ExportVerification:
+    """Recompute every exported event hash and the links between consecutive events.
+
+    ``complete`` means the export starts at the genesis event and ends at the chain head recorded in its
+    header, i.e. it proves the whole chain; a ``since``/``until`` window proves only its own events.
+    """
+    try:
+        lines = [line for line in data.decode("utf-8").splitlines() if line.strip()]
+        header = json.loads(lines[0]) if lines else None
+    except (UnicodeDecodeError, ValueError):
+        return ExportVerification(False, 0, False, None, None, "not a JSONL audit export")
+    if not isinstance(header, dict) or header.get("export") != AUDIT_EXPORT_FORMAT:
+        return ExportVerification(False, 0, False, None, None, "missing bugclone.audit-export.v1 header")
+    head_hash = header.get("head_hash") if isinstance(header.get("head_hash"), str) else None
+    checked = 0
+    first: dict[str, Any] | None = None
+    prev: dict[str, Any] | None = None
+    for line in lines[1:]:
+        try:
+            record = json.loads(line)
+            digest = compute_hash(
+                prev_hash=record["prev_hash"],
+                chain_id=record["chain_id"],
+                seq=int(record["seq"]),
+                event_id=record["id"],
+                project_id=record.get("project_id"),
+                principal_id=record.get("principal_id"),
+                operation=record["operation"],
+                subject_ref=record.get("subject_ref"),
+                outcome=record["outcome"],
+                request_id=record.get("request_id"),
+                occurred_at=datetime.fromisoformat(record["occurred_at"]),
+                metadata=record.get("metadata") or {},
+            )
+        except (ValueError, KeyError, TypeError):
+            return ExportVerification(False, checked, False, head_hash, checked + 1, "malformed event record")
+        seq = int(record["seq"])
+        if digest != record.get("hash"):
+            return ExportVerification(False, checked, False, head_hash, seq, "hash mismatch")
+        if prev is not None:
+            if seq != int(prev["seq"]) + 1:
+                return ExportVerification(False, checked, False, head_hash, seq, "sequence gap")
+            if record["prev_hash"] != prev["hash"] or record["chain_id"] != prev["chain_id"]:
+                return ExportVerification(False, checked, False, head_hash, seq, "broken link")
+        first = first or record
+        prev = record
+        checked += 1
+    if checked != header.get("event_count"):
+        return ExportVerification(False, checked, False, head_hash, None, "event count does not match the header")
+    complete = (first is None and head_hash == GENESIS_HASH) or (
+        first is not None
+        and prev is not None
+        and int(first["seq"]) == 1
+        and first["prev_hash"] == GENESIS_HASH
+        and prev["hash"] == head_hash
+    )
+    if header.get("chain_verified") is not True:
+        return ExportVerification(False, checked, complete, head_hash, None, "the chain did not verify at export time")
+    return ExportVerification(True, checked, complete, head_hash)
