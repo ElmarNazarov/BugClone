@@ -222,7 +222,10 @@ class LocalExecutor:
             )
 
     async def process_outbox(self, *, limit: int | None = None) -> PassReport:
-        """Claim and handle one batch of messages. Returns counts of the batch."""
+        """Claim and handle one batch of messages. Returns counts of the batch.
+
+        Starts the executor first: without its handlers every claimed message would be dead-lettered."""
+        await self.start()
         report = PassReport()
         async with self.ctx.database.transaction() as session:
             claimed = await outbox.claim(
