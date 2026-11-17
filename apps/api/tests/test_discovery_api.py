@@ -35,15 +35,18 @@ from bugclone_domain.enums import (
     ArtifactRole,
     ArtifactStatus,
     DataClassification,
+    OracleOutcome,
     PrincipalKind,
     Role,
     RunKind,
+    RunStatus,
     Scope,
     SourceKind,
     Verdict,
 )
 from bugclone_domain.errors import BackendUnavailableError
 from bugclone_domain.ids import new_id
+from bugclone_domain.models.oracle import VerificationSummary
 
 REPO = Path(__file__).resolve().parents[3]
 WAREHOUSE = REPO / "examples" / "warehouse-crm"
@@ -311,6 +314,17 @@ async def test_pause_resume_cancel_follow_the_campaign_state_machine(env, code) 
     assert [e["action"] for e in controls] == ["pause", "resume", "cancel"]
 
 
+def _verification(*, control: str, matched: int = 3) -> dict[str, Any]:
+    verdict = Verdict.VERIFIED_REPRODUCTION if control == "PASS" and matched >= 3 else Verdict.CANDIDATE
+    return VerificationSummary(
+        matched_replays=matched,
+        total_replays=3,
+        negative_control=control,
+        outcomes=[OracleOutcome.MATCHED_FAILURE] * 3,
+        verdict=verdict,
+    ).model_dump(mode="json")
+
+
 # ------------------------------------------------------------------------------------------ worker + findings
 @pytest.mark.req("BD-01", "BD-07", "BD-14", "BD-16", "BD-17", "DT-01", "DT-04", "DT-06", "DT-12")
 async def test_worker_finds_both_planted_defects_and_hands_them_off(env, tmp_path) -> None:
@@ -370,10 +384,21 @@ async def test_worker_finds_both_planted_defects_and_hands_them_off(env, tmp_pat
     case = (await env.client.get(f"/api/v1/cases/{payload['case_id']}", headers=env.owner.headers)).json()
     assert case["title"].startswith("Discovery: shipped-lte-order-v1")
 
+    finding_url = f"/api/v1/discovery/findings/{shipped['id']}"
+    # a verdict without the run's strict evidence (still running, no negative control) is never adopted
     async with env.tx() as session:
         stored = await session.get(Run, run_id)
         stored.verdict = Verdict.VERIFIED_REPRODUCTION
-    verified = (await env.client.get(f"/api/v1/discovery/findings/{shipped['id']}", headers=env.owner.headers)).json()
+    assert (await env.client.get(finding_url, headers=env.owner.headers)).json()["status"] == "CANDIDATE"
+    async with env.tx() as session:
+        stored = await session.get(Run, run_id)
+        stored.status = RunStatus.COMPLETED
+        stored.verification = _verification(control="NOT_RUN")
+    assert (await env.client.get(finding_url, headers=env.owner.headers)).json()["status"] == "CANDIDATE"
+    async with env.tx() as session:
+        stored = await session.get(Run, run_id)
+        stored.verification = _verification(control="PASS")
+    verified = (await env.client.get(finding_url, headers=env.owner.headers)).json()
     assert verified["status"] == "VERIFIED_DEFECT"
     assert verified["confidence"] == "strict"
 
