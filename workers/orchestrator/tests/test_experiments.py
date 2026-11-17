@@ -1,4 +1,4 @@
-"""Experiments (FP-13, FT-11): repeated strict attempts of the verified plan, honest unsupported kinds."""
+"""Experiments (FP-15, FP-14, FT-11): repeated strict attempts of the verified plan, honest unsupported kinds."""
 
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ async def _result(stack: Any, experiment_id: str) -> tuple[RunStatus, Experiment
         return row.status, result, summaries
 
 
-@pytest.mark.req("FP-13", "FT-11")
+@pytest.mark.req("FP-15", "FT-11")
 def test_wilson_interval_is_bounded_and_honest_about_small_samples() -> None:
     assert wilson_interval(0, 0) is None
     low, high = wilson_interval(5, 5) or (0, 0)
@@ -83,7 +83,7 @@ def test_wilson_interval_is_bounded_and_honest_about_small_samples() -> None:
     assert low == 0.0 and high < 0.5
 
 
-@pytest.mark.req("FP-13", "FT-11", "FR-25")
+@pytest.mark.req("FP-15", "FT-11", "FR-25")
 async def test_flaky_repeat_runs_strict_attempts_of_the_verified_plan(stack_factory: Any) -> None:
     async with stack_factory() as stack:
         case = await _verified_case(stack)
@@ -110,7 +110,7 @@ async def test_flaky_repeat_runs_strict_attempts_of_the_verified_plan(stack_fact
         assert stack.runner.live == [], "the experiment sandbox is cleaned up"
 
 
-@pytest.mark.req("FP-13", "FT-11", "T-11")
+@pytest.mark.req("FP-15", "FT-11", "T-14")
 async def test_flaky_repeat_reports_the_rate_and_a_flaky_strict_verdict(stack_factory: Any) -> None:
     async with stack_factory() as stack:
         case = await _verified_case(stack)
@@ -132,7 +132,7 @@ async def test_flaky_repeat_reports_the_rate_and_a_flaky_strict_verdict(stack_fa
         assert low < 0.6 < high
 
 
-@pytest.mark.req("FP-13", "FT-11")
+@pytest.mark.req("FP-15", "FT-11", "T-11")
 async def test_infrastructure_attempts_are_excluded_from_the_rate(stack_factory: Any) -> None:
     async with stack_factory() as stack:
         case = await _verified_case(stack)
@@ -150,7 +150,7 @@ async def test_infrastructure_attempts_are_excluded_from_the_rate(stack_factory:
         assert result.strict_verdict != Verdict.VERIFIED_REPRODUCTION.value or result.match_count >= 3
 
 
-@pytest.mark.req("FP-13", "FT-11")
+@pytest.mark.req("FP-15", "FT-11", "T-22")
 async def test_cancellation_stops_between_attempts_and_keeps_recorded_ones(stack_factory: Any) -> None:
     async with stack_factory() as stack:
         case = await _verified_case(stack)
@@ -179,7 +179,7 @@ async def test_cancellation_stops_between_attempts_and_keeps_recorded_ones(stack
         assert (await _result(stack, created["id"]))[0] == RunStatus.CANCELLED
 
 
-@pytest.mark.req("FP-13", "T-19")
+@pytest.mark.req("FP-15", "T-19")
 async def test_a_redelivered_start_resumes_without_repeating_recorded_attempts(stack_factory: Any) -> None:
     async with stack_factory() as stack:
         case = await _verified_case(stack)
@@ -207,7 +207,7 @@ async def test_a_redelivered_start_resumes_without_repeating_recorded_attempts(s
         assert result.match_count == 4 and result.strict_verdict == Verdict.VERIFIED_REPRODUCTION.value
 
 
-@pytest.mark.req("FP-13")
+@pytest.mark.req("FP-14", "FP-15")
 @pytest.mark.parametrize(
     ("kind", "extra", "needle"),
     [
@@ -237,7 +237,7 @@ async def test_unsupported_kinds_end_blocked_with_the_missing_capability(
         assert stack.runner.executions == 0
 
 
-@pytest.mark.req("FP-13")
+@pytest.mark.req("FP-15")
 async def test_flaky_repeat_without_a_verified_reproduction_is_blocked(stack_factory: Any) -> None:
     async with stack_factory() as stack:
         project = await stack.project()

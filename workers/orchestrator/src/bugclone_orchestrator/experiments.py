@@ -1,4 +1,4 @@
-"""Experiments on a reproduced case (Master §11, §19.4 ``ExperimentResult``, FP-13, FT-11).
+"""Experiments on a reproduced case (Master §11, §19.4 ``ExperimentResult``, FP-14, FP-15, FT-11).
 
 ``experiment.start`` runs the attempts and reports them through ``services.experiments``;
 ``experiment.cancel`` stops them cooperatively.
