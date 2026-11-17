@@ -10,7 +10,7 @@ from typing import Any
 from bugclone_datastores import get_datastore_adapter
 from bugclone_domain.compile import ExecutablePlan, compile_executable_plan
 from bugclone_domain.enums import ApprovalType, SandboxState
-from bugclone_domain.errors import BackendUnavailableError, PolicyDeniedError, ValidationFailedError
+from bugclone_domain.errors import BackendUnavailableError, BugCloneError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.app import ApprovedLaunchManifest, AppSpec, LaunchManifest, RuntimeRef
 from bugclone_domain.models.dataset import DatasetSchema
 from bugclone_domain.models.oracle import OracleSpec
@@ -106,6 +106,24 @@ async def introspect_schema(runner: Any, runtime_id: str, *, db_service: str, sc
     return schema
 
 
+def auth_declaration(app_dir: Path) -> Any | None:
+    """The synthetic-account auth declaration of the snapshot's ``bugclone.app.yaml`` when it issues
+    bearer tokens (``None`` otherwise). The evaluator mints tokens after every database reset."""
+    from bugclone_runner.auth import AuthDeclaration
+
+    try:
+        declared = AuthDeclaration.from_snapshot(app_dir)
+    except BugCloneError:
+        raise
+    except Exception as exc:  # the adapter SDK raises its own lifecycle and validation errors
+        raise ValidationFailedError(
+            "the auth declaration of bugclone.app.yaml is invalid", details={"error": type(exc).__name__}
+        ) from None
+    if declared is None or not declared.issues_tokens:
+        return None
+    return declared
+
+
 @dataclass(frozen=True)
 class CompiledOracle:
     spec: OracleSpec
@@ -129,6 +147,7 @@ def make_evaluator(
     db_service: str | None,
     checkpoint: Callable[[], Awaitable[None]] | None,
     record: bool = True,
+    auth: Any | None = None,
 ) -> Evaluator:
     target = EvaluationTarget(
         runtime_id=ref.runtime_id,
@@ -138,5 +157,6 @@ def make_evaluator(
         dataset_schema=dataset_schema,
         db_service=db_service,
         limits=ExecutionLimits(timeout_ms=ctx.config.execution_timeout_ms),
+        auth=auth,
     )
     return Evaluator(ctx=ctx, run_id=run_id, runner=runner, target=target, checkpoint=checkpoint, record=record)

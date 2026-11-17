@@ -83,6 +83,7 @@ from bugclone_orchestrator.workflow.inputs import USABLE_ARTIFACT_STATUSES, RunI
 from bugclone_orchestrator.workflow.target import (
     BuildNeedsEgress,
     CompiledOracle,
+    auth_declaration,
     compile_manifest,
     compile_oracle,
     introspect_schema,
@@ -508,6 +509,7 @@ class ReproduceWorkflow:
             forbidden=[],
         )
         data.report = DatasetReport(data_mode=inputs.run.data_mode, seed=seed)
+        auth = await asyncio.to_thread(auth_declaration, pc.checkout.app_dir)
         evaluator = make_evaluator(
             self.ctx,
             run_id=self.run_id,
@@ -518,6 +520,7 @@ class ReproduceWorkflow:
             dataset_schema=schema,
             db_service=data.db_service,
             checkpoint=self.checkpoint,
+            auth=auth,
         )
         await self._load_reference(pc, data)
         if schema is not None:

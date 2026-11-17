@@ -54,6 +54,7 @@ from bugclone_orchestrator.models import FixVerificationResult, ReplayResult
 from bugclone_orchestrator.snapshots import cached_snapshot, extract_regular_files, resolve_app_dir, safe_member_parts
 from bugclone_orchestrator.workflow.target import (
     BuildNeedsEgress,
+    auth_declaration,
     compile_manifest,
     compile_oracle,
     is_postgres,
@@ -375,6 +376,7 @@ async def run_bundle(
             await rt.on_ready()
         db_service = app.database_service if is_postgres(app) else None
         oracle = compile_oracle(bundle.oracle)
+        auth = await asyncio.to_thread(auth_declaration, app_dir)
         evaluator = make_evaluator(
             rt.ctx,
             run_id=rt.run_id,
@@ -386,6 +388,7 @@ async def run_bundle(
             db_service=db_service,
             checkpoint=rt.checkpoint,
             record=rt.record,
+            auth=auth,
         )
         fixture_hash = bundle.manifest.fixture_hash or content_hash(bundle.fixture_sql)
         results: list[OracleResult] = []
