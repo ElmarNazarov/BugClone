@@ -46,6 +46,7 @@ from bugclone_domain.ids import new_id
 from bugclone_domain.models.capsule import CapsuleSource
 from bugclone_domain.models.evidence import Observation
 from bugclone_domain.models.policy import ProjectPolicy
+from bugclone_orchestrator.discovery_link import adopt_discovery_verdict, reconcile_discovery_approval
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.principal import ensure_service_principal
 from bugclone_orchestrator.sandbox import CLEANUP_FAILED, CLEANUP_PENDING, SandboxManager
@@ -110,8 +111,10 @@ class BuiltinHandlers:
             self.wake()
 
     async def run_terminal(self, payload: dict[str, Any]) -> None:
-        """Terminal bookkeeping: no sandbox of this executor may outlive its run (NFR-13)."""
+        """Terminal bookkeeping: no sandbox of this executor may outlive its run (NFR-13); a finished
+        ``DISCOVERY_VERIFY`` run hands its verdict to its finding (§21, DT-13)."""
         run_id = _require(payload, "run_id")
+        await adopt_discovery_verdict(self.ctx, run_id)
         async with self.ctx.database.session() as session:
             leftovers = (
                 await session.execute(
@@ -129,13 +132,16 @@ class BuiltinHandlers:
                 raise RuntimeError(f"{len(failed)} sandbox cleanup(s) failed; retrying")
 
     async def approval_decided(self, payload: dict[str, Any]) -> None:
-        """Resume (approved) or deny (rejected) every run waiting on this approval."""
+        """Resume (approved) or deny (rejected) every run waiting on this approval; queue or deny the
+        discovery campaigns and schedules waiting on it."""
         approval_id = _require(payload, "approval_id")
         decision = str(payload.get("decision") or "").upper()
         async with self.ctx.database.session() as session:
             approval = await session.get(Approval, approval_id)
             if approval is None:
                 raise NotFoundError("approval not found")
+        await reconcile_discovery_approval(self.ctx, approval_id)
+        async with self.ctx.database.session() as session:
             waiting = (
                 (
                     await session.execute(

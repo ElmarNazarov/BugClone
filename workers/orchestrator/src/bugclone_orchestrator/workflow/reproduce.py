@@ -23,7 +23,7 @@ from bugclone_api.services import analysis as analysis_service
 from bugclone_api.services import runs
 from bugclone_api.services.artifacts import to_ref
 from bugclone_domain.canonical import content_hash
-from bugclone_domain.enums import ApprovalType, DataMode, ExportGate, RunStatus, Stage, Verdict
+from bugclone_domain.enums import ApprovalType, DataMode, ExportGate, OracleOutcome, RunKind, RunStatus, Stage, Verdict
 from bugclone_domain.errors import (
     BackendUnavailableError,
     BudgetExhaustedError,
@@ -174,6 +174,7 @@ class ReproduceWorkflow:
         self.replays: list[OracleResult] = []
         self.report_extra: dict[str, Any] = {}
         self.export_gate: ExportGate | None = None
+        self.lab_reference: ReferenceSignature | None = None
 
     # ------------------------------------------------------------------ helpers
     async def advance(self, target: RunStatus, reason: str) -> None:
@@ -215,6 +216,7 @@ class ReproduceWorkflow:
     async def execute(self) -> None:
         self.inputs = await load_inputs(self.ctx, self.run_id)
         self.principal_id = await self.ctx.service_principal_id()
+        self.lab_reference = self._lab_reference()
         checkout, observations = await self.ingest()
         pc = await self.plan(checkout, observations)
         ref = await self.provision(pc)
@@ -234,6 +236,28 @@ class ReproduceWorkflow:
             await self.handle.stage(Stage.PACKAGE)
             capsule_id = await package_run(self, pc, data, summary, negative)
         await self.finish(summary, data, capsule_id=capsule_id)
+
+    def _lab_reference(self) -> ReferenceSignature | None:
+        """``DISCOVERY_VERIFY``: the reference signature recorded when the finding was handed off
+        (its triage replay in the discovery lab, provenance ``discovery_episode``). The baseline and
+        every replay are compared with it and it is never replaced by a baseline of this run, so a
+        verified run confirms exactly the failure discovery found (§21 DT-13)."""
+        assert self.inputs is not None
+        run = self.inputs.run
+        if run.kind != RunKind.DISCOVERY_VERIFY:
+            return None
+        raw = run.reference_signature
+        if not raw:
+            self.limitations.append("the finding has no recorded lab reference; the baseline signature is used")
+            return None
+        try:
+            reference = ReferenceSignature.model_validate(raw)
+        except ValueError:
+            self.limitations.append("the recorded lab reference is invalid; the baseline signature is used")
+            return None
+        if reference.provenance != "discovery_episode":
+            return None
+        return reference
 
     # ------------------------------------------------------------------ ingest
     async def ingest(self) -> tuple[SnapshotCheckout | None, list[Observation]]:
@@ -490,6 +514,15 @@ class ReproduceWorkflow:
             self.limitations.append("the database is not PostgreSQL or has no schema SQL: datasets are not managed")
         strategy = pc.plan.fixture_strategy
         predicates = [ScopedPredicate.model_validate(p) for p in strategy.predicates] or list(pc.manifest_ref.trigger)
+        if strategy.predicates and not witness_ids(predicates)[0] and pc.manifest_ref.trigger:
+            # Rule-only predicates (a discovered invariant) cannot be negated into a negative control:
+            # the manifest's approved reference trigger supplies the witnesses that must not hold.
+            known = {p.id for p in predicates}
+            extra = [p for p in pc.manifest_ref.trigger if p.id not in known]
+            witnesses = set(witness_ids(extra)[0])
+            predicates.extend(p for p in extra if p.id in witnesses)
+            if witnesses:
+                self.limitations.append("negative-control witnesses come from the manifest's reference trigger")
         targets = [TableTarget.model_validate(t) for t in strategy.targets]
         sens = sensitive_columns(schema, strategy.sensitive_columns) if schema else []
         if pc.manifest_ref.schema is not None:
@@ -539,7 +572,7 @@ class ReproduceWorkflow:
             await self._evaluate_reference(data, evaluator, origin="reference")
         elif schema is None:
             rec = await evaluator.evaluate(
-                key="eval:baseline:app-state", fixture=None, candidate_hash="app-state", reference=None
+                key="eval:baseline:app-state", fixture=None, candidate_hash="app-state", reference=self.lab_reference
             )
             if rec.classification == "infra":
                 raise RetryLater("the baseline evaluation hit repeated infrastructure failures")
@@ -590,7 +623,13 @@ class ReproduceWorkflow:
         if data.baseline is None:
             data.baseline = rec.result
         if rec.classification == "matched" and data.signature is None:
-            data.signature = reference_from_result(rec.result, run_id=self.run_id, provenance="baseline")
+            data.signature = self.lab_reference or reference_from_result(
+                rec.result, run_id=self.run_id, provenance="baseline"
+            )
+        elif self.lab_reference is not None and rec.result.outcome == OracleOutcome.DIFFERENT_FAILURE:
+            note = "the baseline failed differently from the failure recorded by discovery"
+            if note not in self.limitations:
+                self.limitations.append(note)
 
     async def _evaluate_reference(self, data: DataState, evaluator: Evaluator, *, origin: str) -> None:
         assert data.reference is not None and data.reference_hash is not None
@@ -599,7 +638,7 @@ class ReproduceWorkflow:
             key=f"eval:baseline:{data.reference_hash}",
             fixture=data.reference,
             candidate_hash=data.reference_hash,
-            reference=None,
+            reference=self.lab_reference,
         )
         if rec.classification == "infra":
             raise RetryLater("the baseline evaluation hit repeated infrastructure failures")
@@ -697,7 +736,7 @@ class ReproduceWorkflow:
                     key=synth_key,
                     fixture=generated.fixture,
                     candidate_hash=generated.candidate_hash,
-                    reference=None,
+                    reference=self.lab_reference,
                 )
                 await self._record_candidate(
                     data, generated.candidate_hash, generated.row_count, generated.bytes, origin, rec
@@ -1062,6 +1101,15 @@ class ReproduceWorkflow:
                 export_gate=export_gate,
             )
         await self.handle.transition(RunStatus.COMPLETED, reason=f"verdict {verdict.value}")
+        if self.inputs is not None and self.inputs.run.kind == RunKind.DISCOVERY_VERIFY:
+            from bugclone_orchestrator.discovery_link import adopt_discovery_verdict
+
+            try:
+                await adopt_discovery_verdict(self.ctx, self.run_id)
+            except Exception as exc:  # the run.terminal handler adopts it again (idempotent)
+                log.warning(
+                    "finding verdict adoption deferred", extra={"run_id": self.run_id, "error": type(exc).__name__}
+                )
 
 
 async def run_reproduce(ctx: Any, handle: RunHandle) -> ReproduceWorkflow:
