@@ -14,6 +14,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from bugclone_capsule.layout import FileRole, check_leaf_name, check_screenshot_name
+from bugclone_capsule.portability import PortabilityDocument
 from bugclone_domain.enums import CapsuleVariant, DataMode, Verdict
 from bugclone_domain.models.app import AppSpec, LaunchManifest
 from bugclone_domain.models.capsule import (
@@ -98,6 +99,9 @@ class CapsuleInputs(BaseModel):
     license_note: str | None = None
     source_archive: bytes | None = Field(default=None, description="tar.gz of distributable source (SOURCE_INCLUDED)")
     extra_files: list[ExtraFile] = Field(default_factory=list)
+    portability: PortabilityDocument | None = Field(
+        default=None, description="FP-28 portability document, written as app/portability.json"
+    )
     max_payload_bytes: int = Field(default=DEFAULT_MAX_PAYLOAD_BYTES, ge=1)
 
     @field_validator("reproduction_report", "privacy_report", mode="before")
