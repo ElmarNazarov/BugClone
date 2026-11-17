@@ -119,7 +119,10 @@ defect B), each of which counts as a true positive.
 - **Strictness.** Only approved, non-AI invariants (and built-in contract rules) yield `CANDIDATE`
   `strict`; mined relations and unapproved rules yield `NEEDS_ORACLE_REVIEW`. Nothing is ever marked
   `VERIFIED_DEFECT` by discovery: only a linked reproduction run with `VERIFIED_REPRODUCTION` promotes a
-  finding (adopted lazily on read).
+  finding: when that run ends the worker adopts its verdict (and reads adopt it lazily), and only a
+  COMPLETED `DISCOVERY_VERIFY` run of the finding's case, enqueued for that finding, whose own stored
+  verification shows >= 3 matching replays, a passing negative control and a recorded reference
+  signature, makes it `VERIFIED_DEFECT`.
 - **Manifest invariants.** Invariants committed in the immutable source revision keep their declared
   review status (they are versioned contracts like a test file); `AI_PROPOSED` ones stay `PROPOSED`
   until approved in the registry; registry versions win; `DiscoverySpec.invariants` restricts the set and
@@ -139,15 +142,12 @@ defect B), each of which counts as a true positive.
 
 ## Contract gaps
 
-- `bugclone_orchestrator.context.WorkerContext` is not available in this wave: the worker types against
-  a local `WorkerContextLike` protocol (settings, database, home, executor_id, artifacts,
-  `runner_factory()`, `activity(run_id, key, fn)`).
-- The orchestrator has no `discovery_verify` workflow yet: the run is enqueued with `plan_id`,
-  `finding_id`, `campaign_id` and the triage reference signature; it must be executed like `reproduce`
-  (wait for the `LAUNCH_PLAN` approval, 3 repetitions + negative control) for findings to become
-  `VERIFIED_DEFECT`.
-- No schedule tick or `approval.decided` reconcile is dispatched by the orchestrator; schedules fire via
-  `schedules tick` and decided approvals are applied on read.
+- Resolved in wave 3: the worker types against `bugclone_orchestrator.context.WorkerContext` (imported
+  only for type checking: the orchestrator loads this package through its plug-in entry point, so a
+  runtime import would be circular); the orchestrator executes `DISCOVERY_VERIFY` runs like `reproduce`
+  against the recorded triage reference and adopts the verdict into the finding when the run ends;
+  it fires due schedules every `schedule_interval_s` and reconciles campaigns and schedules on
+  `approval.decided` (see `workers/orchestrator/README.md`).
 - `CoverageSnapshot` has no columns for unvisited/unsupported/notes; they are encoded in the summary
   snapshot row (`metric_kind="summary"`) and decoded by `services.discovery.coverage_report`.
 - No per-step evidence artifacts are written (episode/step rows, occurrence contexts and
