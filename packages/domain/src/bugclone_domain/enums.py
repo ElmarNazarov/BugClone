@@ -90,6 +90,30 @@ class ExportGate(StrEnum):
     NOT_RUN = "NOT_RUN"
 
 
+class FieldLevel(StrEnum):
+    """Classification of one dataset column / evidence field (FP-32, FT-23), least to most sensitive.
+
+    ``secret`` values are never shown in a masked view, whatever the role.
+    """
+
+    PUBLIC = "public"
+    INTERNAL = "internal"
+    SENSITIVE = "sensitive"
+    SECRET = "secret"
+
+    @property
+    def rank(self) -> int:
+        return _FIELD_LEVEL_RANK[self]
+
+
+_FIELD_LEVEL_RANK: dict[FieldLevel, int] = {
+    FieldLevel.PUBLIC: 0,
+    FieldLevel.INTERNAL: 1,
+    FieldLevel.SENSITIVE: 2,
+    FieldLevel.SECRET: 3,
+}
+
+
 class FindingKind(StrEnum):
     """Privacy detector finding kinds (§9.3)."""
 
@@ -319,6 +343,9 @@ class ApprovalType(StrEnum):
     PUBLISH_CHECK_RUN = "PUBLISH_CHECK_RUN"
     PUBLISH_CHAT = "PUBLISH_CHAT"
     FETCH_ATTACHMENT = "FETCH_ATTACHMENT"
+    # Data governance (FP-32, FT-23): downloads of artifacts whose classification the project's data policy
+    # lists in ``download_approval_classifications``.
+    DOWNLOAD_ARTIFACT = "DOWNLOAD_ARTIFACT"
 
 
 class ApprovalStatus(StrEnum):

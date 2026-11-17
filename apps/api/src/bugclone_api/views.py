@@ -1,14 +1,9 @@
-"""ORM row -> public DTO conversion (``bugclone_domain.models.api``) plus local response models.
-
-Local models exist only where the shared contract has no DTO (listed under "Contract gaps" in the README).
-"""
+"""ORM row -> public DTO conversion (``bugclone_domain.models.api``)."""
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
-from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import (
@@ -28,12 +23,13 @@ from bugclone_api.db.models import (
 from bugclone_api.rbac import parse_scopes
 from bugclone_api.services import approvals as approval_service
 from bugclone_api.services import runs as run_service
-from bugclone_domain.enums import Role, Scope
+from bugclone_domain.enums import Role
 from bugclone_domain.models.api import (
     ApprovalOut,
     ArtifactOut,
     ArtifactScan,
     AuditEventOut,
+    AuditExportOut,
     BudgetUsage,
     CaseOut,
     MemberOut,
@@ -46,35 +42,9 @@ from bugclone_domain.models.api import (
     TokenOut,
 )
 from bugclone_domain.models.approvals import ApprovalScope
-from bugclone_domain.models.common import Budgets, LenientModel
+from bugclone_domain.models.common import Budgets
 from bugclone_domain.models.policy import ProjectPolicy
 from bugclone_domain.state import RUN_TERMINAL
-
-
-class MeOut(PrincipalOut):
-    """``GET /me``: PrincipalOut + roles (contract gap: no shared DTO for the role listing)."""
-
-    system_roles: list[str] = Field(default_factory=list)
-    project_roles: dict[str, Role] = Field(default_factory=dict)
-    token_scopes: list[Scope] = Field(default_factory=list)
-    token_project_ids: list[str] | None = None
-    is_bootstrap_admin: bool = False
-    auth_method: str = "token"
-
-
-class AuditExportOut(LenientModel):
-    """``POST /projects/{id}/audit-exports`` response (contract gap: not in bugclone_domain)."""
-
-    id: str
-    project_id: str
-    status: str
-    artifact_id: str | None = None
-    event_count: int = 0
-    head_hash: str | None = None
-    chain_verified: bool = False
-    since: datetime | None = None
-    until: datetime | None = None
-    created_at: datetime
 
 
 def etag(version: int) -> str:
@@ -295,15 +265,17 @@ def audit_out(event: AuditEvent) -> AuditEventOut:
 
 
 def audit_export_out(export: AuditExport) -> AuditExportOut:
-    return AuditExportOut(
-        id=export.id,
-        project_id=export.project_id,
-        status=export.status,
-        artifact_id=export.artifact_id,
-        event_count=export.event_count,
-        head_hash=export.head_hash,
-        chain_verified=export.chain_verified,
-        since=export.since,
-        until=export.until,
-        created_at=export.created_at,
+    return AuditExportOut.model_validate(
+        {
+            "id": export.id,
+            "project_id": export.project_id,
+            "status": export.status,
+            "artifact_id": export.artifact_id,
+            "event_count": export.event_count,
+            "head_hash": export.head_hash,
+            "chain_verified": export.chain_verified,
+            "since": export.since,
+            "until": export.until,
+            "created_at": export.created_at,
+        }
     )

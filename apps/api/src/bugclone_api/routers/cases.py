@@ -13,7 +13,7 @@ from bugclone_api.ports import TextRedactor
 from bugclone_api.routers._common import CursorQuery, LimitQuery
 from bugclone_api.services import access, analysis, approvals, cases, runs
 from bugclone_api.views import approval_out, artifact_out, case_out, etag, run_out
-from bugclone_domain.enums import CaseState, DataMode, Scope
+from bugclone_domain.enums import ApprovalStatus, ApprovalType, CaseState, DataMode, Scope
 from bugclone_domain.errors import NotFoundError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.api import (
     AnalysisOut,
@@ -304,10 +304,20 @@ async def list_case_runs(
 
 @router.get("/cases/{case_id}/approvals", response_model=Page[ApprovalOut])
 async def list_case_approvals(
-    case_id: str, limit: int = LimitQuery, cursor: str | None = CursorQuery, ctx: Ctx = Depends(get_ctx)
+    case_id: str,
+    status: ApprovalStatus | None = Query(None, description="Effective status (expiry applied)"),
+    approval_type: ApprovalType | None = Query(None),
+    limit: int = LimitQuery,
+    cursor: str | None = CursorQuery,
+    ctx: Ctx = Depends(get_ctx),
 ) -> Page[ApprovalOut]:
+    """Approvals of the case and of its runs, newest first; ``status`` filters on the effective status."""
     case, _ = await access.require_case(ctx.session, ctx.principal, case_id, Scope.CASE_READ)
     run_ids = select(Run.id).where(Run.case_id == case.id)
     stmt = select(Approval).where((Approval.case_id == case.id) | (Approval.run_id.in_(run_ids)))
+    if status is not None:
+        stmt = stmt.where(approvals.effective_status_clause(status))
+    if approval_type is not None:
+        stmt = stmt.where(Approval.approval_type == approval_type)
     rows, next_cursor = await paginate(ctx.session, stmt, Approval.id, limit=limit, cursor=cursor)
     return Page[ApprovalOut](items=[approval_out(a, ctx.settings.web_url) for a in rows], next_cursor=next_cursor)

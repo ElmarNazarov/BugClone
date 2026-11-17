@@ -11,10 +11,9 @@ from bugclone_api.auth import Ctx, get_ctx, membership_roles, require_project_ro
 from bugclone_api.db.models import AuditEvent, AuditExport, Membership, Principal, Project
 from bugclone_api.pagination import paginate
 from bugclone_api.routers._common import CursorQuery, LimitQuery, parse_if_match
-from bugclone_api.services import access, approvals, artifacts, audit, projects
+from bugclone_api.services import access, approvals, artifacts, audit, projects, retention
 from bugclone_api.services.access import ProjectAccess
 from bugclone_api.views import (
-    AuditExportOut,
     approval_out,
     audit_export_out,
     audit_out,
@@ -23,18 +22,21 @@ from bugclone_api.views import (
     project_out,
 )
 from bugclone_domain.enums import ArtifactRole, DataClassification, PrincipalKind, ProjectStatus, Role, Scope
-from bugclone_domain.errors import ForbiddenError, NotFoundError
+from bugclone_domain.errors import ConflictError, ForbiddenError, NotFoundError
 from bugclone_domain.ids import new_id
 from bugclone_domain.models.api import (
     ApprovalOut,
     AuditEventOut,
     AuditExportCreate,
+    AuditExportOut,
     MemberOut,
     MemberSet,
     Page,
     ProjectCreate,
     ProjectOut,
     ProjectPatch,
+    RetentionRunCreate,
+    RetentionRunOut,
 )
 
 router = APIRouter(tags=["projects"])
@@ -223,7 +225,7 @@ async def export_audit(
         lines.append(json.dumps(record, sort_keys=True, separators=(",", ":")))
         count += 1
     header = {
-        "export": "bugclone.audit-export.v1",
+        "export": audit.AUDIT_EXPORT_FORMAT,
         "project_id": project.id,
         "chain_verified": verification.ok,
         "head_hash": verification.head_hash,
@@ -263,3 +265,21 @@ async def export_audit(
     )
     await ctx.commit()
     return audit_export_out(export)
+
+
+# ------------------------------------------------------------------------------------------ retention
+@router.post("/projects/{project_id}/retention-runs", response_model=RetentionRunOut)
+async def run_retention(
+    body: RetentionRunCreate,
+    project_access: ProjectAccess = Depends(require_project_role(Role.OWNER, scope=Scope.PROJECT_ADMIN)),
+    ctx: Ctx = Depends(get_ctx),
+) -> RetentionRunOut:
+    """Apply the project's retention policy now (``dry_run`` reports without deleting); audited."""
+    project = project_access.project
+    if project.status != ProjectStatus.ACTIVE:
+        raise ConflictError("project is being deleted; retention is part of the deletion job")
+    result = await retention.run_retention(
+        ctx.session, project_id=project.id, ports=ctx.state.ports, actor=ctx.principal.id, dry_run=body.dry_run
+    )
+    await ctx.commit()
+    return result

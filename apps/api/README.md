@@ -28,7 +28,10 @@ Implementation guide sections 4, 5, 6 and 7 describe this package. Master spec s
 | `src/bugclone_api/bootstrap.py` | Idempotent local bootstrap |
 | `src/bugclone_api/ports.py` | Lazily built adapters over `bugclone_artifacts`, `bugclone_media` and `bugclone_privacy` |
 | `src/bugclone_api/worker_handlers.py` | Outbox handlers this package owns (entry point `bugclone.worker_handlers` → `api`) |
-| `../../migrations/` | Alembic environment and migrations `0001`, `0002`. Shipped in the wheel as `bugclone_api/_migrations` |
+| `src/bugclone_api/backup.py` | `create_backup` / `restore_backup` (FT-22, NFR-19), used by the `backup` / `restore` commands |
+| `src/bugclone_api/services/governance.py` | Data governance (FP-32/FT-23): masked views, download approvals, secret findings |
+| `src/bugclone_api/services/retention.py` | Retention job (`run_retention`, `prune_global`) |
+| `../../migrations/` | Alembic environment and migrations `0001`, `0002`, `0003`. Shipped in the wheel as `bugclone_api/_migrations` |
 
 `bugclone_api.db` and `bugclone_api.services` can be imported without FastAPI or Starlette, and a test enforces this. Workers can use them directly.
 
@@ -38,7 +41,29 @@ Implementation guide sections 4, 5, 6 and 7 describe this package. Master spec s
 python -m bugclone_api bootstrap --home ~/.bugclone   # idempotent: dirs, migrations, signing.key, token
 python -m bugclone_api serve --host 127.0.0.1 --port 7460 [--home DIR]
 uvicorn bugclone_api.main:app --host 127.0.0.1 --port 7460
+python -m bugclone_api retention [--home DIR] [--project ID] [--dry-run]   # cron-able retention job
+python -m bugclone_api verify-audit-export FILE                            # offline audit export check
+python -m bugclone_api backup --home DIR --out FILE [--exclude-restricted]
+python -m bugclone_api restore --from FILE --home NEW_DIR [--database-url URL]
 ```
+
+- `retention` applies each active project's retention policy (or one project's), prunes expired idempotency
+  records and old outbox/webhook/run-event rows, and prints JSON. It exits 2 when the home or project is not
+  found or the database is not migrated.
+- `verify-audit-export` checks a `bugclone.audit-export.v1` JSONL export without a database: the hash chain,
+  sequence continuity and the head hash. Exit 0 = valid, 1 = invalid (`first_broken_seq`, `reason`), 2 = unreadable.
+- `backup` writes one tar archive (`bugclone.backup.v1`) and never overwrites one:
+  - the metadata DB: the SQLite online backup API, or `pg_dump --format=custom` (from `PATH`, otherwise from the
+    pinned `BUGCLONE_PG_TOOLS_IMAGE` through Docker)
+  - the filesystem CAS
+  - `signing.key` and `keys/`
+  - `MANIFEST.json` with the sha256 and size of every member
+  - The plaintext owner token is never included. `--exclude-restricted` leaves out the `PROJECT_RESTRICTED` /
+    `SECRET_REF` object trees and the quarantine (NFR-19: the operator decides).
+- `restore` accepts only an empty or missing home and an empty database. It verifies every member hash while
+  extracting, refuses unlisted, unsafe or missing members, checks the schema revision and verifies every audit
+  hash chain. Afterwards run `bootstrap` to issue a new owner token.
+- Measured drill: `docs/evidence/api-governance-backup-restore-drill.md`.
 
 What `bootstrap` does:
 - creates `{home}/{cas,sandboxes,snapshots,demo-repos,logs,tmp}`
@@ -73,6 +98,7 @@ Re-running it keeps a token that is still valid. A missing, expired, revoked or 
 | `UPLOAD_SANITIZE_MAX_MIB` | `16` | Largest text/JSON/HAR upload that gets a sanitized copy |
 | `ADAPTER_TRUST_POLICY` | unset | Plugin trust policy file; default `{home}/adapters/trust-policy.{yaml,json}` when present |
 | `APPROVAL_TTL_SECONDS` | `3600` | Lifetime of approval requests created by the API (publishing, adapters, ...) |
+| `PG_TOOLS_IMAGE` | `postgres:16.16-alpine` | Pinned image for `pg_dump`/`pg_restore` when they are not on `PATH` (backup/restore only) |
 
 ## Services (public Python API)
 
@@ -85,6 +111,7 @@ All services take an `AsyncSession` and never commit. `Database.transaction()` g
 - `activities`:
   - `begin`, `complete`, `fail`, `get_receipt`, `heartbeat`.
   - Receipts are stored exactly once per logical key, so a worker that resumes after a crash gets the stored receipt back (T-19).
+  - `begin(run_id=...)` scopes an activity to a run (`scope = run:<id>`). `begin(scope="case:<id>")` (or any `<kind>:<id>`) gives run-less work (experiments, fix proposals, discovery) the same receipts table. Run-less scopes have no status gate.
 - `approvals`:
   - `request`, `decide`, `validate_and_consume`.
   - The scope hash binds type, project, case, run, spec hash, action, materials and destinations.
@@ -92,6 +119,17 @@ All services take an `AsyncSession` and never commit. `Database.transaction()` g
 - `artifacts`: `ingest_upload` (validate → quarantine → scan → publish, deduplicated per project and classification), `store_internal`, `get_for_principal`, `complete_validation`, `mark_deleted`.
 - `audit.record` appends to a hash chain per project (plus `global`). `audit.verify_chain` detects edits, deletions, insertions and head tampering. Triggers on SQLite and PostgreSQL, plus ORM listeners, reject UPDATE and DELETE.
 - `outbox`: `add` (deduplicated), `claim` (SKIP LOCKED on PostgreSQL, conditional UPDATE on SQLite), `mark_done`, `mark_failed` (backoff, then dead letter).
+  - `renew_claim(session, id, claim_token, lease_seconds=60)` extends the lease as a heartbeat for long handlers.
+  - `dead_letter(session, id, claim_token, error)` moves a message to `DEAD` at once on a permanent failure.
+  - Both return `False` when the claim was lost; the worker must then stop.
+- `governance`:
+  - `masked_view` (FP-32 masked evidence per role)
+  - `needs_download_approval`, `download_approval`, `consume_download_approval`
+  - `secret_kinds`, `policy_of`
+- `retention`: `run_retention(session, project_id=, ports=, actor=, dry_run=, now=, batch=500)`, `prune_global`, `active_project_ids`.
+- `deletion`: `process_case_deletion` / `process_project_deletion` return a `DeletionResult`, whose `manifest()` is the domain `DeletionManifest`.
+- `audit.verify_export(data)` → `ExportVerification` (offline check of a JSONL export).
+- `runs.request_resume` queues `run.resume`, once per pause.
 - `integrations`: `upsert`, `test_connection`, `request_publication`, `perform_publication` (worker side), `DbDeliveryStore`, `DbApprovalLedger`, `DbPublishReceiptStore`.
 - `experiments` (worker side): `mark_running`, `record_attempt` (idempotent per attempt number), `finish` (stored attempts are authoritative for counts).
 - `fix_proposals` (worker side): `record_result(session, ports=, proposal_id=, result=FixProposalResult, created_by=)` stores the diff and the proposed files as `PROJECT_RESTRICTED` `patch` artifacts.
@@ -133,7 +171,15 @@ All guide §7 rows except `discovery/*` and `invariants` (owned by the discovery
 - `/projects/{id}/approvals?status=&approval_type=` (paged; `status` is the *effective* status, so expired PENDING/APPROVED rows read as `EXPIRED`)
 - `/projects/{id}/runs?status=&kind=` (paged)
 - `/projects/{id}/cases`, `/cases/{id}` (+ artifacts, analyze, analysis, observations, hypotheses, plans, runs, approvals, DELETE → `DELETE_CASE` approval)
-- `/runs/{id}` (+ events, cancel, retry, datasets, oracle-results, report, capsules), `/approvals/{id}` (+ decide)
+- `/runs/{id}` (+ events, cancel, retry, resume, datasets, oracle-results, report, capsules), `/approvals/{id}` (+ decide)
+  - `POST /runs/{id}/resume` (`run:write`, optional body `RunResume{reason}`) → 202 `RunOut`.
+  - It queues `run.resume` for a `WAITING_INPUT` run; any other status returns 409.
+  - Repeating it for the same pause returns the same queued message.
+- `/cases/{id}/approvals?status=&approval_type=` (paged, effective status like the project list)
+- `GET /artifacts/{id}/masked-view` → `MaskedArtifactViewOut`: JSON/text evidence as the caller's role may see it.
+  - Audited as `artifact.masked_view`.
+  - 403 for `SECRET_REF`, 409 when the artifact is unreadable, 413 above 8 MiB, 415 for binary content.
+- `POST /projects/{id}/retention-runs` (`RetentionRunCreate{dry_run}`) → `RetentionRunOut`: owner only; 409 unless the project is `ACTIVE`
 - `/capsules/{id}` (+ manifest, replays, verify-fix)
 - Integrations:
   - `GET /projects/{id}/integrations`, `GET|PUT|DELETE /projects/{id}/integrations/{provider}` (PUT/DELETE owner only), `POST …/{provider}/test` (owner)
@@ -158,6 +204,7 @@ The API writes these events; the orchestrator dispatches them (`bugclone.worker_
 | `experiment.cancel` | `POST /experiments/{id}/cancel` | `experiment_id`, `project_id` | orchestrator: stop attempts, `finish(..., status=CANCELLED)` |
 | `fix_proposal.generate` | `POST /cases/{id}/fix-proposals` | `fix_proposal_id`, `project_id`, `case_id`, `run_id`, `max_context_files` | orchestrator / LLM worker: `fix_proposals.record_result` |
 | `integration.publish` | an APPROVED `PUBLISH_ISSUE` / `CREATE_PULL_REQUEST` decision | `publication_id`, `project_id`, `approval_id` | **this package** (`worker_handlers`): `integrations.perform_publication` |
+| `run.resume` | `POST /runs/{id}/resume` (run in `WAITING_INPUT`) | `run_id`, `case_id`, `requested_by`, `pause_seq`, `reason` (sanitized, ≤500) | orchestrator: continue the paused run (**new in wave 3; not handled yet**) |
 | `integration.webhook.received` | an accepted, verified webhook | `project_id`, `provider`, `receipt_id`, `event` (normalized, sanitized) | **this package** (`worker_handlers`): audit only; webhooks never start runs |
 
 `worker_handlers.create_handlers(ctx)` needs `ctx.database` (`bugclone_api.db.Database` of the control-plane DB); `ctx.settings.web_url` and `ctx.integration_transport` are optional. Typed failures raise `BugCloneError`; a provider rate limit raises `PublishRetryLaterError` (not a `BugCloneError`) so the worker retries.
@@ -204,24 +251,73 @@ The API writes these events; the orchestrator dispatches them (`bugclone.worker_
 - **Experiments** are idempotent on `(project, idempotency_key)` (request hash over case + spec). Kind-specific rules: `cross_browser` needs ≥2 browsers, only `fault_injection` takes a `fault_profile` (≤16 KiB), seeds are unique and ≤ attempts. At most 5 active experiments per case (409). Cancelling a QUEUED experiment is immediate (`CANCELLED`), a running one becomes `CANCELLING` and the worker finishes it. While running, `result` shows the attempts so far with `strict_verdict = PENDING`.
 - **Visual comparison** never resizes (different dimensions → `INCONCLUSIVE`), masks are normalized boxes, default pair = latest `reference_screenshot` vs latest `screenshot` linked to the case. It needs `artifact:read`, and `artifact:restricted-read` for restricted screenshots (raw uploads are restricted, so in practice owners) because the diff contains pixels of the actual image. A differing pair stores the diff PNG (role `other`, so it is never picked as an input later; classification = strictest input, at least `PROJECT_SANITIZED`) and links it to the case; it is content-addressed, so repeating the GET does not duplicate it.
 - **Fix proposals** need a `COMPLETED` run of the same case. They are never applied: the only write path is `POST /fix-proposals/{id}/pull-request`, which builds a draft `PullRequestProposal` from the stored files and asks for a `CREATE_PULL_REQUEST` approval (publishing as above). A finished proposal is not overwritten by a late generator result.
+- **Data governance (FP-32/FT-23)** follows `ProjectPolicy.data_governance`. Without it, the 0.9 behaviour stays: no masking, no download approvals.
+  - **Secret scanning:** `secret_upload_action` decides what happens to uploads whose scan finds `SECRET_FINDING_KINDS`.
+    - `restrict` (default): stored `blocked_external` with a note.
+    - `reject`: 422 `secret_detected` with `details.finding_kinds`. The quarantined bytes are deleted, and the attempt is audited as `denied` after a rollback.
+    - Deferred worker validation applies the same rule.
+  - **Internal evidence:** evidence stored by workers through `store_internal` is scanned too. Findings escalate it to `PROJECT_RESTRICTED`. Capsules are exempt: their privacy gate decides.
+  - **Masked views:**
+    - Fixture tables match by table name, generic JSON under table `*`. Free text is one `$text` value at the default level and is always shown redacted.
+    - Masks are `[MASKED:<level>]`, `<type>` or a dropped field. They never contain hashes of the value.
+    - A principal without `artifact:restricted-read` sees a restricted artifact capped at `public`.
+  - **Download approvals** (`requires_download_approval` classifications) are `DOWNLOAD_ARTIFACT` approvals.
+    - They are per principal, single-use and bound to the artifact sha256.
+    - The first `download-link` request answers 403 `APPROVAL_REQUIRED` with `details.approval_id`. The download consumes the approval.
+    - Capsule archives keep their own `EXPORT_CAPSULE` approval.
+  - **Revoking a token** stops access immediately: API and SSE requests answer 401, open SSE streams end at their periodic authorization re-check, and outstanding signed links return 403 (they are re-checked on use).
+  - **Deletion** removes derived data:
+    - datasets, candidates, reports, oracle runs, plans, activities/receipts, run events, fix proposals, experiments, observations, hypotheses, analyses, discovery data, integrations and tokens
+    - exclusive artifacts and their sanitized siblings, and capsules
+    - It scrubs run specs and audits a `DeletionManifest`. No search index exists (stated in the manifest notes), and audit events are kept.
+    - Project deletion cancels discovery campaigns through `services.discovery.control_campaign` and stays pending until they are terminal.
+  - **Retention:**
+    - Artifacts are due by `created_at` under the *current* policy (`retention_at` is informational).
+    - Artifacts still referenced by a case, or used by a non-terminal run (spec artifacts, source snapshots and their sanitized siblings), are kept and counted.
+    - One run deletes at most 500 artifacts; `remaining_due` reports the rest.
+    - Audit events are never pruned. DONE/DEAD outbox rows, webhook receipts and run events of terminal runs older than `metadata_days` are.
+  - **Audit export verification** works offline on the exported bytes: sequence continuity, every `event_hash`, `prev_hash` linkage and the head hash.
+- **Backups** contain restricted artifacts and private keys: treat them like the home itself. They are written `0600` (POSIX) and never contain the owner token.
+  - The S3 backend's objects stay in the bucket; back them up with bucket versioning or replication.
+  - SQLite migrations run with foreign-key enforcement off (SQLite's procedure for table rebuilds). After the migration `PRAGMA foreign_key_check` must be empty, and enforcement is restored before the connection is pooled.
+- **`run.resume`** is only queued: one message per pause (`dedup_key = run.resume:{run_id}:{pause_seq}`). The API does not change the run status; the orchestrator moves the run out of `WAITING_INPUT` (to `INGESTING`, `PLANNING` or `PROVISIONING`, as `bugclone_domain.state` allows).
 - **Adapter validation** never imports plugin code: trust is evaluated on distribution metadata of the `bugclone.adapters` entry point with the same name. Builtin → `supported`; digest-pinned → `supported`; allow-listed but unpinned → `INSTALL_ADAPTER` approval for `?project_id=` (202, `approval_id`), and after approval `experimental` (allowed, never `trusted`); everything else `blocked`. Approvals are recorded per project in `adapter_installations` (`kind = plugin`, `name` = distribution, `manifest.approved_projects`); workers should pass only the run's project approvals to `AdapterRegistry(install_approvals=…)`. A client-supplied `manifest.trusted` is ignored. An invalid trust policy file is a 503 with remediation, never silently ignored.
 
 ## Contract gaps
 
-These local models or assumptions stand in for shared contracts that do not exist yet.
+Resolved in wave 3: `FixProposalOut` (queue states and artifact fields), `ArtifactScan.gate`, `PublicationOut`, `WebhookAck`, `PullRequestCreate`, `AdapterValidationOut`, `MeOut`, `AuditExportOut`, `InternalArtifactStore` (`ports.ArtifactStorePort` is an alias) and `UploadValidation` (`ports.ValidationOutcome` is an alias) now come from `bugclone_domain`, and the wire format is unchanged.
 
-- `FixProposalOut.status` has no `PENDING` (queued) or `FAILED` (generator failed) value. The API returns `fix_proposals.FixProposalRecordOut` (same fields plus `files_artifact_id`, `max_context_files`, `created_at`, `finished_at`, statuses `PENDING|PROPOSED|NEEDS_INPUT|REJECTED|FAILED`). Until the domain DTO gains these statuses, clients that decode `FixProposalOut` strictly (the Python SDK) fail on `PENDING`.
-- `ArtifactScan` (lenient) drops unknown fields, so the privacy gate verdict travels as the first note (`privacy gate PASSED|NEEDS_REVIEW|BLOCKED`) instead of a `gate` field.
-- No shared DTOs for: the generic publish request (`routers.integrations.IntegrationPublishRequest`), publications (`PublicationOut`), the webhook acknowledgement (`WebhookAckOut`: `accepted`, `status`, `receipt_id`, `delivery_id`), the pull-request request (`fix_proposals.PullRequestCreate`) and the extended adapter validation result (`adapters.AdapterValidationOut` = `AdapterOut` + `distribution`, `trust_verdict`, `trust_reason`, `approval_id`, `problems`, `reports`).
+Still open:
+- The generic publish request (`routers.integrations.IntegrationPublishRequest`) has no domain DTO.
 - `ExperimentResult.strict_verdict` is a free string; `PENDING` is used for partial results of a running experiment.
-
-- `views.MeOut` extends `PrincipalOut` with `system_roles`, `project_roles`, `token_scopes`, `token_project_ids`, `is_bootstrap_admin` and `auth_method`. The guide says "PrincipalOut + roles" but `bugclone_domain` has no DTO for it.
-- `views.AuditExportOut` (`id`, `project_id`, `status`, `artifact_id`, `event_count`, `head_hash`, `chain_verified`, `since`, `until`, `created_at`) has no domain DTO.
-- `ports.ValidationOutcome` mirrors `bugclone_media.ValidationReport`; `ports.rejection_class(code)` maps its `code` to 422/415/413.
-- `ports.ScanOutcome` summarizes the `bugclone_privacy.leak_gate` `PrivacyReport` (`gate`, finding kinds, notes).
-- `ports.ArtifactStorePort` = `bugclone_domain.protocols.ArtifactStore` plus `put_bytes`, `read_bytes`, `local_path` and `delete` (the `FilesystemCAS` surface described in guide §6). The domain protocol does not yet declare them.
-- `ports.load_default_ports` uses `bugclone_artifacts.make_store`, `bugclone_media.validate_upload_isolated` / `parse_har` / `tool_availability`, `bugclone_privacy.leak_gate` / `scan_text` / `scan_json`.
+- `ports.ScanOutcome` summarizes the `bugclone_privacy.leak_gate` `PrivacyReport` (`gate`, finding kinds, notes) and is local.
+- `ports.rejection_class(code)` maps `UploadValidation.code` to 422/415/413.
+- `ports.load_default_ports` uses:
+  - `bugclone_artifacts.make_store`
+  - `bugclone_media.validate_upload_isolated` / `parse_har` / `tool_availability`
+  - `bugclone_privacy.leak_gate` / `scan_text` / `scan_json`
 - The orchestrator's `WorkerContext` is not a shared type yet; `worker_handlers` only relies on `ctx.database`, `ctx.settings.web_url` and `ctx.integration_transport` (duck-typed).
+
+## Cross-package requests
+
+Handled here in wave 3:
+- `GET /cases/{id}/approvals?status=`
+- `outbox.renew_claim` / `outbox.dead_letter`
+- run-less activities (`Activity.scope`, migration `0003`, with an autogenerate no-diff test)
+- `POST /runs/{id}/resume`
+- Windows long-path safety in `build_git_snapshot` and in the filesystem CAS `.refs` markers (`StoragePathTooLongError`, 503 instead of 500)
+
+Open for other packages:
+- **orchestrator:**
+  - handle `run.resume`
+  - use `activities.begin(scope=...)` for run-less work
+  - call `outbox.renew_claim` from long handlers and `outbox.dead_letter` for permanent failures
+  - optionally wire `Ports.scan_bytes` (`ports.privacy_bytes_scanner`) in its own `Ports`, so worker-stored evidence is scanned
+- **discovery:** fill `CoverageSnapshot` `unvisited` / `unsupported` / `notes` (migration `0003` columns). Deletion calls `services.discovery.control_campaign(session, campaign, "cancel")`.
+- **TS SDK / web:** regenerate the types from the 0.10 `/schemas/api` files (`pnpm --filter @bugclone/sdk generate:types`, `pnpm --filter @bugclone/web gen:types`).
+- **MCP:** expose the case approvals `status` filter and `GET /artifacts/{id}/masked-view`.
+- **benchmarks:** read `AnalysisOut.status`.
+- **media-worker:** set `UploadValidation.reason_code`.
 
 ## Known limitations
 
@@ -231,11 +327,14 @@ These local models or assumptions stand in for shared contracts that do not exis
   - unscanned artifacts are flagged `blocked_external`
   - `/capabilities` reports each missing component as `blocked` with remediation text
 - Text redaction falls back to a built-in regex redactor (reported as `experimental`) when `bugclone_privacy` is absent.
-- The API only queues work. `run.*`, `case.analyze`, `capsule.build`, `artifact.validate`, `*.delete`, `experiment.*` and `fix_proposal.generate` are executed by the orchestrator and workers (other packages); until they register handlers, experiments and fix proposals stay `QUEUED` / `PENDING`.
+- The API only queues work. `run.*`, `case.analyze`, `capsule.build`, `artifact.validate`, `*.delete`, `experiment.*`, `fix_proposal.generate` and `run.resume` are executed by the orchestrator and workers (other packages); until they register handlers, experiments and fix proposals stay `QUEUED` / `PENDING`.
 - Webhook bodies are limited by `MAX_JSON_BODY_BYTES` (1 MiB default), below the dispatcher's 5 MiB cap; large GitHub push payloads are answered 413.
-- On Windows the filesystem CAS can exceed `MAX_PATH` under very long `BUGCLONE_HOME` paths (`WinError 206`); keep the home short (the real-port tests use a short temp dir).
+- On Windows the filesystem CAS and git snapshots use extended-length paths near `MAX_PATH`. A path the host still refuses is a typed 503 (`StoragePathTooLongError`, with remediation). Third-party tools that run on those paths (git) may still need LongPathsEnabled.
 - An `IntegrationUnavailableError` (timeout / 5xx) during publishing leaves the approval consumed (the content may have been posted) and marks the publication `FAILED`; a human re-requests it. Only provider rate limits are retried automatically.
-- The Python SDK decodes `POST /cases/{id}/fix-proposals` as the domain `FixProposalOut`, which rejects `PENDING` (see contract gaps).
+- Backups are on demand (`backup` from cron or a scheduler); there is no built-in schedule. The RPO equals the backup interval.
+- The drill restored onto the same host into a fresh home. A restore onto a separate host has not been run.
+- `--exclude-restricted` backups restore artifacts without bytes (by design); downloads of them fail with not-found.
+- Data-governance masking covers JSON (fixtures and generic JSON) and text. Binary evidence (images, PDFs, archives) gets 415 from the masked view, and only the classification and download approval protect it.
 - SSE fan-out polls the database (default 0.5 s), with no LISTEN/NOTIFY.
 
 ## Host notes

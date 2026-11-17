@@ -1,0 +1,121 @@
+{
+  "$defs": {
+    "FieldLevel": {
+      "description": "Classification of one dataset column / evidence field (FP-32, FT-23), least to most sensitive.\n\n``secret`` values are never shown in a masked view, whatever the role.",
+      "enum": [
+        "public",
+        "internal",
+        "sensitive",
+        "secret"
+      ],
+      "title": "FieldLevel",
+      "type": "string"
+    },
+    "MaskedFieldOut": {
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/FieldLevel"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        },
+        "values_masked": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Values Masked",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "table",
+        "column",
+        "level"
+      ],
+      "title": "MaskedFieldOut",
+      "type": "object"
+    },
+    "Role": {
+      "enum": [
+        "owner",
+        "developer",
+        "reviewer",
+        "operator",
+        "agent"
+      ],
+      "title": "Role",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/MaskedArtifactViewOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``GET /artifacts/{id}/masked-view``: a JSON dataset/evidence artifact as the caller's role may see it.\n\nField values classified above the role's ``max_visible_level`` are masked (never hashed); ``secret`` values\nare always masked. Callers without ``artifact:restricted-read`` see only ``public`` fields of restricted\nartifacts.",
+  "properties": {
+    "artifact_id": {
+      "title": "Artifact Id",
+      "type": "string"
+    },
+    "content": {
+      "default": null,
+      "title": "Content"
+    },
+    "mask": {
+      "enum": [
+        "redact",
+        "type_only",
+        "drop"
+      ],
+      "title": "Mask",
+      "type": "string"
+    },
+    "masked_fields": {
+      "items": {
+        "$ref": "#/$defs/MaskedFieldOut"
+      },
+      "title": "Masked Fields",
+      "type": "array"
+    },
+    "max_visible_level": {
+      "$ref": "#/$defs/FieldLevel"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "role": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Role"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "truncated": {
+      "default": false,
+      "title": "Truncated",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "project_id",
+    "max_visible_level",
+    "mask"
+  ],
+  "title": "MaskedArtifactViewOut",
+  "type": "object"
+}

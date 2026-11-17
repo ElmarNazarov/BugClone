@@ -10,8 +10,9 @@ from bugclone_artifacts.errors import (
     DownloadTokenInvalidError,
     InvalidIdentifierError,
     PayloadTooLargeError,
+    StoragePathTooLongError,
 )
-from bugclone_artifacts.filesystem import FilesystemCAS
+from bugclone_artifacts.filesystem import FilesystemCAS, is_path_too_long_error, long_path, translate_path_errors
 from bugclone_artifacts.ids import blob_key, quarantine_key
 from bugclone_artifacts.s3 import S3CAS
 from bugclone_artifacts.settings import ArtifactStoreSettings, coerce_settings, make_store, signing_key
@@ -39,13 +40,17 @@ __all__ = [
     "FilesystemCAS",
     "InvalidIdentifierError",
     "PayloadTooLargeError",
+    "StoragePathTooLongError",
     "blob_key",
     "check_read_access",
     "coerce_settings",
+    "is_path_too_long_error",
     "load_or_create_signing_key",
+    "long_path",
     "make_store",
     "quarantine_key",
     "sign_download",
     "signing_key",
+    "translate_path_errors",
     "verify_download",
 ]

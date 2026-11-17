@@ -14,6 +14,7 @@ from bugclone_api.ports import Ports, iter_file
 from bugclone_api.services._common import sanitize_text
 from bugclone_api.services.artifacts import find_duplicate, require_store, retention_for
 from bugclone_api.snapshots import build_git_snapshot, git_available, normalize_subdir
+from bugclone_artifacts import long_path
 from bugclone_domain.enums import ArtifactRole, ArtifactStatus, DataClassification, SourceKind
 from bugclone_domain.errors import BackendUnavailableError, NotFoundError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.ids import new_id
@@ -195,4 +196,4 @@ async def create(
 def _rmtree(path: Path) -> None:
     import shutil
 
-    shutil.rmtree(path, ignore_errors=True)
+    shutil.rmtree(long_path(path.absolute(), force=True), ignore_errors=True)

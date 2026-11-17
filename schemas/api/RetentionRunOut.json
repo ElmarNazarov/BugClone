@@ -1,0 +1,86 @@
+{
+  "$id": "https://bugclone.dev/schemas/RetentionRunOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of one execution of the retention policy for a project (§9.3, FP-32).",
+  "properties": {
+    "artifacts_deleted": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Artifacts Deleted",
+      "type": "integer"
+    },
+    "artifacts_kept_in_use": {
+      "default": 0,
+      "description": "Due artifacts still used by live runs",
+      "minimum": 0,
+      "title": "Artifacts Kept In Use",
+      "type": "integer"
+    },
+    "audit_event_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Audit Event Id"
+    },
+    "bytes_removed": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Bytes Removed",
+      "type": "integer"
+    },
+    "cutoffs": {
+      "additionalProperties": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "title": "Cutoffs",
+      "type": "object"
+    },
+    "dry_run": {
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "finished_at": {
+      "format": "date-time",
+      "title": "Finished At",
+      "type": "string"
+    },
+    "metadata_rows_pruned": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Metadata Rows Pruned",
+      "type": "object"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "remaining_due": {
+      "default": 0,
+      "description": "Due artifacts left for the next run (batch limit)",
+      "minimum": 0,
+      "title": "Remaining Due",
+      "type": "integer"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "dry_run",
+    "started_at",
+    "finished_at"
+  ],
+  "title": "RetentionRunOut",
+  "type": "object"
+}

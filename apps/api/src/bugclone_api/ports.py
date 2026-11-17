@@ -1,7 +1,8 @@
 """Narrow interfaces to the sibling packages the API delegates to (guide §6).
 
-* ``bugclone_artifacts`` (filesystem CAS / S3, quarantine -> publish)  -> :class:`ArtifactStorePort`
+* ``bugclone_artifacts`` (filesystem CAS / S3, quarantine -> publish)  -> ``protocols.InternalArtifactStore``
 * ``bugclone_media``     (upload validation, decoder limits)          -> :data:`UploadValidator`
+  (answers ``models.media.UploadValidation``)
 * ``bugclone_privacy``   (leak gate, secret/PII redaction)            -> :data:`ContentScanner`,
   :data:`ContentSanitizer`, :data:`TextRedactor`
 
@@ -22,14 +23,15 @@ import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from bugclone_domain.enums import ArtifactRole, DataClassification, SupportLevel
+from bugclone_domain.enums import ArtifactRole, SupportLevel
+from bugclone_domain.models.media import UploadValidation
 from bugclone_domain.models.platform import CapabilityReport
 from bugclone_domain.models.policy import UploadLimits
-from bugclone_domain.protocols import ArtifactRef, ArtifactStore
+from bugclone_domain.protocols import InternalArtifactStore
 
 MIB = 1024 * 1024
 DEFAULT_SCAN_MAX_BYTES = 32 * MIB
@@ -37,19 +39,8 @@ DEFAULT_SANITIZE_MAX_BYTES = 16 * MIB
 MAX_SCAN_NOTES = 12
 
 
-@runtime_checkable
-class ArtifactStorePort(ArtifactStore, Protocol):
-    """``bugclone_domain.protocols.ArtifactStore`` plus the guide §6 helpers the API needs."""
-
-    async def put_bytes(
-        self, project_id: str, data: bytes, media_type: str, classification: DataClassification
-    ) -> ArtifactRef: ...
-
-    async def read_bytes(self, ref: ArtifactRef) -> bytes: ...
-
-    def local_path(self, ref: ArtifactRef) -> Path | None: ...
-
-    async def delete(self, ref: ArtifactRef) -> bool: ...
+#: Former local protocol; the shared ``bugclone_domain.protocols.InternalArtifactStore`` replaces it.
+ArtifactStorePort = InternalArtifactStore
 
 
 # ----------------------------------------------------------------------------------- validation
@@ -95,27 +86,44 @@ def rejection_class(code: str | None) -> RejectionClass:
     return "invalid"
 
 
-class ValidationOutcome(BaseModel):
-    """Local mirror of ``bugclone_media.ValidationReport`` (contract gap: not in bugclone_domain).
+#: Former local mirror of ``bugclone_media.ValidationReport``; the shared ``UploadValidation`` replaces it.
+#: ``code`` is the coarse HTTP class (``invalid`` / ``unsupported_media`` / ``too_large``) and ``reason_code``
+#: the validator's fine-grained machine code (for example ``compression_ratio_exceeded``).
+ValidationOutcome = UploadValidation
 
-    ``code`` is the validator's stable machine code (for example ``compression_ratio_exceeded``) or one
-    of the coarse classes ``invalid`` / ``unsupported_media`` / ``too_large``; see :func:`rejection_class`.
-    """
 
-    ok: bool
-    media_type: str
-    reason: str | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-    truncated: bool = False
-    code: str = "invalid"
-
-    @property
-    def rejection(self) -> RejectionClass:
-        return rejection_class(self.code)
+def upload_validation(
+    *,
+    ok: bool,
+    media_type: str,
+    reason: str | None = None,
+    metadata: dict[str, Any] | None = None,
+    truncated: bool = False,
+    code: str | None = None,
+) -> UploadValidation:
+    """``UploadValidation`` from a validator answer whose ``code`` may be fine-grained (see :func:`rejection_class`)."""
+    return UploadValidation(
+        ok=ok,
+        media_type=media_type,
+        reason=reason,
+        metadata=dict(metadata or {}),
+        truncated=truncated,
+        code=None if ok else rejection_class(code),
+        reason_code=code[:64] if code else None,
+    )
 
 
 # ----------------------------------------------------------------------------------- privacy
 GateDecision = Literal["PASSED", "NEEDS_REVIEW", "BLOCKED"]
+
+
+def _gate_decision(gate: str) -> GateDecision:
+    """Narrow a privacy gate string; anything unknown is treated as ``BLOCKED``."""
+    if gate == "PASSED":
+        return "PASSED"
+    if gate == "NEEDS_REVIEW":
+        return "NEEDS_REVIEW"
+    return "BLOCKED"
 
 
 class ScanOutcome(BaseModel):
@@ -141,8 +149,9 @@ class SanitizedContent(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
-UploadValidator = Callable[[Path, str | None, ArtifactRole, UploadLimits], Awaitable[ValidationOutcome]]
+UploadValidator = Callable[[Path, str | None, ArtifactRole, UploadLimits], Awaitable[UploadValidation]]
 ContentScanner = Callable[[Path, str], Awaitable[ScanOutcome]]
+BytesScanner = Callable[[bytes, str], Awaitable[ScanOutcome]]
 ContentSanitizer = Callable[[Path, str, ArtifactRole], Awaitable[SanitizedContent | None]]
 TextRedactor = Callable[[str], tuple[str, int]]
 ToolReporter = Callable[[], list[CapabilityReport]]
@@ -178,9 +187,11 @@ def builtin_redact_text(text: str) -> tuple[str, int]:
 # ----------------------------------------------------------------------------------- port bundle
 @dataclass
 class Ports:
-    store: ArtifactStorePort | None = None
+    store: InternalArtifactStore | None = None
     validate_upload: UploadValidator | None = None
     scan_content: ContentScanner | None = None
+    #: Secret/privacy scan of in-memory internal outputs (evidence, reports); ``None`` leaves them unscanned.
+    scan_bytes: BytesScanner | None = None
     redact_text: TextRedactor = builtin_redact_text
     sanitize_content: ContentSanitizer | None = None
     media_tools: ToolReporter | None = None
@@ -259,16 +270,16 @@ def _import(name: str) -> Any | None:
 
 
 # ----------------------------------------------------------------------------------- media
-def _to_outcome(report: Any) -> ValidationOutcome:
+def _to_outcome(report: Any) -> UploadValidation:
     data = report.model_dump() if hasattr(report, "model_dump") else dict(report)
-    ok = bool(data.get("ok"))
-    return ValidationOutcome(
-        ok=ok,
+    raw_code = data.get("code")
+    return upload_validation(
+        ok=bool(data.get("ok")),
         media_type=str(data.get("media_type") or "application/octet-stream"),
         reason=data.get("reason"),
         metadata=dict(data.get("metadata") or {}),
         truncated=bool(data.get("truncated")),
-        code=str(data.get("code") or ("ok" if ok else "invalid")),
+        code=str(raw_code) if raw_code else None,
     )
 
 
@@ -278,7 +289,7 @@ def media_validator(module: Any, *, isolated: bool = True, timeout_s: float = 12
 
     async def validate(
         path: Path, declared_media_type: str | None, role: ArtifactRole, limits: UploadLimits
-    ) -> ValidationOutcome:
+    ) -> UploadValidation:
         if isolated:
             report = await asyncio.to_thread(
                 module.validate_upload_isolated,
@@ -314,28 +325,49 @@ def privacy_scanner(module: Any, *, max_bytes: int = DEFAULT_SCAN_MAX_BYTES) -> 
     images, PDFs and video are ``NEEDS_REVIEW`` (pixels cannot be machine-scanned)."""
 
     def _scan(path: Path, media_type: str) -> ScanOutcome:
-        size = path.stat().st_size
-        if size > max_bytes:
-            return ScanOutcome(
-                scanned=False,
-                blocked=True,
-                gate="BLOCKED",
-                notes=[f"content larger than {max_bytes // MIB} MiB was not scanned; external use denied"],
-            )
-        report = module.leak_gate({"upload": path.read_bytes()}, scope="upload")
-        gate = str(getattr(report.gate, "value", report.gate))
-        counts: dict[str, int] = dict(report.counts_by_kind)
-        return ScanOutcome(
-            scanned=True,
-            findings_count=len(report.findings),
-            finding_kinds=sorted(counts),
-            blocked=gate != "PASSED",
-            notes=_clean_notes(list(report.notes)),
-            gate=gate if gate in ("PASSED", "NEEDS_REVIEW", "BLOCKED") else "BLOCKED",  # type: ignore[arg-type]
-        )
+        if path.stat().st_size > max_bytes:
+            return _too_large(max_bytes)
+        return _leak_gate(module, path.read_bytes(), "upload")
 
     async def scan(path: Path, media_type: str) -> ScanOutcome:
         return await asyncio.to_thread(_scan, path, media_type)
+
+    return scan
+
+
+def _too_large(max_bytes: int) -> ScanOutcome:
+    return ScanOutcome(
+        scanned=False,
+        blocked=True,
+        gate="BLOCKED",
+        notes=[f"content larger than {max_bytes // MIB} MiB was not scanned; external use denied"],
+    )
+
+
+def _leak_gate(module: Any, data: bytes, scope: str) -> ScanOutcome:
+    report = module.leak_gate({scope: data}, scope=scope)
+    gate = str(getattr(report.gate, "value", report.gate))
+    counts: dict[str, int] = dict(report.counts_by_kind)
+    return ScanOutcome(
+        scanned=True,
+        findings_count=len(report.findings),
+        finding_kinds=sorted(counts),
+        blocked=gate != "PASSED",
+        notes=_clean_notes(list(report.notes)),
+        gate=_gate_decision(gate),
+    )
+
+
+def privacy_bytes_scanner(module: Any, *, max_bytes: int = DEFAULT_SCAN_MAX_BYTES) -> BytesScanner:
+    """``bugclone_privacy.leak_gate`` over an internal output held in memory (evidence secret scan, FP-32)."""
+
+    def _scan(data: bytes) -> ScanOutcome:
+        if len(data) > max_bytes:
+            return _too_large(max_bytes)
+        return _leak_gate(module, data, "evidence")
+
+    async def scan(data: bytes, media_type: str) -> ScanOutcome:
+        return await asyncio.to_thread(_scan, data)
 
     return scan
 
@@ -455,6 +487,7 @@ def load_default_ports(settings: Any) -> Ports:
         scan_max = int(getattr(settings, "upload_scan_max_mib", DEFAULT_SCAN_MAX_BYTES // MIB)) * MIB
         sanitize_max = int(getattr(settings, "upload_sanitize_max_mib", DEFAULT_SANITIZE_MAX_BYTES // MIB)) * MIB
         ports.scan_content = privacy_scanner(privacy, max_bytes=scan_max)
+        ports.scan_bytes = privacy_bytes_scanner(privacy, max_bytes=scan_max)
         ports.redact_text = privacy_redactor(privacy)
         ports.sanitize_content = content_sanitizer(privacy, media, max_bytes=sanitize_max)
         ports.details["privacy-scanner"] = (

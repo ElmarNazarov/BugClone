@@ -160,6 +160,60 @@ async def mark_failed(
     return new_status
 
 
+async def renew_claim(session: AsyncSession, message_id: str, claim_token: str, lease_seconds: float = 60.0) -> bool:
+    """Extend the lease of a message this worker still holds (long handlers call it as a heartbeat).
+
+    Returns ``False`` when the claim was lost: the lease already expired and another worker re-claimed the
+    message, or it was completed. The worker must then stop and must not mark the message done.
+    """
+    if lease_seconds <= 0:
+        raise ValueError("lease_seconds must be positive")
+    now = utcnow()
+    result = await session.execute(
+        update(OutboxMessage)
+        .where(
+            OutboxMessage.id == message_id,
+            OutboxMessage.status == CLAIMED,
+            OutboxMessage.claim_token == claim_token,
+        )
+        .values(lease_until=now + timedelta(seconds=lease_seconds))
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount == 1:  # type: ignore[attr-defined]
+        return True
+    if await session.get(OutboxMessage, message_id) is None:
+        raise NotFoundError("outbox message not found")
+    return False
+
+
+async def dead_letter(session: AsyncSession, message_id: str, claim_token: str, error: str) -> bool:
+    """Move a claimed message to ``DEAD`` right away (a permanent failure: retrying cannot help).
+
+    Returns ``False`` when the claim was lost. The error is stored sanitized and bounded.
+    """
+    result = await session.execute(
+        update(OutboxMessage)
+        .where(
+            OutboxMessage.id == message_id,
+            OutboxMessage.status == CLAIMED,
+            OutboxMessage.claim_token == claim_token,
+        )
+        .values(
+            status=DEAD,
+            last_error=sanitize_text(error, max_len=1000),
+            lease_until=None,
+            claim_token=None,
+            processed_at=utcnow(),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount == 1:  # type: ignore[attr-defined]
+        return True
+    if await session.get(OutboxMessage, message_id) is None:
+        raise NotFoundError("outbox message not found")
+    return False
+
+
 async def pending_count(session: AsyncSession) -> int:
     return int(
         (

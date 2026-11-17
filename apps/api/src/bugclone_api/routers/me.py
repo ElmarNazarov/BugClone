@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends
 
 from bugclone_api.auth import Ctx, get_ctx, membership_roles
 from bugclone_api.db.models import Principal
-from bugclone_api.views import MeOut
 from bugclone_domain.errors import NotFoundError
+from bugclone_domain.models.api import MeOut
 
 router = APIRouter(tags=["identity"])
 

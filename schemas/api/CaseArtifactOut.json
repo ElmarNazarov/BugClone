@@ -146,6 +146,18 @@
           "title": "Findings Count",
           "type": "integer"
         },
+        "gate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExportGate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Privacy leak-gate decision of the scan; null when the content was not scanned"
+        },
         "notes": {
           "items": {
             "type": "string"
@@ -182,6 +194,16 @@
         "SECRET_REF"
       ],
       "title": "DataClassification",
+      "type": "string"
+    },
+    "ExportGate": {
+      "enum": [
+        "PASSED",
+        "BLOCKED",
+        "NEEDS_REVIEW",
+        "NOT_RUN"
+      ],
+      "title": "ExportGate",
       "type": "string"
     }
   },
