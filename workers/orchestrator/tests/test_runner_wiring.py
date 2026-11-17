@@ -1,0 +1,143 @@
+"""Runner wiring of the worker: synthetic tokens after every reset, screenshots as stored artifacts."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from bugclone_api.settings import Settings
+from bugclone_domain.enums import OracleOutcome, SandboxState
+from bugclone_domain.errors import BackendUnavailableError
+from bugclone_domain.ids import new_id
+from bugclone_domain.models.app import RuntimeRef
+from bugclone_domain.models.oracle import ExecutionReceipt, InfraStatus, OracleSpec
+from bugclone_orchestrator.config import OrchestratorConfig
+from bugclone_orchestrator.context import build_context
+from bugclone_orchestrator.replay import StandaloneContext
+from bugclone_orchestrator.workflow.target import auth_declaration, compile_oracle, make_evaluator
+
+REPO = Path(__file__).resolve().parents[3]
+WAREHOUSE = REPO / "examples" / "warehouse-crm"
+DEMO = REPO / "examples" / "demo-order-system"
+RUNTIME = "rt-wiring"
+
+
+class RecordingRunner:
+    """Records the order of sandbox calls; token issuance can be made to fail."""
+
+    def __init__(self, *, fail_tokens: bool = False) -> None:
+        self.calls: list[str] = []
+        self.fail_tokens = fail_tokens
+
+    async def reset_database(self, runtime_id: str, *, schema_sql: str, service: str) -> None:
+        self.calls.append("reset")
+
+    async def load_fixture_sql(self, runtime_id: str, sql: str, *, service: str, **_: Any) -> dict[str, Any]:
+        self.calls.append("load")
+        return {"loaded": True, "row_counts": {"public.sales_orders": 1}}
+
+    async def issue_actor_tokens(self, runtime_id: str, auth: Any) -> list[str]:
+        self.calls.append("tokens")
+        if self.fail_tokens:
+            raise BackendUnavailableError("token issue command timed out")
+        return sorted(auth.accounts)
+
+    async def execute_plan(self, runtime_id: str, plan: Any, *, run_id: str, **_: Any) -> ExecutionReceipt:
+        self.calls.append("execute")
+        return ExecutionReceipt(
+            receipt_id=new_id(),
+            run_id=run_id,
+            runtime_id=runtime_id,
+            started_at=datetime.now(UTC),
+            finished_at=datetime.now(UTC),
+            infra=InfraStatus(target_healthy=True, runner_ok=True),
+        )
+
+
+def _evaluator(runner: RecordingRunner, home: Path, *, auth: Any) -> Any:
+    ctx = StandaloneContext(home, OrchestratorConfig(infra_retries=0))
+    spec = OracleSpec.model_validate(yaml.safe_load((WAREHOUSE / "oracle.yaml").read_text(encoding="utf-8")))
+    ref = RuntimeRef(
+        runtime_id=RUNTIME,
+        run_id="run-wiring",
+        status=SandboxState.READY,
+        network_name="bctest-wiring",
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    return make_evaluator(
+        ctx,
+        run_id="run-wiring",
+        runner=runner,
+        ref=ref,
+        oracle=compile_oracle(spec),
+        schema_sql="CREATE TABLE t (id int);",
+        dataset_schema=None,
+        db_service="db",
+        checkpoint=None,
+        record=False,
+        auth=auth,
+    )
+
+
+@pytest.mark.req("FR-28", "TH-13")
+def test_auth_declaration_only_for_token_issuing_manifests() -> None:
+    declared = auth_declaration(WAREHOUSE)
+    assert declared is not None and declared.issues_tokens
+    assert declared.service == "api"
+    assert {"operator-01", "buyer-01"} <= set(declared.accounts)
+    assert auth_declaration(DEMO) is None
+
+
+@pytest.mark.req("FR-28", "FR-25", "TH-13")
+async def test_tokens_are_issued_after_every_reset_and_load(short_tmp: Path) -> None:
+    runner = RecordingRunner()
+    evaluator = _evaluator(runner, short_tmp, auth=auth_declaration(WAREHOUSE))
+    for index in (1, 2):
+        rec = await evaluator.evaluate(
+            key=f"k{index}", fixture=None, fixture_sql="INSERT INTO t VALUES (1);", candidate_hash="c", reference=None
+        )
+        assert rec.loaded and rec.result is not None
+    assert runner.calls == ["reset", "load", "tokens", "execute"] * 2
+
+
+@pytest.mark.req("FR-28", "T-11")
+async def test_token_failure_is_an_infrastructure_outcome_never_a_verdict(short_tmp: Path) -> None:
+    runner = RecordingRunner(fail_tokens=True)
+    evaluator = _evaluator(runner, short_tmp, auth=auth_declaration(WAREHOUSE))
+    rec = await evaluator.evaluate(
+        key="k", fixture=None, fixture_sql="INSERT INTO t VALUES (1);", candidate_hash="c", reference=None
+    )
+    assert rec.classification == "infra"
+    assert rec.result is None and rec.load_error == "auth:BACKEND_UNAVAILABLE"
+    assert "execute" not in runner.calls
+
+
+@pytest.mark.req("FR-28")
+async def test_apps_without_token_issuance_skip_the_step(short_tmp: Path) -> None:
+    runner = RecordingRunner()
+    evaluator = _evaluator(runner, short_tmp, auth=None)
+    rec = await evaluator.evaluate(
+        key="k", fixture=None, fixture_sql="INSERT INTO t VALUES (1);", candidate_hash="c", reference=None
+    )
+    assert rec.result is not None and rec.result.outcome != OracleOutcome.MATCHED_FAILURE
+    assert runner.calls == ["reset", "load", "execute"]
+
+
+@pytest.mark.req("FR-12", "FR-28")
+async def test_worker_runner_stores_screenshots_as_project_artifacts(short_tmp: Path) -> None:
+    settings = Settings(home=short_tmp / "home")
+    ctx = build_context(settings, executor_id="worker-wiring")
+    try:
+        runner = ctx.runner()
+        assert runner.artifact_sink is not None
+        ref = await runner.artifact_sink("proj-wiring", "shot.png", b"\x89PNG\r\n\x1a\nsynthetic", "image/png")
+        assert ref.startswith("artifact:")
+        artifact_id = ref.removeprefix("artifact:")
+        assert artifact_id
+        assert ctx.runner() is runner, "the runner is memoized per worker"
+    finally:
+        await ctx.database.dispose()

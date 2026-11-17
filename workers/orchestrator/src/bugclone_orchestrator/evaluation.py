@@ -75,6 +75,7 @@ class EvaluationTarget:
     dataset_schema: DatasetSchema | None
     db_service: str | None
     limits: ExecutionLimits
+    auth: Any | None = None  # bugclone_runner.auth.AuthDeclaration that issues synthetic bearer tokens
 
 
 class Evaluator:
@@ -100,7 +101,10 @@ class Evaluator:
         self, fixture: Fixture | None, fixture_sql: str | None = None
     ) -> tuple[bool, str | None, dict[str, int]]:
         """Fresh schema, then the fixture (IR rendered by the datastore adapter, or capsule SQL).
-        Returns ``(loaded, error_class, row_counts)``."""
+        Returns ``(loaded, error_class, row_counts)``.
+
+        Applications that declare synthetic bearer accounts get fresh tokens after every reset and
+        load (a reset drops the application's token table): see :meth:`issue_tokens`."""
         t = self.target
         if t.db_service is None:
             return True, None, {}
@@ -122,6 +126,23 @@ class Evaluator:
             return False, str(load.get("error_class") or load.get("sqlstate") or "load_failed"), {}
         return True, None, {str(k): int(v) for k, v in (load.get("row_counts") or {}).items()}
 
+    async def issue_tokens(self) -> str | None:
+        """Mint the synthetic accounts' tokens in the sandbox (trusted issue command of the app
+        manifest). Returns an error class when issuance failed (an infrastructure outcome), else
+        ``None``. Tokens stay in the runner's memory; they are never logged or stored."""
+        auth = self.target.auth
+        if auth is None or not getattr(auth, "issues_tokens", False):
+            return None
+        try:
+            await self.runner.issue_actor_tokens(self.target.runtime_id, auth)
+        except BugCloneError as exc:
+            log.warning(
+                "synthetic token issuance failed",
+                extra={"run_id": self.run_id, "error": exc.code.value if exc.code else type(exc).__name__},
+            )
+            return f"auth:{exc.code.value if exc.code else type(exc).__name__}"
+        return None
+
     async def _execute(
         self,
         *,
@@ -135,6 +156,12 @@ class Evaluator:
         loaded, error, counts = await self.prepare_database(fixture, fixture_sql)
         if not loaded:
             return EvaluationRecord(candidate_hash=candidate_hash, loaded=False, load_error=error)
+        auth_error = await self.issue_tokens()
+        if auth_error is not None:
+            # no receipt: classified as an infrastructure outcome and retried, never a verdict
+            return EvaluationRecord(
+                candidate_hash=candidate_hash, loaded=True, load_error=auth_error, row_counts=counts
+            )
         receipt = await self.runner.execute_plan(
             self.target.runtime_id,
             self.target.executable,
