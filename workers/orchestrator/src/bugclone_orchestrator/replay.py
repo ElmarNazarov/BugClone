@@ -28,8 +28,8 @@ from typing import Any
 
 import yaml
 
+from bugclone_capsule import PortabilityDocument, extract_capsule, read_portability, verify_capsule
 from bugclone_capsule import ensure_valid as ensure_capsule_valid
-from bugclone_capsule import extract_capsule, verify_capsule
 from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import ApprovalType, ExitCode, FixVerdict, RunProfile, SandboxState, Verdict
 from bugclone_domain.errors import (
@@ -51,6 +51,7 @@ from bugclone_orchestrator.context import decode_value, encode_value
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.metrics import WorkerMetrics
 from bugclone_orchestrator.models import FixVerificationResult, ReplayResult
+from bugclone_orchestrator.portability import check_prerequisites, summarize_missing
 from bugclone_orchestrator.snapshots import cached_snapshot, extract_regular_files, resolve_app_dir, safe_member_parts
 from bugclone_orchestrator.workflow.target import (
     BuildNeedsEgress,
@@ -85,6 +86,7 @@ class CapsuleBundle:
     oracle: OracleSpec
     reference: ReferenceSignature | None
     source_lock: dict[str, Any] = field(default_factory=dict)
+    portability: PortabilityDocument | None = None
 
     @property
     def source_archive(self) -> Path | None:
@@ -198,6 +200,7 @@ def open_capsule(
         oracle=oracle,
         reference=reference,
         source_lock=lock if isinstance(lock, dict) else {},
+        portability=read_portability(dest),
     )
 
 
@@ -362,6 +365,7 @@ async def run_bundle(
     key_prefix: str,
     with_negative: bool,
     schema_sql: str | None = None,
+    event_plans: dict[str, Any] | None = None,
 ) -> tuple[list[OracleResult], OracleResult | None]:
     """Provision ``app`` from ``app_dir`` and run the capsule's failing bundle ``repetitions`` times
     (fresh reset + load each time), then the negative control when requested."""
@@ -389,6 +393,7 @@ async def run_bundle(
             checkpoint=rt.checkpoint,
             record=rt.record,
             auth=auth,
+            event_plans=event_plans,
         )
         fixture_hash = bundle.manifest.fixture_hash or content_hash(bundle.fixture_sql)
         results: list[OracleResult] = []
@@ -633,8 +638,35 @@ async def replay_capsule(
             reps = max(repetitions or bundle.oracle.repetitions, 3)
             ctx = StandaloneContext(home_dir)
             granted = {ApprovalType.ENABLE_DEPENDENCY_EGRESS} if allow_dependency_egress else set()
-            rt = standalone_runtime(ctx, runner or _default_runner(home_dir), f"replay-{new_id()}", granted)
+            the_runner = runner or _default_runner(home_dir)
+            rt = standalone_runtime(ctx, the_runner, f"replay-{new_id()}", granted)
             app = replay_app(bundle.app_spec, profile)
+            prerequisites = None
+            if bundle.portability is not None:
+                prerequisites = await check_prerequisites(
+                    bundle.portability,
+                    root=bundle.root,
+                    app=bundle.app_spec,
+                    app_dir=app_dir,
+                    manifest_snapshot=bundle.manifest.source.snapshot_sha256,
+                    source_verified=verified,
+                    runner=the_runner,
+                    profile=app.runtime.profile,
+                )
+                base.update(prerequisites=prerequisites.checks, limitations=prerequisites.limitations)
+                missing = prerequisites.missing
+                if missing:
+                    remediation = "; ".join(dict.fromkeys(c.remediation for c in missing if c.remediation))
+                    return ReplayResult(
+                        status="FAILED",
+                        blocked=True,
+                        error_code="PREREQUISITES_MISSING",
+                        message=f"{len(missing)} capsule prerequisite(s) are missing on this host",
+                        reasons=[summarize_missing(missing)],
+                        remediation=remediation or None,
+                        duration_ms=int((time.monotonic() - started) * 1000),
+                        **base,
+                    )
             results, negative = await _with_timeout(
                 run_bundle(
                     rt,
@@ -646,6 +678,7 @@ async def replay_capsule(
                     repetitions=reps,
                     key_prefix="replay",
                     with_negative=True,
+                    event_plans=prerequisites.event_plans if prerequisites is not None else None,
                 ),
                 timeout_seconds,
             )

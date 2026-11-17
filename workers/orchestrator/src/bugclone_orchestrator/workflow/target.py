@@ -148,6 +148,7 @@ def make_evaluator(
     checkpoint: Callable[[], Awaitable[None]] | None,
     record: bool = True,
     auth: Any | None = None,
+    event_plans: dict[str, Any] | None = None,
 ) -> Evaluator:
     target = EvaluationTarget(
         runtime_id=ref.runtime_id,
@@ -158,5 +159,6 @@ def make_evaluator(
         db_service=db_service,
         limits=ExecutionLimits(timeout_ms=ctx.config.execution_timeout_ms),
         auth=auth,
+        event_plans=event_plans or None,
     )
     return Evaluator(ctx=ctx, run_id=run_id, runner=runner, target=target, checkpoint=checkpoint, record=record)
