@@ -189,7 +189,7 @@ class ExperimentExecutor:
         base = ExperimentResult(
             experiment_id=experiment_id,
             case_id=case_id,
-            kind=kind,  # type: ignore[arg-type]
+            kind=kind,
             profile_fingerprint="",
             strict_verdict=Verdict.NOT_EVALUATED.value,
             parameters={k: spec[k] for k in ("attempts", "seeds", "browsers", "fault_profile") if spec.get(k)},
@@ -229,7 +229,7 @@ class ExperimentExecutor:
             base = ExperimentResult(
                 experiment_id=experiment.id,
                 case_id=experiment.case_id,
-                kind=str(experiment.kind),  # type: ignore[arg-type]
+                kind=str(experiment.kind),
                 profile_fingerprint="",
                 strict_verdict=Verdict.NOT_EVALUATED.value,
             )
