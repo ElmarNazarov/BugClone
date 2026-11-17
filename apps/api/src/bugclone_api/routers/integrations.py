@@ -4,7 +4,6 @@ tests, GitHub issue import, approval-gated publishing and signed inbound webhook
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -31,8 +30,10 @@ from bugclone_domain.models.api import (
     IntegrationOut,
     IntegrationTestOut,
     Page,
+    PublicationOut,
+    WebhookAck,
 )
-from bugclone_domain.models.common import LenientModel, StrictModel
+from bugclone_domain.models.common import StrictModel
 from bugclone_integrations import (
     ChatMessageTarget,
     CheckRunTarget,
@@ -61,26 +62,6 @@ class IntegrationPublishRequest(StrictModel):
     target: PublishableTarget
     capsule_id: str | None = None
     idempotency_key: str = Field(min_length=1, max_length=200)
-
-
-class PublicationOut(LenientModel):
-    """An outbound publication and its state (contract gap: no shared DTO)."""
-
-    id: str
-    project_id: str
-    provider: str
-    kind: str
-    destination: str
-    status: str
-    approval_id: str | None = None
-    spec_hash: str
-    case_id: str | None = None
-    run_id: str | None = None
-    subject_ref: str | None = None
-    receipt: dict[str, Any] | None = None
-    error: str | None = None
-    created_at: datetime
-    published_at: datetime | None = None
 
 
 def publication_out(row: IntegrationPublication) -> PublicationOut:
@@ -311,17 +292,10 @@ async def get_publication(publication_id: str, ctx: Ctx = Depends(get_ctx)) -> P
 
 
 # ------------------------------------------------------------------------------------------ webhooks
-class WebhookAckOut(LenientModel):
-    accepted: bool
-    status: str
-    receipt_id: str | None = None
-    delivery_id: str | None = None
-
-
 @router.post(
     "/integrations/{provider}/webhooks",
-    response_model=WebhookAckOut,
-    responses={202: {"model": WebhookAckOut}},
+    response_model=WebhookAck,
+    responses={202: {"model": WebhookAck}},
 )
 async def receive_webhook(
     provider: str,
@@ -370,9 +344,10 @@ async def receive_webhook(
                 last_error = exc
                 continue
             await _record_webhook(session, row.project_id, provider, outcome, store.receipt_id)
-            ack = WebhookAckOut(
-                accepted=outcome.status == "accepted",
+            ack = WebhookAck(
                 status=outcome.status,
+                accepted=outcome.status == "accepted",
+                provider=provider,
                 receipt_id=store.receipt_id,
                 delivery_id=outcome.delivery_id,
             )

@@ -1,0 +1,69 @@
+{
+  "$id": "https://bugclone.dev/schemas/DeletionManifest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a structured case/project deletion removed, per store (§9.3, T-25). Recorded in the audit chain.",
+  "properties": {
+    "bytes_removed": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Bytes Removed",
+      "type": "integer"
+    },
+    "done": {
+      "title": "Done",
+      "type": "boolean"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "pending_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pending Reason"
+    },
+    "revoked_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Revoked Tokens",
+      "type": "integer"
+    },
+    "scope": {
+      "enum": [
+        "case",
+        "project"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "stores": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "description": "Rows/objects removed per store",
+      "title": "Stores",
+      "type": "object"
+    },
+    "subject_id": {
+      "title": "Subject Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "scope",
+    "subject_id",
+    "done"
+  ],
+  "title": "DeletionManifest",
+  "type": "object"
+}

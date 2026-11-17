@@ -208,6 +208,10 @@ class CoverageSnapshot(Base):
     universe_version: Mapped[str] = mapped_column(sa.String(32), nullable=False)
     path_artifact_ref: Mapped[str | None] = mapped_column(sa.String(200), nullable=True)
     exclusions: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    # CoverageReport lists of the snapshot (migration 0003); NULL on rows written before them.
+    unvisited: Mapped[list[str] | None] = mapped_column(JSONType, nullable=True)
+    unsupported: Mapped[list[str] | None] = mapped_column(JSONType, nullable=True)
+    notes: Mapped[list[str] | None] = mapped_column(JSONType, nullable=True)
     created_at: Mapped[datetime] = created_at_col()
 
 

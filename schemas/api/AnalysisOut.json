@@ -2313,6 +2313,25 @@
       "default": null,
       "title": "Plan Approval Id"
     },
+    "status": {
+      "anyOf": [
+        {
+          "enum": [
+            "PENDING",
+            "RUNNING",
+            "DONE",
+            "FAILED"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "State of the latest analysis request; null when none was requested",
+      "title": "Status"
+    },
     "verdict_hint": {
       "default": "NEEDS_INPUT",
       "title": "Verdict Hint",

@@ -181,6 +181,20 @@
   "$id": "https://bugclone.dev/schemas/ExperimentOut",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "attempts": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Requested number of attempts",
+      "title": "Attempts"
+    },
     "case_id": {
       "title": "Case Id",
       "type": "string"
@@ -190,9 +204,47 @@
       "title": "Created At",
       "type": "string"
     },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finished At"
+    },
     "id": {
       "title": "Id",
       "type": "string"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Experiment kind as requested (ExperimentCreate.kind)",
+      "title": "Kind"
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Project Id"
     },
     "result": {
       "anyOf": [

@@ -49,6 +49,148 @@
       "title": "Budgets",
       "type": "object"
     },
+    "DataClassification": {
+      "enum": [
+        "PUBLIC_FIXTURE",
+        "PROJECT_SANITIZED",
+        "PROJECT_RESTRICTED",
+        "SECRET_REF"
+      ],
+      "title": "DataClassification",
+      "type": "string"
+    },
+    "DataGovernancePolicy": {
+      "additionalProperties": false,
+      "description": "Per-project data policy (FP-32, FT-23).\n\n* ``field_classifications`` classify dataset columns; unclassified columns get ``default_field_level``.\n* ``masked_views`` configure what each role sees of classified values (``DEFAULT_MASKED_VIEWS`` otherwise).\n* ``download_approval_classifications``: downloading an artifact of one of these classifications needs a\n  single-use ``DOWNLOAD_ARTIFACT`` approval bound to the artifact, its content hash and the requester.\n* ``secret_upload_action``: what happens to an upload whose privacy scan finds credentials\n  (``SECRET_FINDING_KINDS``): ``restrict`` keeps it ``PROJECT_RESTRICTED`` and blocked from external use,\n  ``reject`` refuses it (422) and removes the quarantined bytes.",
+      "properties": {
+        "default_field_level": {
+          "$ref": "#/$defs/FieldLevel",
+          "default": "internal"
+        },
+        "download_approval_classifications": {
+          "items": {
+            "$ref": "#/$defs/DataClassification"
+          },
+          "title": "Download Approval Classifications",
+          "type": "array"
+        },
+        "field_classifications": {
+          "items": {
+            "$ref": "#/$defs/FieldClassification"
+          },
+          "maxItems": 5000,
+          "title": "Field Classifications",
+          "type": "array"
+        },
+        "masked_views": {
+          "items": {
+            "$ref": "#/$defs/MaskedView"
+          },
+          "maxItems": 5,
+          "title": "Masked Views",
+          "type": "array"
+        },
+        "secret_upload_action": {
+          "default": "restrict",
+          "enum": [
+            "restrict",
+            "reject"
+          ],
+          "title": "Secret Upload Action",
+          "type": "string"
+        }
+      },
+      "title": "DataGovernancePolicy",
+      "type": "object"
+    },
+    "FieldClassification": {
+      "additionalProperties": false,
+      "description": "Classification of one dataset column (``store``/``table``/``column``; ``*`` matches any store or table).",
+      "properties": {
+        "column": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/FieldLevel"
+        },
+        "note": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Note",
+          "type": "string"
+        },
+        "store": {
+          "default": "*",
+          "description": "Datastore/service name or *",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Store",
+          "type": "string"
+        },
+        "table": {
+          "description": "Table name as written in fixtures, or *",
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Table",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "column",
+        "level"
+      ],
+      "title": "FieldClassification",
+      "type": "object"
+    },
+    "FieldLevel": {
+      "description": "Classification of one dataset column / evidence field (FP-32, FT-23), least to most sensitive.\n\n``secret`` values are never shown in a masked view, whatever the role.",
+      "enum": [
+        "public",
+        "internal",
+        "sensitive",
+        "secret"
+      ],
+      "title": "FieldLevel",
+      "type": "string"
+    },
+    "MaskedView": {
+      "additionalProperties": false,
+      "description": "What one project role sees of classified fields in evidence views.\n\nValues classified above ``max_visible_level`` are masked with ``mask``: ``redact`` replaces the value by\n``[MASKED:<level>]``, ``type_only`` by ``<type>``, ``drop`` removes the field. A mask never contains a hash\nor any other derivative of the value (§9.3). ``secret`` values are masked for every role.",
+      "properties": {
+        "mask": {
+          "default": "redact",
+          "enum": [
+            "redact",
+            "type_only",
+            "drop"
+          ],
+          "title": "Mask",
+          "type": "string"
+        },
+        "max_visible_level": {
+          "default": "internal",
+          "enum": [
+            "public",
+            "internal",
+            "sensitive"
+          ],
+          "title": "Max Visible Level",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "title": "MaskedView",
+      "type": "object"
+    },
     "ProjectPolicy": {
       "additionalProperties": false,
       "properties": {
@@ -87,6 +229,18 @@
           },
           "title": "Capture Origin Allowlist",
           "type": "array"
+        },
+        "data_governance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DataGovernancePolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-project data policy: field classification, masked views, download approval, secret uploads (FP-32, FT-23; added in 0.10). Absent = no field masking and no download approval."
         },
         "default_profile": {
           "$ref": "#/$defs/RunProfile",

@@ -9,6 +9,12 @@ message asks a worker to finish the job.
 Textual uploads (text, JSON, HAR) additionally get a redacted ``PROJECT_SANITIZED`` copy (linked through
 ``sanitized_artifact_id``) when the sanitizer port is available; that copy is re-scanned before it is
 recorded, so its own ``scan`` states whether anything detectable is left.
+
+Secret scanning (FP-32): credential findings (``SECRET_FINDING_KINDS``) of an upload either keep it
+``PROJECT_RESTRICTED`` and blocked from external use (``secret_upload_action: restrict``, the default) or reject
+it with 422 ``secret_detected`` and remove the quarantined bytes (``reject``). Internal outputs are scanned
+in memory when the ``scan_bytes`` port is wired; credentials found in a ``PUBLIC_FIXTURE`` or
+``PROJECT_SANITIZED`` output escalate it to ``PROJECT_RESTRICTED`` (capsule archives keep their own leak gate).
 """
 
 from __future__ import annotations
@@ -25,16 +31,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import Artifact, Project
 from bugclone_api.errors import PayloadTooLargeError, UnsupportedMediaError
-from bugclone_api.ports import (
-    ArtifactStorePort,
-    Ports,
-    SanitizedContent,
-    ScanOutcome,
-    ValidationOutcome,
-    iter_file,
-)
+from bugclone_api.ports import Ports, SanitizedContent, ScanOutcome, iter_file
 from bugclone_api.principal import AuthPrincipal
-from bugclone_api.services import access, outbox
+from bugclone_api.services import access, governance, outbox
 from bugclone_api.services._common import sanitize_text, utcnow
 from bugclone_domain.enums import ArtifactRole, ArtifactStatus, DataClassification
 from bugclone_domain.errors import (
@@ -44,9 +43,12 @@ from bugclone_domain.errors import (
     NotFoundError,
     ValidationFailedError,
 )
+from bugclone_domain.models.media import UploadValidation
 from bugclone_domain.models.policy import ProjectPolicy, UploadLimits
-from bugclone_domain.protocols import ArtifactRef, ScanReceipt
+from bugclone_domain.protocols import ArtifactRef, InternalArtifactStore, ScanReceipt
 
+#: Classifications of internal outputs that are escalated to PROJECT_RESTRICTED when credentials are found.
+_ESCALATED = frozenset({DataClassification.PUBLIC_FIXTURE, DataClassification.PROJECT_SANITIZED})
 LIVE_STATUSES = frozenset({ArtifactStatus.QUARANTINED, ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED})
 READABLE_STATUSES = frozenset({ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED})
 
@@ -66,7 +68,7 @@ class IngestResult:
     pending_validation: bool
 
 
-def require_store(ports: Ports) -> ArtifactStorePort:
+def require_store(ports: Ports) -> InternalArtifactStore:
     if ports.store is None:
         raise BackendUnavailableError(
             "artifact store is not available",
@@ -115,24 +117,43 @@ def _scan_dict(scan: ScanOutcome, *, truncated: bool) -> dict[str, Any]:
         "scanned": scan.scanned,
     }
     if scan.gate is not None:
-        # ArtifactScan has no gate field (contract gap): keep it in the row and surface it as the first note.
+        # Served as ArtifactScan.gate; the leading note is kept for readers that predate the field.
         out["gate"] = scan.gate
         out["notes"] = [f"privacy gate {scan.gate}", *out["notes"]]
     return out
 
 
-def _raise_rejection(outcome: ValidationOutcome) -> None:
+SECRET_DETECTED = "secret_detected"
+
+
+class SecretDetectedError(ValidationFailedError):
+    """422: the data policy rejects uploads that contain credentials (details carry finding kinds only)."""
+
+    def __init__(self, kinds: list[str]) -> None:
+        super().__init__(
+            "upload rejected: credentials detected; the project data policy rejects such uploads",
+            details={"code": SECRET_DETECTED, "finding_kinds": kinds, "status": ArtifactStatus.REJECTED.value},
+        )
+        self.finding_kinds = kinds
+
+
+def _secret_note(kinds: list[str]) -> str:
+    return f"credentials detected ({', '.join(kinds)}); kept PROJECT_RESTRICTED and blocked from external use"
+
+
+def _raise_rejection(outcome: UploadValidation) -> None:
     """413 for size/pixel/page/zip-bomb limits, 415 for type problems, 422 for everything else."""
     reason = sanitize_text(outcome.reason or "upload rejected by validator", max_len=300)
+    rejection = outcome.code or "invalid"
     details = {
         "reason": reason,
-        "code": sanitize_text(outcome.code, max_len=64),
+        "code": sanitize_text(outcome.reason_code or rejection, max_len=64),
         "media_type": outcome.media_type,
         "status": ArtifactStatus.REJECTED.value,
     }
-    if outcome.rejection == "too_large":
+    if rejection == "too_large":
         raise PayloadTooLargeError(f"upload rejected: {reason}", details=details)
-    if outcome.rejection == "unsupported_media":
+    if rejection == "unsupported_media":
         raise UnsupportedMediaError(f"upload rejected: {reason}", details=details)
     raise ValidationFailedError(f"upload rejected: {reason}", details=details)
 
@@ -176,7 +197,7 @@ async def ingest_upload(
     if existing is not None and existing.status in LIVE_STATUSES:
         return IngestResult(existing, created=False, pending_validation=existing.status == ArtifactStatus.QUARANTINED)
 
-    outcome: ValidationOutcome | None = None
+    outcome: UploadValidation | None = None
     if ports.validate_upload is not None:
         outcome = await ports.validate_upload(upload.path, declared_media_type, role, limits)
         if not outcome.ok:
@@ -196,6 +217,11 @@ async def ingest_upload(
                 scan = ScanOutcome(
                     scanned=False, blocked=True, notes=["privacy scanner unavailable; external use denied"]
                 )
+            secrets = governance.secret_kinds(scan.finding_kinds)
+            if secrets:
+                if governance.policy_of(project).secret_upload_action == "reject":
+                    raise SecretDetectedError(secrets)
+                scan = scan.model_copy(update={"blocked": True, "notes": [_secret_note(secrets), *scan.notes][:12]})
             receipt = ScanReceipt(
                 artifact_id=ref.artifact_id,
                 passed=True,
@@ -276,7 +302,7 @@ async def _store_sanitized(
     session: AsyncSession,
     *,
     ports: Ports,
-    store: ArtifactStorePort,
+    store: InternalArtifactStore,
     project: Project,
     source: Artifact,
     sanitized: SanitizedContent,
@@ -336,7 +362,7 @@ async def complete_validation(
     *,
     ports: Ports,
     artifact_id: str,
-    outcome: ValidationOutcome,
+    outcome: UploadValidation,
     scan: ScanOutcome | None,
 ) -> Artifact:
     """Worker-side completion of a QUARANTINED artifact: publish (VALIDATED) or reject (bytes removed)."""
@@ -358,6 +384,21 @@ async def complete_validation(
         await session.flush()
         return artifact
     effective_scan = scan or ScanOutcome(scanned=False, blocked=True, notes=["not scanned"])
+    secrets = governance.secret_kinds(effective_scan.finding_kinds)
+    if secrets:
+        project = await session.get(Project, artifact.project_id)
+        if project is not None and governance.policy_of(project).secret_upload_action == "reject":
+            with contextlib.suppress(Exception):
+                await store.delete(to_ref(artifact))
+            artifact.status = ArtifactStatus.REJECTED
+            artifact.reject_reason = "credentials detected; the project data policy rejects such uploads"
+            artifact.scan = _scan_dict(effective_scan, truncated=outcome.truncated)
+            artifact.validation = {"validated": True, "metadata": outcome.metadata, "rejected": True}
+            await session.flush()
+            return artifact
+        effective_scan = effective_scan.model_copy(
+            update={"blocked": True, "notes": [_secret_note(secrets), *effective_scan.notes][:12]}
+        )
     receipt = ScanReceipt(
         artifact_id=artifact.store_artifact_id,
         passed=True,
@@ -387,11 +428,33 @@ async def store_internal(
     created_by: str,
     original_name: str | None = None,
 ) -> Artifact:
-    """Store a trusted internal output (reports, receipts, capsules, audit exports) as PUBLISHED."""
+    """Store a trusted internal output (reports, receipts, capsules, audit exports) as PUBLISHED.
+
+    With the ``scan_bytes`` port the bytes are secret-scanned first; see the module docstring.
+    """
     store = require_store(ports)
     project = await session.get(Project, project_id)
     if project is None:
         raise NotFoundError("project not found")
+    scan_record: dict[str, Any] = {
+        "findings_count": 0,
+        "finding_kinds": [],
+        "blocked_external": classification != DataClassification.PUBLIC_FIXTURE,
+        "truncated": False,
+        "notes": ["internal output"],
+        "scanned": False,
+    }
+    if ports.scan_bytes is not None:
+        scan = await ports.scan_bytes(data, media_type)
+        secrets = governance.secret_kinds(scan.finding_kinds)
+        notes = ["internal output", *scan.notes]
+        if secrets and role != ArtifactRole.CAPSULE and classification in _ESCALATED:
+            classification = DataClassification.PROJECT_RESTRICTED
+            notes.insert(1, _secret_note(secrets))
+        scan_record = _scan_dict(scan.model_copy(update={"notes": notes[:12]}), truncated=False)
+        scan_record["blocked_external"] = bool(scan_record["blocked_external"]) or (
+            classification != DataClassification.PUBLIC_FIXTURE
+        )
     ref = await store.put_bytes(project_id, data, media_type, classification)
     existing = await find_duplicate(session, project_id, ref.sha256, classification)
     if existing is not None and existing.status in LIVE_STATUSES:
@@ -408,14 +471,7 @@ async def store_internal(
         "role": role,
         "uploader_id": created_by,
         "original_name": original_name,
-        "scan": {
-            "findings_count": 0,
-            "finding_kinds": [],
-            "blocked_external": classification != DataClassification.PUBLIC_FIXTURE,
-            "truncated": False,
-            "notes": ["internal output"],
-            "scanned": False,
-        },
+        "scan": scan_record,
         "validation": {"validated": True, "internal": True},
         "reject_reason": None,
         "retention_at": retention_for(ProjectPolicy.model_validate(project.policy), classification, now),

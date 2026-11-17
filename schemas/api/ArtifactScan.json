@@ -1,4 +1,16 @@
 {
+  "$defs": {
+    "ExportGate": {
+      "enum": [
+        "PASSED",
+        "BLOCKED",
+        "NEEDS_REVIEW",
+        "NOT_RUN"
+      ],
+      "title": "ExportGate",
+      "type": "string"
+    }
+  },
   "$id": "https://bugclone.dev/schemas/ArtifactScan",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
@@ -18,6 +30,18 @@
       "default": 0,
       "title": "Findings Count",
       "type": "integer"
+    },
+    "gate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExportGate"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Privacy leak-gate decision of the scan; null when the content was not scanned"
     },
     "notes": {
       "items": {

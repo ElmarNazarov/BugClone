@@ -11,10 +11,9 @@ from bugclone_api.db.models import FixProposal
 from bugclone_api.pagination import paginate
 from bugclone_api.routers._common import CursorQuery, LimitQuery
 from bugclone_api.services import access, fix_proposals
-from bugclone_api.services.fix_proposals import FixProposalRecordOut, PullRequestCreate
 from bugclone_api.views import approval_out
 from bugclone_domain.enums import Scope
-from bugclone_domain.models.api import ApprovalOut, FixProposalCreate, Page
+from bugclone_domain.models.api import ApprovalOut, FixProposalCreate, FixProposalOut, Page, PullRequestCreate
 
 router = APIRouter(tags=["fix-proposals"])
 
@@ -27,7 +26,7 @@ async def _require(ctx: Ctx, proposal_id: str, scope: Scope, *, for_write: bool 
     return row
 
 
-@router.post("/cases/{case_id}/fix-proposals", response_model=FixProposalRecordOut, status_code=202)
+@router.post("/cases/{case_id}/fix-proposals", response_model=FixProposalOut, status_code=202)
 async def create_fix_proposal(case_id: str, body: FixProposalCreate, ctx: Ctx = Depends(get_ctx)) -> JSONResponse:
     """Developer+ (``run:write``). Queues generation; the result is a diff for review, never applied."""
     case, project_access = await access.require_case(
@@ -51,29 +50,29 @@ async def create_fix_proposal(case_id: str, body: FixProposalCreate, ctx: Ctx = 
     )
 
 
-@router.get("/cases/{case_id}/fix-proposals", response_model=Page[FixProposalRecordOut])
+@router.get("/cases/{case_id}/fix-proposals", response_model=Page[FixProposalOut])
 async def list_fix_proposals(
     case_id: str,
     status: str | None = Query(None, max_length=16),
     limit: int = LimitQuery,
     cursor: str | None = CursorQuery,
     ctx: Ctx = Depends(get_ctx),
-) -> Page[FixProposalRecordOut]:
+) -> Page[FixProposalOut]:
     case, _ = await access.require_case(ctx.session, ctx.principal, case_id, Scope.RUN_READ)
     stmt = select(FixProposal).where(FixProposal.case_id == case.id)
     if status is not None:
         stmt = stmt.where(FixProposal.status == status.upper())
     rows, next_cursor = await paginate(ctx.session, stmt, FixProposal.id, limit=limit, cursor=cursor)
-    return Page[FixProposalRecordOut](items=[fix_proposals.record_out(r) for r in rows], next_cursor=next_cursor)
+    return Page[FixProposalOut](items=[fix_proposals.record_out(r) for r in rows], next_cursor=next_cursor)
 
 
-@router.get("/fix-proposals/{proposal_id}", response_model=FixProposalRecordOut)
-async def get_fix_proposal(proposal_id: str, ctx: Ctx = Depends(get_ctx)) -> FixProposalRecordOut:
+@router.get("/fix-proposals/{proposal_id}", response_model=FixProposalOut)
+async def get_fix_proposal(proposal_id: str, ctx: Ctx = Depends(get_ctx)) -> FixProposalOut:
     return fix_proposals.record_out(await _require(ctx, proposal_id, Scope.RUN_READ))
 
 
-@router.post("/fix-proposals/{proposal_id}/reject", response_model=FixProposalRecordOut)
-async def reject_fix_proposal(proposal_id: str, ctx: Ctx = Depends(get_ctx)) -> FixProposalRecordOut:
+@router.post("/fix-proposals/{proposal_id}/reject", response_model=FixProposalOut)
+async def reject_fix_proposal(proposal_id: str, ctx: Ctx = Depends(get_ctx)) -> FixProposalOut:
     row = await _require(ctx, proposal_id, Scope.RUN_WRITE, for_write=True)
     row = await fix_proposals.reject(ctx.session, row)
     await ctx.audit("fix_proposal.reject", project_id=row.project_id, subject_ref=f"fix_proposal:{row.id}")

@@ -3,6 +3,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "``POST /integrations/{provider}/webhooks`` acknowledgement (FP-22, FT-17).\n\nThe signature is verified before anything else. ``duplicate``: the delivery id was seen before and\nnothing was processed again; ``ignored``: the event type is not handled. Providers that expect a\nspecific body (e.g. a URL-verification challenge) receive it instead; such bodies parse as\n``accepted``. An empty response body also means ``accepted``.",
   "properties": {
+    "accepted": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "True when status is accepted (set by the API)",
+      "title": "Accepted"
+    },
     "delivery_id": {
       "anyOf": [
         {

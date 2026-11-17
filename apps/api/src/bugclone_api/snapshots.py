@@ -5,6 +5,10 @@ from raw objects: ``git ls-tree -r -z -l`` lists the tree and ``git cat-file --b
 Neither command runs hooks, filters, fsmonitor or other repository-configured programs. Secret-bearing
 files (``.env*``, private keys, credential rc files) and submodules are skipped and reported.
 The tarball is deterministic: sorted entries, fixed owner, commit timestamp as mtime.
+
+The output directory may sit below a long ``BUGCLONE_HOME``: on Windows the tarball is written through the
+extended-length path form, and a path the host still refuses raises ``StoragePathTooLongError`` (503 with
+remediation) instead of an unhandled ``OSError``.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ import tarfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
+from bugclone_artifacts import long_path, translate_path_errors
 from bugclone_domain.errors import BackendUnavailableError, ValidationFailedError
 
 GIT_TIMEOUT_S = 120
@@ -124,6 +129,18 @@ def build_git_snapshot(
     subdir: str | None = None,
 ) -> GitSnapshot:
     """Create ``<out_dir>/<sha>.tar`` from commit ``rev`` of the local repository ``repo_path``."""
+    with translate_path_errors():
+        return _build_git_snapshot(repo_path, rev, out_dir=out_dir, max_bytes=max_bytes, subdir=subdir)
+
+
+def _build_git_snapshot(
+    repo_path: Path,
+    rev: str,
+    *,
+    out_dir: Path,
+    max_bytes: int,
+    subdir: str | None,
+) -> GitSnapshot:
     repo = repo_path.resolve()
     if not repo.is_dir():
         raise ValidationFailedError("repository path does not exist or is not a directory")
@@ -152,8 +169,9 @@ def build_git_snapshot(
             raise ValidationFailedError("source snapshot exceeds the size limit", details={"limit_bytes": max_bytes})
         selected.append((mode, oid, path, size))
 
+    out_dir = long_path(out_dir.absolute())
     out_dir.mkdir(parents=True, exist_ok=True)
-    tar_path = out_dir / f"{commit}.tar"
+    tar_path = long_path(out_dir / f"{commit}.tar")
     git = shutil.which("git")
     assert git is not None
     proc = subprocess.Popen(

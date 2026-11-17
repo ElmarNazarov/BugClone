@@ -1,0 +1,52 @@
+{
+  "$id": "https://bugclone.dev/schemas/PullRequestCreate",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``POST /fix-proposals/{id}/pull-request``: request an approval-gated *draft* pull request (FP-17).",
+  "properties": {
+    "base": {
+      "maxLength": 200,
+      "title": "Base",
+      "type": "string"
+    },
+    "head_branch": {
+      "maxLength": 200,
+      "title": "Head Branch",
+      "type": "string"
+    },
+    "idempotency_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "repo": {
+      "description": "owner/name",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9_.\\-]+/[A-Za-z0-9_.\\-]+$",
+      "title": "Repo",
+      "type": "string"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "maxLength": 250,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Title"
+    }
+  },
+  "required": [
+    "repo",
+    "base",
+    "head_branch",
+    "idempotency_key"
+  ],
+  "title": "PullRequestCreate",
+  "type": "object"
+}

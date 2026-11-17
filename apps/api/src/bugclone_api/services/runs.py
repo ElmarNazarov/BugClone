@@ -25,6 +25,7 @@ from bugclone_api.db.models import (
     DatasetReportRecord,
     DatasetSpecRecord,
     OracleRun,
+    OutboxMessage,
     Project,
     Run,
     RunEvent,
@@ -941,6 +942,43 @@ async def request_cancel(session: AsyncSession, run_id: str, *, actor: str, reas
     if run.status in (RunStatus.QUEUED, RunStatus.DRAFT) and unleased:
         return await transition(session, run_id, RunStatus.CANCELLED, reason=reason or "cancelled by user", actor=actor)
     return await transition(session, run_id, RunStatus.CANCELLING, reason=reason or "cancel requested", actor=actor)
+
+
+RESUME_EVENT = "run.resume"
+
+
+async def request_resume(session: AsyncSession, run_id: str, *, actor: str, reason: str = "") -> OutboxMessage:
+    """Queue ``run.resume`` for a ``WAITING_INPUT`` run (the worker moves it back to work).
+
+    One message per pause: the dedup key carries the sequence number of the event that paused the run, so
+    repeating the request is idempotent and a later pause can be resumed again.
+    """
+    run = await get_run(session, run_id, lock=True)
+    if run.status != RunStatus.WAITING_INPUT:
+        raise InvalidStateTransition(
+            f"only runs waiting for input can be resumed (status {run.status})",
+            details={"run_id": run_id, "status": run.status.value},
+        )
+    pause_seq = (
+        await session.execute(
+            select(func.max(RunEvent.seq)).where(RunEvent.run_id == run_id, RunEvent.state == RunStatus.WAITING_INPUT)
+        )
+    ).scalar_one_or_none()
+    return await outbox.add(
+        session,
+        event_type=RESUME_EVENT,
+        aggregate_type="run",
+        aggregate_id=run_id,
+        dedup_key=f"{RESUME_EVENT}:{run_id}:{int(pause_seq or 0)}",
+        project_id=run.project_id,
+        payload={
+            "run_id": run_id,
+            "case_id": run.case_id,
+            "requested_by": actor,
+            "pause_seq": int(pause_seq or 0),
+            "reason": sanitize_text(reason, max_len=500),
+        },
+    )
 
 
 RETRYABLE_STATUSES: frozenset[RunStatus] = frozenset(
