@@ -47,6 +47,7 @@ from bugclone_domain.models.capsule import CapsuleSource
 from bugclone_domain.models.evidence import Observation
 from bugclone_domain.models.policy import ProjectPolicy
 from bugclone_orchestrator.discovery_link import adopt_discovery_verdict, reconcile_discovery_approval
+from bugclone_orchestrator.experiments import ExperimentExecutor
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.principal import ensure_service_principal
 from bugclone_orchestrator.sandbox import CLEANUP_FAILED, CLEANUP_PENDING, SandboxManager
@@ -63,6 +64,8 @@ EVENT_TYPES = (
     "case.delete",
     "project.delete",
     "approval.decided",
+    "experiment.start",
+    "experiment.cancel",
 )
 
 
@@ -81,6 +84,7 @@ class BuiltinHandlers:
     def __init__(self, ctx: Any, *, wake: Callable[[], None] | None = None) -> None:
         self.ctx = ctx
         self.wake = wake or (lambda: None)
+        self.experiments = ExperimentExecutor(ctx)
 
     def mapping(self) -> dict[str, Handler]:
         return {
@@ -93,6 +97,7 @@ class BuiltinHandlers:
             "case.delete": self.case_delete,
             "project.delete": self.project_delete,
             "approval.decided": self.approval_decided,
+            **self.experiments.mapping(),
         }
 
     # ------------------------------------------------------------------ runs
