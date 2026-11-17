@@ -71,7 +71,7 @@ def secret_kinds(kinds: Iterable[str]) -> list[str]:
 def needs_download_approval(project: Project, artifact: Artifact) -> bool:
     if artifact.role == ArtifactRole.CAPSULE:
         return False  # gated by the capsule's EXPORT_CAPSULE approval
-    return policy_of(project).requires_download_approval(artifact.classification)
+    return bool(policy_of(project).requires_download_approval(artifact.classification))
 
 
 def download_scope(artifact: Artifact, principal_id: str) -> ApprovalScope:
@@ -159,7 +159,7 @@ class _Masker:
     truncated: bool = False
 
     def visible(self, level: FieldLevel) -> bool:
-        return level != FieldLevel.SECRET and level.rank <= self.max_level.rank
+        return bool(level != FieldLevel.SECRET and level.rank <= self.max_level.rank)
 
     def explicit(self, table: str, column: str) -> FieldLevel | None:
         levels = [c.level for c in self.policy.field_classifications if c.matches(None, table, column)]

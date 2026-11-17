@@ -206,10 +206,10 @@ async def _delete_run_derivatives(
     if not run_ids:
         return
     derived: list[str | None] = []
-    for spec in (
+    for dataset_spec in (
         await session.execute(select(DatasetSpecRecord).where(DatasetSpecRecord.run_id.in_(run_ids)))
     ).scalars():
-        derived.extend([spec.schema_artifact_id, spec.constraints_artifact_id])
+        derived.extend([dataset_spec.schema_artifact_id, dataset_spec.constraints_artifact_id])
     derived.extend(
         (await session.execute(select(Activity.receipt_artifact_id).where(Activity.run_id.in_(run_ids)))).scalars()
     )
@@ -221,9 +221,9 @@ async def _delete_run_derivatives(
         ).scalars()
     )
     spec_ids = list((await session.execute(select(Run.run_spec_id).where(Run.id.in_(run_ids)))).scalars())
-    for spec in (await session.execute(select(RunSpec).where(RunSpec.id.in_(spec_ids)))).scalars():
-        derived.extend([spec.app_spec_artifact_id, spec.oracle_spec_artifact_id, spec.policy_artifact_id])
-        spec.params = {}
+    for run_spec in (await session.execute(select(RunSpec).where(RunSpec.id.in_(spec_ids)))).scalars():
+        derived.extend([run_spec.app_spec_artifact_id, run_spec.oracle_spec_artifact_id, run_spec.policy_artifact_id])
+        run_spec.params = {}
     await _delete_exclusive(session, derived, case_id, ports, result)
 
     await _rows(session, result, "candidates", Candidate, Candidate.run_id.in_(run_ids))
