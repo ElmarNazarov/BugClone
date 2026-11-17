@@ -102,7 +102,12 @@ After a schema change, also regenerate the TypeScript SDK types
 
     A missing `data_governance` keeps the 0.9 behaviour: no masking and no download approvals.
     `MaskedArtifactViewOut`, `RetentionRunCreate`/`RetentionRunOut` and `DeletionManifest` are the
-    matching REST DTOs.
+    matching REST DTOs. `RetentionRunOut.remaining_due` counts due artifacts left for the next run (one
+    run deletes at most a batch); `DeletionManifest.notes` states what deletion does not cover (no
+    search index exists; audit events are kept for the hash chain).
+13. **`RunResume`** (`reason`, at most 500 characters, strict) is the body of `POST /runs/{id}/resume`
+    for runs in `WAITING_INPUT`; the API answers with the existing `RunOut` and only queues
+    `run.resume`.
 
 ## Contract gaps
 

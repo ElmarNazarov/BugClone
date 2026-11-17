@@ -22,6 +22,10 @@ def make_store(settings=None) -> FilesystemCAS | S3CAS
 def sign_download(key: bytes, *, artifact_id, project_id, principal_id, ttl_s=300) -> str
 def verify_download(key: bytes, token: str) -> DownloadClaims
 def load_or_create_signing_key(path) -> bytes;  def signing_key(settings=None) -> bytes
+def long_path(path: Path, *, force=False) -> Path      # Windows extended-length (\\?\) form near MAX_PATH
+def translate_path_errors() -> ContextManager[None]   # "path too long" OSError -> StoragePathTooLongError
+def is_path_too_long_error(exc: OSError) -> bool
+class StoragePathTooLongError(BackendUnavailableError)  # 503 BACKEND_UNAVAILABLE + remediation
 ```
 
 `stream` may be bytes, a sync/async iterable of bytes, or a sync/async file-like object
@@ -61,6 +65,14 @@ S3 uses the same keys below an optional prefix. `ArtifactRef.storage_key` is the
 * **Private bucket** — objects are written without ACLs; when `create_bucket=True` the store creates
   the bucket and enables the public-access block where supported. Outages raise
   `BackendUnavailableError` without credentials in the message (NFR-17).
+* **Long paths** — on Windows every store path of `WINDOWS_LONG_PATH_THRESHOLD` (240) characters or
+  more, including the `.refs` marker directories and temp files, is used in its extended-length form
+  (`\\?\C:\...`, UNC as `\\?\UNC\...`), so a long `BUGCLONE_HOME` works without the
+  LongPathsEnabled policy. A path the host still refuses (`ENAMETOOLONG`, `WinError 206`, or
+  `WinError 3` on a long path) raises `StoragePathTooLongError` (HTTP 503, `details.path_length`,
+  `details.remediation`) instead of an unhandled `OSError` (500). Other packages that build long
+  paths under the home (`bugclone_api.snapshots.build_git_snapshot`) use `long_path` and
+  `translate_path_errors` too.
 * **Download tokens** — `bcd1.<payload>.<mac>`: HMAC-SHA256 over the base64url canonical JSON claims
   (`aid`, `pid`, `sub`, `iat`, `exp`, `jti`), constant-time comparison before parsing, default TTL
   300 s, maximum 3600 s, `DownloadTokenInvalidError` / `DownloadTokenExpiredError` (HTTP 403,
@@ -96,6 +108,9 @@ exposing `artifact_backend`, `home`/`bugclone_home`, `cas_root` and `s3_*` attri
 * Store-level authorization is defence in depth only; full RBAC stays in the API.
 * S3 uploads spool to a temporary file (8 MiB in memory, then disk) so limits are enforced before
   any byte reaches the bucket; `copy_object` limits single objects to 5 GiB (far above NFR-08).
+* Extended-length paths are applied only near the limit (not to every path), so error messages and
+  `local_path()` stay ordinary paths in the common case; `long_path(..., force=True)` is for tree walks
+  (`rmtree`, backups) whose depth is unknown up front.
 * The token `principal_id` is limited to 256 characters; tokens issued more than 60 s in the future
   are rejected (clock skew allowance).
 
