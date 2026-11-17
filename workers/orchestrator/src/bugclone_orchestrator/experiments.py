@@ -74,8 +74,8 @@ Z_95 = 1.959963984540054
 
 UNSUPPORTED: dict[str, str] = {
     "fault_injection": (
-        "fault injection needs a runner fault hook (latency, error or connection reset on a sandbox service "
-        "or a virtualized dependency); the Docker runner has none yet"
+        "fault injection needs a runner fault hook: bugclone_dependencies ships a TCP/HTTP fault proxy, but the "
+        "Docker runner cannot place it inside the sandbox network and reroute a service through it yet"
     ),
     "cross_browser": (
         "cross-browser attempts need a runner with Firefox and WebKit images; the runner executes browser "
