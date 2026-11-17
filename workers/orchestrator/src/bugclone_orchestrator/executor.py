@@ -11,6 +11,7 @@
   expires and resumes from activity receipts (T-19).
 * **Heartbeats**: ``services.workers.heartbeat`` registers the worker and publishes health; queue
   depth, active sandboxes and heartbeat ages are exported as metrics.
+* **Schedules**: due discovery campaign schedules fire every ``schedule_interval_s``.
 * **Reaper**: expired sandboxes of this executor (``DockerRunner.reap_expired`` and recorded rows
   of finished runs), stale activity leases, expired worker leases, runs waiting on an approval that
   expired or was rejected, and WAITING_INPUT runs whose case received new input.
@@ -39,6 +40,7 @@ from bugclone_domain.enums import ApprovalStatus, RunStatus
 from bugclone_domain.errors import BackendUnavailableError, BugCloneError, ConflictError, InvalidStateTransition
 from bugclone_domain.state import RUN_TERMINAL
 from bugclone_orchestrator.context import WorkerContext, error_text
+from bugclone_orchestrator.discovery_link import fire_due_schedules
 from bugclone_orchestrator.handlers import EVENT_TYPES, Handler, builtin_handlers
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.plugins import PluginReport, load_plugins
@@ -66,6 +68,7 @@ class ReapReport:
     worker_leases: int = 0
     approvals: int = 0
     resumed_inputs: int = 0
+    campaigns_scheduled: int = 0
     errors: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
@@ -75,6 +78,7 @@ class ReapReport:
             "worker_leases": self.worker_leases,
             "approvals": self.approvals,
             "resumed_inputs": self.resumed_inputs,
+            "campaigns_scheduled": self.campaigns_scheduled,
             "errors": self.errors,
         }
 
@@ -474,6 +478,8 @@ class LocalExecutor:
         Runs are driven one at a time (``--once`` is for tests, cron and CI)."""
         await self.start()
         total = PassReport(reap=await self.reap())
+        assert total.reap is not None
+        total.reap.campaigns_scheduled = await self.tick_schedules()
         for _ in range(max_passes):
             batch = await self.process_outbox()
             total.messages_done += batch.messages_done
@@ -497,6 +503,24 @@ class LocalExecutor:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=self.config.heartbeat_interval_s)
 
+    async def tick_schedules(self) -> int:
+        """Fire due discovery schedules (each creates a pre-approved campaign whose start event the
+        discovery plug-in consumes). Errors are logged; the next tick tries again."""
+        try:
+            created = await fire_due_schedules(self.ctx)
+        except Exception as exc:
+            log.warning("discovery schedule tick failed", extra={"error": type(exc).__name__})
+            return 0
+        if created:
+            self.wake()
+        return len(created)
+
+    async def _schedule_loop(self) -> None:
+        while not self._stop.is_set():
+            await self.tick_schedules()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=max(1.0, self.config.schedule_interval_s))
+
     async def _reaper_loop(self) -> None:
         while not self._stop.is_set():
             report = await self.reap()
@@ -512,6 +536,7 @@ class LocalExecutor:
         background = [
             asyncio.create_task(self._heartbeat_loop(), name="heartbeat"),
             asyncio.create_task(self._reaper_loop(), name="reaper"),
+            asyncio.create_task(self._schedule_loop(), name="schedules"),
         ]
         try:
             while not self._stop.is_set():
