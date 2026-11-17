@@ -48,6 +48,7 @@ from bugclone_domain.models.evidence import Observation
 from bugclone_domain.models.policy import ProjectPolicy
 from bugclone_orchestrator.discovery_link import adopt_discovery_verdict, reconcile_discovery_approval
 from bugclone_orchestrator.experiments import ExperimentExecutor
+from bugclone_orchestrator.fix_proposals import FixProposalGenerator
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.principal import ensure_service_principal
 from bugclone_orchestrator.sandbox import CLEANUP_FAILED, CLEANUP_PENDING, SandboxManager
@@ -66,6 +67,7 @@ EVENT_TYPES = (
     "approval.decided",
     "experiment.start",
     "experiment.cancel",
+    "fix_proposal.generate",
 )
 
 
@@ -85,6 +87,7 @@ class BuiltinHandlers:
         self.ctx = ctx
         self.wake = wake or (lambda: None)
         self.experiments = ExperimentExecutor(ctx)
+        self.fix_proposals = FixProposalGenerator(ctx)
 
     def mapping(self) -> dict[str, Handler]:
         return {
@@ -98,6 +101,7 @@ class BuiltinHandlers:
             "project.delete": self.project_delete,
             "approval.decided": self.approval_decided,
             **self.experiments.mapping(),
+            **self.fix_proposals.mapping(),
         }
 
     # ------------------------------------------------------------------ runs
