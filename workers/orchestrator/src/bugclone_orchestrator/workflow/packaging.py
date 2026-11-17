@@ -42,6 +42,7 @@ from bugclone_domain.version import TOOL_VERSION
 from bugclone_oracle import render_playwright, render_pytest
 from bugclone_orchestrator.datasets import render_fixture_sql
 from bugclone_orchestrator.logs import get_logger
+from bugclone_orchestrator.portability import capsule_portability
 from bugclone_orchestrator.signing import signing_key
 
 if TYPE_CHECKING:
@@ -187,6 +188,18 @@ def capsule_inputs(
         privacy_report={"gate": "NOT_RUN", "scope": "provisional"},
         limitations=limitations,
         license_note=inputs.source.license_note,
+        portability=capsule_portability(
+            app=pc.app,
+            app_dir=pc.checkout.app_dir,
+            profile=inputs.run.profile,
+            runner_image=wf.ctx.settings.runner_image,
+            source_kind=inputs.source.kind.value,
+            commit=inputs.source.commit_sha,
+            snapshot_sha256=inputs.source.snapshot_sha256,
+            subdir=inputs.source.subdir,
+            with_dataset=data.schema is not None,
+            with_negative=negative_sql is not None,
+        ),
     )
 
 

@@ -181,3 +181,7 @@ def test_lockfile_digests_cover_build_contexts_only(tmp_path: Path) -> None:
     digests = lockfile_digests(tmp_path, app)
     assert [d.path for d in digests] == ["requirements.txt", "web/package-lock.json"]
     assert digests[0].sha256 == hashlib.sha256(b"fastapi==0.115.0\n").hexdigest()
+    (tmp_path / "requirements.txt").write_bytes(b"fastapi==0.115.0\r\n")
+    assert lockfile_digests(tmp_path, app)[0].sha256 == digests[0].sha256, "CRLF checkouts match"
+    (tmp_path / "requirements.txt").write_bytes(b"fastapi==0.116.0\n")
+    assert lockfile_digests(tmp_path, app)[0].sha256 != digests[0].sha256

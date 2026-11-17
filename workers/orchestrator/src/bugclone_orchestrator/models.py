@@ -12,6 +12,24 @@ from bugclone_domain.models.oracle import OracleResult, VerificationSummary
 ReplayStatus = Literal["COMPLETED", "FAILED", "POLICY_DENIED", "CANCELLED"]
 
 
+PrerequisiteKind = Literal[
+    "adapter", "support_profile", "host", "source", "lockfile", "dependency_graph", "fixture_set", "event", "device"
+]
+
+
+class PrerequisiteCheck(BaseModel):
+    """One prerequisite of a capsule on the replaying host (FP-28, FT-24); names and digests only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: PrerequisiteKind
+    name: str
+    required: str
+    found: str | None = None
+    ok: bool
+    remediation: str | None = None
+
+
 class _Result(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -47,6 +65,9 @@ class ReplayResult(_Result):
     results: list[OracleResult] = Field(default_factory=list)
     negative_control: OracleResult | None = None
     matches_capsule: bool | None = Field(default=None, description="Replay verdict equals the capsule's verdict")
+    prerequisites: list[PrerequisiteCheck] = Field(
+        default_factory=list, description="Checks of the capsule's portability document on this host"
+    )
 
 
 class FixVerificationResult(_Result):

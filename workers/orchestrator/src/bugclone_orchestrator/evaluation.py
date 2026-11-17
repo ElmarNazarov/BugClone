@@ -9,7 +9,7 @@ a resumed workflow never executes a recorded evaluation again (T-19).
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -76,6 +76,7 @@ class EvaluationTarget:
     db_service: str | None
     limits: ExecutionLimits
     auth: Any | None = None  # bugclone_runner.auth.AuthDeclaration that issues synthetic bearer tokens
+    event_plans: Mapping[str, Any] | None = None  # EventPlanBinding by plan id (capsule event scripts)
 
 
 class Evaluator:
@@ -162,12 +163,14 @@ class Evaluator:
             return EvaluationRecord(
                 candidate_hash=candidate_hash, loaded=True, load_error=auth_error, row_counts=counts
             )
+        extra: dict[str, Any] = {"event_plans": dict(self.target.event_plans)} if self.target.event_plans else {}
         receipt = await self.runner.execute_plan(
             self.target.runtime_id,
             self.target.executable,
             run_id=self.run_id,
             candidate_hash=candidate_hash,
             limits=self.target.limits,
+            **extra,
         )
         result = self.ctx.oracle.evaluate_sync(
             self.target.spec, receipt, reference, run_index=run_index, is_negative_control=negative

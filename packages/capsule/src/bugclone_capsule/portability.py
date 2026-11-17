@@ -230,7 +230,10 @@ def resolve_files(doc: PortabilityDocument, contents: Mapping[str, bytes]) -> Po
 
 
 def lockfile_digests(app_dir: Path, app: AppSpec) -> list[FileDigest]:
-    """Digests of known dependency lockfiles in the build contexts of ``app`` (paths relative to the app)."""
+    """LF-normalized digests of known dependency lockfiles in the build contexts of ``app``.
+
+    Paths are relative to the application directory; line endings are normalized so that the same
+    revision checked out with ``core.autocrlf`` gives the same digest."""
     import hashlib
 
     root = app_dir.resolve()
@@ -246,7 +249,8 @@ def lockfile_digests(app_dir: Path, app: AppSpec) -> list[FileDigest]:
             path = base / name
             if path.is_file() and not path.is_symlink():
                 rel = path.relative_to(root).as_posix()
-                found[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+                # LF-normalized: a CRLF checkout of the same revision (git autocrlf) must match
+                found[rel] = hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
     return [FileDigest(path=p, sha256=d) for p, d in sorted(found.items())]
 
 
