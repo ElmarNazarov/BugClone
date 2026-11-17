@@ -117,6 +117,15 @@ def upload_validation(
 GateDecision = Literal["PASSED", "NEEDS_REVIEW", "BLOCKED"]
 
 
+def _gate_decision(gate: str) -> GateDecision:
+    """Narrow a privacy gate string; anything unknown is treated as ``BLOCKED``."""
+    if gate == "PASSED":
+        return "PASSED"
+    if gate == "NEEDS_REVIEW":
+        return "NEEDS_REVIEW"
+    return "BLOCKED"
+
+
 class ScanOutcome(BaseModel):
     """Summary of a privacy scan (local mirror of the ``bugclone_privacy.PrivacyReport`` essentials).
 
@@ -345,7 +354,7 @@ def _leak_gate(module: Any, data: bytes, scope: str) -> ScanOutcome:
         finding_kinds=sorted(counts),
         blocked=gate != "PASSED",
         notes=_clean_notes(list(report.notes)),
-        gate=gate if gate in ("PASSED", "NEEDS_REVIEW", "BLOCKED") else "BLOCKED",  # type: ignore[arg-type]
+        gate=_gate_decision(gate),
     )
 
 
