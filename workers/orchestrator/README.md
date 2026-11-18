@@ -106,6 +106,13 @@ and from `run_once()`.
 - The reference is the triage signature recorded on the run (`Run.reference_signature`,
   provenance `discovery_episode`); the baseline must match it strictly, otherwise the run ends
   NO_REPRODUCTION with the limitation "the application failed differently than the discovery episode".
+- Negative control of an action-triggered finding (the handed-off oracle has an `actions` phase): the
+  same setup, preconditions, observations and expected checks on the same minimal dataset **without
+  the violating step** (the hand-off recipe "replay the sequence without the violating step"). It must
+  PASS. A dataset without the trigger cannot falsify a failure that the recorded requests create, so
+  the dataset negative control is used only when the oracle has no actions. The capsule carries the
+  control as `tests/negative-control/oracle.json`; replay, fix verification and flaky experiments
+  run it the same way.
 - When the run ends, `services.discovery.adopt_run_verdict` moves the finding. `VERIFIED_DEFECT` is
   reachable only through a COMPLETED `DISCOVERY_VERIFY` run of the finding's case whose own stored
   verification shows >= 3 matches, a passing negative control and a reference signature.
@@ -230,6 +237,8 @@ The worker id comes from `BUGCLONE_WORKER_ID` (default `worker-<host>`).
 - **Support-profile ids are derived.** No support-profile registry exists, so ids are `"<adapter>@<version>/<engine|none>/<profile>"`; a replay with another profile is a limitation, not a blocker.
 - **Tag images are limitations.** The runner exposes no resolved image digests, so pinned-by-tag images are recorded as tags and reported as a replay limitation; build images carry their context and Dockerfile, and lockfile digests are LF-normalized (a CRLF checkout of the same commit matches).
 - **Only PostgreSQL fixture sets load.** The runner loads SQL into the database service only; another datastore's fixture set blocks the replay with remediation. Device prerequisites always block a local replay (no device farm).
+- **Sequence negative control (DISCOVERY_VERIFY).** Found on the real warehouse-crm sandbox: the dataset negative control (manifest trigger witnesses removed) still matched, because the discovered failure is created by the recorded requests, so a correct finding stayed CANDIDATE. The control is now the sequence without its violating step (see "Discovery verification"); checks that need a removed request cannot evaluate as PASS, so it can only fail to confirm.
+- **Infrastructure outcomes during reduction.** The Rust reducer proposes a candidate again after an `infra` outcome; the evaluator has already retried it `infra_retries` times, so the orchestrator now reports it `invalid` (its rows are kept, never removed, never judged a reproduction) with a limitation. Before, the cached `infra` verdict made the reducer re-propose the same candidate until the evaluation budget was spent (seen on warehouse-crm: an empty candidate cannot mint the synthetic account tokens).
 - **Durability drills.** A dead worker's sandboxes are not cleaned by the replacement executor (they are labelled with the dead executor id); they are reaped when their TTL expires. The stale worker's claim token is fenced off.
 
 ## Contract gaps
