@@ -488,7 +488,11 @@ class ExperimentExecutor:
                     break
                 results[index] = result
             if not cancelled and bundle.negative_sql:
-                neg = await evaluator.evaluate(
+                negative_evaluator = evaluator
+                if bundle.negative_oracle is not None:  # a sequence negative control of a discovery finding
+                    compiled = compile_oracle(bundle.negative_oracle)
+                    negative_evaluator = evaluator.with_oracle(compiled.spec, compiled.executable)
+                neg = await negative_evaluator.evaluate(
                     key=f"experiment:{experiment_id}:negative",
                     fixture=None,
                     fixture_sql=bundle.negative_sql,

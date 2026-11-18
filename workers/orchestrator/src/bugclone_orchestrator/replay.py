@@ -48,6 +48,7 @@ from bugclone_domain.models.policy import ProjectPolicy
 from bugclone_oracle import DefaultOracleEvaluator, aggregate_verification, explain_fix_verdict, is_strict_match
 from bugclone_orchestrator.config import OrchestratorConfig
 from bugclone_orchestrator.context import decode_value, encode_value
+from bugclone_orchestrator.evaluation import NEGATIVE_ORACLE_FILE
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.metrics import WorkerMetrics
 from bugclone_orchestrator.models import FixVerificationResult, ReplayResult
@@ -87,6 +88,7 @@ class CapsuleBundle:
     reference: ReferenceSignature | None
     source_lock: dict[str, Any] = field(default_factory=dict)
     portability: PortabilityDocument | None = None
+    negative_oracle: OracleSpec | None = None  # a sequence negative control (tests/negative-control/oracle.json)
 
     @property
     def source_archive(self) -> Path | None:
@@ -201,7 +203,18 @@ def open_capsule(
         reference=reference,
         source_lock=lock if isinstance(lock, dict) else {},
         portability=read_portability(dest),
+        negative_oracle=_negative_oracle(dest),
     )
+
+
+def _negative_oracle(root: Path) -> OracleSpec | None:
+    text = _read_text(root, f"tests/negative-control/{NEGATIVE_ORACLE_FILE}")
+    if text is None:
+        return None
+    try:
+        return OracleSpec.model_validate_json(text)
+    except ValueError as exc:
+        raise IntegrityError("the capsule's negative-control oracle is invalid") from exc
 
 
 def directory_digest(root: Path) -> str:
@@ -415,7 +428,11 @@ async def run_bundle(
         negative: OracleResult | None = None
         if with_negative and bundle.negative_sql:
             neg_hash = content_hash(bundle.negative_sql)
-            rec = await evaluator.evaluate(
+            negative_evaluator = evaluator
+            if bundle.negative_oracle is not None:
+                compiled = compile_oracle(bundle.negative_oracle)
+                negative_evaluator = evaluator.with_oracle(compiled.spec, compiled.executable)
+            rec = await negative_evaluator.evaluate(
                 key=f"{key_prefix}:negative:{neg_hash}",
                 fixture=None,
                 fixture_sql=bundle.negative_sql,

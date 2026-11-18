@@ -10,7 +10,7 @@ a resumed workflow never executes a recorded evaluation again (T-19).
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -79,6 +79,24 @@ class EvaluationTarget:
     event_plans: Mapping[str, Any] | None = None  # EventPlanBinding by plan id (capsule event scripts)
 
 
+NEGATIVE_ORACLE_FILE = "oracle.json"  # tests/negative-control/oracle.json of a capsule
+SEQUENCE_NEGATIVE_NOTE = "negative control: the recorded sequence replayed without its violating step"
+
+
+def sequence_negative_oracle(spec: OracleSpec) -> OracleSpec | None:
+    """The negative control of an action-triggered oracle: the same setup, preconditions,
+    observations and expected checks without the triggering ``actions`` phase (the discovery
+    hand-off recipe "replay the sequence without the violating step"). It must PASS: the violation
+    then needs the violating step and is not already present in the dataset or the setup.
+
+    ``None`` when the oracle has no actions (the failure is a property of the data: a dataset
+    negative control applies instead). Checks that need a removed request do not evaluate as a
+    pass, so the control is conservative: it can only fail to confirm."""
+    if not spec.actions:
+        return None
+    return spec.model_copy(update={"actions": [], "negative_control": None})
+
+
 class Evaluator:
     def __init__(
         self,
@@ -97,6 +115,17 @@ class Evaluator:
         self.checkpoint = checkpoint
         self.record = record
         self.evaluations = 0
+
+    def with_oracle(self, spec: OracleSpec, executable: ExecutablePlan) -> Evaluator:
+        """A sibling evaluator in the same sandbox for another compiled oracle (negative controls)."""
+        return Evaluator(
+            ctx=self.ctx,
+            run_id=self.run_id,
+            runner=self.runner,
+            target=replace(self.target, spec=spec, executable=executable),
+            checkpoint=self.checkpoint,
+            record=self.record,
+        )
 
     async def prepare_database(
         self, fixture: Fixture | None, fixture_sql: str | None = None

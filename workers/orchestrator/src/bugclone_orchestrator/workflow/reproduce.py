@@ -49,7 +49,7 @@ from bugclone_domain.models.engine import (
     ReduceNextInput,
 )
 from bugclone_domain.models.evidence import AnalysisResult, Observation
-from bugclone_domain.models.oracle import OracleResult, ReferenceSignature, TestPlan, VerificationSummary
+from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature, TestPlan, VerificationSummary
 from bugclone_oracle import aggregate_verification, reference_from_result
 from bugclone_orchestrator.datasets import (
     ManifestReference,
@@ -64,7 +64,12 @@ from bugclone_orchestrator.datasets import (
     sensitive_values,
     witness_ids,
 )
-from bugclone_orchestrator.evaluation import EvaluationRecord, Evaluator
+from bugclone_orchestrator.evaluation import (
+    SEQUENCE_NEGATIVE_NOTE,
+    EvaluationRecord,
+    Evaluator,
+    sequence_negative_oracle,
+)
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.runstate import RunHandle
 from bugclone_orchestrator.sandbox import SandboxManager
@@ -171,6 +176,7 @@ class ReproduceWorkflow:
         self.principal_id: str | None = None
         self.launch_manifest: LaunchManifest | None = None
         self.negative_fixture: Fixture | None = None
+        self.negative_oracle: OracleSpec | None = None  # a sequence negative control (DISCOVERY_VERIFY)
         self.replays: list[OracleResult] = []
         self.report_extra: dict[str, Any] = {}
         self.export_gate: ExportGate | None = None
@@ -959,6 +965,10 @@ class ReproduceWorkflow:
         self, pc: PlanContext, data: DataState, evaluator: Evaluator, *, run_index: int
     ) -> tuple[OracleResult | None, Fixture | None]:
         spec = pc.oracle.spec
+        if self.lab_reference is not None:
+            variant = sequence_negative_oracle(spec)
+            if variant is not None:
+                return await self._sequence_negative(variant, data, evaluator, run_index=run_index)
         fixture: Fixture | None = None
         ref = spec.negative_control.fixture_ref if spec.negative_control else "generated:negative"
         if ref != "generated:negative":
@@ -994,6 +1004,27 @@ class ReproduceWorkflow:
             negative=True,
         )
         return rec.result, fixture
+
+    async def _sequence_negative(
+        self, variant: OracleSpec, data: DataState, evaluator: Evaluator, *, run_index: int
+    ) -> tuple[OracleResult | None, Fixture | None]:
+        """``DISCOVERY_VERIFY`` of an action-triggered finding: the discovery failure is caused by the
+        recorded requests, not by the dataset, so a dataset without the trigger cannot falsify it.
+        The negative control replays the same setup on the same (minimal) dataset without the
+        violating step and must PASS; the oracle decides as for every other evaluation."""
+        compiled = compile_oracle(variant)
+        digest = data.minimal_hash or "app-state"
+        rec = await evaluator.with_oracle(compiled.spec, compiled.executable).evaluate(
+            key=f"eval:negative:sequence:{digest}",
+            fixture=data.minimal,
+            candidate_hash=digest,
+            reference=data.signature,
+            run_index=run_index,
+            negative=True,
+        )
+        self.negative_oracle = compiled.spec
+        self.limitations.append(SEQUENCE_NEGATIVE_NOTE)
+        return rec.result, data.minimal
 
     async def _generate_negative(self, engine: Any, data: DataState) -> CandidateGenerateResult | None:
         """Ask the engine for a near copy of the minimal dataset in which no trigger (witness)
