@@ -41,6 +41,7 @@ from bugclone_domain.models.oracle import OracleResult, VerificationSummary
 from bugclone_domain.version import TOOL_VERSION
 from bugclone_oracle import render_playwright, render_pytest
 from bugclone_orchestrator.datasets import render_fixture_sql
+from bugclone_orchestrator.evaluation import NEGATIVE_ORACLE_FILE
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.portability import capsule_portability
 from bugclone_orchestrator.signing import signing_key
@@ -127,6 +128,7 @@ def capsule_inputs(
         "dataset": wf.dataset_report(data).model_dump(mode="json"),
         "reference_origin": data.reference_origin,
         "negative_control": negative.outcome.value if negative is not None else "NOT_RUN",
+        "negative_control_kind": "sequence" if wf.negative_oracle is not None else "dataset",
     }
     return CapsuleInputs(
         capsule_id=capsule_id,
@@ -182,6 +184,11 @@ def capsule_inputs(
         test_api_py=api_test,
         test_ui_spec_ts=ui_test,
         negative_control_fixture_sql=negative_sql,
+        negative_control_files=(
+            {NEGATIVE_ORACLE_FILE: wf.negative_oracle.model_dump_json(by_alias=True, exclude_none=True).encode()}
+            if wf.negative_oracle is not None and negative_sql is not None
+            else {}
+        ),
         normalized_reference=data.signature,
         replay_results=[*replays, *([negative] if negative is not None else [])],
         reproduction_report=report,

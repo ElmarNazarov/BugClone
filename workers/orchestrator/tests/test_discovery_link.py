@@ -138,6 +138,57 @@ async def test_discovery_verify_run_verifies_the_finding_against_its_lab_referen
         assert out["status"] == "VERIFIED_DEFECT"
 
 
+@pytest.mark.req("BD-16", "DT-13", "FR-25", "T-17")
+async def test_discovery_negative_control_replays_the_sequence_without_the_violating_step(
+    stack_factory: Any, short_tmp: Any
+) -> None:
+    from bugclone_api.db.models import Artifact, Capsule, OracleRun
+    from bugclone_api.services.artifacts import to_ref
+    from bugclone_domain.enums import OracleOutcome
+    from bugclone_orchestrator import replay_capsule
+    from bugclone_orchestrator.evaluation import SEQUENCE_NEGATIVE_NOTE
+    from bugclone_orchestrator.replay import open_capsule
+
+    async with stack_factory() as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        lab = await _verified_reference(stack, project, source)
+        finding_id, case = await _finding(stack, project, source, lab)
+        run_id = await _verification_run(stack, finding_id, case)
+        before = stack.runner.executions
+        await stack.drain()
+        async with stack.ctx.database.session() as session:
+            run = await session.get(Run, run_id)
+            assert run is not None and run.verdict == Verdict.VERIFIED_REPRODUCTION, await stack.explain(run_id)
+            assert SEQUENCE_NEGATIVE_NOTE in (run.report or {}).get("limitations", [])
+            negatives = (
+                await session.execute(
+                    select(OracleRun.logical_key, OracleRun.outcome).where(
+                        OracleRun.run_id == run_id, OracleRun.is_negative_control.is_(True)
+                    )
+                )
+            ).all()
+            assert [(key.split(":")[2], outcome) for key, outcome in negatives] == [("sequence", OracleOutcome.PASS)]
+            capsule = (await session.execute(select(Capsule).where(Capsule.run_id == run_id))).scalar_one()
+            artifact = await session.get(Artifact, capsule.capsule_artifact_id)
+            assert artifact is not None
+            ref = to_ref(artifact)
+        assert stack.runner.executions > before
+        bcz = short_tmp / "discovery.bcz"
+        await stack.ctx.artifacts.copy_to_path(ref, bcz)
+        bundle = open_capsule(bcz, short_tmp / "opened")
+        assert bundle.negative_oracle is not None and bundle.negative_oracle.actions == []
+        assert bundle.negative_oracle.expected == bundle.oracle.expected and bundle.oracle.actions
+        replay = await replay_capsule(
+            bcz,
+            source=stack.repo.checkout(stack.repo.bugged_sha, short_tmp / "src"),
+            home=stack.home,
+            runner=stack.runner,
+        )
+        assert replay.verdict == Verdict.VERIFIED_REPRODUCTION, replay.model_dump_json(indent=2)
+        assert replay.negative_control is not None and replay.negative_control.outcome == OracleOutcome.PASS
+
+
 @pytest.mark.req("BD-16", "DT-13", "DT-14")
 async def test_a_different_failure_than_the_lab_reference_never_verifies_the_finding(stack_factory: Any) -> None:
     async with stack_factory() as stack:
