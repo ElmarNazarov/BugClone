@@ -873,6 +873,14 @@ class ReproduceWorkflow:
                 infra_streak = infra_streak + 1 if verdict == "infra" else 0
                 if infra_streak >= self.ctx.config.max_consecutive_infra:
                     raise RetryLater("consecutive infrastructure failures while reducing")
+            if verdict == "infra":
+                # The evaluator already retried it (infra_retries); the reducer would propose the same
+                # candidate again forever. It is reported unresolvable: its rows are kept, never removed
+                # on an infrastructure outcome (and never judged a reproduction).
+                note = "reduction candidates that stayed an infrastructure outcome after retries were kept, not removed"
+                if note not in self.limitations:
+                    self.limitations.append(note)
+                verdict = "invalid"
             last = ReduceLastResult(candidate_hash=candidate.candidate_hash, outcome=verdict)
             if step % 5 == 0:
                 await self.handle.progress(
