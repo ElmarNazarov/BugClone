@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from orch_testkit import FakeRunner
+from orch_testkit import FakeRunner, ModelCallCounter
 from sqlalchemy import select
 
 from bugclone_api.db.models import Artifact, Capsule
@@ -31,36 +31,6 @@ from bugclone_orchestrator import portability as portability_module
 from bugclone_orchestrator import replay_capsule
 from bugclone_orchestrator.portability import check_prerequisites
 from bugclone_orchestrator.replay import open_capsule
-
-
-class ModelCallCounter:
-    """Counts (and refuses) every model call path: provider factories, providers and the guarded caller."""
-
-    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import bugclone_llm
-        import bugclone_llm.factory
-        from bugclone_llm.providers.base import BaseProvider
-        from bugclone_llm.providers.mock import MockProvider
-
-        self.calls = 0
-
-        def refuse(*_args: Any, **_kwargs: Any) -> Any:
-            self.calls += 1
-            raise AssertionError("replay must not call a model")
-
-        async def refuse_async(*_args: Any, **_kwargs: Any) -> Any:
-            return refuse()
-
-        for target, name in (
-            (bugclone_llm.factory, "get_provider"),
-            (bugclone_llm.factory, "provider_from_env"),
-            (bugclone_llm, "get_provider"),
-            (bugclone_llm, "provider_from_env"),
-        ):
-            monkeypatch.setattr(target, name, refuse)
-        monkeypatch.setattr(MockProvider, "generate", refuse_async)
-        monkeypatch.setattr(BaseProvider, "generate", refuse_async)
-        monkeypatch.setattr(bugclone_llm.StructuredCaller, "call", refuse_async)
 
 
 async def _capsule(stack: Any, dest: Path) -> Path:
