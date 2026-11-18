@@ -33,6 +33,14 @@ signed = sign_manifest(manifest, private_pem, key_id)
 ok = verify_signature(signed, public_pem)
 ```
 
+Portability (FP-28): `PortabilityDocument` (`bugclone.portability.v1`) with `AdapterRef`, `ImageRef`,
+`SourcePin`, `ServiceNode`, `DependencyGraph`, `FixtureSet`, `FileDigest`, `EventScript` and
+`DevicePrerequisite`; helpers `support_profile_id(adapter, version, engine, profile)`,
+`image_ref(service)`, `dependency_graph(app, lockfiles)`, `lockfile_digests(app_dir, app)`,
+`resolve_files(doc, contents)` and `read_portability(capsule_dir)`. Set
+`CapsuleInputs.portability` and `build_capsule` writes `app/portability.json` (hashed in the
+manifest like every other file).
+
 `CapsuleInputs` carries **pre-rendered** content: the replay launch template (policy-compiled
 `LaunchManifest`, mapping or YAML text), `AppSpec`, source lock, `schema.sql`, synthetic fixture,
 optional dataset spec, `OracleSpec`, rendered `test_api.py` / `test_ui.spec.ts`
@@ -50,6 +58,7 @@ fixtures/schema.sql  fixtures/synthetic-data.sql  [fixtures/dataset-spec.json]
 tests/oracle.yaml  [tests/test_api.py]  [tests/test_ui.spec.ts]  [tests/negative-control/*]
 [evidence/normalized-reference.json]  [evidence/replay-results.json]  [evidence/sanitized-screenshots/*]
 reports/reproduction-report.json  reports/privacy-report.json  reports/limitations.md
+[app/portability.json]
 ```
 
 `manifest.json` lists every payload file (path, sha256, bytes, role, `executable`).
@@ -71,6 +80,11 @@ runtime profile requirements and digest pinning; tool version; non-source payloa
 special entries, encrypted entries, unsupported compression, too many entries (10 000), oversized
 entries/archives (1 GiB expanded) and suspicious compression ratios; decompressed bytes are counted,
 headers are not trusted. Issue messages carry codes and locations only, never file contents.
+
+With `app/portability.json`, inspection also checks the document (`PORTABILITY_INVALID`), that every
+file it names is in the capsule (`PORTABILITY_MISSING_FILE`) with the recorded digest
+(`PORTABILITY_DIGEST_MISMATCH`), and that its support profiles agree with the manifest runtime
+(`PORTABILITY_MISMATCH`); its requirements (adapters, images, host components, devices) are listed.
 
 ## Decisions
 
@@ -94,12 +108,24 @@ headers are not trusted. Issue messages carry codes and locations only, never fi
   requirement, runner profile, negative-control state, privacy gate and the "no formal anonymity"
   caveat are always stated.
 
+* **Portability as a hashed file.** `CapsuleManifest` (owned by `bugclone_domain`) has no fields for
+  support profiles, adapter versions, image digests, the dependency graph, fixture sets, event scripts
+  or device prerequisites, so they live in `app/portability.json` (role `other`, listed and hashed in
+  the manifest). `manifest.runtime.support_profile_ids` is filled from the document; a contradiction is
+  a `ValidationFailedError`.
+* **Support-profile ids** are derived (`adapter@version/engine|none/profile`), because no support-profile
+  registry exists. `requires_model_provider` is the literal `false`: a capsule never needs a model to
+  replay (FT-24).
+* **Lockfile digests are LF-normalized** (`\r\n` -> `\n` before hashing), so a CRLF checkout of the same
+  commit matches the packaged digest.
+
 ## Contract gaps
 
 * `CapsuleInputs`, `CapsuleInspection`, `CapsuleIssue`, `CapsuleFileStatus`, `CapsuleLimits`,
   `CapsuleSigningKey` are local models (not in `bugclone_domain`).
 * `CapsuleFile.role` has no value for `checksums.sha256`; inspection reports it with role `checksums`
   in `CapsuleFileStatus` only (it is never listed in the manifest).
+* `CapsuleManifest` has no portability fields (see Decisions); requested from api-governance.
 
 ## Limitations
 
