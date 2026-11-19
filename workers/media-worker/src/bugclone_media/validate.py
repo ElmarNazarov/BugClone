@@ -79,6 +79,9 @@ ROLE_MEDIA_TYPES: dict[ArtifactRole, frozenset[str]] = {
     ArtifactRole.RECEIPT: JSON,
     ArtifactRole.REPORT: JSON | TEXT | frozenset({"text/html", "application/pdf"}),
     ArtifactRole.CAPSULE: ZIP | TARS,
+    # Masked DOM snapshots of the capture extension (HTML, never rendered) or JSON element dumps (FP-09).
+    ArtifactRole.DOM_SNAPSHOT: JSON | frozenset({"text/html"}),
+    ArtifactRole.NETWORK_LOG: JSON | NDJSON,
 }
 #: Types never accepted, whatever the role (active content and executables).
 ALWAYS_REJECTED = EXECUTABLE_TYPES | frozenset({"image/svg+xml"})

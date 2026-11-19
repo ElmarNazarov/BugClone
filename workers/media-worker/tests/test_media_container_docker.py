@@ -17,7 +17,16 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from bugclone_media import extract_keyframes, ocr_image, probe_video, tool_info
+from bugclone_domain.enums import ArtifactRole
+from bugclone_media import (
+    VisualInput,
+    build_visual_timeline,
+    extract_keyframes,
+    ocr_image,
+    probe_video,
+    timeline_observations,
+    tool_info,
+)
 from bugclone_media.tools import ToolTimeoutError, clear_tool_cache, run_tool
 
 pytestmark = [pytest.mark.docker, pytest.mark.slow]
@@ -202,3 +211,54 @@ def test_timeout_removes_the_running_container(media_container: str, tmp_path: P
             start_grace_s=3,
         )
     assert _leftovers() == []
+
+
+@pytest.mark.req("FP-09", "FT-06", "FR-08")
+def test_visual_timeline_with_real_ocr_and_keyframes(media_container: str, tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    reference = _render(evidence / "reference.png", [("Shipped 15 / Ordered 15", (30, 40)), ("Status OK", (30, 150))])
+    actual = _render(evidence / "actual.png", [("Shipped 18 / Ordered 15", (30, 40)), ("Status OK", (30, 150))])
+    video = _generate_video(evidence / "gen", seconds=3)
+    dom = evidence / "dom-snapshot-1.html"
+    dom.write_text(
+        '<html><body><div data-testid="shipped-row">Shipped <span data-testid="shipped-qty">18</span>'
+        ' / Ordered <span>15</span></div><p id="status">Status OK</p></body></html>',
+        encoding="utf-8",
+    )
+    inputs = [
+        VisualInput(artifact_id="ref", role=ArtifactRole.REFERENCE_SCREENSHOT, path=reference, media_type="image/png"),
+        VisualInput(artifact_id="vid", role=ArtifactRole.VIDEO, path=video, media_type="video/mp4", captured_ms=0),
+        VisualInput(
+            artifact_id="act", role=ArtifactRole.SCREENSHOT, path=actual, media_type="image/png", captured_ms=9000
+        ),
+        VisualInput(artifact_id="dom", role=ArtifactRole.DOM_SNAPSHOT, path=dom, media_type="text/html"),
+    ]
+    timeline = build_visual_timeline(
+        case_id="case-docker",
+        inputs=inputs,
+        out_dir=tmp_path / "lab",
+        selectors=['[data-testid="shipped-qty"]'],
+        expected_texts=["Ordered 15"],
+    )
+    kinds = [f.kind for f in timeline.frames]
+    assert kinds[0] == "reference" and kinds[-1] == "screenshot" and kinds.count("keyframe") >= 2
+    times = [f.time_ms for f in timeline.frames if f.kind != "reference"]
+    assert times == sorted(times)
+    assert all(c.level.value == "supported" for c in timeline.capabilities)
+    ordered = next(g for g in timeline.groundings if g.query.text == "Ordered 15")
+    assert ordered.status == "FOUND" and {m.frame_id for m in ordered.matches} >= {"ref", "act"}
+    qty = next(g for g in timeline.groundings if g.query.selector)
+    assert qty.status == "FOUND", qty.reason
+    on_actual = next(m for m in qty.matches if m.frame_id == "act")
+    line = next(o for o in timeline.observations if o.id == on_actual.observation_ids[0])
+    assert line.bbox is not None and line.bbox[0] < on_actual.bbox[0] < on_actual.bbox[2] < line.bbox[2]
+    assert on_actual.evidence.locator.kind == "bbox" and on_actual.evidence.artifact_id == "act"
+    assert any(m.element.selector == '[data-testid="shipped-row"]' for m in timeline.dom_matches)
+    [diff] = timeline.differences
+    assert diff.identical is False and diff.regions
+    assert any(t.kind == "changed" and "18" in (t.actual or "") for t in diff.text_differences)
+    assert {o.frame_id for o in timeline.overlays} >= {"ref", "act"}
+    assert all(Path(o.path).is_file() for o in timeline.overlays)
+    exported = timeline_observations(timeline)
+    assert exported and all(o.locator.artifact_id == o.source_artifact_id for o in exported)
