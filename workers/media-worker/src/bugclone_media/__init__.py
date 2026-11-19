@@ -19,7 +19,7 @@ from bugclone_media.parsers import (
 from bugclone_media.pdf import extract_pdf_text, inspect_pdf
 from bugclone_media.sniff import normalize_media_type, sniff_media_type
 from bugclone_media.statements import Statement, extract_statements
-from bugclone_media.tools import tool_availability
+from bugclone_media.tools import ToolInfo, ToolRun, ToolTimeoutError, run_tool, tool_availability, tool_info
 from bugclone_media.validate import ROLE_MEDIA_TYPES, allowed_media_types, validate_upload, validate_upload_isolated
 from bugclone_media.video import extract_keyframes, probe_video
 
@@ -33,6 +33,9 @@ __all__ = [
     "OcrResult",
     "ParsedRecords",
     "Statement",
+    "ToolInfo",
+    "ToolRun",
+    "ToolTimeoutError",
     "UnsafeArchiveError",
     "ValidationReport",
     "allowed_media_types",
@@ -56,9 +59,11 @@ __all__ = [
     "parse_sentry_event",
     "parse_tesseract_tsv",
     "probe_video",
+    "run_tool",
     "safe_extract_zip",
     "sniff_media_type",
     "tool_availability",
+    "tool_info",
     "validate_upload",
     "validate_upload_isolated",
 ]

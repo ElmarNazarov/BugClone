@@ -1,4 +1,6 @@
-"""OCR through the Tesseract CLI (Master §8.2 step 3). Honest ``BLOCKED`` when it is not installed.
+"""OCR through the Tesseract CLI (Master §8.2 step 3), native or in the media tools container.
+
+Honest ``BLOCKED`` when neither a native Tesseract nor ``BUGCLONE_MEDIA_IMAGE`` is available.
 
 Recognized text is sanitized with ``bugclone_privacy`` before it is returned; raw OCR text never
 leaves this module. Boxes are normalized ``(x0, y0, x1, y1)``.
@@ -9,19 +11,33 @@ from __future__ import annotations
 import csv
 import io
 import re
-import subprocess
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from bugclone_domain.models.policy import UploadLimits
 from bugclone_media.errors import MediaRejectedError
 from bugclone_media.images import open_image
-from bugclone_media.models import OcrLine, OcrResult
-from bugclone_media.tools import REMEDIATION, tool_info
+from bugclone_media.models import OcrLine, OcrResult, OcrWord
+from bugclone_media.tools import REMEDIATION, ToolTimeoutError, describe_mode, run_tool, tool_info
 from bugclone_privacy import redact_text
 
 DEFAULT_TIMEOUT_S = 60
+_PSM_MODES = frozenset({3, 4, 6, 11, 12})
 _LANGUAGE = re.compile(r"^[a-z]{3}(?:_[a-z]{3,8})?(?:\+[a-z]{3}(?:_[a-z]{3,8})?){0,4}$")
+
+
+MAX_WORD_BOXES = 200
+
+
+def _normalize(box: tuple[int, int, int, int], width: int, height: int) -> tuple[float, float, float, float]:
+    x0, y0, x1, y1 = box
+    return (
+        round(max(0.0, min(1.0, x0 / width)), 6),
+        round(max(0.0, min(1.0, y0 / height)), 6),
+        round(max(0.0, min(1.0, x1 / width)), 6),
+        round(max(0.0, min(1.0, y1 / height)), 6),
+    )
 
 
 def parse_tesseract_tsv(
@@ -38,7 +54,7 @@ def parse_tesseract_tsv(
         raise ValueError("image dimensions must be positive")
     canaries = tuple(canaries)
     sensitive_values = tuple(sensitive_values)
-    lines: dict[tuple[str, str, str, str], dict[str, list]] = {}
+    lines: dict[tuple[str, str, str, str], dict[str, list[Any]]] = {}
     reader = csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE)
     for row in reader:
         try:
@@ -66,15 +82,24 @@ def parse_tesseract_tsv(
         y0 = min(b[1] for b in group["boxes"])
         x1 = max(b[2] for b in group["boxes"])
         y1 = max(b[3] for b in group["boxes"])
-        bbox = (
-            round(max(0.0, min(1.0, x0 / width)), 6),
-            round(max(0.0, min(1.0, y0 / height)), 6),
-            round(max(0.0, min(1.0, x1 / width)), 6),
-            round(max(0.0, min(1.0, y1 / height)), 6),
-        )
-        text = redact_text(" ".join(group["words"]), canaries=canaries, sensitive_values=sensitive_values)
+        bbox = _normalize((x0, y0, x1, y1), width, height)
+        raw = " ".join(group["words"])
+        text = redact_text(raw, canaries=canaries, sensitive_values=sensitive_values)
+        word_boxes: list[OcrWord] = []
+        if text == raw and len(raw) <= 4000:
+            # Only when nothing was redacted: every word is then a substring of the sanitized line.
+            word_boxes = [
+                OcrWord(text=word, bbox=_normalize(box, width, height), confidence=round(conf / 100.0, 4))
+                for word, box, conf in zip(group["words"], group["boxes"], group["conf"], strict=True)
+            ][:MAX_WORD_BOXES]
         result.append(
-            OcrLine(text_sanitized=text[:4000], confidence=round(confidence, 4), bbox=bbox, words=len(group["words"]))
+            OcrLine(
+                text_sanitized=text[:4000],
+                confidence=round(confidence, 4),
+                bbox=bbox,
+                words=len(group["words"]),
+                word_boxes=word_boxes,
+            )
         )
     result.sort(key=lambda line: (line.bbox[1], line.bbox[0]))
     return result
@@ -89,10 +114,18 @@ def ocr_image(
     min_confidence: float = 0.0,
     canaries: Iterable[str] = (),
     sensitive_values: Iterable[str] = (),
+    psm: int = 3,
 ) -> OcrResult:
-    """Run Tesseract on an already validated image; ``BLOCKED`` when Tesseract is unavailable."""
+    """Run Tesseract on an already validated image; ``BLOCKED`` when Tesseract is unavailable.
+
+    Tesseract runs natively or in the media tools container (see :mod:`bugclone_media.tools`);
+    ``psm`` is the Tesseract page segmentation mode (3 = automatic, 6 = one uniform block,
+    11 = sparse text).
+    """
     if not _LANGUAGE.match(language):
         raise ValueError("language must be Tesseract language codes such as 'eng' or 'eng+deu'")
+    if psm not in _PSM_MODES:
+        raise ValueError(f"psm must be one of {sorted(_PSM_MODES)}")
     info = tool_info("tesseract")
     if not info.available or info.argv is None:
         return OcrResult(
@@ -107,15 +140,20 @@ def ocr_image(
             width, height = image.size
     except MediaRejectedError as exc:
         return OcrResult(status="FAILED", reason=str(exc), language=language, tool_version=info.version)
-    argv = [*info.argv, str(path), "stdout", "-l", language, "--psm", "3", "tsv"]
     try:
-        proc = subprocess.run(argv, capture_output=True, timeout=timeout_s, check=False)
-    except subprocess.TimeoutExpired:
+        proc = run_tool(
+            info,
+            ["{in}", "stdout", "-l", language, "--psm", str(psm), "tsv"],
+            input_path=path,
+            timeout_s=timeout_s,
+        )
+    except ToolTimeoutError:
         return OcrResult(
             status="TIMEOUT",
             reason=f"tesseract exceeded {timeout_s:.0f}s",
             language=language,
             tool_version=info.version,
+            tool_mode=describe_mode(info),
         )
     if proc.returncode != 0:
         return OcrResult(
@@ -124,6 +162,7 @@ def ocr_image(
             remediation="check that the language data is installed (`tesseract --list-langs`)",
             language=language,
             tool_version=info.version,
+            tool_mode=describe_mode(info),
         )
     lines = parse_tesseract_tsv(
         proc.stdout.decode("utf-8", "replace"),
@@ -133,4 +172,12 @@ def ocr_image(
         canaries=canaries,
         sensitive_values=sensitive_values,
     )
-    return OcrResult(status="OK", lines=lines, language=language, tool_version=info.version)
+    return OcrResult(
+        status="OK",
+        lines=lines,
+        language=language,
+        tool_version=info.version,
+        tool_mode=describe_mode(info),
+        width=width,
+        height=height,
+    )
