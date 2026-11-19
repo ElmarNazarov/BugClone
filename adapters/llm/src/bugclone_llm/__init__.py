@@ -23,11 +23,23 @@ from bugclone_llm.providers import (
     RecordingProvider,
     rule_factory,
 )
-from bugclone_llm.scanner import DefaultEgressScanner, EgressFinding, EgressScanner, scanner_from_privacy
+from bugclone_llm.scanner import (
+    PRIVACY_REMEDIATION,
+    DefaultEgressScanner,
+    EgressFinding,
+    EgressScanner,
+    PrivacyScannerUnavailableError,
+    combine_scanners,
+    json_literals,
+    privacy_scanner,
+    scanner_from_privacy,
+    with_decoded_json,
+)
 from bugclone_llm.schema_tools import is_strict_compatible, minimal_instance, validation_errors
 from bugclone_llm.structured import EgressDecision, StructuredCaller, egress_decision
 
 __all__ = [
+    "PRIVACY_REMEDIATION",
     "AnthropicProvider",
     "DefaultEgressScanner",
     "EgressDecision",
@@ -39,17 +51,21 @@ __all__ = [
     "OllamaProvider",
     "OpenAICompatibleProvider",
     "OpenAIProvider",
+    "PrivacyScannerUnavailableError",
     "ProviderConfig",
     "RecordingProvider",
     "StructuredCallError",
     "StructuredCaller",
+    "combine_scanners",
     "config_from_env",
     "egress_decision",
     "estimate_tokens",
     "get_provider",
     "is_strict_compatible",
+    "json_literals",
     "locality_for_url",
     "minimal_instance",
+    "privacy_scanner",
     "provider_from_env",
     "provider_locality",
     "raise_for_result",
@@ -57,4 +73,5 @@ __all__ = [
     "rule_factory",
     "scanner_from_privacy",
     "validation_errors",
+    "with_decoded_json",
 ]
