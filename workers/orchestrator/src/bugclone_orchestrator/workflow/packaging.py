@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import re
 import shutil
 import tarfile
 from pathlib import Path
@@ -53,6 +54,14 @@ log = get_logger("packaging")
 CAPSULE_MEDIA_TYPE = "application/vnd.bugclone.capsule+zip"
 INPUTS_MEDIA_TYPE = "application/vnd.bugclone.capsule-inputs+json"
 UNSCANNED = {"manifest.json", "checksums.sha256", "reports/privacy-report.json"}
+APP_SPEC_FILE = "app/resolved-appspec.yaml"
+# The note bugclone_adapter_sdk writes into every AppSpec of a bearer-token app, as serialized in the
+# capsule YAML. Its variable parts are a service identifier and an enumerated output kind, so no value
+# can hide in it; the "auth: ..." prose otherwise trips the key/value credential rule of the gate.
+ADAPTER_AUTH_NOTE = re.compile(
+    r"'auth: bearer tokens minted at seed time by service ''[a-z][a-z0-9_-]{0,62}'' \(json_account_token_map\)'"
+)
+ADAPTER_AUTH_NOTE_MASK = "'(adapter token-issue note)'"
 MAX_SOURCE_ARCHIVE_BYTES = 256 * 1024 * 1024
 
 
@@ -223,6 +232,13 @@ def _gate_sync(inputs: CapsuleInputs, work: Path, sensitive: list[str]) -> Capsu
             if rel in UNSCANNED:
                 continue
             data = path.read_bytes()
+            if rel == APP_SPEC_FILE:
+                data, masked = mask_adapter_notes(data)
+                if masked:
+                    notes.append(
+                        f"{rel}: {masked} adapter-generated token-issue note(s) masked before the scan "
+                        "(fixed template with an identifier and an enumerated value; the rest of the file is scanned)"
+                    )
             if is_trusted_render(rel, data, inputs.oracle):
                 notes.append(
                     f"{rel}: byte-identical deterministic render of tests/oracle.yaml by bugclone_oracle "
@@ -240,6 +256,12 @@ def _gate_sync(inputs: CapsuleInputs, work: Path, sensitive: list[str]) -> Capsu
             "privacy_report": report.model_dump(mode="json"),
         }
     )
+
+
+def mask_adapter_notes(data: bytes) -> tuple[bytes, int]:
+    """Replace the exact adapter token-issue note of an AppSpec YAML (see ``ADAPTER_AUTH_NOTE``)."""
+    text, count = ADAPTER_AUTH_NOTE.subn(ADAPTER_AUTH_NOTE_MASK, data.decode("utf-8", errors="replace"))
+    return (text.encode("utf-8"), count) if count else (data, 0)
 
 
 GENERATED_TESTS = {"tests/test_api.py": render_pytest, "tests/test_ui.spec.ts": render_playwright}
