@@ -1,0 +1,3 @@
+# Build context filter for media-tools.Dockerfile (BuildKit reads <Dockerfile>.dockerignore).
+# The image copies nothing from the repository, so the whole context is excluded.
+*
