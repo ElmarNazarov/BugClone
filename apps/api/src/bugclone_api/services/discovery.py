@@ -36,6 +36,7 @@ from bugclone_api.db.models import (
     InvariantSpecRecord,
     Project,
     Run,
+    RunSpec,
     Source,
 )
 from bugclone_api.errors import IdempotencyConflictError
@@ -55,6 +56,8 @@ from bugclone_domain.enums import (
     InvariantProvenance,
     InvariantReviewStatus,
     PrincipalKind,
+    RunKind,
+    RunStatus,
     Verdict,
 )
 from bugclone_domain.errors import (
@@ -79,6 +82,7 @@ from bugclone_domain.models.api import (
 from bugclone_domain.models.approvals import ApprovalScope
 from bugclone_domain.models.case import PredicateText
 from bugclone_domain.models.discovery import CoverageMetric, CoverageReport, DiscoverySpec, InvariantSpec
+from bugclone_domain.models.oracle import VerificationSummary
 from bugclone_domain.state import CAMPAIGN_TERMINAL, check_campaign_transition
 
 START_EVENT = "discovery.campaign.start"
@@ -481,8 +485,30 @@ _VERDICT_STATUS = {
 }
 
 
+def _strict_evidence(run: Run) -> bool:
+    """The run's own evidence for VERIFIED_DEFECT (§21 DT-13): a recorded reference signature and a
+    stored verification of >= 3 independent matching replays with a passing negative control."""
+    if not run.reference_signature or not run.verification:
+        return False
+    try:
+        summary = VerificationSummary.model_validate(run.verification)
+    except ValueError:
+        return False
+    return bool(
+        summary.verdict == Verdict.VERIFIED_REPRODUCTION
+        and summary.negative_control == "PASS"
+        and summary.matched_replays >= 3
+        and summary.total_replays >= summary.matched_replays
+    )
+
+
 async def sync_finding(session: AsyncSession, finding: DiscoveryFinding) -> bool:
-    """Adopt the verdict of the linked reproduction run (lazily, on read)."""
+    """Adopt the verdict of the linked verification run (on read and when the run ends).
+
+    Only a COMPLETED ``DISCOVERY_VERIFY`` run of the finding's own case, enqueued for this finding,
+    counts. ``VERIFIED_DEFECT`` additionally needs the run's strict evidence (reference signature,
+    >= 3 matching replays, passing negative control): the deterministic oracle and verification gate
+    decide, never discovery itself (Constitution I, BD-16)."""
     reproduction = (finding.spec or {}).get("reproduction") or {}
     run_id = reproduction.get("run_id")
     if not run_id or finding.status in (
@@ -492,10 +518,17 @@ async def sync_finding(session: AsyncSession, finding: DiscoveryFinding) -> bool
     ):
         return False
     run = await session.get(Run, run_id)
-    if run is None or run.verdict is None:
+    if run is None or run.verdict is None or run.status != RunStatus.COMPLETED:
+        return False
+    if run.kind != RunKind.DISCOVERY_VERIFY or run.case_id != finding.case_id:
+        return False
+    run_spec = await session.get(RunSpec, run.run_spec_id)
+    if run_spec is None or (run_spec.params or {}).get("finding_id") != finding.id:
         return False
     target = _VERDICT_STATUS.get(run.verdict)
     if target is None or target == finding.status:
+        return False
+    if target == FindingStatus.VERIFIED_DEFECT and not _strict_evidence(run):
         return False
     finding.status = target
     if target == FindingStatus.VERIFIED_DEFECT:
@@ -503,6 +536,43 @@ async def sync_finding(session: AsyncSession, finding: DiscoveryFinding) -> bool
     finding.spec = {**(finding.spec or {}), "reproduction": {**reproduction, "verdict": run.verdict.value}}
     await session.flush()
     return True
+
+
+async def adopt_run_verdict(session: AsyncSession, run_id: str) -> DiscoveryFinding | None:
+    """Worker side of :func:`sync_finding`: the finding a finished ``DISCOVERY_VERIFY`` run was
+    enqueued for adopts its verdict (returns the finding when it changed)."""
+    run = await session.get(Run, run_id)
+    if run is None or run.kind != RunKind.DISCOVERY_VERIFY:
+        return None
+    run_spec = await session.get(RunSpec, run.run_spec_id)
+    finding_id = (run_spec.params or {}).get("finding_id") if run_spec is not None else None
+    if not isinstance(finding_id, str):
+        return None
+    finding = await session.get(DiscoveryFinding, finding_id, populate_existing=True)
+    if finding is None:
+        return None
+    return finding if await sync_finding(session, finding) else None
+
+
+async def reconcile_approval(session: AsyncSession, approval_id: str) -> tuple[list[str], list[str]]:
+    """Apply one decided approval to the campaigns and schedules waiting on it (``approval.decided``).
+
+    Returns ``(campaign ids, schedule ids)`` that changed. Campaigns go QUEUED (with their start event)
+    or POLICY_DENIED exactly as the lazy read-side reconciliation does."""
+    campaigns = (
+        await session.execute(
+            select(DiscoveryCampaign).where(
+                DiscoveryCampaign.pending_approval_id == approval_id,
+                DiscoveryCampaign.status == CampaignStatus.WAITING_APPROVAL,
+            )
+        )
+    ).scalars()
+    changed_campaigns = [c.id for c in list(campaigns) if await reconcile_campaign(session, c)]
+    schedules = (
+        await session.execute(select(CampaignSchedule).where(CampaignSchedule.approval_id == approval_id))
+    ).scalars()
+    changed_schedules = [row.id for row in list(schedules) if await reconcile_schedule(session, row)]
+    return changed_campaigns, changed_schedules
 
 
 async def review_finding(

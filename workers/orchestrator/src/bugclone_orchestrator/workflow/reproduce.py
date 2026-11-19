@@ -23,7 +23,7 @@ from bugclone_api.services import analysis as analysis_service
 from bugclone_api.services import runs
 from bugclone_api.services.artifacts import to_ref
 from bugclone_domain.canonical import content_hash
-from bugclone_domain.enums import ApprovalType, DataMode, ExportGate, RunStatus, Stage, Verdict
+from bugclone_domain.enums import ApprovalType, DataMode, ExportGate, OracleOutcome, RunKind, RunStatus, Stage, Verdict
 from bugclone_domain.errors import (
     BackendUnavailableError,
     BudgetExhaustedError,
@@ -49,7 +49,7 @@ from bugclone_domain.models.engine import (
     ReduceNextInput,
 )
 from bugclone_domain.models.evidence import AnalysisResult, Observation
-from bugclone_domain.models.oracle import OracleResult, ReferenceSignature, TestPlan, VerificationSummary
+from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature, TestPlan, VerificationSummary
 from bugclone_oracle import aggregate_verification, reference_from_result
 from bugclone_orchestrator.datasets import (
     ManifestReference,
@@ -64,7 +64,12 @@ from bugclone_orchestrator.datasets import (
     sensitive_values,
     witness_ids,
 )
-from bugclone_orchestrator.evaluation import EvaluationRecord, Evaluator
+from bugclone_orchestrator.evaluation import (
+    SEQUENCE_NEGATIVE_NOTE,
+    EvaluationRecord,
+    Evaluator,
+    sequence_negative_oracle,
+)
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.runstate import RunHandle
 from bugclone_orchestrator.sandbox import SandboxManager
@@ -83,6 +88,7 @@ from bugclone_orchestrator.workflow.inputs import USABLE_ARTIFACT_STATUSES, RunI
 from bugclone_orchestrator.workflow.target import (
     BuildNeedsEgress,
     CompiledOracle,
+    auth_declaration,
     compile_manifest,
     compile_oracle,
     introspect_schema,
@@ -170,9 +176,11 @@ class ReproduceWorkflow:
         self.principal_id: str | None = None
         self.launch_manifest: LaunchManifest | None = None
         self.negative_fixture: Fixture | None = None
+        self.negative_oracle: OracleSpec | None = None  # a sequence negative control (DISCOVERY_VERIFY)
         self.replays: list[OracleResult] = []
         self.report_extra: dict[str, Any] = {}
         self.export_gate: ExportGate | None = None
+        self.lab_reference: ReferenceSignature | None = None
 
     # ------------------------------------------------------------------ helpers
     async def advance(self, target: RunStatus, reason: str) -> None:
@@ -214,6 +222,7 @@ class ReproduceWorkflow:
     async def execute(self) -> None:
         self.inputs = await load_inputs(self.ctx, self.run_id)
         self.principal_id = await self.ctx.service_principal_id()
+        self.lab_reference = self._lab_reference()
         checkout, observations = await self.ingest()
         pc = await self.plan(checkout, observations)
         ref = await self.provision(pc)
@@ -233,6 +242,28 @@ class ReproduceWorkflow:
             await self.handle.stage(Stage.PACKAGE)
             capsule_id = await package_run(self, pc, data, summary, negative)
         await self.finish(summary, data, capsule_id=capsule_id)
+
+    def _lab_reference(self) -> ReferenceSignature | None:
+        """``DISCOVERY_VERIFY``: the reference signature recorded when the finding was handed off
+        (its triage replay in the discovery lab, provenance ``discovery_episode``). The baseline and
+        every replay are compared with it and it is never replaced by a baseline of this run, so a
+        verified run confirms exactly the failure discovery found (§21 DT-13)."""
+        assert self.inputs is not None
+        run = self.inputs.run
+        if run.kind != RunKind.DISCOVERY_VERIFY:
+            return None
+        raw = run.reference_signature
+        if not raw:
+            self.limitations.append("the finding has no recorded lab reference; the baseline signature is used")
+            return None
+        try:
+            reference = ReferenceSignature.model_validate(raw)
+        except ValueError:
+            self.limitations.append("the recorded lab reference is invalid; the baseline signature is used")
+            return None
+        if reference.provenance != "discovery_episode":
+            return None
+        return reference
 
     # ------------------------------------------------------------------ ingest
     async def ingest(self) -> tuple[SnapshotCheckout | None, list[Observation]]:
@@ -489,6 +520,15 @@ class ReproduceWorkflow:
             self.limitations.append("the database is not PostgreSQL or has no schema SQL: datasets are not managed")
         strategy = pc.plan.fixture_strategy
         predicates = [ScopedPredicate.model_validate(p) for p in strategy.predicates] or list(pc.manifest_ref.trigger)
+        if strategy.predicates and not witness_ids(predicates)[0] and pc.manifest_ref.trigger:
+            # Rule-only predicates (a discovered invariant) cannot be negated into a negative control:
+            # the manifest's approved reference trigger supplies the witnesses that must not hold.
+            known = {p.id for p in predicates}
+            extra = [p for p in pc.manifest_ref.trigger if p.id not in known]
+            witnesses = set(witness_ids(extra)[0])
+            predicates.extend(p for p in extra if p.id in witnesses)
+            if witnesses:
+                self.limitations.append("negative-control witnesses come from the manifest's reference trigger")
         targets = [TableTarget.model_validate(t) for t in strategy.targets]
         sens = sensitive_columns(schema, strategy.sensitive_columns) if schema else []
         if pc.manifest_ref.schema is not None:
@@ -508,6 +548,7 @@ class ReproduceWorkflow:
             forbidden=[],
         )
         data.report = DatasetReport(data_mode=inputs.run.data_mode, seed=seed)
+        auth = await asyncio.to_thread(auth_declaration, pc.checkout.app_dir)
         evaluator = make_evaluator(
             self.ctx,
             run_id=self.run_id,
@@ -518,6 +559,7 @@ class ReproduceWorkflow:
             dataset_schema=schema,
             db_service=data.db_service,
             checkpoint=self.checkpoint,
+            auth=auth,
         )
         await self._load_reference(pc, data)
         if schema is not None:
@@ -536,7 +578,7 @@ class ReproduceWorkflow:
             await self._evaluate_reference(data, evaluator, origin="reference")
         elif schema is None:
             rec = await evaluator.evaluate(
-                key="eval:baseline:app-state", fixture=None, candidate_hash="app-state", reference=None
+                key="eval:baseline:app-state", fixture=None, candidate_hash="app-state", reference=self.lab_reference
             )
             if rec.classification == "infra":
                 raise RetryLater("the baseline evaluation hit repeated infrastructure failures")
@@ -587,7 +629,13 @@ class ReproduceWorkflow:
         if data.baseline is None:
             data.baseline = rec.result
         if rec.classification == "matched" and data.signature is None:
-            data.signature = reference_from_result(rec.result, run_id=self.run_id, provenance="baseline")
+            data.signature = self.lab_reference or reference_from_result(
+                rec.result, run_id=self.run_id, provenance="baseline"
+            )
+        elif self.lab_reference is not None and rec.result.outcome == OracleOutcome.DIFFERENT_FAILURE:
+            note = "the baseline failed differently from the failure recorded by discovery"
+            if note not in self.limitations:
+                self.limitations.append(note)
 
     async def _evaluate_reference(self, data: DataState, evaluator: Evaluator, *, origin: str) -> None:
         assert data.reference is not None and data.reference_hash is not None
@@ -596,7 +644,7 @@ class ReproduceWorkflow:
             key=f"eval:baseline:{data.reference_hash}",
             fixture=data.reference,
             candidate_hash=data.reference_hash,
-            reference=None,
+            reference=self.lab_reference,
         )
         if rec.classification == "infra":
             raise RetryLater("the baseline evaluation hit repeated infrastructure failures")
@@ -694,7 +742,7 @@ class ReproduceWorkflow:
                     key=synth_key,
                     fixture=generated.fixture,
                     candidate_hash=generated.candidate_hash,
-                    reference=None,
+                    reference=self.lab_reference,
                 )
                 await self._record_candidate(
                     data, generated.candidate_hash, generated.row_count, generated.bytes, origin, rec
@@ -825,6 +873,14 @@ class ReproduceWorkflow:
                 infra_streak = infra_streak + 1 if verdict == "infra" else 0
                 if infra_streak >= self.ctx.config.max_consecutive_infra:
                     raise RetryLater("consecutive infrastructure failures while reducing")
+            if verdict == "infra":
+                # The evaluator already retried it (infra_retries); the reducer would propose the same
+                # candidate again forever. It is reported unresolvable: its rows are kept, never removed
+                # on an infrastructure outcome (and never judged a reproduction).
+                note = "reduction candidates that stayed an infrastructure outcome after retries were kept, not removed"
+                if note not in self.limitations:
+                    self.limitations.append(note)
+                verdict = "invalid"
             last = ReduceLastResult(candidate_hash=candidate.candidate_hash, outcome=verdict)
             if step % 5 == 0:
                 await self.handle.progress(
@@ -917,6 +973,10 @@ class ReproduceWorkflow:
         self, pc: PlanContext, data: DataState, evaluator: Evaluator, *, run_index: int
     ) -> tuple[OracleResult | None, Fixture | None]:
         spec = pc.oracle.spec
+        if self.lab_reference is not None:
+            variant = sequence_negative_oracle(spec)
+            if variant is not None:
+                return await self._sequence_negative(variant, data, evaluator, run_index=run_index)
         fixture: Fixture | None = None
         ref = spec.negative_control.fixture_ref if spec.negative_control else "generated:negative"
         if ref != "generated:negative":
@@ -952,6 +1012,27 @@ class ReproduceWorkflow:
             negative=True,
         )
         return rec.result, fixture
+
+    async def _sequence_negative(
+        self, variant: OracleSpec, data: DataState, evaluator: Evaluator, *, run_index: int
+    ) -> tuple[OracleResult | None, Fixture | None]:
+        """``DISCOVERY_VERIFY`` of an action-triggered finding: the discovery failure is caused by the
+        recorded requests, not by the dataset, so a dataset without the trigger cannot falsify it.
+        The negative control replays the same setup on the same (minimal) dataset without the
+        violating step and must PASS; the oracle decides as for every other evaluation."""
+        compiled = compile_oracle(variant)
+        digest = data.minimal_hash or "app-state"
+        rec = await evaluator.with_oracle(compiled.spec, compiled.executable).evaluate(
+            key=f"eval:negative:sequence:{digest}",
+            fixture=data.minimal,
+            candidate_hash=digest,
+            reference=data.signature,
+            run_index=run_index,
+            negative=True,
+        )
+        self.negative_oracle = compiled.spec
+        self.limitations.append(SEQUENCE_NEGATIVE_NOTE)
+        return rec.result, data.minimal
 
     async def _generate_negative(self, engine: Any, data: DataState) -> CandidateGenerateResult | None:
         """Ask the engine for a near copy of the minimal dataset in which no trigger (witness)
@@ -1059,6 +1140,15 @@ class ReproduceWorkflow:
                 export_gate=export_gate,
             )
         await self.handle.transition(RunStatus.COMPLETED, reason=f"verdict {verdict.value}")
+        if self.inputs is not None and self.inputs.run.kind == RunKind.DISCOVERY_VERIFY:
+            from bugclone_orchestrator.discovery_link import adopt_discovery_verdict
+
+            try:
+                await adopt_discovery_verdict(self.ctx, self.run_id)
+            except Exception as exc:  # the run.terminal handler adopts it again (idempotent)
+                log.warning(
+                    "finding verdict adoption deferred", extra={"run_id": self.run_id, "error": type(exc).__name__}
+                )
 
 
 async def run_reproduce(ctx: Any, handle: RunHandle) -> ReproduceWorkflow:

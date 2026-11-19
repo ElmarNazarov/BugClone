@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from orch_testkit import FakeRunner
+from orch_testkit import FakeEngine, FakeRunner
 from sqlalchemy import func, select, update
 
 from bugclone_api.db.models import Activity, Approval, OracleRun, Run, UsageCounter
@@ -168,6 +168,68 @@ async def test_transient_infrastructure_failure_is_retried_not_judged(stack_fact
         async with stack.ctx.database.session() as session:
             outcomes = (await session.execute(select(OracleRun.outcome).where(OracleRun.run_id == run_id))).scalars()
             assert OracleOutcome.MATCHED_FAILURE in set(outcomes)
+
+
+@pytest.mark.req("FR-23", "FR-24", "T-11", "T-12")
+async def test_a_candidate_that_stays_infrastructure_is_kept_and_the_reduction_moves_on(stack_factory: Any) -> None:
+    class EmptyDatasetBreaksTarget(FakeRunner):
+        """The target cannot serve the oracle for one reduction candidate (as when a candidate removes
+        the synthetic accounts the token issue needs): an infrastructure outcome, every time."""
+
+        seen: list[str]
+        broken: str | None = None
+        empty_hits: int = 0
+
+        async def execute_plan(self, runtime_id: str, plan: Any, **kwargs: Any) -> Any:
+            digest = kwargs.get("candidate_hash")
+            if not hasattr(self, "seen"):
+                self.seen = []
+            if digest and digest not in self.seen:
+                self.seen.append(digest)
+                if len(self.seen) == 3:  # baseline, closure, then the first reduction candidate
+                    self.broken = digest
+            if digest is not None and digest == self.broken and self.empty_hits < 3:
+                # every attempt of the reduction (1 + infra_retries) fails; the target recovers afterwards
+                self.empty_hits += 1
+                self.infra_failures = 1
+            return await super().execute_plan(runtime_id, plan, **kwargs)
+
+    class RetryingEngine(FakeEngine):
+        """Like the Rust reducer: an ``infra`` outcome proposes the same candidate again (until the
+        evaluation budget is spent)."""
+
+        previous: Any = None
+        repeats: int = 0
+
+        async def reduce_next(self, request: Any) -> Any:
+            if request.last_result is not None and request.last_result.outcome == "infra" and self.previous:
+                self.repeats += 1
+                if self.repeats >= request.max_evaluations:
+                    return self.previous.model_copy(
+                        update={"candidate": None, "done": True, "status": "budget_exhausted"}
+                    )
+                return self.previous
+            self.previous = await super().reduce_next(request)
+            return self.previous
+
+    runner = EmptyDatasetBreaksTarget()
+    engine = RetryingEngine()
+    async with stack_factory(runner=runner, engine=engine) as stack:
+        case = await _case(stack)
+        plan_id, _ = await stack.submit_plan(case)
+        run_id = await stack.start_run(case, plan_id=plan_id)
+        await stack.drain()
+        run = await stack.run(run_id)
+        assert run["status"] == RunStatus.COMPLETED.value, await stack.explain(run_id)
+        assert run["verdict"] == Verdict.VERIFIED_REPRODUCTION.value, await stack.explain(run_id)
+        datasets = await stack.get(f"/runs/{run_id}/datasets")
+        report = datasets["report"]
+        assert runner.empty_hits == 3, "the broken candidate was retried, then left alone"
+        assert report["iterations"] < 10, report
+        assert report["status"] == "one_minimal", report
+        assert 0 < report["final_rows"] < report["baseline_rows"], report
+        assert any("kept, not removed" in item for item in report["limitations"]), report["limitations"]
+        assert engine.repeats == 0, "the unresolvable candidate is never proposed again"
 
 
 class SimulatedCrash(BaseException):

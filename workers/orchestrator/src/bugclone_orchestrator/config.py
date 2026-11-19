@@ -26,6 +26,7 @@ class OrchestratorConfig:
     outbox_lease_s: float = 300.0
     outbox_batch: int = 10
     reaper_interval_s: float = 300.0
+    schedule_interval_s: float = 60.0  # discovery schedule tick (cron is minute-grained)
     cleanup_timeout_s: float = 60.0
     max_run_retries: int = 3
     retry_base_s: float = 5.0

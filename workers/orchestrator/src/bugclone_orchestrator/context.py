@@ -263,21 +263,25 @@ def build_context(
     worker_id = executor_id or os.environ.get("BUGCLONE_WORKER_ID") or default_executor_id()
     cfg = config or OrchestratorConfig.from_env()
     db = database or Database(settings.resolved_database_url())
+    store = make_store(settings)
     runner_holder: dict[str, Any] = {}
 
     def runner_factory() -> Any:
         if "runner" not in runner_holder:
             try:
                 from bugclone_runner import DockerRunner
+                from bugclone_runner.evidence import artifact_store_sink
             except ImportError as exc:  # pragma: no cover - workspace always installs it
                 raise BackendUnavailableError(
                     "bugclone-runner is not installed", details={"remediation": "uv sync --all-packages"}
                 ) from exc
+            # browser screenshots become stored project artifacts (``artifact:<id>`` evidence refs)
             runner_holder["runner"] = DockerRunner(
                 home=home,
                 executor_id=worker_id,
                 runner_image=settings.runner_image,
                 browser_image=settings.browser_image,
+                artifact_sink=artifact_store_sink(store),
             )
         return runner_holder["runner"]
 
@@ -293,7 +297,7 @@ def build_context(
         database=db,
         home=home,
         executor_id=worker_id,
-        artifacts=make_store(settings),
+        artifacts=store,
         oracle=DefaultOracleEvaluator(),
         runner_factory=runner_factory,
         engine_factory=engine_factory,

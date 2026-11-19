@@ -17,7 +17,7 @@ import tarfile
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import timedelta
 from pathlib import Path, PurePosixPath
-from typing import Any, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from sqlalchemy import select
 from sqlalchemy.orm.exc import StaleDataError
@@ -59,6 +59,9 @@ from bugclone_domain.models.discovery import CoverageReport, DiscoverySpec, Inva
 from bugclone_domain.models.oracle import ReferenceSignature
 from bugclone_domain.models.policy import ProjectPolicy
 
+if TYPE_CHECKING:  # lazy: the orchestrator loads this module through its plug-in entry point
+    from bugclone_orchestrator.context import WorkerContext
+
 log = logging.getLogger("bugclone.discovery")
 
 START_EVENT = "discovery.campaign.start"
@@ -69,20 +72,6 @@ MAX_SNAPSHOT_BYTES = 512 * 1024 * 1024
 STALE_EPISODE_AFTER = timedelta(minutes=30)
 T = TypeVar("T")
 SandboxFactory = Callable[[LoadedApp, dict[str, Any]], Sandbox]
-
-
-class WorkerContextLike(Protocol):
-    """The subset of ``bugclone_orchestrator.context.WorkerContext`` discovery uses (INTERFACES 1)."""
-
-    settings: Any
-    database: Any
-    home: Path
-    executor_id: str
-    artifacts: Any
-
-    def runner_factory(self) -> Any: ...
-
-    async def activity(self, run_id: str | None, logical_key: str, fn: Callable[[], Awaitable[T]]) -> T: ...
 
 
 # ---------------------------------------------------------------------------------- source snapshot
@@ -404,7 +393,7 @@ _FINAL_STATUS: dict[str, CampaignStatus] = {
 class DiscoveryWorker:
     def __init__(
         self,
-        ctx: WorkerContextLike,
+        ctx: WorkerContext,
         *,
         config: EngineConfig | None = None,
         sandbox_factory: SandboxFactory | None = None,
@@ -678,11 +667,7 @@ class DiscoveryWorker:
         async def enqueue() -> dict[str, Any]:
             return await self._enqueue_verification(finding_id, case_id)
 
-        activity = getattr(self.ctx, "activity", None)
-        if activity is not None:
-            await activity(None, f"discovery-reproduce:{finding_id}", enqueue)
-        else:
-            await enqueue()
+        await self.ctx.activity(None, f"discovery-reproduce:{finding_id}", enqueue)
 
     async def _enqueue_verification(self, finding_id: str, case_id: str) -> dict[str, Any]:
         from bugclone_api.db.models import Case
@@ -724,7 +709,7 @@ class DiscoveryWorker:
             return {"run_id": result.run.id, "created": result.created}
 
 
-def handlers(ctx: WorkerContextLike) -> dict[str, Callable[[dict[str, Any]], Awaitable[None]]]:
+def handlers(ctx: WorkerContext) -> dict[str, Callable[[dict[str, Any]], Awaitable[None]]]:
     """Entry point ``bugclone.worker_handlers: discovery`` (INTERFACES 1/2)."""
     worker = DiscoveryWorker(ctx)
     return {START_EVENT: worker.start, CONTROL_EVENT: worker.control, REPRODUCE_EVENT: worker.reproduce}
