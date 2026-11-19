@@ -277,7 +277,11 @@ class StructuredCaller:
     def _scan(self, request: SanitizedModelRequest, locality: ProviderLocality) -> list[EgressFinding]:
         findings: list[EgressFinding] = []
         for index, message in enumerate(request.messages):
-            for finding in self.scanner(message.content):
+            try:
+                found = list(self.scanner(message.content))
+            except Exception as exc:  # a failing scanner blocks the request (fail closed)
+                found = [EgressFinding(kind="scanner_error", rule=f"scanner-{type(exc).__name__}"[:80])]
+            for finding in found:
                 findings.append(EgressFinding(kind=finding.kind, rule=finding.rule, location=f"messages[{index}]"))
         if locality == ProviderLocality.REMOTE:
             return findings
