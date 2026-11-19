@@ -116,6 +116,16 @@ Both renderers are deterministic (same spec → byte-identical output) and refus
 * **`http_status` without `equals`/`one_of`** means 2xx. A 5xx of a request not governed by an
   `http_status` check is an implicit failure `server-error:<request>` (unexpected server errors are
   never silently ignored).
+* **An absent response path is unresolved, not violated** (reviewed in wave 3 and kept; Master §6.5
+  "`assertion.passed=false` означает нарушение проверяемого правила", §7.1 INCONCLUSIVE "данные не
+  позволяют сделать вывод"; FR-21, FR-22, NFR-22, T-12). A `compare`/`sql_value`-style value
+  reference to a response path that does not exist — typically the error body of a non-2xx response
+  — cannot say whether the rule holds, so the check is unresolved: it is listed in `notes`, never as
+  a failed assertion, and the run can be neither `PASS` nor `MATCHED_FAILURE` (a matching signature
+  with an unresolved check is `INCONCLUSIVE`). Failures stay visible through the checks that do
+  apply: the `http_status` check of the request, or the implicit `server-error:<request>` check for a
+  5xx. A plan that wants absence to count as a violation states it with `json_field … exists: true`.
+  Pinned by `tests/test_unresolved_paths.py`.
 * **SQL value paths** `$[n]` of a single-column row resolve to the column value
   (`SELECT count(*) …` → `$[0] eq 0`).
 * **UI observations** are mapped to plan steps through `phase`/`action_index`/`step_index`; a
