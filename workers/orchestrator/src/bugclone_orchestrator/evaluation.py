@@ -9,8 +9,8 @@ a resumed workflow never executes a recorded evaluation again (T-19).
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from bugclone_api.services import runs
 from bugclone_domain.compile import ExecutablePlan
 from bugclone_domain.enums import OracleOutcome
-from bugclone_domain.errors import BugCloneError, PolicyDeniedError
+from bugclone_domain.errors import BugCloneError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.dataset import DatasetSchema, Fixture
 from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature
 from bugclone_domain.protocols import ExecutionLimits
@@ -75,6 +75,26 @@ class EvaluationTarget:
     dataset_schema: DatasetSchema | None
     db_service: str | None
     limits: ExecutionLimits
+    auth: Any | None = None  # bugclone_runner.auth.AuthDeclaration that issues synthetic bearer tokens
+    event_plans: Mapping[str, Any] | None = None  # EventPlanBinding by plan id (capsule event scripts)
+
+
+NEGATIVE_ORACLE_FILE = "oracle.json"  # tests/negative-control/oracle.json of a capsule
+SEQUENCE_NEGATIVE_NOTE = "negative control: the recorded sequence replayed without its violating step"
+
+
+def sequence_negative_oracle(spec: OracleSpec) -> OracleSpec | None:
+    """The negative control of an action-triggered oracle: the same setup, preconditions,
+    observations and expected checks without the triggering ``actions`` phase (the discovery
+    hand-off recipe "replay the sequence without the violating step"). It must PASS: the violation
+    then needs the violating step and is not already present in the dataset or the setup.
+
+    ``None`` when the oracle has no actions (the failure is a property of the data: a dataset
+    negative control applies instead). Checks that need a removed request do not evaluate as a
+    pass, so the control is conservative: it can only fail to confirm."""
+    if not spec.actions:
+        return None
+    return spec.model_copy(update={"actions": [], "negative_control": None})
 
 
 class Evaluator:
@@ -96,11 +116,25 @@ class Evaluator:
         self.record = record
         self.evaluations = 0
 
+    def with_oracle(self, spec: OracleSpec, executable: ExecutablePlan) -> Evaluator:
+        """A sibling evaluator in the same sandbox for another compiled oracle (negative controls)."""
+        return Evaluator(
+            ctx=self.ctx,
+            run_id=self.run_id,
+            runner=self.runner,
+            target=replace(self.target, spec=spec, executable=executable),
+            checkpoint=self.checkpoint,
+            record=self.record,
+        )
+
     async def prepare_database(
         self, fixture: Fixture | None, fixture_sql: str | None = None
     ) -> tuple[bool, str | None, dict[str, int]]:
         """Fresh schema, then the fixture (IR rendered by the datastore adapter, or capsule SQL).
-        Returns ``(loaded, error_class, row_counts)``."""
+        Returns ``(loaded, error_class, row_counts)``.
+
+        Applications that declare synthetic bearer accounts get fresh tokens after every reset and
+        load (a reset drops the application's token table): see :meth:`issue_tokens`."""
         t = self.target
         if t.db_service is None:
             return True, None, {}
@@ -122,6 +156,25 @@ class Evaluator:
             return False, str(load.get("error_class") or load.get("sqlstate") or "load_failed"), {}
         return True, None, {str(k): int(v) for k, v in (load.get("row_counts") or {}).items()}
 
+    async def issue_tokens(self) -> str | None:
+        """Mint the synthetic accounts' tokens in the sandbox (trusted issue command of the app
+        manifest). Returns an error class when issuance failed, else ``None``. Tokens stay in the
+        runner's memory; they are never logged or stored.
+
+        ``auth:refused:*`` means the command ran and refused (exit code or output), which is what a
+        dataset without the synthetic accounts causes: the candidate is not loadable as a test state.
+        Every other failure (timeout, the command could not start) is infrastructure."""
+        auth = self.target.auth
+        if auth is None or not getattr(auth, "issues_tokens", False):
+            return None
+        try:
+            await self.runner.issue_actor_tokens(self.target.runtime_id, auth)
+        except BugCloneError as exc:
+            code = exc.code.value if exc.code else type(exc).__name__
+            log.warning("synthetic token issuance failed", extra={"run_id": self.run_id, "error": code})
+            return f"auth:refused:{code}" if isinstance(exc, ValidationFailedError) else f"auth:{code}"
+        return None
+
     async def _execute(
         self,
         *,
@@ -135,12 +188,25 @@ class Evaluator:
         loaded, error, counts = await self.prepare_database(fixture, fixture_sql)
         if not loaded:
             return EvaluationRecord(candidate_hash=candidate_hash, loaded=False, load_error=error)
+        auth_error = await self.issue_tokens()
+        if auth_error is not None and auth_error.startswith("auth:refused:"):
+            # the dataset cannot serve the synthetic accounts (e.g. a reduction removed them)
+            return EvaluationRecord(
+                candidate_hash=candidate_hash, loaded=False, load_error=auth_error, row_counts=counts
+            )
+        if auth_error is not None:
+            # no receipt: classified as an infrastructure outcome and retried, never a verdict
+            return EvaluationRecord(
+                candidate_hash=candidate_hash, loaded=True, load_error=auth_error, row_counts=counts
+            )
+        extra: dict[str, Any] = {"event_plans": dict(self.target.event_plans)} if self.target.event_plans else {}
         receipt = await self.runner.execute_plan(
             self.target.runtime_id,
             self.target.executable,
             run_id=self.run_id,
             candidate_hash=candidate_hash,
             limits=self.target.limits,
+            **extra,
         )
         result = self.ctx.oracle.evaluate_sync(
             self.target.spec, receipt, reference, run_index=run_index, is_negative_control=negative

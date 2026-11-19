@@ -15,12 +15,13 @@ from bugclone_capsule._serialize import json_bytes, load_yaml, render_checksums,
 from bugclone_capsule.layout import FileRole, path_problem
 from bugclone_capsule.models import CapsuleInputs, CapsuleSigningKey
 from bugclone_capsule.policy import claims_problem, launch_template_findings
+from bugclone_capsule.portability import PORTABILITY_FILE, resolve_files
 from bugclone_capsule.readme import derived_limitations, render_limitations, render_readme
 from bugclone_capsule.signing import sign_manifest
 from bugclone_domain.enums import CapsuleVariant, ExportGate
 from bugclone_domain.errors import ConflictError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.app import LaunchManifest
-from bugclone_domain.models.capsule import CapsuleFile, CapsuleManifest
+from bugclone_domain.models.capsule import CapsuleFile, CapsuleManifest, CapsuleRuntime
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,19 @@ def _check_consistency(inputs: CapsuleInputs) -> None:
             raise ValidationFailedError(f"source lock {key} does not match the manifest source")
 
 
+def _runtime(inputs: CapsuleInputs) -> CapsuleRuntime:
+    """The manifest runtime; the portability document's support profiles fill an empty list."""
+    runtime = inputs.runtime
+    doc = inputs.portability
+    if doc is None:
+        return runtime
+    if runtime.support_profile_ids and sorted(runtime.support_profile_ids) != sorted(doc.support_profile_ids):
+        raise ValidationFailedError("runtime.support_profile_ids contradict the portability document")
+    if runtime.profile != doc.run_profile:
+        raise ValidationFailedError("the runtime profile contradicts the portability document")
+    return runtime.model_copy(update={"support_profile_ids": list(doc.support_profile_ids)})
+
+
 def _collect(inputs: CapsuleInputs, limitations: list[str]) -> list[_Entry]:
     entries: list[_Entry] = []
 
@@ -130,6 +144,9 @@ def _collect(inputs: CapsuleInputs, limitations: list[str]) -> list[_Entry]:
     add(layout.LIMITATIONS, text_bytes(render_limitations(limitations)), "limitations")
     for extra in inputs.extra_files:
         add(f"{extra.directory}/{extra.name}", extra.content, extra.role, extra.executable)
+    if inputs.portability is not None:
+        document = resolve_files(inputs.portability, {e.path: e.data for e in entries})
+        add(PORTABILITY_FILE, json_bytes(document), "other")
 
     seen: set[str] = set()
     for entry in entries:
@@ -194,7 +211,7 @@ def build_capsule(*, out_dir: Path, inputs: CapsuleInputs, signing: CapsuleSigni
         capsule_variant=inputs.variant,
         verdict=inputs.verdict,
         source=inputs.source,
-        runtime=inputs.runtime,
+        runtime=_runtime(inputs),
         oracle_version=inputs.oracle_version,
         oracle_sha256=inputs.oracle.spec_hash(),
         reference_signature_id=inputs.reference_signature_id,

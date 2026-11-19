@@ -64,6 +64,7 @@ from bugclone_orchestrator.executor import LocalExecutor
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEMO_DIR = REPO_ROOT / "examples" / "demo-order-system"
+WAREHOUSE_DIR = REPO_ROOT / "examples" / "warehouse-crm"
 DATA_DIR = Path(__file__).resolve().parent / "data"
 FIX_MARKER = "QUANTITY_EXCEEDS_REMAINING"
 API = "/api/v1"
@@ -534,8 +535,8 @@ def _git(repo: Path, *args: str, scratch: Path) -> str:
     return out.stdout.strip()
 
 
-def make_demo_repo(root: Path) -> DemoRepo:
-    """Two-commit git repository of the Demo Order System: bugged, then the known-good patch applied.
+def make_example_repo(root: Path, example: Path, patches: tuple[str, ...]) -> DemoRepo:
+    """Two-commit git repository of an example app: bugged, then its known-good patches applied.
 
     ``scripts/demo/setup_demo_repos.py`` builds the same history but drops ``patches/`` while
     ``bugclone.app.yaml`` still lists the patch, which the app adapter rejects (see README,
@@ -543,17 +544,30 @@ def make_demo_repo(root: Path) -> DemoRepo:
     scratch = root / "git-scratch"
     (scratch / "hooks").mkdir(parents=True)
     (scratch / "gitconfig").write_text("", encoding="utf-8")
-    repo = root / "demo-order-system"
-    shutil.copytree(DEMO_DIR, repo, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache"))
+    repo = root / example.name
+    shutil.copytree(example, repo, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache"))
     _git(repo, "init", "-q", "-b", "main", scratch=scratch)
     _git(repo, "add", "-A", scratch=scratch)
-    _git(repo, "commit", "-q", "-m", "Demo Order System (bugged)", scratch=scratch)
+    _git(repo, "commit", "-q", "-m", f"{example.name} (bugged)", scratch=scratch)
     bugged = _git(repo, "rev-parse", "HEAD", scratch=scratch)
-    _git(repo, "apply", "--whitespace=nowarn", "patches/fix-overshipment.patch", scratch=scratch)
+    for patch in patches:
+        _git(repo, "apply", "--whitespace=nowarn", f"patches/{patch}", scratch=scratch)
     _git(repo, "add", "-A", scratch=scratch)
-    _git(repo, "commit", "-q", "-m", "Fix over-shipment", scratch=scratch)
+    _git(repo, "commit", "-q", "-m", "Known-good fix", scratch=scratch)
     fixed = _git(repo, "rev-parse", "HEAD", scratch=scratch)
     return DemoRepo(repo, bugged, fixed)
+
+
+def make_demo_repo(root: Path) -> DemoRepo:
+    """The Demo Order System: bugged, then ``fix-overshipment.patch``."""
+    return make_example_repo(root, DEMO_DIR, ("fix-overshipment.patch",))
+
+
+def make_warehouse_repo(root: Path) -> DemoRepo:
+    """``examples/warehouse-crm``: both planted defects, then both known-good patches."""
+    return make_example_repo(
+        root, WAREHOUSE_DIR, ("fix-allocation-overcommit.patch", "fix-idempotent-shipment-event.patch")
+    )
 
 
 # ------------------------------------------------------------------------------------------ stack
@@ -739,3 +753,34 @@ async def open_stack(
             await state.close()
             await ctx.database.dispose()
             await asyncio.sleep(0)
+
+
+# ------------------------------------------------------------------------------------------ model calls
+class ModelCallCounter:
+    """Counts (and refuses) every model call path: provider factories, providers and the guarded caller."""
+
+    def __init__(self, monkeypatch: Any) -> None:
+        import bugclone_llm
+        import bugclone_llm.factory
+        from bugclone_llm.providers.base import BaseProvider
+        from bugclone_llm.providers.mock import MockProvider
+
+        self.calls = 0
+
+        def refuse(*_args: Any, **_kwargs: Any) -> Any:
+            self.calls += 1
+            raise AssertionError("replay must not call a model")
+
+        async def refuse_async(*_args: Any, **_kwargs: Any) -> Any:
+            return refuse()
+
+        for target, name in (
+            (bugclone_llm.factory, "get_provider"),
+            (bugclone_llm.factory, "provider_from_env"),
+            (bugclone_llm, "get_provider"),
+            (bugclone_llm, "provider_from_env"),
+        ):
+            monkeypatch.setattr(target, name, refuse)
+        monkeypatch.setattr(MockProvider, "generate", refuse_async)
+        monkeypatch.setattr(BaseProvider, "generate", refuse_async)
+        monkeypatch.setattr(bugclone_llm.StructuredCaller, "call", refuse_async)

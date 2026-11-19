@@ -22,6 +22,7 @@ from bugclone_capsule._serialize import ChecksumParseError, load_yaml, parse_che
 from bugclone_capsule.archive import CapsuleReadError, DirCapsuleReader, ZipCapsuleReader, file_sha256
 from bugclone_capsule.models import CapsuleFileStatus, CapsuleInspection, CapsuleIssue, CapsuleLimits
 from bugclone_capsule.policy import claims_problem, launch_template_findings
+from bugclone_capsule.portability import PORTABILITY_FILE, PortabilityDocument
 from bugclone_capsule.signing import verify_signature
 from bugclone_domain.enums import CapsuleVariant, ExportGate, RunProfile
 from bugclone_domain.errors import ConflictError, IntegrityError, ValidationFailedError
@@ -245,6 +246,8 @@ def _analyze(reader: Reader, report: dict[str, Any], limits: CapsuleLimits) -> N
 
     # ---- runtime, privacy, claims, versions, size
     requirements: list[str] = report["requirements"]
+    if PORTABILITY_FILE in names:
+        _check_portability(reader, manifest, actual, issues, requirements, limits)
     profile = manifest.runtime.profile
     if profile == RunProfile.HARDENED:
         requirements.append("Hardened runner profile: gVisor runsc runtime must be available")
@@ -275,6 +278,44 @@ def _analyze(reader: Reader, report: dict[str, Any], limits: CapsuleLimits) -> N
 
     if report["payload_bytes"] > limits.max_payload_bytes:
         issues.append(_err("PAYLOAD_TOO_LARGE", "capsule non-source payload exceeds the configured cap"))
+
+
+def _check_portability(
+    reader: Reader,
+    manifest: CapsuleManifest,
+    actual: dict[str, tuple[str, int]],
+    issues: list[CapsuleIssue],
+    requirements: list[str],
+    limits: CapsuleLimits,
+) -> None:
+    """FP-28: the portability document parses, names only capsule files with matching digests and
+    agrees with the manifest runtime."""
+    try:
+        doc = PortabilityDocument.model_validate(json.loads(reader.read(PORTABILITY_FILE, limits.max_document_bytes)))
+    except CapsuleReadError as exc:
+        issues.append(_err(exc.code, exc.message, PORTABILITY_FILE))
+        return
+    except (ValueError, UnicodeDecodeError) as exc:
+        summary = _validation_summary(exc) if isinstance(exc, ValidationError) else "not valid UTF-8 JSON"
+        issues.append(_err("PORTABILITY_INVALID", summary, PORTABILITY_FILE))
+        return
+    for item in doc.capsule_files():
+        found = actual.get(item.path)
+        if found is None:
+            issues.append(_err("PORTABILITY_MISSING_FILE", "portability document names an absent file", item.path))
+        elif item.sha256 != found[0]:
+            issues.append(_err("PORTABILITY_DIGEST_MISMATCH", "file differs from the portability digest", item.path))
+    if sorted(doc.support_profile_ids) != sorted(manifest.runtime.support_profile_ids):
+        issues.append(_err("PORTABILITY_MISMATCH", "support profiles differ from manifest.runtime", PORTABILITY_FILE))
+    if doc.run_profile != manifest.runtime.profile:
+        issues.append(_err("PORTABILITY_MISMATCH", "run profile differs from manifest.runtime", PORTABILITY_FILE))
+    requirements.append("Support profiles: " + ", ".join(doc.support_profile_ids))
+    requirements.append("Adapters: " + ", ".join(f"{a.kind}:{a.name}@{a.version}" for a in doc.adapters))
+    if doc.event_scripts:
+        requirements.append(f"Event scripts: {len(doc.event_scripts)}")
+    for device in doc.device_prerequisites:
+        tools = ", ".join(device.host_tools) or "none"
+        requirements.append(f"Device {device.profile_id} ({device.platform} {device.os_version}); host tools: {tools}")
 
 
 def _check_source(

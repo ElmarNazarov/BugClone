@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import re
 import shutil
 import tarfile
 from pathlib import Path
@@ -41,7 +42,9 @@ from bugclone_domain.models.oracle import OracleResult, VerificationSummary
 from bugclone_domain.version import TOOL_VERSION
 from bugclone_oracle import render_playwright, render_pytest
 from bugclone_orchestrator.datasets import render_fixture_sql
+from bugclone_orchestrator.evaluation import NEGATIVE_ORACLE_FILE
 from bugclone_orchestrator.logs import get_logger
+from bugclone_orchestrator.portability import capsule_portability
 from bugclone_orchestrator.signing import signing_key
 
 if TYPE_CHECKING:
@@ -51,6 +54,14 @@ log = get_logger("packaging")
 CAPSULE_MEDIA_TYPE = "application/vnd.bugclone.capsule+zip"
 INPUTS_MEDIA_TYPE = "application/vnd.bugclone.capsule-inputs+json"
 UNSCANNED = {"manifest.json", "checksums.sha256", "reports/privacy-report.json"}
+APP_SPEC_FILE = "app/resolved-appspec.yaml"
+# The note bugclone_adapter_sdk writes into every AppSpec of a bearer-token app, as serialized in the
+# capsule YAML. Its variable parts are a service identifier and an enumerated output kind, so no value
+# can hide in it; the "auth: ..." prose otherwise trips the key/value credential rule of the gate.
+ADAPTER_AUTH_NOTE = re.compile(
+    r"'auth: bearer tokens minted at seed time by service ''[a-z][a-z0-9_-]{0,62}'' \(json_account_token_map\)'"
+)
+ADAPTER_AUTH_NOTE_MASK = "'(adapter token-issue note)'"
 MAX_SOURCE_ARCHIVE_BYTES = 256 * 1024 * 1024
 
 
@@ -126,6 +137,7 @@ def capsule_inputs(
         "dataset": wf.dataset_report(data).model_dump(mode="json"),
         "reference_origin": data.reference_origin,
         "negative_control": negative.outcome.value if negative is not None else "NOT_RUN",
+        "negative_control_kind": "sequence" if wf.negative_oracle is not None else "dataset",
     }
     return CapsuleInputs(
         capsule_id=capsule_id,
@@ -181,12 +193,29 @@ def capsule_inputs(
         test_api_py=api_test,
         test_ui_spec_ts=ui_test,
         negative_control_fixture_sql=negative_sql,
+        negative_control_files=(
+            {NEGATIVE_ORACLE_FILE: wf.negative_oracle.model_dump_json(by_alias=True, exclude_none=True).encode()}
+            if wf.negative_oracle is not None and negative_sql is not None
+            else {}
+        ),
         normalized_reference=data.signature,
         replay_results=[*replays, *([negative] if negative is not None else [])],
         reproduction_report=report,
         privacy_report={"gate": "NOT_RUN", "scope": "provisional"},
         limitations=limitations,
         license_note=inputs.source.license_note,
+        portability=capsule_portability(
+            app=pc.app,
+            app_dir=pc.checkout.app_dir,
+            profile=inputs.run.profile,
+            runner_image=wf.ctx.settings.runner_image,
+            source_kind=inputs.source.kind.value,
+            commit=inputs.source.commit_sha,
+            snapshot_sha256=inputs.source.snapshot_sha256,
+            subdir=inputs.source.subdir,
+            with_dataset=data.schema is not None,
+            with_negative=negative_sql is not None,
+        ),
     )
 
 
@@ -203,6 +232,13 @@ def _gate_sync(inputs: CapsuleInputs, work: Path, sensitive: list[str]) -> Capsu
             if rel in UNSCANNED:
                 continue
             data = path.read_bytes()
+            if rel == APP_SPEC_FILE:
+                data, masked = mask_adapter_notes(data)
+                if masked:
+                    notes.append(
+                        f"{rel}: {masked} adapter-generated token-issue note(s) masked before the scan "
+                        "(fixed template with an identifier and an enumerated value; the rest of the file is scanned)"
+                    )
             if is_trusted_render(rel, data, inputs.oracle):
                 notes.append(
                     f"{rel}: byte-identical deterministic render of tests/oracle.yaml by bugclone_oracle "
@@ -220,6 +256,12 @@ def _gate_sync(inputs: CapsuleInputs, work: Path, sensitive: list[str]) -> Capsu
             "privacy_report": report.model_dump(mode="json"),
         }
     )
+
+
+def mask_adapter_notes(data: bytes) -> tuple[bytes, int]:
+    """Replace the exact adapter token-issue note of an AppSpec YAML (see ``ADAPTER_AUTH_NOTE``)."""
+    text, count = ADAPTER_AUTH_NOTE.subn(ADAPTER_AUTH_NOTE_MASK, data.decode("utf-8", errors="replace"))
+    return (text.encode("utf-8"), count) if count else (data, 0)
 
 
 GENERATED_TESTS = {"tests/test_api.py": render_pytest, "tests/test_ui.spec.ts": render_playwright}
