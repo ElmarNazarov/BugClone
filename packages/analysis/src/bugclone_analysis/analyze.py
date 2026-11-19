@@ -4,6 +4,10 @@ The deterministic planner always runs first and alone decides what is executable
 roles (planner disambiguation, investigator, reviewer) only run with a :class:`StructuredCaller`
 and a :class:`BudgetLease`; their outputs are cross-checked and can never introduce endpoints,
 fields, accounts or code locations that do not exist.
+
+Conflicting evidence (FT-06) is detected deterministically (:mod:`bugclone_analysis.conflicts`): it is
+recorded as ``CONFLICT`` observations, lowers confidence, adds no hypothesis, skips the LLM roles and
+withholds the plan with a blocking question when it blocks planning.
 """
 
 from __future__ import annotations
@@ -13,9 +17,16 @@ from pathlib import Path
 from typing import Any
 
 from bugclone_analysis.codeindex import CodeIndex
+from bugclone_analysis.conflicts import (
+    CONFLICT_IDS_KEY,
+    EvidenceConflict,
+    assess_blocking,
+    conflict_observation,
+    detect_conflicts,
+)
 from bugclone_analysis.conventions import load_conventions
 from bugclone_analysis.ddl import parse_ddl
-from bugclone_analysis.evidence import EvidenceSet, build_evidence
+from bugclone_analysis.evidence import CONFLICT_KIND, EvidenceSet, build_evidence
 from bugclone_analysis.openapi import OpenApiIndex, Operation
 from bugclone_analysis.planner import Overrides, PlanContext, PlannerOutcome, plan_case
 from bugclone_analysis.predicates import extract_markers, parse_predicates
@@ -34,7 +45,7 @@ from bugclone_analysis.roles import (
 from bugclone_domain.enums import ConfidenceClass, FactKind
 from bugclone_domain.models.app import AppSpec
 from bugclone_domain.models.case import CaseSpec
-from bugclone_domain.models.evidence import AnalysisResult, Hypothesis, Observation
+from bugclone_domain.models.evidence import AnalysisResult, Hypothesis, MissingInput, Observation
 from bugclone_domain.models.llm import BudgetLease
 from bugclone_domain.models.oracle import PlanProvenance, TestPlan
 from bugclone_llm import StructuredCaller
@@ -153,10 +164,17 @@ async def analyze_case(
     confidence = dict(outcome.confidence)
     hypotheses = list(outcome.hypotheses)
     code_refs = list(outcome.code_refs)
+    detected = detect_conflicts(case, evidence)
+    conflicts = assess_blocking(detected, case=case, plan=outcome.plan, evidence=evidence)
 
     if caller is not None and budget is None:
         warnings.append("LLM roles skipped: no budget lease was granted")
-    if caller is not None and budget is not None:
+    if caller is not None and budget is not None and any(c.blocking for c in conflicts):
+        warnings.append(
+            "LLM roles skipped: the evidence conflicts on what the failure is; no root cause is inferred from "
+            "contradictory evidence"
+        )
+    elif caller is not None and budget is not None:
         outcome = await _llm_disambiguate(ctx, outcome, caller, budget, warnings)
         confidence = dict(outcome.confidence)
         hypotheses = list(outcome.hypotheses)
@@ -171,34 +189,113 @@ async def analyze_case(
             await _llm_review(ctx, outcome.plan, caller, budget, warnings)
 
     plan = outcome.plan
+    conflicts = assess_blocking(detected, case=case, plan=plan, evidence=evidence)  # plan may have changed
+    blocking = [c for c in conflicts if c.blocking]
+    if blocking and plan is not None:
+        warnings.append("the test plan is withheld until the conflicting evidence is resolved (FT-06)")
+        plan = None
     if plan is None and not hypotheses:
         symptom = _symptom_hypothesis(case, evidence)
         if symptom is not None:
             hypotheses.append(symptom[0])
             confidence[symptom[0].id] = symptom[1]
+    open_conflicts = [c for c in conflicts if not c.resolved]
+    _lower_confidence(open_conflicts, hypotheses, confidence)
+    warnings.extend(_conflict_warnings(open_conflicts))
     if plan is not None:
         plan = plan.model_copy(update={"hypothesis_ids": [h.id for h in hypotheses]})
         verdict = "PLAN_READY"
+    elif blocking:
+        verdict = "NEEDS_INPUT"
     elif not outcome.has_environment and hypotheses:
         verdict = "HYPOTHESIS_ONLY"
     else:
         verdict = "NEEDS_INPUT"
     linked = [h.model_copy(update={"test_plan_ref": plan.plan_id}) if plan else h for h in hypotheses]
     observations_out = [
-        *evidence.observations,
+        *_conflict_evidence(case.case_id, evidence, conflicts),
         *(_confidence_observation(case.case_id, h, confidence.get(h.id, ConfidenceClass.UNCERTAIN)) for h in linked),
     ]
     result = AnalysisResult(
         case_id=case.case_id,
         observations=observations_out,
         hypotheses=linked,
-        missing_inputs=outcome.missing,
+        missing_inputs=[*outcome.missing, *_conflict_questions(open_conflicts)],
         code_refs=code_refs,
         proposed_plan_id=plan.plan_id if plan else None,
         verdict_hint=verdict,  # type: ignore[arg-type]
         warnings=list(dict.fromkeys([*warnings, *outcome.warnings])),
     )
     return result, plan
+
+
+def _conflict_questions(conflicts: list[EvidenceConflict]) -> list[MissingInput]:
+    return [
+        MissingInput(
+            field=f"evidence_conflict.{c.id}"[:200],
+            question=c.question[:1000],
+            reason=f"{c.kind} ({c.severity}) between {', '.join(sorted({s.modality for s in c.sides}))} evidence"[:500],
+            blocking=c.blocking,
+        )
+        for c in conflicts
+    ]
+
+
+def _conflict_warnings(conflicts: list[EvidenceConflict]) -> list[str]:
+    if not conflicts:
+        return []
+    out = [
+        f"evidence conflict {c.id} ({c.kind}, {c.severity}{', blocking' if c.blocking else ''}): {c.summary}"
+        for c in conflicts
+    ]
+    out.append("conflicting evidence lowers confidence; no root cause is inferred from contradictory evidence")
+    return out
+
+
+def _lower_confidence(
+    conflicts: list[EvidenceConflict], hypotheses: list[Hypothesis], confidence: dict[str, ConfidenceClass]
+) -> None:
+    """Hypotheses resting on contested evidence (or any, with a strong conflict) drop to UNCERTAIN."""
+    if not conflicts:
+        return
+    involved = {oid for c in conflicts for oid in c.observation_ids()} | {"case-observed"}
+    strong = any(c.severity == "strong" for c in conflicts)
+    for hyp in hypotheses:
+        if strong or involved & set(hyp.evidence_refs):
+            confidence[hyp.id] = ConfidenceClass.UNCERTAIN
+
+
+def _conflict_evidence(case_id: str, evidence: EvidenceSet, conflicts: list[EvidenceConflict]) -> list[Observation]:
+    """Evidence with contested observations tagged (and non-machine ones lowered to UNCERTAIN), the
+    previous conflict records replaced by the current ones (their stored ids are kept)."""
+    stored: dict[str, str] = {}
+    for obs in evidence.observations:
+        conflict = obs.data.get("conflict") if obs.data.get("kind") == CONFLICT_KIND else None
+        if isinstance(conflict, dict) and isinstance(conflict.get("fingerprint"), str):
+            stored.setdefault(conflict["fingerprint"], obs.id)
+    tags: dict[str, list[str]] = {}
+    lower: set[str] = set()
+    for conflict in conflicts:
+        if conflict.resolved:
+            continue
+        for side in conflict.sides:
+            tags.setdefault(side.observation_id, []).append(conflict.id)
+            if side.modality != "machine":
+                lower.add(side.observation_id)
+    out: list[Observation] = []
+    for obs in evidence.observations:
+        if obs.data.get("kind") == CONFLICT_KIND:
+            continue
+        if obs.id in tags:
+            data = dict(obs.data)
+            data[CONFLICT_IDS_KEY] = sorted(set(tags[obs.id]))
+            update: dict[str, Any] = {"data": data}
+            if obs.id in lower and obs.confidence_class is ConfidenceClass.LIKELY:
+                update["confidence_class"] = ConfidenceClass.UNCERTAIN
+            obs = obs.model_copy(update=update)
+        out.append(obs)
+    out.extend(conflict_observation(case_id, c, observation_id=stored.get(c.fingerprint)) for c in conflicts)
+    return out
 
 
 async def _llm_disambiguate(
