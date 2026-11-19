@@ -24,9 +24,30 @@ def extract_statements(text) -> tuple[list[Statement], bool]
 def extract_observations(*, case_id, artifact_id, role, path, media_type, report_text=None, limits=None) -> list[Observation]
 def mask_regions(image, boxes, out) -> Path
 def compare_images(expected, actual, *, mask=(), out_diff=None, threshold=0) -> dict
-def extract_keyframes(path, out_dir, *, limits=None, duration_s=None) -> KeyframeResult
-def ocr_image(path, *, language="eng") -> OcrResult
-def tool_availability() -> list[CapabilityReport]
+def extract_keyframes(path, out_dir, *, limits=None, duration_s=None, interval_s=None, timeout_s=None) -> KeyframeResult
+def ocr_image(path, *, language="eng", limits=None, timeout_s=..., min_confidence=0.0, canaries=(), sensitive_values=(), psm=3) -> OcrResult
+def tool_availability() -> list[CapabilityReport]        # per tool: native / container / BLOCKED + remediation
+
+# Host tools (bugclone_media.tools)
+def tool_info(name) -> ToolInfo                          # ffmpeg | ffprobe | tesseract; mode native|container
+def run_tool(info, args, *, input_path=None, output_dir=None, timeout_s, limits=ContainerLimits(), staging_root=None) -> ToolRun
+def container_argv(docker, image, tool, args, *, name, in_dir, out_dir, limits=..., expires_at=None) -> list[str]
+def build_image(*, repo_root, tag="bugclone/media-tools:dev", timeout_s=1800) -> CompletedProcess
+def image_problem(image) -> str | None; def clear_tool_cache() -> None
+
+# FP-09 visual laboratory (bugclone_media.visual, bugclone_media.dom)
+def build_visual_timeline(*, case_id, inputs: Sequence[VisualInput], out_dir, expected_texts=(), selectors=(),
+                          masks=(), threshold=0, limits=None, language="eng", canaries=(), sensitive_values=(),
+                          corrections=(), max_ocr_frames=60, render=True) -> VisualTimeline
+def ground(timeline, query: GroundingQuery) -> GroundingResult   # text and/or selector, optional frame_id
+def correlate_dom(observations, elements, dom_artifact_id) -> list[DomMatch]
+def compare_frames(case_id, expected, actual, *, out_dir, masks=(), threshold=0, limits=None, observations=()) -> VisualDifference
+def render_overlay(image, boxes, out, *, masks=(), limits=None) -> Path
+def apply_corrections(timeline, corrections: Sequence[ManualCorrection], *, canaries=(), sensitive_values=()) -> VisualTimeline
+def refresh_overlays(timeline, out_dir, *, limits=None) -> VisualTimeline
+def timeline_observations(timeline) -> list[Observation]  # for storage by the API (FR-08 locators)
+def parse_dom_snapshot(path, *, max_bytes=..., canaries=(), sensitive_values=()) -> tuple[list[DomElement], bool]
+def select_elements(elements, selector) -> list[DomElement]
 ```
 
 `ParsedRecords` is a `list` subclass with `.truncated`, `.total` and `.notes` (NFR-18: truncation is
@@ -39,6 +60,7 @@ python -m bugclone_media validate <file> --role screenshot [--declared image/png
 python -m bugclone_media tools
 python -m bugclone_media observe <file> --role har --media-type application/json --case-id C --artifact-id A
 python -m bugclone_media extract-zip <archive> <empty-dir> [--allow-nested]
+python -m bugclone_media image-build [--repo-root .] [--tag bugclone/media-tools:dev] [--timeout 1800]
 ```
 
 ## Validation
@@ -116,11 +138,62 @@ report get `data.corroborates_report`.
 |---|---|---|
 | `ffprobe` | refined video metadata | built-in header parser (still `SUPPORTED`) |
 | `ffmpeg` | keyframes (scene change + bounded interval, max `max_video_frames`) | `KeyframeResult(status="BLOCKED", remediation=...)` and a `MISSING` observation |
-| `tesseract` | OCR (TSV output) | `OcrResult(status="BLOCKED", remediation=...)` and a `MISSING` observation |
+| `tesseract` | OCR (TSV output, word boxes) | `OcrResult(status="BLOCKED", remediation=...)` and a `MISSING` observation |
 
-Override locations with `BUGCLONE_FFMPEG_BIN`, `BUGCLONE_FFPROBE_BIN`, `BUGCLONE_TESSERACT_BIN`.
-FFmpeg inputs are passed as `file:` URLs with `-protocol_whitelist file` (no network protocols).
-All subprocesses use argv lists with timeouts; no shell.
+Resolution order per tool (`tool_info`):
+
+1. **native** — `BUGCLONE_FFMPEG_BIN` / `BUGCLONE_FFPROBE_BIN` / `BUGCLONE_TESSERACT_BIN`, else `PATH`;
+2. **container** — when `BUGCLONE_MEDIA_IMAGE` names a pinned image (a tag other than `latest`, or a
+   digest) that exists locally, each call runs in a short-lived container of that image;
+3. otherwise **BLOCKED** with remediation (install the tool, or build the image and set the variable).
+
+`BUGCLONE_MEDIA_TOOLS=auto|native|container` forces a mode (`auto` is the default: native wins).
+`BUGCLONE_MEDIA_CONTAINER_PREFIX` (default `bc-media`) prefixes container names. Build the image with
+`docker build -f infrastructure/docker/media-tools.Dockerfile -t bugclone/media-tools:dev .` or
+`python -m bugclone_media image-build` (Debian 13.2 slim, FFmpeg 7.1, Tesseract 5.5 with `eng`/`rus`,
+user 10001, empty build context).
+
+Container sandbox (`container_argv`): `--rm --network none --read-only --cap-drop ALL
+--security-opt no-new-privileges:true --pids-limit 128 --memory 1g --memory-swap 1g --cpus 2`,
+`--tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m`, `--log-driver none`, `--user <uid>:<gid>` on POSIX,
+labels `org.bugclone.component=media-tool`, `io.bugclone.managed=true`, `org.bugclone.expires_at`;
+a staged copy of the single input file is mounted read-only at `/in/input<suffix>` and a fresh output
+directory at `/out`; the tool is the `--entrypoint`. On timeout the container is removed
+(`docker rm -f`); staging directories are always deleted.
+
+FFmpeg inputs are passed as `file:` URLs with `-protocol_whitelist file` (no network protocols) and run
+with `-threads 2 -filter_threads 2`. All subprocesses use argv lists with timeouts; no shell.
+
+## Visual laboratory (FP-09)
+
+`build_visual_timeline` turns validated screenshots, reference screenshots, videos and an HTML DOM
+snapshot (`VisualInput(artifact_id, role, path, media_type)`) into a `VisualTimeline`:
+
+* **timeline** — `TimelineFrame`s: reference frames (kind `reference`) first, then the actual frames
+  ordered by time (video keyframes with `time_ms`; screenshots without a time after them, in input
+  order);
+* **OCR** — `VisualObservation` per line with normalized `bbox` and word boxes, `ocr_confidence`,
+  confidence `LIKELY`/`UNCERTAIN` (never `CONFIRMED` without a human confirm), at most `max_ocr_frames`
+  frames (truncation is noted);
+* **DOM correlation** — OCR lines matched to DOM elements by normalized text (`DomMatch` with selector:
+  `data-testid`, stable `#id` or an `nth-of-type` path, plus DOM line);
+* **region grounding** — `GroundingQuery(text=..., selector=..., frame_id=...)` yields `FOUND`,
+  `AMBIGUOUS` (several regions in one frame, or several elements), `NOT_FOUND` or `BLOCKED`, with
+  word-level boxes where possible;
+* **expected/actual** — each reference is paired with the latest same-size screenshot;
+  `VisualDifference` carries the diff ratio, differing regions, masks, text differences and the diff
+  image;
+* **overlays** — PNGs with OCR boxes (blue), groundings (green), differences (red) and masks (grey);
+* **evidence links** — every observation, match, difference and overlay carries an `EvidenceLink`
+  (artifact id, role, domain `Locator`: `bbox`, `frame` + `time_ms`, or `line` for DOM);
+* **manual correction** — `ManualCorrection(observation_id, action=confirm|reject|replace_text|set_bbox,
+  author, text, bbox, reason)`; replacement text is redacted again, the review trail is kept in
+  `data.reviews`, and `refresh_overlays` redraws.
+
+`timeline_observations` exports domain `Observation`s (`visual_ocr_text`, `visual_difference`) with
+`review_status` (`auto`, `confirmed`, `corrected`, `rejected`), the original `ocr_text`/`ocr_bbox` of
+corrected lines and `data.dom`. bugclone_analysis uses them for FT-06 (reviewed lines supersede
+automatic OCR of the same region; differences feed the expected/actual diff).
 
 ## Decisions
 
@@ -136,6 +209,18 @@ All subprocesses use argv lists with timeouts; no shell.
   Symbolic error codes (`INSUFFICIENT_STOCK`) need an error-like word or an `error/code` context to
   avoid picking up constants such as `NODE_ENV`.
 * Validation metadata never contains file content; parsers never return raw request/response bodies.
+* Container mode is opt-in through `BUGCLONE_MEDIA_IMAGE` with a pinned image; `latest` and untagged
+  references are refused. Native tools win in `auto` mode. The original upload path is never mounted:
+  a copy is staged. On Windows no `--user` is passed (the image runs as uid 10001). In a container
+  worker that talks to a Docker daemon (DinD/socket), bind paths are resolved by the daemon, so the
+  trusted worker image ships native tools instead.
+* OCR word boxes are emitted only when redaction left the line unchanged (a box must not point at a
+  redacted value). OCR lines of reference screenshots carry `data.reference=true`.
+* Visual-lab grounding is ambiguous only within a frame (the same text on several frames is the same
+  element over time); references are compared with the latest screenshot of the same size; a rejected
+  line stays exported with `review_status="rejected"` and `UNCERTAIN` so that consumers can exclude it
+  and the automatic OCR of the same region.
+* `DOM_SNAPSHOT` accepts `text/html` as well as JSON; `NETWORK_LOG` accepts JSON and NDJSON.
 
 ## Contract gaps
 
@@ -145,12 +230,33 @@ All subprocesses use argv lists with timeouts; no shell.
 * `Locator.bbox` has no documented coordinate order in `bugclone_domain`; this package uses
   `(x0, y0, x1, y1)`.
 * `UploadLimits` has no PDF page limit; 500 pages is a local constant.
+* The visual-lab models (`VisualTimeline`, `VisualObservation`, `GroundingResult`, `VisualDifference`,
+  `ManualCorrection`, `Overlay`, `EvidenceLink`) are local; the domain has no visual-timeline contract.
+  Exported facts use `Observation` with `data.type` `visual_ocr_text` / `visual_difference`.
+* `Observation` has no review fields: manual review is `data.review_status` / `data.reviews`.
+
+## Cross-package requests
+
+* api-governance (API owner): routes for the visual laboratory over stored artifacts —
+  `build_visual_timeline` (POST, returns the timeline and stores `timeline_observations`), `ground`
+  (POST query), `apply_corrections` + `refresh_overlays` (POST corrections, author = the principal),
+  `compare_frames` / `render_overlay` (expected/actual with masks), `parse_dom_snapshot` for DOM uploads;
+  serve overlay/diff PNGs as derived artifacts.
+* stack builder: add `infrastructure/docker/media-tools.Dockerfile` to the image build list and set
+  `BUGCLONE_MEDIA_IMAGE=bugclone/media-tools:dev` for hosts without native tools.
+* orchestrator: optionally run `build_visual_timeline` during intake for cases with screenshots/video
+  and store its observations; persist manual reviews as observations.
 
 ## Limitations
 
 * No OCR of rendered PDF pages (scanned PDFs yield a `MISSING` fact); pypdf extracts embedded text only.
-* Without ffmpeg there are no keyframes; without tesseract no OCR (reported, never faked). Real-tool
-  tests are marked `integration` and skip when the binaries are absent.
+* Without ffmpeg there are no keyframes; without tesseract no OCR (reported, never faked), unless the
+  container mode is configured. Real-tool tests are marked `integration` (native) or `docker`/`slow`
+  (container) and skip when the binaries or the image are absent.
+* Container mode starts one container per tool call, which is slower than native tools (not benchmarked).
+* DOM correlation is text-based: elements without visible text are reachable only by selector.
+* Grounding and DOM matching are lexical (normalized tokens); OCR errors lower the score and can
+  produce `NOT_FOUND` — the manual correction path exists for that.
 * `validate_upload_isolated` bounds wall-clock time; memory is bounded by the pre-decode pixel/size
   checks, not by an OS limit (no portable rlimit on Windows).
 * HEIC/AVIF are sniffed but not accepted (no bundled decoder).
@@ -160,3 +266,8 @@ All subprocesses use argv lists with timeouts; no shell.
 `uv run pytest workers/media-worker -q`. All inputs (images, MP4/WebM/AVI headers, PDFs, HAR, OTLP,
 Jaeger, Sentry, Playwright traces, archives, logs) are generated inside the tests. FFmpeg/ffprobe/
 Tesseract code paths are exercised with stand-in scripts; real-binary tests skip when absent.
+`tests/test_tools_container.py` checks the container argv and lifecycle against a fake `docker`;
+`tests/test_media_container_docker.py` (`docker`, `slow`) extracts real keyframes from a lavfi test
+video, runs real OCR on Pillow-rendered text with word boxes, proves the sandbox (read-only root, no
+network) and timeout cleanup, and builds a visual timeline with real tools. It needs the image
+(`python -m bugclone_media image-build`) and uses `bctest-media-*` container names.
