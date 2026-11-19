@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from bugclone_api.services import runs
 from bugclone_domain.compile import ExecutablePlan
 from bugclone_domain.enums import OracleOutcome
-from bugclone_domain.errors import BugCloneError, PolicyDeniedError
+from bugclone_domain.errors import BugCloneError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.dataset import DatasetSchema, Fixture
 from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature
 from bugclone_domain.protocols import ExecutionLimits
@@ -158,19 +158,21 @@ class Evaluator:
 
     async def issue_tokens(self) -> str | None:
         """Mint the synthetic accounts' tokens in the sandbox (trusted issue command of the app
-        manifest). Returns an error class when issuance failed (an infrastructure outcome), else
-        ``None``. Tokens stay in the runner's memory; they are never logged or stored."""
+        manifest). Returns an error class when issuance failed, else ``None``. Tokens stay in the
+        runner's memory; they are never logged or stored.
+
+        ``auth:refused:*`` means the command ran and refused (exit code or output), which is what a
+        dataset without the synthetic accounts causes: the candidate is not loadable as a test state.
+        Every other failure (timeout, the command could not start) is infrastructure."""
         auth = self.target.auth
         if auth is None or not getattr(auth, "issues_tokens", False):
             return None
         try:
             await self.runner.issue_actor_tokens(self.target.runtime_id, auth)
         except BugCloneError as exc:
-            log.warning(
-                "synthetic token issuance failed",
-                extra={"run_id": self.run_id, "error": exc.code.value if exc.code else type(exc).__name__},
-            )
-            return f"auth:{exc.code.value if exc.code else type(exc).__name__}"
+            code = exc.code.value if exc.code else type(exc).__name__
+            log.warning("synthetic token issuance failed", extra={"run_id": self.run_id, "error": code})
+            return f"auth:refused:{code}" if isinstance(exc, ValidationFailedError) else f"auth:{code}"
         return None
 
     async def _execute(
@@ -187,6 +189,11 @@ class Evaluator:
         if not loaded:
             return EvaluationRecord(candidate_hash=candidate_hash, loaded=False, load_error=error)
         auth_error = await self.issue_tokens()
+        if auth_error is not None and auth_error.startswith("auth:refused:"):
+            # the dataset cannot serve the synthetic accounts (e.g. a reduction removed them)
+            return EvaluationRecord(
+                candidate_hash=candidate_hash, loaded=False, load_error=auth_error, row_counts=counts
+            )
         if auth_error is not None:
             # no receipt: classified as an infrastructure outcome and retried, never a verdict
             return EvaluationRecord(
