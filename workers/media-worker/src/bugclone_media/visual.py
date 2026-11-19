@@ -1031,7 +1031,9 @@ def timeline_observations(timeline: VisualTimeline) -> list[Observation]:
 
     OCR lines become ``OBSERVED`` facts (``CONFIRMED`` only after a human ``confirm``), DOM matches
     are attached as ``data.dom``; differences become ``OBSERVED`` facts on the actual frame.
-    Rejected observations are omitted.
+    Reviews travel in ``data.review_status`` / ``data.reviews`` (with the original ``ocr_text`` /
+    ``ocr_bbox`` of corrected lines). Rejected lines are exported as ``UNCERTAIN`` with
+    ``review_status="rejected"`` so the analysis excludes them and any automatic OCR of the same region.
     """
     dom_by_obs: dict[str, list[dict[str, Any]]] = {}
     for match in timeline.dom_matches:
@@ -1046,7 +1048,7 @@ def timeline_observations(timeline: VisualTimeline) -> list[Observation]:
             }
         )
     out: list[Observation] = []
-    for obs in timeline.active_observations():
+    for obs in timeline.observations:
         frame = timeline.frame(obs.frame_id)
         data: dict[str, Any] = {
             "type": "visual_ocr_text",
@@ -1056,8 +1058,11 @@ def timeline_observations(timeline: VisualTimeline) -> list[Observation]:
             "ocr_confidence": obs.confidence,
             "review_status": obs.status,
         }
-        if obs.data.get("reviews"):
-            data["reviews"] = obs.data["reviews"]
+        for key in ("reviews", "ocr_text"):
+            if obs.data.get(key):
+                data[key] = obs.data[key]
+        if obs.data.get("ocr_bbox") is not None:
+            data["ocr_bbox"] = list(obs.data["ocr_bbox"])
         if obs.id in dom_by_obs:
             data["dom"] = dom_by_obs[obs.id]
         out.append(
@@ -1068,7 +1073,7 @@ def timeline_observations(timeline: VisualTimeline) -> list[Observation]:
                 locator=obs.evidence.locator,
                 fact_kind=FactKind.OBSERVED,
                 text_sanitized=obs.text_sanitized,
-                confidence_class=obs.confidence_class,
+                confidence_class=ConfidenceClass.UNCERTAIN if obs.status == "rejected" else obs.confidence_class,
                 extractor=str(obs.data.get("extractor") or "bugclone_media.visual")[:100],
                 data=data,
             )
