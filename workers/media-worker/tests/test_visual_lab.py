@@ -317,7 +317,10 @@ def test_manual_corrections_are_recorded_and_applied(
     moved_obs = next(o for o in moved.observations if o.id == actual[1].id)
     assert moved_obs.bbox == (0.0, 0.5, 0.5, 0.6) and moved_obs.evidence.locator.bbox == (0.0, 0.5, 0.5, 0.6)
     exported = {o.id: o for o in timeline_observations(moved)}
-    assert not set(keyframe_ids) & set(exported), "rejected observations are not exported"
+    assert all(exported[i].data["review_status"] == "rejected" for i in keyframe_ids), "rejections are recorded"
+    assert all(exported[i].confidence_class is ConfidenceClass.UNCERTAIN for i in keyframe_ids)
+    assert exported[actual[1].id].data["ocr_text"] == "Status: OK"
+    assert exported[actual[1].id].data["ocr_bbox"] == [0.05, 0.5, 0.345, 0.6]
     assert exported[actual[0].id].confidence_class is ConfidenceClass.CONFIRMED
     assert exported[actual[1].id].data["review_status"] == "corrected"
     assert "jane.roe" not in json.dumps([o.model_dump(mode="json") for o in exported.values()])
