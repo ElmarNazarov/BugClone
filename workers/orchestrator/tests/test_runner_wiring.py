@@ -11,7 +11,7 @@ import yaml
 
 from bugclone_api.settings import Settings
 from bugclone_domain.enums import OracleOutcome, SandboxState
-from bugclone_domain.errors import BackendUnavailableError
+from bugclone_domain.errors import BackendUnavailableError, ValidationFailedError
 from bugclone_domain.ids import new_id
 from bugclone_domain.models.app import RuntimeRef
 from bugclone_domain.models.oracle import ExecutionReceipt, InfraStatus, OracleSpec
@@ -29,9 +29,10 @@ RUNTIME = "rt-wiring"
 class RecordingRunner:
     """Records the order of sandbox calls; token issuance can be made to fail."""
 
-    def __init__(self, *, fail_tokens: bool = False) -> None:
+    def __init__(self, *, fail_tokens: bool = False, refuse_tokens: bool = False) -> None:
         self.calls: list[str] = []
         self.fail_tokens = fail_tokens
+        self.refuse_tokens = refuse_tokens
 
     async def reset_database(self, runtime_id: str, *, schema_sql: str, service: str) -> None:
         self.calls.append("reset")
@@ -44,6 +45,8 @@ class RecordingRunner:
         self.calls.append("tokens")
         if self.fail_tokens:
             raise BackendUnavailableError("token issue command timed out")
+        if self.refuse_tokens:
+            raise ValidationFailedError("token issue command failed", details={"exit_code": 1})
         return sorted(auth.accounts)
 
     async def execute_plan(self, runtime_id: str, plan: Any, *, run_id: str, **_: Any) -> ExecutionReceipt:
@@ -113,6 +116,20 @@ async def test_token_failure_is_an_infrastructure_outcome_never_a_verdict(short_
     )
     assert rec.classification == "infra"
     assert rec.result is None and rec.load_error == "auth:BACKEND_UNAVAILABLE"
+    assert "execute" not in runner.calls
+
+
+@pytest.mark.req("FR-24", "FR-28", "T-11")
+async def test_a_dataset_the_token_issue_refuses_is_an_unloadable_candidate(short_tmp: Path) -> None:
+    """The command ran and refused (e.g. a reduction removed the synthetic accounts): the candidate is
+    not a valid test state; it is neither infrastructure (retried forever) nor a verdict."""
+    runner = RecordingRunner(refuse_tokens=True)
+    evaluator = _evaluator(runner, short_tmp, auth=auth_declaration(WAREHOUSE))
+    rec = await evaluator.evaluate(
+        key="k", fixture=None, fixture_sql="INSERT INTO t VALUES (1);", candidate_hash="c", reference=None
+    )
+    assert rec.classification == "invalid"
+    assert rec.result is None and rec.load_error == "auth:refused:VALIDATION_FAILED"
     assert "execute" not in runner.calls
 
 
