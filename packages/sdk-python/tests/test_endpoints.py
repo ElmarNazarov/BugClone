@@ -179,6 +179,13 @@ def cases(P: Any) -> list[Case]:
             b"bytes",
         ),
         Case(
+            "download_artifact_prefix",
+            lambda c: c.download_artifact_prefix("a1", 3, token="dl"),
+            "GET",
+            f"{API}/artifacts/a1/download",
+            b"bytes",
+        ),
+        Case(
             "create_case",
             lambda c: c.create_case("p1", "Overshipment", expected="shipped <= ordered"),
             "POST",

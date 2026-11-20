@@ -141,6 +141,18 @@ async def test_download_size_limit_and_no_partial_file(client: BugCloneClient, t
     assert not (tmp_path / "big.bin.part").exists()
 
 
+@pytest.mark.req("NFR-10", "NFR-25")
+async def test_download_prefix_stops_at_the_cap(client: BugCloneClient, payloads: Any) -> None:
+    with respx.mock:
+        respx.post(f"{API}/artifacts/a1/download-link").mock(return_value=httpx.Response(200, json=payloads.link))
+        respx.get(f"{API}/artifacts/a1/download").mock(return_value=httpx.Response(200, content=b"abcdefghij"))
+        assert await client.download_artifact_prefix("a1", 4) == (b"abcd", True)
+        assert await client.download_artifact_prefix("a1", 10) == (b"abcdefghij", False)
+        assert await client.download_artifact_prefix("a1", 0, token="t") == (b"", True)
+    with pytest.raises(ValidationFailedError):
+        await client.download_artifact_prefix("a1", -1, token="t")
+
+
 @pytest.mark.req("NFR-25")
 async def test_download_does_not_overwrite_without_consent(client: BugCloneClient, tmp_path: Path) -> None:
     existing = tmp_path / "keep.bin"
