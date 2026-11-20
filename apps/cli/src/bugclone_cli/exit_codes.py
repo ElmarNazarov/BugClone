@@ -34,6 +34,7 @@ from bugclone_sdk.errors import (
     InvalidResponse,
     NotFound,
     Unauthenticated,
+    WaitTimeout,
 )
 
 
@@ -80,6 +81,16 @@ def remediation_for_error(exc: BaseException) -> str | None:
         return "check the identifier; resources of other projects are reported as not found"
     if isinstance(exc, InvalidResponse):
         return "CLI and API versions may differ; compare `bugclone version` with the server build"
+    if isinstance(exc, WaitTimeout):
+        follow = {
+            "run": f"bugclone events {exc.resource_id} --follow",
+            "campaign": f"bugclone discover wait {exc.resource_id}",
+            "experiment": f"bugclone experiment wait {exc.resource_id}",
+            "fix_proposal": f"bugclone fix wait {exc.resource_id}",
+            "capsule": f"bugclone capsule show {exc.resource_id}",
+        }.get(exc.resource)
+        hint = f"; continue with `{follow}`" if follow else ""
+        return f"the {exc.resource} keeps going on the server: increase --timeout{hint}"
     if isinstance(exc, TimeoutError):
         return "increase --timeout or keep following with `bugclone events <run-id> --follow`"
     return None

@@ -16,10 +16,18 @@ import typer
 
 from bugclone_cli.core import AllOpt, CursorOpt, ExpectOpt, JsonFlag, LimitOpt, sub_app
 from bugclone_cli.exit_codes import Expect, campaign_outcome, outcome_name
-from bugclone_cli.helpers import collect_page, load_document, load_model, resolve_project
+from bugclone_cli.helpers import collect_page, load_document, load_model, parse_enum, resolve_project
 from bugclone_cli.state import CliState, fail, finish, get_state, page_table, print_table
-from bugclone_domain.enums import ExitCode
+from bugclone_domain.enums import (
+    ApprovalStatus,
+    ApprovalType,
+    CampaignStatus,
+    ExitCode,
+    FindingStatus,
+    InvariantReviewStatus,
+)
 from bugclone_domain.models.api import (
+    ApprovalOut,
     CampaignCreate,
     CampaignOut,
     FindingReproduce,
@@ -39,6 +47,8 @@ CampaignArg = Annotated[str, typer.Argument(help="Campaign id.")]
 FindingArg = Annotated[str, typer.Argument(help="Finding id.")]
 ProjectOpt = Annotated[str, typer.Option("--project", "-p", help="Project id, slug or name.")]
 TimeoutOpt = Annotated[float, typer.Option("--timeout", min=1, help="Seconds to wait (exit 15 when exceeded).")]
+
+SEVERITIES = ("low", "medium", "high", "critical")
 
 ReviewDecision = Literal["confirm_rule", "expected_behavior", "dismiss", "duplicate"]
 
@@ -121,16 +131,18 @@ def discover_run(
 def discover_list(
     ctx: typer.Context,
     project: ProjectOpt,
+    status: Annotated[str | None, typer.Option("--status", help="Campaign status, e.g. EXPLORING.")] = None,
     limit: LimitOpt = None,
     cursor: CursorOpt = None,
     all_: AllOpt = False,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
+    wanted = parse_enum(CampaignStatus, status, "campaign status")
 
     async def run(c: BugCloneClient) -> Any:
         pid = (await resolve_project(c, project)).id
-        return await collect_page(c.list_campaigns, pid, all_items=all_, limit=limit, cursor=cursor)
+        return await collect_page(c.list_campaigns, pid, status=wanted, all_items=all_, limit=limit, cursor=cursor)
 
     st.emit(st.call(run), human=page_table(["id", "status", "findings_count", "verified_findings", "created_at"]))
 
@@ -158,14 +170,30 @@ def discover_wait(
 def discover_findings(
     ctx: typer.Context,
     campaign_id: CampaignArg,
+    status: Annotated[str | None, typer.Option("--status", help="Finding status, e.g. CANDIDATE.")] = None,
+    severity: Annotated[str | None, typer.Option("--severity", help="low | medium | high | critical")] = None,
     limit: LimitOpt = None,
     cursor: CursorOpt = None,
     all_: AllOpt = False,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
+    wanted = parse_enum(FindingStatus, status, "finding status")
+    level = severity.strip().lower() if severity else None
+    if level is not None and level not in SEVERITIES:
+        fail(
+            f"unknown severity {severity!r}; choose one of: {', '.join(SEVERITIES)}", exit_code=ExitCode.INFRA_OR_CONFIG
+        )
     page = st.call(
-        lambda c: collect_page(c.list_campaign_findings, campaign_id, all_items=all_, limit=limit, cursor=cursor)
+        lambda c: collect_page(
+            c.list_campaign_findings,
+            campaign_id,
+            status=wanted,
+            severity=level,
+            all_items=all_,
+            limit=limit,
+            cursor=cursor,
+        )
     )
     st.emit(
         page, human=page_table(["id", "status", "severity", "invariant_id", "occurrence_count", "expected", "actual"])
@@ -230,13 +258,41 @@ def discover_review(
     st.emit(st.call(lambda c: c.review_finding(finding_id, body)))
 
 
-@discover_app.command("reproduce", help="Turn a finding into a case + reproduction run (deduplicated).")
+async def reproduction_handoff(c: BugCloneClient, finding_id: str, idempotency_key: str) -> dict[str, Any]:
+    """Hand a finding off for reproduction and find the plan's ``LAUNCH_PLAN`` approval on its case.
+
+    The API answers with the finding (``case_id`` set) and submits the recorded actions as the reviewed plan
+    ``discovery-<finding id>``; the run starts only after a human approves that plan.
+    """
+    finding = await c.reproduce_finding(finding_id, FindingReproduce(idempotency_key=idempotency_key))
+    plan_id = f"discovery-{finding.id}"[:64]
+    approval: ApprovalOut | None = None
+    if finding.case_id:
+        async for candidate in c.paginate(c.list_case_approvals, finding.case_id, limit=100):
+            if candidate.approval_type == ApprovalType.LAUNCH_PLAN and plan_id in candidate.scope.materials:
+                approval = candidate
+                break
+    if approval is None:
+        status = "handed_off"
+    elif approval.status == ApprovalStatus.PENDING:
+        status = "approval_required"
+    else:
+        status = f"plan_{approval.status.value.lower()}"
+    return {"finding": finding, "case_id": finding.case_id, "plan_id": plan_id, "approval": approval, "status": status}
+
+
+@discover_app.command("reproduce", help="Turn a finding into a case + reviewed plan (deduplicated per finding).")
 def discover_reproduce(ctx: typer.Context, finding_id: FindingArg, json_: JsonFlag = False) -> None:
     st = get_state(ctx, json_)
-    result = st.call(lambda c: c.reproduce_finding(finding_id, FindingReproduce(idempotency_key=str(uuid.uuid4()))))
-    if result.approval_id:
-        st.progress(f"reproduction awaits approval: bugclone approval review {result.approval_id}")
-    st.emit(result)
+    result = st.call(lambda c: reproduction_handoff(c, finding_id, str(uuid.uuid4())))
+    approval = result["approval"]
+    if approval is not None and approval.status == ApprovalStatus.PENDING:
+        st.progress(f"reproduction plan awaits approval: bugclone approval review {approval.id}")
+
+    def human(value: dict[str, Any]) -> None:
+        typer.echo(f"finding {finding_id} -> case {value['case_id']} plan {value['plan_id']}: {value['status']}")
+
+    st.emit(result, human=human)
 
 
 @schedule_app.command("list", help="List discovery schedules.")
@@ -290,16 +346,27 @@ def schedule_create(
 def invariant_list(
     ctx: typer.Context,
     project: ProjectOpt,
+    review_status: Annotated[str | None, typer.Option("--review-status", help="PROPOSED | APPROVED | ...")] = None,
+    invariant_id: Annotated[str | None, typer.Option("--invariant-id", help="Only revisions of this rule.")] = None,
     limit: LimitOpt = None,
     cursor: CursorOpt = None,
     all_: AllOpt = False,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
+    review = parse_enum(InvariantReviewStatus, review_status, "review status")
 
     async def run(c: BugCloneClient) -> Any:
         pid = (await resolve_project(c, project)).id
-        return await collect_page(c.list_invariants, pid, all_items=all_, limit=limit, cursor=cursor)
+        return await collect_page(
+            c.list_invariants,
+            pid,
+            review_status=review,
+            invariant_id=invariant_id,
+            all_items=all_,
+            limit=limit,
+            cursor=cursor,
+        )
 
     st.emit(st.call(run), human=page_table(["id", "invariant_id", "version", "review_status"]))
 

@@ -342,13 +342,40 @@ def test_discover_commands(cli: Any, api: respx.MockRouter, payloads: Any, as_js
         return_value=httpx.Response(200, json={**payloads.campaign, "status": "PAUSED"})
     )
     assert as_json(cli("discover", "pause", "cm1", "--json"))["status"] == "PAUSED"
-    api.post("/discovery/findings/f1/reproduce").mock(
-        return_value=httpx.Response(
-            202, json={"finding_id": "f1", "case_id": "c2", "run_id": "r2", "deduplicated": True}
-        )
-    )
-    data = as_json(cli("discover", "reproduce", "f1", "--json"))
-    assert data["deduplicated"] is True
+    finding = {
+        "id": "f1",
+        "campaign_id": "cm1",
+        "fingerprint": "fp",
+        "status": "CANDIDATE",
+        "expected": "a",
+        "actual": "b",
+        "occurrence_count": 1,
+        "confidence": "observation",
+        "case_id": "c2",
+    }
+    api.post("/discovery/findings/f1/reproduce").mock(return_value=httpx.Response(202, json=finding))
+    launch = {
+        **payloads.approval,
+        "id": "ap-launch",
+        "case_id": "c2",
+        "approval_type": "LAUNCH_PLAN",
+        "scope": {
+            "approval_type": "LAUNCH_PLAN",
+            "project_id": "p1",
+            "case_id": "c2",
+            "spec_hash": "sha256:11",
+            "action": "launch_plan",
+            "materials": ["discovery-f1"],
+        },
+    }
+    other = {**payloads.approval, "id": "ap-other", "case_id": "c2"}
+    api.get("/cases/c2/approvals").mock(return_value=httpx.Response(200, json=payloads.page(other, launch)))
+    result = cli("discover", "reproduce", "f1", "--json")
+    assert result.exit_code == 0, result.output
+    data = as_json(result)
+    assert (data["case_id"], data["plan_id"], data["status"]) == ("c2", "discovery-f1", "approval_required")
+    assert data["approval"]["id"] == "ap-launch" and data["finding"]["id"] == "f1"
+    assert "bugclone approval review ap-launch" in result.stderr
     review = api.post("/discovery/findings/f1/review").mock(
         return_value=httpx.Response(
             200,
