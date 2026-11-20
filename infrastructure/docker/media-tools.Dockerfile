@@ -47,3 +47,7 @@ ENV OMP_THREAD_LIMIT=2 \
 
 WORKDIR /out
 USER 10001:10001
+
+# Containers of this image are one-shot tool runs (the tool is the --entrypoint, they never idle);
+# the health check only matters if one is kept running and proves that the OCR engine starts.
+HEALTHCHECK --interval=60s --timeout=10s --start-period=5s --retries=1 CMD ["tesseract", "--version"]
