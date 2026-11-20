@@ -150,6 +150,38 @@ class P:
     experiment = {"id": "x1", "case_id": "c1", "status": "QUEUED", "created_at": NOW}
     visual = {"case_id": "c1", "conclusion": "DIFFERENT"}
     fix = {"id": "f1", "case_id": "c1", "run_id": "r1", "status": "PROPOSED"}
+    fix_pending = {
+        "id": "f1",
+        "case_id": "c1",
+        "run_id": "r1",
+        "status": "PENDING",
+        "diff_artifact_id": None,
+        "files_artifact_id": None,
+        "rationale": "",
+        "evidence_refs": [],
+        "requires_approval_for_pr": True,
+        "max_context_files": 5,
+        "created_at": NOW,
+        "finished_at": None,
+    }
+    adapter_validation = {
+        "manifest": {"kind": "app", "name": "my-adapter", "version": "1.0.0"},
+        "trust_verdict": "allowlisted_unpinned",
+        "approval_id": "ap7",
+        "problems": [],
+        "reports": [],
+    }
+    publication = {
+        "id": "pub1",
+        "project_id": "p1",
+        "provider": "github",
+        "kind": "issue_comment",
+        "destination": "github:acme/shop#7",
+        "status": "AWAITING_APPROVAL",
+        "approval_id": "ap1",
+        "spec_hash": "sha256:33",
+        "created_at": NOW,
+    }
     campaign = {
         "id": "cm1",
         "project_id": "p1",
@@ -170,7 +202,7 @@ class P:
         "occurrence_count": 1,
         "confidence": "observation",
     }
-    reproduce = {"finding_id": "fd1", "case_id": "c2", "run_id": "r2", "status": "QUEUED", "deduplicated": False}
+    reproduce = {**finding, "case_id": "c2"}
     webhook_ack = {"status": "accepted", "provider": "github", "delivery_id": "d-1"}
     invariant = {
         "id": "i1",

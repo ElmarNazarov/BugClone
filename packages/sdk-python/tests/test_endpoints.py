@@ -35,7 +35,7 @@ from bugclone_domain.models.capsule import CapsuleManifest
 from bugclone_domain.models.discovery import DiscoverySpec, InvariantSpec
 from bugclone_domain.models.oracle import TestPlan
 from bugclone_domain.models.platform import AdapterManifest
-from bugclone_sdk import BugCloneClient
+from bugclone_sdk import BugCloneClient, IntegrationPublishRequest, IssueCommentTarget
 
 BASE = "http://127.0.0.1:7460"
 API = "/api/v1"
@@ -91,7 +91,15 @@ def cases(P: Any) -> list[Case]:
         Case("readyz", lambda c: c.readyz(), "GET", "/readyz", P.ready),
         Case("me", lambda c: c.me(), "GET", f"{API}/me", P.me),
         Case("create_token", lambda c: c.create_token(TokenCreate(name="ci")), "POST", f"{API}/tokens", P.token, 201),
-        Case("list_tokens", lambda c: c.list_tokens(), "GET", f"{API}/tokens", [P.token]),
+        Case(
+            "list_tokens",
+            lambda c: c.list_tokens(limit=10),
+            "GET",
+            f"{API}/tokens",
+            P.page(P.token, next_cursor="t1"),
+            200,
+            lambda r: r.url.params["limit"] == "10" or pytest.fail("limit missing"),
+        ),
         Case("revoke_token", lambda c: c.revoke_token("t1"), "DELETE", f"{API}/tokens/t1", None, 204),
         Case(
             "create_project",
@@ -121,7 +129,7 @@ def cases(P: Any) -> list[Case]:
             f"{API}/projects/p1/members",
             P.member,
         ),
-        Case("list_members", lambda c: c.list_members("p1"), "GET", f"{API}/projects/p1/members", [P.member]),
+        Case("list_members", lambda c: c.list_members("p1"), "GET", f"{API}/projects/p1/members", P.page(P.member)),
         Case(
             "remove_member", lambda c: c.remove_member("p1", "u2"), "DELETE", f"{API}/projects/p1/members/u2", None, 204
         ),
@@ -144,6 +152,18 @@ def cases(P: Any) -> list[Case]:
             201,
         ),
         Case("get_artifact", lambda c: c.get_artifact("a1"), "GET", f"{API}/artifacts/a1", P.artifact),
+        Case(
+            "list_project_artifacts",
+            lambda c: c.list_project_artifacts("p1", role="screenshot", classification="PROJECT_SANITIZED"),
+            "GET",
+            f"{API}/projects/p1/artifacts",
+            P.page(P.artifact),
+            200,
+            lambda r: (
+                (r.url.params["role"], r.url.params["classification"]) == ("screenshot", "PROJECT_SANITIZED")
+                or pytest.fail(str(r.url))
+            ),
+        ),
         Case(
             "create_download_link",
             lambda c: c.create_download_link("a1"),
@@ -203,10 +223,12 @@ def cases(P: Any) -> list[Case]:
         ),
         Case(
             "list_case_artifacts",
-            lambda c: c.list_case_artifacts("c1"),
+            lambda c: c.list_case_artifacts("c1", limit=2, cursor="k"),
             "GET",
             f"{API}/cases/c1/artifacts",
-            [P.case_artifact],
+            P.page(P.case_artifact),
+            200,
+            lambda r: dict(r.url.params) == {"limit": "2", "cursor": "k"} or pytest.fail(str(r.url)),
         ),
         Case("analyze_case", lambda c: c.analyze_case("c1"), "POST", f"{API}/cases/c1/analyze", P.analysis),
         Case("get_analysis", lambda c: c.get_analysis("c1"), "GET", f"{API}/cases/c1/analysis", P.analysis),
@@ -247,12 +269,23 @@ def cases(P: Any) -> list[Case]:
         Case("list_runs", lambda c: c.list_runs("c1"), "GET", f"{API}/cases/c1/runs", P.page(P.run)),
         Case(
             "list_run_events",
-            lambda c: c.list_run_events("r1", after=4),
+            lambda c: c.list_run_events("r1", after=4, limit=500),
             "GET",
             f"{API}/runs/r1/events",
-            [P.event],
+            P.page(P.event),
             200,
-            lambda r: r.url.params["after"] == "4" or pytest.fail("after missing"),
+            lambda r: dict(r.url.params) == {"after": "4", "limit": "500"} or pytest.fail(str(r.url)),
+        ),
+        Case(
+            "list_project_runs",
+            lambda c: c.list_project_runs("p1", status="completed", kind=RunKind.REPRODUCE),
+            "GET",
+            f"{API}/projects/p1/runs",
+            P.page(P.run),
+            200,
+            lambda r: (
+                (r.url.params["status"], r.url.params["kind"]) == ("completed", "reproduce") or pytest.fail(str(r.url))
+            ),
         ),
         Case("cancel_run", lambda c: c.cancel_run("r1"), "POST", f"{API}/runs/r1/cancel", P.run),
         Case("retry_run", lambda c: c.retry_run("r1", "flaky infra"), "POST", f"{API}/runs/r1/retry", P.run),
@@ -267,10 +300,24 @@ def cases(P: Any) -> list[Case]:
         Case("get_report", lambda c: c.get_report("r1"), "GET", f"{API}/runs/r1/report", P.report),
         Case(
             "list_case_approvals",
-            lambda c: c.list_case_approvals("c1"),
+            lambda c: c.list_case_approvals("c1", limit=5),
             "GET",
             f"{API}/cases/c1/approvals",
             P.page(P.approval),
+            200,
+            lambda r: "status" not in r.url.params or pytest.fail("the route has no status filter"),
+        ),
+        Case(
+            "list_project_approvals",
+            lambda c: c.list_project_approvals("p1", status="PENDING", approval_type=ApprovalType.LAUNCH_PLAN),
+            "GET",
+            f"{API}/projects/p1/approvals",
+            P.page(P.approval),
+            200,
+            lambda r: (
+                (r.url.params["status"], r.url.params["approval_type"]) == ("PENDING", "LAUNCH_PLAN")
+                or pytest.fail(str(r.url))
+            ),
         ),
         Case("get_approval", lambda c: c.get_approval("ap1"), "GET", f"{API}/approvals/ap1", P.approval),
         Case(
@@ -289,7 +336,7 @@ def cases(P: Any) -> list[Case]:
             lambda c: c.get_capsule_manifest("cap1"),
             "GET",
             f"{API}/capsules/cap1/manifest",
-            MANIFEST,
+            {"manifest_hash": "sha256:" + "1" * 64, "manifest": MANIFEST},
         ),
         Case(
             "replay_capsule",
@@ -339,11 +386,66 @@ def cases(P: Any) -> list[Case]:
         ),
         Case(
             "deliver_webhook",
-            lambda c: c.deliver_webhook("github", b"{}", headers={"X-Hub-Signature-256": "sha256=00"}),
+            lambda c: c.deliver_webhook("github", b"{}", headers={"X-Hub-Signature-256": "sha256=00"}, project_id="p1"),
             "POST",
             f"{API}/integrations/github/webhooks",
             P.webhook_ack,
+            200,
+            lambda r: r.url.params["project_id"] == "p1" or pytest.fail(str(r.url)),
         ),
+        Case(
+            "list_integrations",
+            lambda c: c.list_integrations("p1"),
+            "GET",
+            f"{API}/projects/p1/integrations",
+            [P.integration],
+        ),
+        Case(
+            "get_integration",
+            lambda c: c.get_integration("p1", "github"),
+            "GET",
+            f"{API}/projects/p1/integrations/github",
+            P.integration,
+        ),
+        Case(
+            "delete_integration",
+            lambda c: c.delete_integration("p1", "github"),
+            "DELETE",
+            f"{API}/projects/p1/integrations/github",
+            None,
+            204,
+        ),
+        Case(
+            "publish_report",
+            lambda c: c.publish_report(
+                "p1",
+                "github",
+                IntegrationPublishRequest(
+                    run_id="r1",
+                    target=IssueCommentTarget(provider="github", container="acme/shop", item="7"),
+                    idempotency_key="pub-1",
+                ),
+            ),
+            "POST",
+            f"{API}/projects/p1/integrations/github/publish",
+            P.approval,
+            202,
+            lambda r: (
+                body(r)["target"]
+                == {"kind": "issue_comment", "provider": "github", "container": "acme/shop", "item": "7"}
+                or pytest.fail(r.content.decode())
+            ),
+        ),
+        Case(
+            "list_publications",
+            lambda c: c.list_publications("p1", status="published"),
+            "GET",
+            f"{API}/projects/p1/publications",
+            P.page(P.publication),
+            200,
+            lambda r: r.url.params["status"] == "PUBLISHED" or pytest.fail(str(r.url)),
+        ),
+        Case("get_publication", lambda c: c.get_publication("pub1"), "GET", f"{API}/publications/pub1", P.publication),
         Case("list_workers", lambda c: c.list_workers(), "GET", f"{API}/admin/workers", [P.worker]),
         Case("list_worker_pools", lambda c: c.list_worker_pools(), "GET", f"{API}/worker-pools", [P.pool]),
         Case(
@@ -368,10 +470,14 @@ def cases(P: Any) -> list[Case]:
         Case("list_adapters", lambda c: c.list_adapters(), "GET", f"{API}/adapters", [P.adapter]),
         Case(
             "validate_adapter",
-            lambda c: c.validate_adapter(AdapterManifest(kind="app", name="my-adapter", version="1.0.0")),
+            lambda c: c.validate_adapter(
+                AdapterManifest(kind="app", name="my-adapter", version="1.0.0"), project_id="p1"
+            ),
             "POST",
             f"{API}/adapters/validate",
-            P.adapter,
+            P.adapter_validation,
+            202,
+            lambda r: r.url.params["project_id"] == "p1" or pytest.fail(str(r.url)),
         ),
         Case(
             "create_experiment",
@@ -383,6 +489,15 @@ def cases(P: Any) -> list[Case]:
         ),
         Case("get_experiment", lambda c: c.get_experiment("x1"), "GET", f"{API}/experiments/x1", P.experiment),
         Case(
+            "list_experiments",
+            lambda c: c.list_experiments("c1", status="COMPLETED"),
+            "GET",
+            f"{API}/cases/c1/experiments",
+            P.page(P.experiment),
+            200,
+            lambda r: r.url.params["status"] == "COMPLETED" or pytest.fail(str(r.url)),
+        ),
+        Case(
             "cancel_experiment",
             lambda c: c.cancel_experiment("x1"),
             "POST",
@@ -391,18 +506,62 @@ def cases(P: Any) -> list[Case]:
         ),
         Case(
             "get_visual_comparison",
-            lambda c: c.get_visual_comparison("c1"),
+            lambda c: c.get_visual_comparison(
+                "c1", expected="a1", actual="a2", masks=[(0, 0, 0.5, 0.25), "0.5,0.5,1,1"], threshold=8
+            ),
             "GET",
             f"{API}/cases/c1/visual-comparison",
             P.visual,
+            200,
+            lambda r: (
+                (
+                    r.url.params.get_list("mask") == ["0,0,0.5,0.25", "0.5,0.5,1,1"]
+                    and (r.url.params["expected"], r.url.params["actual"], r.url.params["threshold"])
+                    == ("a1", "a2", "8")
+                )
+                or pytest.fail(str(r.url))
+            ),
         ),
         Case(
             "create_fix_proposal",
-            lambda c: c.create_fix_proposal("c1", "r1"),
+            lambda c: c.create_fix_proposal("c1", "r1", max_context_files=3),
             "POST",
             f"{API}/cases/c1/fix-proposals",
-            P.fix,
-            201,
+            P.fix_pending,
+            202,
+            lambda r: (body(r)["run_id"], body(r)["max_context_files"]) == ("r1", 3) or pytest.fail(r.content.decode()),
+        ),
+        Case(
+            "list_fix_proposals",
+            lambda c: c.list_fix_proposals("c1", status="pending"),
+            "GET",
+            f"{API}/cases/c1/fix-proposals",
+            P.page(P.fix_pending),
+            200,
+            lambda r: r.url.params["status"] == "PENDING" or pytest.fail(str(r.url)),
+        ),
+        Case("get_fix_proposal", lambda c: c.get_fix_proposal("f1"), "GET", f"{API}/fix-proposals/f1", P.fix),
+        Case(
+            "reject_fix_proposal",
+            lambda c: c.reject_fix_proposal("f1"),
+            "POST",
+            f"{API}/fix-proposals/f1/reject",
+            {**P.fix, "status": "REJECTED"},
+        ),
+        Case(
+            "request_fix_pull_request",
+            lambda c: c.request_fix_pull_request("f1", repo="acme/shop", base="main", head_branch="bugclone/fix-1"),
+            "POST",
+            f"{API}/fix-proposals/f1/pull-request",
+            {**P.approval, "approval_type": "CREATE_PULL_REQUEST"},
+            202,
+            lambda r: (
+                (
+                    (body(r)["repo"], body(r)["head_branch"]) == ("acme/shop", "bugclone/fix-1")
+                    and body(r)["idempotency_key"]
+                )
+                or pytest.fail(r.content.decode())
+            ),
         ),
         Case(
             "create_campaign",
@@ -414,10 +573,12 @@ def cases(P: Any) -> list[Case]:
         ),
         Case(
             "list_campaigns",
-            lambda c: c.list_campaigns("p1"),
+            lambda c: c.list_campaigns("p1", status="EXPLORING"),
             "GET",
             f"{API}/projects/p1/discovery/campaigns",
             P.page(P.campaign),
+            200,
+            lambda r: r.url.params["status"] == "EXPLORING" or pytest.fail(str(r.url)),
         ),
         Case("get_campaign", lambda c: c.get_campaign("cm1"), "GET", f"{API}/discovery/campaigns/cm1", P.campaign),
         Case(
@@ -450,10 +611,14 @@ def cases(P: Any) -> list[Case]:
         ),
         Case(
             "list_campaign_findings",
-            lambda c: c.list_campaign_findings("cm1"),
+            lambda c: c.list_campaign_findings("cm1", status="CANDIDATE", severity="high"),
             "GET",
             f"{API}/discovery/campaigns/cm1/findings",
             P.page(P.finding),
+            200,
+            lambda r: (
+                (r.url.params["status"], r.url.params["severity"]) == ("CANDIDATE", "high") or pytest.fail(str(r.url))
+            ),
         ),
         Case("get_finding", lambda c: c.get_finding("fd1"), "GET", f"{API}/discovery/findings/fd1", P.finding),
         Case(
@@ -473,10 +638,15 @@ def cases(P: Any) -> list[Case]:
         ),
         Case(
             "list_invariants",
-            lambda c: c.list_invariants("p1"),
+            lambda c: c.list_invariants("p1", review_status="APPROVED", invariant_id="no-overship"),
             "GET",
             f"{API}/projects/p1/invariants",
             P.page(P.invariant),
+            200,
+            lambda r: (
+                (r.url.params["review_status"], r.url.params["invariant_id"]) == ("APPROVED", "no-overship")
+                or pytest.fail(str(r.url))
+            ),
         ),
         Case(
             "create_invariant",
@@ -519,6 +689,8 @@ HELPERS = {
     "wait_for_run",
     "wait_for_capsule",
     "wait_for_campaign",
+    "wait_for_experiment",
+    "wait_for_fix_proposal",
     "download_artifact_to",
     "download_capsule",
     "base_url",

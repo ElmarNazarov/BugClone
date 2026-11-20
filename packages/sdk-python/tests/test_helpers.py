@@ -14,7 +14,7 @@ import respx
 
 from bugclone_domain.enums import RunStatus
 from bugclone_domain.errors import ValidationFailedError
-from bugclone_sdk import ApprovalRequired, BugCloneClient, ConnectionFailed, RetryPolicy
+from bugclone_sdk import ApprovalRequired, BugCloneClient, ConnectionFailed, ListPage, RetryPolicy, WaitTimeout
 
 BASE = "http://127.0.0.1:7460"
 API = BASE + "/api/v1"
@@ -202,8 +202,89 @@ async def test_wait_for_run_times_out(payloads: Any, monkeypatch: pytest.MonkeyP
     with respx.mock:
         respx.get(f"{API}/runs/r1").mock(return_value=httpx.Response(200, json={**payloads.run, "status": "SEARCHING"}))
         async with BugCloneClient(BASE, "t", retry=RetryPolicy(max_retries=0)) as c:
-            with pytest.raises(TimeoutError):
+            with pytest.raises(WaitTimeout) as info:
                 await c.wait_for_run("r1", timeout=0.2, poll_interval=0.05)
+    assert isinstance(info.value, TimeoutError)
+    assert (info.value.resource, info.value.resource_id, info.value.last_status) == ("run", "r1", "SEARCHING")
+    assert info.value.last is not None and info.value.timeout == pytest.approx(0.2)
+    assert "r1" in str(info.value) and "SEARCHING" in str(info.value)
+
+
+@pytest.mark.req("FR-36", "T-22")
+async def test_wait_for_capsule_raises_the_typed_timeout(payloads: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("bugclone_sdk.client._sleep", anyio.sleep)
+    building = {**payloads.capsule, "artifact_id": None, "verification_state": "PENDING"}
+    with respx.mock:
+        respx.get(f"{API}/capsules/cap1").mock(return_value=httpx.Response(200, json=building))
+        async with BugCloneClient(BASE, "t", retry=RetryPolicy(max_retries=0)) as c:
+            with pytest.raises(WaitTimeout) as info:
+                await c.wait_for_capsule("cap1", timeout=0.15, poll_interval=0.05)
+    assert info.value.resource == "capsule" and info.value.last.id == "cap1"
+
+
+@pytest.mark.req("FR-39")
+async def test_wait_rejects_a_negative_timeout(client: BugCloneClient) -> None:
+    with pytest.raises(ValidationFailedError):
+        await client.wait_for_run("r1", timeout=-1)
+
+
+@pytest.mark.req("FR-40")
+async def test_list_pages_stay_lists_and_paginate(client: BugCloneClient, payloads: Any) -> None:
+    second = {**payloads.case_artifact, "role": "log"}
+    with respx.mock:
+        route = respx.get(f"{API}/cases/c1/artifacts").mock(
+            side_effect=[
+                httpx.Response(200, json=payloads.page(payloads.case_artifact, next_cursor="n1")),
+                httpx.Response(200, json=payloads.page(second)),
+            ]
+        )
+        items = [a async for a in client.paginate(client.list_case_artifacts, "c1", limit=1)]
+    assert [a.role.value for a in items] == ["screenshot", "log"]
+    assert route.calls[1].request.url.params["cursor"] == "n1"
+    page = ListPage([1, 2], "next")
+    assert page == [1, 2] and page.items == [1, 2] and page.next_cursor == "next" and "next" in repr(page)
+
+
+@pytest.mark.req("FR-40")
+async def test_case_approvals_status_is_filtered_client_side(client: BugCloneClient, payloads: Any) -> None:
+    approved = {**payloads.approval, "id": "ap2", "status": "APPROVED"}
+    with respx.mock:
+        route = respx.get(f"{API}/cases/c1/approvals").mock(
+            return_value=httpx.Response(200, json=payloads.page(payloads.approval, approved, next_cursor="k"))
+        )
+        pending = await client.list_case_approvals("c1", status="pending")
+    assert [a.id for a in pending] == ["ap1"] and pending.next_cursor == "k"
+    assert "status" not in route.calls.last.request.url.params
+
+
+@pytest.mark.req("FR-39")
+async def test_run_event_cursor_must_be_a_sequence(client: BugCloneClient, payloads: Any) -> None:
+    with pytest.raises(ValidationFailedError):
+        await client.list_run_events("r1", cursor="not-a-seq")
+    with pytest.raises(ValidationFailedError):
+        await client.list_run_events("r1", limit=1001)
+    with respx.mock:
+        route = respx.get(f"{API}/runs/r1/events").mock(
+            return_value=httpx.Response(200, json=payloads.page(payloads.event))
+        )
+        await client.list_run_events("r1", after=2, cursor="9")
+    assert route.calls.last.request.url.params["after"] == "9"
+
+
+@pytest.mark.req("NFR-25", "T-25")
+async def test_download_link_is_resolved_against_the_api_origin(client: BugCloneClient, payloads: Any) -> None:
+    with respx.mock:
+        respx.post(f"{API}/artifacts/a1/download-link").mock(return_value=httpx.Response(200, json=payloads.link))
+        link = await client.create_download_link("a1")
+    assert link.url == f"{API}/artifacts/a1/download?token=dl-token"
+
+
+@pytest.mark.req("FR-16")
+async def test_visual_comparison_validates_masks_and_threshold(client: BugCloneClient) -> None:
+    with pytest.raises(ValidationFailedError):
+        await client.get_visual_comparison("c1", threshold=256)
+    with pytest.raises(ValidationFailedError):
+        await client.get_visual_comparison("c1", masks=[(0, 0, 1)])
 
 
 @pytest.mark.req("FR-39", "DT-01")

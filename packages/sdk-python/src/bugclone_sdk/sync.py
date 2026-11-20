@@ -8,19 +8,26 @@ thread, so it is safe to use from scripts, threads and code that already runs an
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import IO, Any
 
 from bugclone_domain.enums import (
     ApprovalStatus,
+    ApprovalType,
     ArtifactRole,
+    ArtifactStatus,
+    CampaignStatus,
     CapsuleVariant,
     CaseCategory,
     CaseState,
+    DataClassification,
     DataMode,
+    FindingStatus,
+    InvariantReviewStatus,
     RunKind,
     RunProfile,
+    RunStatus,
 )
 from bugclone_domain.models.api import (
     AdapterOut,
@@ -48,10 +55,8 @@ from bugclone_domain.models.api import (
     ExperimentOut,
     FindingOut,
     FindingReproduce,
-    FindingReproduceOut,
     FindingReview,
     FixProposalCreate,
-    FixProposalOut,
     GithubIssueImport,
     GithubIssuePublish,
     HealthOut,
@@ -88,7 +93,6 @@ from bugclone_domain.models.api import (
     WorkerPoolOut,
 )
 from bugclone_domain.models.approvals import ApprovalDecision
-from bugclone_domain.models.capsule import CapsuleManifest
 from bugclone_domain.models.case import PredicateText
 from bugclone_domain.models.common import Budgets
 from bugclone_domain.models.discovery import DiscoverySpec, InvariantSpec
@@ -97,6 +101,15 @@ from bugclone_domain.models.oracle import OracleResult, TestPlan
 from bugclone_domain.models.platform import AdapterManifest
 from bugclone_sdk._sync_base import SyncClientBase
 from bugclone_sdk.client import DEFAULT_MAX_DOWNLOAD_BYTES
+from bugclone_sdk.models import (
+    AdapterValidationOut,
+    CapsuleManifestOut,
+    FixProposalRecord,
+    IntegrationPublishRequest,
+    ListPage,
+    PublicationOut,
+    PullRequestCreate,
+)
 
 
 class BugCloneSyncClient(SyncClientBase):
@@ -121,9 +134,9 @@ class BugCloneSyncClient(SyncClientBase):
         """``POST /tokens``. The plaintext ``token`` is returned exactly once."""
         return self._call(self._client.create_token, body, idempotency_key=idempotency_key)
 
-    def list_tokens(self) -> list[TokenOut]:
-        """``GET /tokens``."""
-        return self._call(self._client.list_tokens)
+    def list_tokens(self, *, limit: int | None = None, cursor: str | None = None) -> ListPage[TokenOut]:
+        """``GET /tokens`` (one page; ``.next_cursor`` continues, or use :meth:`paginate`)."""
+        return self._call(self._client.list_tokens, limit=limit, cursor=cursor)
 
     def revoke_token(self, token_id: str) -> None:
         """``DELETE /tokens/{id}``."""
@@ -167,9 +180,11 @@ class BugCloneSyncClient(SyncClientBase):
         """``POST /projects/{id}/members``."""
         return self._call(self._client.set_member, project_id, body, idempotency_key=idempotency_key)
 
-    def list_members(self, project_id: str) -> list[MemberOut]:
-        """``GET /projects/{id}/members``."""
-        return self._call(self._client.list_members, project_id)
+    def list_members(
+        self, project_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> ListPage[MemberOut]:
+        """``GET /projects/{id}/members`` (one page; ``.next_cursor`` continues)."""
+        return self._call(self._client.list_members, project_id, limit=limit, cursor=cursor)
 
     def remove_member(self, project_id: str, principal_id: str) -> None:
         """``DELETE /projects/{id}/members/{principal}``."""
@@ -206,6 +221,27 @@ class BugCloneSyncClient(SyncClientBase):
             media_type=media_type,
             filename=filename,
             idempotency_key=idempotency_key,
+        )
+
+    def list_project_artifacts(
+        self,
+        project_id: str,
+        *,
+        role: ArtifactRole | str | None = None,
+        status: ArtifactStatus | str | None = None,
+        classification: DataClassification | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> Page[ArtifactOut]:
+        """``GET /projects/{id}/artifacts?role=&status=&classification=`` (default: every status except DELETED)."""
+        return self._call(
+            self._client.list_project_artifacts,
+            project_id,
+            role=role,
+            status=status,
+            classification=classification,
+            limit=limit,
+            cursor=cursor,
         )
 
     def get_artifact(self, artifact_id: str) -> ArtifactOut:
@@ -305,9 +341,11 @@ class BugCloneSyncClient(SyncClientBase):
         """Shorthand for :meth:`attach_artifact` (§10.3 example)."""
         return self._call(self._client.attach, case_id, artifact_id, role)
 
-    def list_case_artifacts(self, case_id: str) -> list[CaseArtifactOut]:
-        """``GET /cases/{id}/artifacts``."""
-        return self._call(self._client.list_case_artifacts, case_id)
+    def list_case_artifacts(
+        self, case_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> ListPage[CaseArtifactOut]:
+        """``GET /cases/{id}/artifacts`` (one page; ``.next_cursor`` continues, or use :meth:`paginate`)."""
+        return self._call(self._client.list_case_artifacts, case_id, limit=limit, cursor=cursor)
 
     def analyze_case(self, case_id: str, *, idempotency_key: str | None = None) -> AnalysisOut:
         """``POST /cases/{id}/analyze``: observations, hypotheses, missing inputs and a proposed plan."""
@@ -370,9 +408,25 @@ class BugCloneSyncClient(SyncClientBase):
         """``GET /cases/{id}/runs``."""
         return self._call(self._client.list_runs, case_id, limit=limit, cursor=cursor)
 
-    def list_run_events(self, run_id: str, *, after: int = 0) -> list[RunEventOut]:
-        """``GET /runs/{id}/events?after=N`` (JSON): events with ``seq > after``."""
-        return self._call(self._client.list_run_events, run_id, after=after)
+    def list_project_runs(
+        self,
+        project_id: str,
+        *,
+        status: RunStatus | str | None = None,
+        kind: RunKind | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> Page[RunOut]:
+        """``GET /projects/{id}/runs?status=&kind=`` (newest first)."""
+        return self._call(
+            self._client.list_project_runs, project_id, status=status, kind=kind, limit=limit, cursor=cursor
+        )
+
+    def list_run_events(
+        self, run_id: str, *, after: int = 0, limit: int | None = None, cursor: str | None = None
+    ) -> ListPage[RunEventOut]:
+        """``GET /runs/{id}/events?after=N&limit=M`` (JSON): one page of events with ``seq > after``."""
+        return self._call(self._client.list_run_events, run_id, after=after, limit=limit, cursor=cursor)
 
     def stream_events(
         self,
@@ -424,14 +478,40 @@ class BugCloneSyncClient(SyncClientBase):
         poll_interval: float | None = None,
         stop_on: Callable[[RunOut], bool] | None = None,
     ) -> RunOut:
-        """Poll until the run is terminal (or ``stop_on(run)``); raises ``TimeoutError`` after ``timeout``."""
+        """Poll until the run is terminal (or ``stop_on(run)``)."""
         return self._call(
             self._client.wait_for_run, run_id, timeout=timeout, poll_interval=poll_interval, stop_on=stop_on
         )
 
-    def list_case_approvals(self, case_id: str, *, status: ApprovalStatus | None = None) -> list[ApprovalOut]:
-        """``GET /cases/{id}/approvals`` (pending actions with scope hash and expiry)."""
-        return self._call(self._client.list_case_approvals, case_id, status=status)
+    def list_case_approvals(
+        self,
+        case_id: str,
+        *,
+        status: ApprovalStatus | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> ListPage[ApprovalOut]:
+        """``GET /cases/{id}/approvals``: one page of the case's approvals (newest first, effective status)."""
+        return self._call(self._client.list_case_approvals, case_id, status=status, limit=limit, cursor=cursor)
+
+    def list_project_approvals(
+        self,
+        project_id: str,
+        *,
+        status: ApprovalStatus | str | None = None,
+        approval_type: ApprovalType | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> Page[ApprovalOut]:
+        """``GET /projects/{id}/approvals?status=&approval_type=``: the project's approval inbox (effective status)."""
+        return self._call(
+            self._client.list_project_approvals,
+            project_id,
+            status=status,
+            approval_type=approval_type,
+            limit=limit,
+            cursor=cursor,
+        )
 
     def get_approval(self, approval_id: str) -> ApprovalOut:
         """``GET /approvals/{id}``."""
@@ -466,8 +546,8 @@ class BugCloneSyncClient(SyncClientBase):
         """``GET /capsules/{id}``: manifest/status, verified digest, artifact id."""
         return self._call(self._client.get_capsule, capsule_id)
 
-    def get_capsule_manifest(self, capsule_id: str) -> CapsuleManifest:
-        """``GET /capsules/{id}/manifest``."""
+    def get_capsule_manifest(self, capsule_id: str) -> CapsuleManifestOut:
+        """``GET /capsules/{id}/manifest`` → ``{manifest_hash, manifest}`` (409 ``Conflict`` until it is built)."""
         return self._call(self._client.get_capsule_manifest, capsule_id)
 
     def wait_for_capsule(
@@ -529,11 +609,52 @@ class BugCloneSyncClient(SyncClientBase):
         """``POST /projects/{id}/integrations/{provider}/test``."""
         return self._call(self._client.test_integration, project_id, provider, idempotency_key=idempotency_key)
 
+    def list_integrations(self, project_id: str) -> list[IntegrationOut]:
+        """``GET /projects/{id}/integrations`` (secret references are never returned, only ``has_secret``)."""
+        return self._call(self._client.list_integrations, project_id)
+
+    def get_integration(self, project_id: str, provider: str) -> IntegrationOut:
+        """``GET /projects/{id}/integrations/{provider}``."""
+        return self._call(self._client.get_integration, project_id, provider)
+
+    def delete_integration(self, project_id: str, provider: str) -> None:
+        """``DELETE /projects/{id}/integrations/{provider}`` (project admin)."""
+        return self._call(self._client.delete_integration, project_id, provider)
+
+    def publish_report(
+        self, project_id: str, provider: str, body: IntegrationPublishRequest, *, idempotency_key: str | None = None
+    ) -> ApprovalOut:
+        """``POST /projects/{id}/integrations/{provider}/publish`` → 202 pending publication approval."""
+        return self._call(self._client.publish_report, project_id, provider, body, idempotency_key=idempotency_key)
+
+    def list_publications(
+        self, project_id: str, *, status: str | None = None, limit: int | None = None, cursor: str | None = None
+    ) -> Page[PublicationOut]:
+        """``GET /projects/{id}/publications?status=`` (outbound comments, check runs, messages, draft PRs)."""
+        return self._call(self._client.list_publications, project_id, status=status, limit=limit, cursor=cursor)
+
+    def get_publication(self, publication_id: str) -> PublicationOut:
+        """``GET /publications/{id}``."""
+        return self._call(self._client.get_publication, publication_id)
+
     def deliver_webhook(
-        self, provider: str, payload: bytes, *, headers: Mapping[str, str], content_type: str = "application/json"
+        self,
+        provider: str,
+        payload: bytes,
+        *,
+        headers: Mapping[str, str],
+        content_type: str = "application/json",
+        project_id: str | None = None,
     ) -> WebhookAck:
-        """``POST /integrations/{provider}/webhooks``: relay a provider webhook verbatim (signature headers"""
-        return self._call(self._client.deliver_webhook, provider, payload, headers=headers, content_type=content_type)
+        """``POST /integrations/{provider}/webhooks?project_id=``: relay a provider webhook verbatim (signature"""
+        return self._call(
+            self._client.deliver_webhook,
+            provider,
+            payload,
+            headers=headers,
+            content_type=content_type,
+            project_id=project_id,
+        )
 
     def list_workers(self) -> list[WorkerOut]:
         """``GET /admin/workers``."""
@@ -568,34 +689,143 @@ class BugCloneSyncClient(SyncClientBase):
         return self._call(self._client.list_adapters)
 
     def validate_adapter(
-        self, body: AdapterValidateRequest | AdapterManifest, *, idempotency_key: str | None = None
-    ) -> AdapterOut:
-        """``POST /adapters/validate``."""
-        return self._call(self._client.validate_adapter, body, idempotency_key=idempotency_key)
+        self,
+        body: AdapterValidateRequest | AdapterManifest,
+        *,
+        project_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> AdapterValidationOut:
+        """``POST /adapters/validate?project_id=``: validate a manifest and its distribution trust."""
+        return self._call(self._client.validate_adapter, body, project_id=project_id, idempotency_key=idempotency_key)
 
     def create_experiment(
-        self, case_id: str, body: ExperimentCreate, *, idempotency_key: str | None = None
+        self,
+        case_id: str,
+        body: ExperimentCreate | None = None,
+        *,
+        kind: str | None = None,
+        attempts: int | None = None,
+        seeds: Sequence[int] | None = None,
+        browsers: Sequence[str] | None = None,
+        fault_profile: Mapping[str, Any] | None = None,
+        idempotency_key: str | None = None,
     ) -> ExperimentOut:
-        """``POST /cases/{id}/experiments``."""
-        return self._call(self._client.create_experiment, case_id, body, idempotency_key=idempotency_key)
+        """``POST /cases/{id}/experiments`` → 202 queued experiment (200 on an idempotent replay)."""
+        return self._call(
+            self._client.create_experiment,
+            case_id,
+            body,
+            kind=kind,
+            attempts=attempts,
+            seeds=seeds,
+            browsers=browsers,
+            fault_profile=fault_profile,
+            idempotency_key=idempotency_key,
+        )
+
+    def list_experiments(
+        self,
+        case_id: str,
+        *,
+        status: RunStatus | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> Page[ExperimentOut]:
+        """``GET /cases/{id}/experiments?status=``."""
+        return self._call(self._client.list_experiments, case_id, status=status, limit=limit, cursor=cursor)
 
     def get_experiment(self, experiment_id: str) -> ExperimentOut:
-        """``GET /experiments/{id}``."""
+        """``GET /experiments/{id}``: status and, once finished, the aggregated result (rates, CI, attempts)."""
         return self._call(self._client.get_experiment, experiment_id)
 
     def cancel_experiment(self, experiment_id: str, *, idempotency_key: str | None = None) -> ExperimentOut:
         """``POST /experiments/{id}/cancel``."""
         return self._call(self._client.cancel_experiment, experiment_id, idempotency_key=idempotency_key)
 
-    def get_visual_comparison(self, case_id: str) -> VisualComparisonOut:
-        """``GET /cases/{id}/visual-comparison``."""
-        return self._call(self._client.get_visual_comparison, case_id)
+    def wait_for_experiment(
+        self, experiment_id: str, *, timeout: float | None = None, poll_interval: float = 2.0
+    ) -> ExperimentOut:
+        """Poll until the experiment is terminal; raises :class:`~bugclone_sdk.errors.WaitTimeout` after ``timeout``."""
+        return self._call(self._client.wait_for_experiment, experiment_id, timeout=timeout, poll_interval=poll_interval)
+
+    def get_visual_comparison(
+        self,
+        case_id: str,
+        *,
+        expected: str | None = None,
+        actual: str | None = None,
+        masks: Sequence[str | Sequence[float]] | None = None,
+        threshold: int | None = None,
+    ) -> VisualComparisonOut:
+        """``GET /cases/{id}/visual-comparison``: pixel/DOM comparison of two case screenshots."""
+        return self._call(
+            self._client.get_visual_comparison,
+            case_id,
+            expected=expected,
+            actual=actual,
+            masks=masks,
+            threshold=threshold,
+        )
 
     def create_fix_proposal(
-        self, case_id: str, body: FixProposalCreate | str, *, idempotency_key: str | None = None
-    ) -> FixProposalOut:
-        """``POST /cases/{id}/fix-proposals`` (review-only diff). ``body`` may be a run id."""
-        return self._call(self._client.create_fix_proposal, case_id, body, idempotency_key=idempotency_key)
+        self,
+        case_id: str,
+        body: FixProposalCreate | str,
+        *,
+        max_context_files: int | None = None,
+        idempotency_key: str | None = None,
+    ) -> FixProposalRecord:
+        """``POST /cases/{id}/fix-proposals`` → 202 queued proposal (``PENDING``); ``body`` may be a run id."""
+        return self._call(
+            self._client.create_fix_proposal,
+            case_id,
+            body,
+            max_context_files=max_context_files,
+            idempotency_key=idempotency_key,
+        )
+
+    def list_fix_proposals(
+        self, case_id: str, *, status: str | None = None, limit: int | None = None, cursor: str | None = None
+    ) -> Page[FixProposalRecord]:
+        """``GET /cases/{id}/fix-proposals?status=`` (``PENDING``, ``PROPOSED``, ``NEEDS_INPUT``, ``REJECTED``,"""
+        return self._call(self._client.list_fix_proposals, case_id, status=status, limit=limit, cursor=cursor)
+
+    def get_fix_proposal(self, proposal_id: str) -> FixProposalRecord:
+        """``GET /fix-proposals/{id}``."""
+        return self._call(self._client.get_fix_proposal, proposal_id)
+
+    def reject_fix_proposal(self, proposal_id: str, *, idempotency_key: str | None = None) -> FixProposalRecord:
+        """``POST /fix-proposals/{id}/reject`` (409 ``Conflict`` when already rejected)."""
+        return self._call(self._client.reject_fix_proposal, proposal_id, idempotency_key=idempotency_key)
+
+    def request_fix_pull_request(
+        self,
+        proposal_id: str,
+        body: PullRequestCreate | None = None,
+        *,
+        repo: str | None = None,
+        base: str | None = None,
+        head_branch: str | None = None,
+        title: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> ApprovalOut:
+        """``POST /fix-proposals/{id}/pull-request`` → 202 pending ``CREATE_PULL_REQUEST`` approval."""
+        return self._call(
+            self._client.request_fix_pull_request,
+            proposal_id,
+            body,
+            repo=repo,
+            base=base,
+            head_branch=head_branch,
+            title=title,
+            idempotency_key=idempotency_key,
+        )
+
+    def wait_for_fix_proposal(
+        self, proposal_id: str, *, timeout: float | None = None, poll_interval: float = 2.0
+    ) -> FixProposalRecord:
+        """Poll until the proposal leaves ``PENDING``; raises :class:`~bugclone_sdk.errors.WaitTimeout`."""
+        return self._call(self._client.wait_for_fix_proposal, proposal_id, timeout=timeout, poll_interval=poll_interval)
 
     def create_campaign(
         self, project_id: str, body: CampaignCreate | DiscoverySpec, *, idempotency_key: str | None = None
@@ -604,10 +834,15 @@ class BugCloneSyncClient(SyncClientBase):
         return self._call(self._client.create_campaign, project_id, body, idempotency_key=idempotency_key)
 
     def list_campaigns(
-        self, project_id: str, *, limit: int | None = None, cursor: str | None = None
+        self,
+        project_id: str,
+        *,
+        status: CampaignStatus | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
     ) -> Page[CampaignOut]:
-        """``GET /projects/{id}/discovery/campaigns``."""
-        return self._call(self._client.list_campaigns, project_id, limit=limit, cursor=cursor)
+        """``GET /projects/{id}/discovery/campaigns?status=``."""
+        return self._call(self._client.list_campaigns, project_id, status=status, limit=limit, cursor=cursor)
 
     def get_campaign(self, campaign_id: str) -> CampaignOut:
         """``GET /discovery/campaigns/{id}``."""
@@ -630,10 +865,23 @@ class BugCloneSyncClient(SyncClientBase):
         return self._call(self._client.get_campaign_coverage, campaign_id)
 
     def list_campaign_findings(
-        self, campaign_id: str, *, limit: int | None = None, cursor: str | None = None
+        self,
+        campaign_id: str,
+        *,
+        status: FindingStatus | str | None = None,
+        severity: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
     ) -> Page[FindingOut]:
-        """``GET /discovery/campaigns/{id}/findings``."""
-        return self._call(self._client.list_campaign_findings, campaign_id, limit=limit, cursor=cursor)
+        """``GET /discovery/campaigns/{id}/findings?status=&severity=`` (severity: low, medium, high, critical)."""
+        return self._call(
+            self._client.list_campaign_findings,
+            campaign_id,
+            status=status,
+            severity=severity,
+            limit=limit,
+            cursor=cursor,
+        )
 
     def get_finding(self, finding_id: str) -> FindingOut:
         """``GET /discovery/findings/{id}``."""
@@ -645,8 +893,8 @@ class BugCloneSyncClient(SyncClientBase):
 
     def reproduce_finding(
         self, finding_id: str, body: FindingReproduce | None = None, *, idempotency_key: str | None = None
-    ) -> FindingReproduceOut:
-        """``POST /discovery/findings/{id}/reproduce`` → deduplicated case/run handle or approval."""
+    ) -> FindingOut:
+        """``POST /discovery/findings/{id}/reproduce`` → 202 the finding with its ``case_id`` (BD-17)."""
         return self._call(self._client.reproduce_finding, finding_id, body, idempotency_key=idempotency_key)
 
     def wait_for_campaign(
@@ -656,10 +904,23 @@ class BugCloneSyncClient(SyncClientBase):
         return self._call(self._client.wait_for_campaign, campaign_id, timeout=timeout, poll_interval=poll_interval)
 
     def list_invariants(
-        self, project_id: str, *, limit: int | None = None, cursor: str | None = None
+        self,
+        project_id: str,
+        *,
+        review_status: InvariantReviewStatus | str | None = None,
+        invariant_id: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
     ) -> Page[InvariantOut]:
-        """``GET /projects/{id}/invariants``."""
-        return self._call(self._client.list_invariants, project_id, limit=limit, cursor=cursor)
+        """``GET /projects/{id}/invariants?review_status=&invariant_id=``."""
+        return self._call(
+            self._client.list_invariants,
+            project_id,
+            review_status=review_status,
+            invariant_id=invariant_id,
+            limit=limit,
+            cursor=cursor,
+        )
 
     def create_invariant(
         self, project_id: str, body: InvariantCreate | InvariantSpec, *, idempotency_key: str | None = None

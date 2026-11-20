@@ -162,6 +162,27 @@ class InvalidResponse(BugCloneAPIError):
     code = ErrorCode.SCHEMA_MISMATCH
 
 
+class WaitTimeout(TimeoutError):
+    """A ``wait_for_*`` helper gave up before the object reached a stopping state.
+
+    It is a ``TimeoutError`` (so ``except TimeoutError`` keeps working) and carries what was waited on:
+    ``resource`` (``run``, ``capsule``, ``campaign``, ``experiment``, ``fix_proposal``), ``resource_id``,
+    ``timeout`` in seconds, ``last_status`` and the last polled DTO in ``last`` (``None`` when no poll
+    finished in time). Nothing on the server is cancelled: the operation keeps running.
+    """
+
+    def __init__(
+        self, resource: str, resource_id: str, timeout: float, *, last: Any = None, last_status: str | None = None
+    ) -> None:
+        self.resource = resource
+        self.resource_id = resource_id
+        self.timeout = timeout
+        self.last = last
+        self.last_status = last_status
+        state = f" (last status {last_status})" if last_status else ""
+        super().__init__(f"timed out after {timeout:g}s waiting for {resource} {resource_id}{state}")
+
+
 _BY_CODE: dict[ErrorCode, type[BugCloneAPIError]] = {
     ErrorCode.INVALID_REQUEST: BadRequest,
     ErrorCode.UNAUTHENTICATED: Unauthenticated,
