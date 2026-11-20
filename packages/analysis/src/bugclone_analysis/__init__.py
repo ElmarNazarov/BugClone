@@ -6,8 +6,6 @@ from __future__ import annotations
 from bugclone_analysis.analyze import analyze_case, hypothesis_confidence
 from bugclone_analysis.codeindex import CodeIndex, Route, Symbol, normalize_route
 from bugclone_analysis.conflicts import (
-    CONFLICT_KIND,
-    RESOLUTION_KIND,
     ConflictSide,
     EvidenceConflict,
     ExpectedActualDiff,
@@ -19,7 +17,7 @@ from bugclone_analysis.conflicts import (
 )
 from bugclone_analysis.conventions import AppConventions, load_conventions
 from bugclone_analysis.ddl import SchemaInfo, parse_ddl
-from bugclone_analysis.evidence import build_evidence
+from bugclone_analysis.evidence import CONFLICT_KIND, RESOLUTION_KIND, build_evidence
 from bugclone_analysis.fix import FixApplyCheck, FixProposal, git_apply_check, propose_fix, validate_diff
 from bugclone_analysis.injection import detect_injection
 from bugclone_analysis.mock_rules import MOCK_RULES

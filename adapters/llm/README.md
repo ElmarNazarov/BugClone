@@ -30,7 +30,10 @@ no vendor SDK is used.
   from bugclone_llm import StructuredCaller, privacy_scanner
 
   caller = StructuredCaller(
-      provider, policy=policy, case_allows_external=False, approved_external=False,
+      provider,
+      policy=policy,
+      case_allows_external=False,
+      approved_external=False,
       scanner=privacy_scanner(canaries=case_canaries, sensitive_values=case_sensitive_values),
   )
   ```
