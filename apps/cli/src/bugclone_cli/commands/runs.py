@@ -12,7 +12,7 @@ import typer
 
 from bugclone_cli.core import AllOpt, CursorOpt, ExpectOpt, JsonFlag, LimitOpt, sub_app
 from bugclone_cli.exit_codes import Expect, outcome_name, run_outcome
-from bugclone_cli.helpers import collect_page, parse_data_mode, parse_enum, parse_run_profile
+from bugclone_cli.helpers import collect_page, parse_data_mode, parse_enum, parse_run_profile, resolve_project
 from bugclone_cli.state import CliState, fail, finish, get_state, page_table, render_human
 from bugclone_domain.enums import (
     CapsuleVariant,
@@ -21,6 +21,7 @@ from bugclone_domain.enums import (
     ExportGate,
     RunEventType,
     RunKind,
+    RunStatus,
 )
 from bugclone_domain.models.api import CapsuleOut, ReportOut, RunEventOut, RunOut
 from bugclone_sdk import BugCloneClient
@@ -175,18 +176,35 @@ def run_show(ctx: typer.Context, run_id: RunArg, json_: JsonFlag = False) -> Non
     show_run(get_state(ctx, json_), run_id)
 
 
-@run_app.command("list", help="List runs of a case.")
+@run_app.command("list", help="List runs of a case (--case) or of a project (--project, with filters).")
 def run_list(
     ctx: typer.Context,
-    case: Annotated[str, typer.Option("--case", help="Case id.")],
+    case: Annotated[str | None, typer.Option("--case", help="Case id.")] = None,
+    project: Annotated[str | None, typer.Option("--project", "-p", help="Project id, slug or name.")] = None,
+    status: Annotated[str | None, typer.Option("--status", help="Run status, e.g. COMPLETED (with --project).")] = None,
+    kind: Annotated[str | None, typer.Option("--kind", help="Run kind, e.g. reproduce (with --project).")] = None,
     limit: LimitOpt = None,
     cursor: CursorOpt = None,
     all_: AllOpt = False,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
-    page = st.call(lambda c: collect_page(c.list_runs, case, all_items=all_, limit=limit, cursor=cursor))
-    st.emit(page, human=page_table(["id", "kind", "status", "verdict", "created_at"]))
+    if (case is None) == (project is None):
+        fail("pass exactly one of --case or --project", exit_code=ExitCode.INFRA_OR_CONFIG)
+    run_status = parse_enum(RunStatus, status, "run status")
+    run_kind = parse_enum(RunKind, kind, "run kind")
+    if case is not None and (run_status is not None or run_kind is not None):
+        fail("--status and --kind are only supported with --project", exit_code=ExitCode.INFRA_OR_CONFIG)
+
+    async def fetch(c: BugCloneClient) -> Any:
+        if case is not None:
+            return await collect_page(c.list_runs, case, all_items=all_, limit=limit, cursor=cursor)
+        pid = (await resolve_project(c, project or "")).id
+        return await collect_page(
+            c.list_project_runs, pid, status=run_status, kind=run_kind, all_items=all_, limit=limit, cursor=cursor
+        )
+
+    st.emit(st.call(fetch), human=page_table(["id", "case_id", "kind", "status", "verdict", "created_at"]))
 
 
 @run_app.command("wait", help="Wait for a run to finish and exit with its outcome code.")
@@ -202,6 +220,9 @@ def events(
     run_id: RunArg,
     follow: Annotated[bool, typer.Option("--follow", "-f", help="Stream new events (SSE) until the run ends.")] = False,
     after: Annotated[int, typer.Option("--after", min=0, help="Only events with a higher sequence number.")] = 0,
+    limit: Annotated[int | None, typer.Option("--limit", min=1, max=1000, help="Page size (1-1000).")] = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
@@ -213,12 +234,18 @@ def events(
 
         st.call(stream)
         return
-    items = st.call(lambda c: c.list_run_events(run_id, after=after))
+    page = st.call(
+        lambda c: collect_page(
+            c.list_run_events, run_id, after=after, all_items=all_, limit=limit, cursor=cursor, page_size=1000
+        )
+    )
     if st.json:
-        st.emit({"items": items})
+        st.emit(page)
     else:
-        for event in items:
+        for event in page.items:
             typer.echo(format_event(event))
+        if page.next_cursor:
+            typer.echo(f"(more: --cursor {page.next_cursor})", err=True)
 
 
 def cancel(ctx: typer.Context, run_id: RunArg, json_: JsonFlag = False) -> None:

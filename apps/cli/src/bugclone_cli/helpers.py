@@ -14,6 +14,7 @@ from bugclone_cli.state import fail
 from bugclone_domain.enums import ArtifactRole, DataMode, ExitCode, RunProfile
 from bugclone_domain.models.api import Page, ProjectOut
 from bugclone_sdk import BugCloneClient, NotFound
+from bugclone_sdk.models import PageLike
 
 T = TypeVar("T")
 M = TypeVar("M", bound=BaseModel)
@@ -120,23 +121,28 @@ async def resolve_project(client: BugCloneClient, ref: str) -> ProjectOut:
 
 
 async def collect_page[T](
-    fetch: Callable[..., Awaitable[Page[T]]],
+    fetch: Callable[..., Awaitable[PageLike[T]]],
     *args: Any,
     all_items: bool,
     limit: int | None,
     cursor: str | None,
+    page_size: int = 100,
     **kw: Any,
 ) -> Page[T]:
-    """One page, or every page merged when ``--all``."""
+    """One page, or every page merged when ``--all`` (``Page`` and ``ListPage`` results alike).
+
+    The result is always a ``Page`` so ``--json`` prints ``{"items": [...], "next_cursor": ...}``.
+    """
     if not all_items:
-        return await fetch(*args, limit=limit, cursor=cursor, **kw)
+        page = await fetch(*args, limit=limit, cursor=cursor, **kw)
+        return Page[Any](items=list(page.items), next_cursor=page.next_cursor)
     items: list[T] = []
     next_cursor = cursor
     seen: set[str] = set()
     while True:
-        page = await fetch(*args, limit=limit or 100, cursor=next_cursor, **kw)
+        page = await fetch(*args, limit=limit or page_size, cursor=next_cursor, **kw)
         items.extend(page.items)
         if not page.next_cursor or page.next_cursor in seen:
-            return Page[Any](items=items, next_cursor=None)  # type: ignore[return-value]
+            return Page[Any](items=items, next_cursor=None)
         seen.add(page.next_cursor)
         next_cursor = page.next_cursor

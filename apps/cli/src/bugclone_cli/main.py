@@ -8,7 +8,7 @@ from typing import Annotated
 
 import typer
 
-from bugclone_cli.commands import capsules, cases, discovery, platform, projects, runs, system
+from bugclone_cli.commands import capsules, cases, discovery, fixes, platform, projects, runs, system
 from bugclone_cli.core import RootGroup
 from bugclone_cli.exit_codes import __doc__ as EXIT_CODES_DOC
 from bugclone_cli.state import CliState
@@ -71,6 +71,7 @@ runs.register(app)
 capsules.register(app)
 discovery.register(app)
 platform.register(app)
+fixes.register(app)
 app.add_typer(system.profiles_app, name="profiles")
 app.add_typer(system.mcp_app, name="mcp")
 
