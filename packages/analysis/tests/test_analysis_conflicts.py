@@ -330,7 +330,7 @@ async def test_manual_ocr_correction_supersedes_the_misread_line(
     assert plan is not None and evidence_conflicts(result) == []
 
 
-@pytest.mark.req("FT-06", "NFR-15")
+@pytest.mark.req("FT-06", "FR-08")
 async def test_reanalysis_of_stored_evidence_keeps_one_conflict_record(make_case: Any) -> None:
     case = _overshipment(make_case)
     first, _ = await analyze_case(
