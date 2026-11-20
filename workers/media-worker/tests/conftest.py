@@ -18,7 +18,10 @@ from bugclone_media.tools import clear_tool_cache
 
 
 @pytest.fixture(autouse=True)
-def _fresh_tool_cache() -> Iterator[None]:
+def _fresh_tool_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    # Host-independent defaults: container mode only where a test opts in (docker tests set these).
+    for env in ("BUGCLONE_MEDIA_IMAGE", "BUGCLONE_MEDIA_TOOLS", "BUGCLONE_MEDIA_CONTAINER_PREFIX"):
+        monkeypatch.delenv(env, raising=False)
     clear_tool_cache()
     yield
     clear_tool_cache()

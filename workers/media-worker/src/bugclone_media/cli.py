@@ -1,4 +1,4 @@
-"""Command line: ``python -m bugclone_media validate|tools|observe|extract-zip`` printing JSON.
+"""Command line: ``python -m bugclone_media validate|tools|observe|extract-zip|image-build`` printing JSON.
 
 Exit codes follow ``bugclone_domain.enums.ExitCode``: 0 OK, 14 DENIED (content rejected),
 13 INFRA_OR_CONFIG (bad arguments or unreadable input).
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -20,7 +21,7 @@ from bugclone_domain.models.policy import UploadLimits
 from bugclone_media.archive import safe_extract_zip
 from bugclone_media.errors import MediaRejectedError, UnsafeArchiveError
 from bugclone_media.observations import extract_observations
-from bugclone_media.tools import tool_availability
+from bugclone_media.tools import MEDIA_IMAGE_TAG, ToolUnavailableError, build_image, tool_availability
 from bugclone_media.validate import validate_upload, validate_upload_isolated
 
 
@@ -66,7 +67,29 @@ def _parser() -> argparse.ArgumentParser:
     extract.add_argument("dest", type=Path)
     extract.add_argument("--limits-json", default=None)
     extract.add_argument("--allow-nested", action="store_true")
+
+    image = sub.add_parser("image-build", help="build the media tools container image (ffmpeg + tesseract)")
+    image.add_argument("--repo-root", type=Path, default=Path.cwd(), help="repository root (default: cwd)")
+    image.add_argument("--tag", default=MEDIA_IMAGE_TAG, help="pinned image tag (never latest)")
+    image.add_argument("--timeout", type=float, default=1800.0)
     return parser
+
+
+def _image_build(args: argparse.Namespace) -> int:
+    try:
+        proc = build_image(repo_root=args.repo_root, tag=args.tag, timeout_s=args.timeout)
+    except (ValueError, FileNotFoundError, ToolUnavailableError) as exc:
+        _print({"ok": False, "code": "image_build_unavailable", "reason": str(exc)})
+        return int(ExitCode.INFRA_OR_CONFIG)
+    except subprocess.TimeoutExpired:
+        _print({"ok": False, "code": "image_build_timeout", "reason": f"docker build exceeded {args.timeout:.0f}s"})
+        return int(ExitCode.INFRA_OR_CONFIG)
+    tail = (proc.stderr or b"").decode("utf-8", "replace").strip().splitlines()[-20:]
+    payload = {"ok": proc.returncode == 0, "tag": args.tag, "returncode": proc.returncode, "log_tail": tail}
+    if proc.returncode == 0:
+        payload["next"] = f"set BUGCLONE_MEDIA_IMAGE={args.tag}"
+    _print(payload)
+    return int(ExitCode.OK if proc.returncode == 0 else ExitCode.INFRA_OR_CONFIG)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -76,6 +99,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ValidationError:
         _print({"ok": False, "code": "invalid_limits", "reason": "--limits-json is not a valid UploadLimits document"})
         return int(ExitCode.INFRA_OR_CONFIG)
+    if args.command == "image-build":
+        return _image_build(args)
     if args.command == "tools":
         _print([report.model_dump(mode="json") for report in tool_availability()])
         return int(ExitCode.OK)

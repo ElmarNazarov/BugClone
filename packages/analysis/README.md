@@ -14,7 +14,14 @@ read-only code index; prompt-injection quarantine; review-only fix proposals.
     path parameter, body field or actor, ambiguous trigger/observation operation, unknown fields.
   * `HYPOTHESIS_ONLY`: no runnable environment (no AppSpec/OpenAPI/schema/source) but evidence supports a
     symptom hypothesis (T-03).
+  * Conflicting evidence (FT-06) that blocks planning withholds the plan: `NEEDS_INPUT` with a blocking
+    `evidence_conflict.<conflict id>` question, even where the verdict would otherwise be `PLAN_READY` or
+    `HYPOTHESIS_ONLY`.
 * `hypothesis_confidence(result) -> {hypothesis_id: ConfidenceClass}`.
+* Evidence conflicts (FT-06), see below: `evidence_conflicts(result) -> list[EvidenceConflict]`,
+  `detect_conflicts(case, evidence)`, `expected_actual_diff(case, evidence) -> ExpectedActualDiff`,
+  `assess_blocking(conflicts, *, case, plan, evidence)`, `conflict_resolution(*, case_id, conflict,
+  trusted, author, note=None, resolution_id) -> Observation`, constants `CONFLICT_KIND`, `RESOLUTION_KIND`.
 * `CodeIndex.build(root, commit)`, `.search(query)`, `.verify(ref)`, `.find_routes(method, path)`,
   `.route_reference(route)`, `.anchor(path, line)`, `.line_hash(path, line)`, `.resolve_stack_frame(text)`,
   `.snippet(...)`, `.refresh()` (incremental).
@@ -63,6 +70,37 @@ instruction-like text are discarded. Any role failure (quota, policy, invalid sc
 the deterministic result stands. `MOCK_RULES` (entry point `bugclone.llm.mock_rules`) make the mock
 provider produce deterministic, useful outputs in CI.
 
+## Conflicting evidence (FT-06, FP-09)
+
+`analyze_case` compares what each modality says about the case:
+
+* **visual**: OCR lines of screenshots/video frames (`ocr_text`, `visual_ocr_text`; reference screenshots
+  are excluded, they show the expected state);
+* **machine**: HAR/trace/log records and summaries (`http_request`, `log_record`, `summary` ...);
+* **reported**: the case's observed text and reported statements.
+
+Two subjects are compared: the HTTP status (`status_mismatch`, `failure_not_captured` when a HAR with
+requests records no failure, weak `no_error_logged` when a log without ERROR records accompanies a
+reported 5xx) and the values of the fields named by the expectation (`value_mismatch`, e.g. the
+screenshot shows `Shipped 18`, the ledger log `shipped=15`). Facts that name another entity (`order 7`
+vs the case's `order 42`) are not compared. Each `EvidenceConflict` keeps both sides with
+`source_artifact_id`, `locator`, observation id, claim, values and statuses, plus an `ExpectedActualDiff`
+(the expectation, the values each modality shows, the predicate check per side — `violated`/`holds` —,
+the value differences with deltas, the values read from reference screenshots and links to the visual
+laboratory's `visual_difference` observations).
+
+Effects: the conflict is recorded as a `CONFLICT` observation (`data.kind = "evidence_conflict"`, id
+`conflict-<fingerprint>`), the involved observations are tagged with `data.conflict_ids`, non-machine
+`LIKELY` observations drop to `UNCERTAIN`, the hypotheses drop to `UNCERTAIN` (all of them on a strong
+conflict), no hypothesis is added and no root cause is stated. A blocking conflict also skips the LLM
+roles, withholds the plan and asks a blocking question naming both sources and locators; a non-blocking
+one asks a non-blocking question and keeps the plan.
+
+Resolution: a person answers with `conflict_resolution(...)` (a `REPORTED` observation, `trusted` =
+`visual`/`machine`/`reported`/`both`) and the case is analysed again; or the visual laboratory's manual
+review supersedes the misread OCR (a `corrected`/`confirmed` line on the same frame and region, or a
+`rejected` one, excludes the automatic OCR line).
+
 ## Decisions
 
 * Case title/description/expected/observed are added as `REPORTED` observations (`case-*`) with
@@ -79,6 +117,25 @@ provider produce deterministic, useful outputs in CI.
   `requires_approval_for_pr=True`, `auto_applied=False`.
 * `CodeIndex` skips `.git`, `node_modules`, virtualenvs, build output, symlinks, `.env*`, keys and
   binaries; files > 1 MiB; at most 20 000 files / 64 MiB (then `truncated=True`).
+* FT-06 conflict rules (the spec names the scenario, not the rules):
+  * Severity is `strong` when a visual fact contradicts a machine fact, `weak` when one side is only
+    reported or when the evidence is circumstantial (`no_error_logged`).
+  * A value conflict blocks only when the sides disagree on the expectation (one side violates the
+    predicate, the other satisfies it) and it is strong; disagreeing values on which both sides agree
+    about the predicate are flagged, not blocking.
+  * A status conflict blocks when it is strong, unresolved and the plan depends on the status (the
+    expectation or the reference failure is a status). Without any runnable environment the conflict
+    still blocks: `NEEDS_INPUT` instead of `HYPOTHESIS_ONLY`.
+  * Machine `CONFIRMED` observations are never lowered; the conflict lowers what is contested (OCR,
+    reports) and the hypotheses.
+  * Conflict ids and fingerprints derive from artifacts and locators, not observation ids, because the
+    API stores every observation under a new id; re-analysis updates the stored conflict observation
+    instead of adding one.
+  * A resolution applies to the conflict with the same fingerprint; any new contradicting evidence
+    produces a new conflict.
+* Automatic OCR lines are superseded by a reviewed line of the same artifact and frame whose region
+  overlaps by IoU >= 0.5 (`data.ocr_bbox` is used when the reviewer moved the box); rejected lines are
+  excluded.
 
 ## Limitations
 
@@ -99,6 +156,22 @@ provider produce deterministic, useful outputs in CI.
 * `FixProposal` / `FixApplyCheck` are local models (the API DTO `FixProposalOut` is a projection:
   `diff` must be stored as an artifact to obtain `diff_artifact_id`).
 * `x-bugclone-roles` / `x-roles` OpenAPI extensions declare which synthetic roles may call an operation.
+* `AnalysisResult` has no `conflicts` field and no `EvidenceConflict` model (INTERFACES 2: none is
+  planned in the domain). Conflicts are encoded as `CONFLICT` observations (`data.kind =
+  "evidence_conflict"`, `data.conflict` = the `EvidenceConflict` dump); read them with
+  `evidence_conflicts(result)`. Requested additively: `AnalysisResult.conflicts` /
+  `AnalysisOut.conflicts` and a route to record a `conflict_resolution`.
+* `MissingInput` has no structured target: conflict questions use the field
+  `evidence_conflict.<conflict id>`.
+
+## Cross-package requests
+
+* api-governance: additive `AnalysisResult.conflicts` / `AnalysisOut.conflicts` (projection of
+  `evidence_conflicts(result)`), and a case route that stores a `conflict_resolution(...)` observation
+  before the next run.
+* orchestrator: build the `StructuredCaller` with `scanner=bugclone_llm.privacy_scanner(canaries=...,
+  sensitive_values=...)` (the case's declared canaries and sensitive values); persist visual-laboratory
+  reviews (`bugclone_media.timeline_observations`) as observations so they supersede automatic OCR.
 
 ## Tests
 
@@ -106,4 +179,7 @@ provider produce deterministic, useful outputs in CI.
 total HTTP 500 + `TOTAL_OVERFLOW`, data-only SQL aggregate and command oracle, warehouse allocation and
 re-sent confirmation), NEEDS_INPUT questions, screenshot-only HYPOTHESIS_ONLY, injection quarantine,
 LLM role cross-checks with the mock provider, budget/egress, code index, fix proposals (`git apply --check`
-tests skip cleanly when git is absent).
+tests skip cleanly when git is absent), FT-06 evidence conflicts (`test_analysis_conflicts.py`; end to end
+with bugclone_media in `test_analysis_conflicts_media.py`, whose real-OCR variant is marked
+`docker`/`slow`/`e2e` and needs the `bugclone/media-tools:dev` image), privacy pre-egress scanning of
+analysis prompts (`test_analysis_privacy_egress.py`).

@@ -135,7 +135,13 @@ def _report_text(col: _Collector, path: Path, report_text: str | None) -> None:
 
 
 def _ocr_lines(
-    col: _Collector, image: Path, *, frame: dict[str, Any] | None, extractor: str, limits: UploadLimits
+    col: _Collector,
+    image: Path,
+    *,
+    frame: dict[str, Any] | None,
+    extractor: str,
+    limits: UploadLimits,
+    reference: bool = False,
 ) -> bool:
     result = ocr_image(image, limits=limits)
     if result.status != "OK":
@@ -175,12 +181,14 @@ def _ocr_lines(
                 "ocr_confidence": line.confidence,
                 "statement_types": tags,
                 "statements": [s.data for s in statements if s.data][:10],
+                # A reference screenshot shows the expected state, not the observed one (FT-06).
+                **({"reference": True} if reference else {}),
             },
         )
     return True
 
 
-def _screenshot(col: _Collector, path: Path, media_type: str, limits: UploadLimits) -> None:
+def _screenshot(col: _Collector, path: Path, media_type: str, limits: UploadLimits, *, reference: bool = False) -> None:
     meta = inspect_image(path, limits=limits)
     col.add(
         "image-meta",
@@ -191,7 +199,7 @@ def _screenshot(col: _Collector, path: Path, media_type: str, limits: UploadLimi
         extractor="bugclone_media.image",
         data={"type": "image_metadata", **{k: meta[k] for k in ("width", "height", "format", "animated", "exif_gps")}},
     )
-    _ocr_lines(col, path, frame=None, extractor="bugclone_media.ocr", limits=limits)
+    _ocr_lines(col, path, frame=None, extractor="bugclone_media.ocr", limits=limits, reference=reference)
 
 
 def _video(col: _Collector, path: Path, media_type: str, limits: UploadLimits) -> None:
@@ -654,7 +662,7 @@ def extract_observations(
         return col.finish()
     handlers = {
         ArtifactRole.SCREENSHOT: lambda: _screenshot(col, path, media_type, limits),
-        ArtifactRole.REFERENCE_SCREENSHOT: lambda: _screenshot(col, path, media_type, limits),
+        ArtifactRole.REFERENCE_SCREENSHOT: lambda: _screenshot(col, path, media_type, limits, reference=True),
         ArtifactRole.VIDEO: lambda: _video(col, path, media_type, limits),
         ArtifactRole.PDF: lambda: _pdf(col, path),
         ArtifactRole.HAR: lambda: _har(col, path),

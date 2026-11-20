@@ -20,7 +20,23 @@ no vendor SDK is used.
   (Messages API, structured output via forced tool use `emit_structured_result`).
 * `StructuredCaller(provider, *, policy, case_allows_external, approved_external, scanner=None, max_repairs=2)`
   with `await call(request, schema, budget) -> StructuredModelResult`; `egress_decision(...)`, `preview()`.
-* Egress scanning: `DefaultEgressScanner`, `scanner_from_privacy(scan_text, canaries, sensitive_values)`.
+* Egress scanning: `privacy_scanner(*, canaries=(), sensitive_values=())` (recommended: the privacy
+  package's `scan_text` plus `DefaultEgressScanner`, also over decoded JSON string literals),
+  `DefaultEgressScanner`, `scanner_from_privacy(scan_text, canaries, sensitive_values)`,
+  `combine_scanners(*scanners)`, `with_decoded_json(scanner)`, `json_literals(text)`,
+  `PrivacyScannerUnavailableError` (an `ImportError`), `PRIVACY_REMEDIATION`.
+
+  ```python
+  from bugclone_llm import StructuredCaller, privacy_scanner
+
+  caller = StructuredCaller(
+      provider,
+      policy=policy,
+      case_allows_external=False,
+      approved_external=False,
+      scanner=privacy_scanner(canaries=case_canaries, sensitive_values=case_sensitive_values),
+  )
+  ```
 * Errors: `ModelError` (typed `ModelErrorClass`), `StructuredCallError`, `raise_for_result(result)`.
 * Helpers: `validation_errors`, `minimal_instance`, `is_strict_compatible`, `request_fingerprint`,
   `estimate_tokens`.
@@ -35,7 +51,8 @@ no vendor SDK is used.
 3. Only `PROJECT_SANITIZED` / `PUBLIC_FIXTURE` requests and attachments leave the process.
 4. Pre-egress scan of every message (canaries, keys, tokens, private keys, connection strings, cookies,
    authorization headers, card numbers, e-mail/PII). Remote: any finding blocks. Local/mock: secret-class
-   findings block. The scanner is injectable (the orchestrator wires the privacy package's scanner).
+   findings block. The scanner is injectable (the orchestrator wires `privacy_scanner(...)`). A scanner
+   that raises blocks the request with a `scanner_error` finding (fail closed).
 5. Budget: each attempt reserves one call plus estimated input + clamped output tokens from the
    `BudgetLease` (in place); unused tokens are refunded from the reported usage. Exhaustion -> `quota`.
 6. Provider call with transport retries (exponential backoff or `Retry-After`, max 30 s) for
@@ -61,6 +78,14 @@ no vendor SDK is used.
   distributions named `bugclone-*`.
 * Recorded fixtures contain the request hash, purpose, prompt version, response and usage — no prompt text.
 * Ollama `/api/show` is queried for capabilities only when the server is local.
+* `privacy_scanner` imports `bugclone_privacy` lazily: bugclone-llm declares no dependency on it (the
+  lock file stays unchanged) and raises `PrivacyScannerUnavailableError` with remediation when it is
+  missing instead of silently falling back to the built-in scanner.
+* Both scanners run and their findings are merged: the privacy package detects more kinds
+  (`sessionid=`-style tokens, JSON token fields, IBAN, phone numbers), the built-in one keeps its
+  provider-key patterns. Prompts embed evidence as JSON, so decoded JSON string literals are scanned as
+  well: `key=value` pairs nested in a JSON value and `\uXXXX` escapes cannot hide a secret.
+* `scanner_error` is a secret kind: it blocks local and remote providers alike.
 
 ## Limitations
 
@@ -73,7 +98,18 @@ no vendor SDK is used.
 * `ProviderConfig` has fields beyond guide §6 (retries, limits, prices, fixtures); all have defaults, so
   the guide's minimal form still validates.
 
+## Cross-package requests
+
+* privacy: `bugclone_privacy.scan_text` misses a `key=value` secret nested inside a quoted JSON value
+  (`{"text": "reading sessionid=…"}` gives no finding, the same text alone gives `token`), because the
+  `key: "value"` detector consumes the outer pair. `privacy_scanner` compensates by scanning decoded
+  JSON literals; a fix in the detector would protect every other caller of `scan_text`.
+* orchestrator: pass `scanner=privacy_scanner(canaries=..., sensitive_values=...)` to every
+  `StructuredCaller` it builds (analysis roles, fix proposer).
+
 ## Tests
 
 `uv run pytest adapters/llm` — every provider is exercised against `respx`-mocked endpoints (no real
-network); structured caller egress, scanning, budget and repair behaviour; mock replay and recording.
+network); structured caller egress, scanning, budget and repair behaviour; mock replay and recording;
+`test_llm_privacy_scanner.py` shows that a canary or secret in a prompt never reaches a mock, local or
+remote (`respx`) provider when `privacy_scanner` is wired in, and that scanners fail closed.

@@ -2,7 +2,8 @@
 
 Container headers of MP4/QuickTime, WebM/Matroska and AVI are parsed in pure Python (bounded reads,
 no decoding) so duration limits work without FFmpeg. ``ffprobe`` refines metadata when present.
-Keyframe extraction needs ``ffmpeg``; without it the result is an honest ``BLOCKED``.
+Keyframe extraction needs ``ffmpeg`` (native or in the media tools container, see
+:mod:`bugclone_media.tools`); without it the result is an honest ``BLOCKED``.
 """
 
 from __future__ import annotations
@@ -11,7 +12,6 @@ import json
 import math
 import re
 import struct
-import subprocess
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -20,12 +20,14 @@ from PIL import Image
 from bugclone_domain.models.policy import UploadLimits
 from bugclone_media.errors import MediaRejectedError
 from bugclone_media.models import Keyframe, KeyframeResult
-from bugclone_media.tools import REMEDIATION, tool_info
+from bugclone_media.tools import REMEDIATION, ToolTimeoutError, describe_mode, run_tool, tool_info
 
 MAX_HEADER_BYTES = 64 * 1024 * 1024
 FFPROBE_TIMEOUT_S = 30
 MAX_FRAME_WIDTH = 1920
 SCENE_THRESHOLD = 0.3
+#: Bounded decoder/encoder/filter threads (fits the container PID and CPU limits, TH-09).
+FFMPEG_THREADS = 2
 _SHOWINFO_TIME = re.compile(r"pts_time:\s*([0-9.]+)")
 
 
@@ -291,22 +293,22 @@ def probe_avi(path: Path) -> dict[str, Any]:
 # --------------------------------------------------------------------------- public API
 
 
-def _file_url(path: Path) -> str:
-    """Explicit ``file:`` input so a crafted name can never select another FFmpeg protocol (TH-04)."""
-    return "file:" + str(Path(path).resolve())
+#: Explicit ``file:`` input so a crafted name can never select another FFmpeg protocol (TH-04). ``{in}`` is
+#: replaced by :func:`bugclone_media.tools.run_tool` with the resolved host path or the container path.
+_FILE_INPUT = "file:{in}"
 
 
 def _ffprobe(path: Path) -> dict[str, Any] | None:
     info = tool_info("ffprobe")
     if not info.available or info.argv is None:
         return None
-    argv = [
-        *info.argv, "-v", "error", "-protocol_whitelist", "file",
-        "-print_format", "json", "-show_format", "-show_streams", _file_url(path),
+    args = [
+        "-v", "error", "-protocol_whitelist", "file",
+        "-print_format", "json", "-show_format", "-show_streams", _FILE_INPUT,
     ]  # fmt: skip
     try:
-        proc = subprocess.run(argv, capture_output=True, timeout=FFPROBE_TIMEOUT_S, check=False)
-    except subprocess.TimeoutExpired as exc:
+        proc = run_tool(info, args, input_path=Path(path), timeout_s=FFPROBE_TIMEOUT_S)
+    except ToolTimeoutError as exc:
         raise MediaRejectedError("decoder_timeout", f"ffprobe exceeded {FFPROBE_TIMEOUT_S}s") from exc
     if proc.returncode != 0:
         raise MediaRejectedError("corrupt_video", "ffprobe could not read the container")
@@ -375,23 +377,32 @@ def extract_keyframes(
     interval = interval_s or max(1.0, span / max_frames)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    pattern = out_dir / "frame_%04d.png"
+    stale = sorted(out_dir.glob("frame_*.png"))
+    if stale:
+        raise ValueError("out_dir already contains frame_*.png files; use an empty directory")
     select = f"gt(scene\\,{SCENE_THRESHOLD})+isnan(prev_selected_t)+gte(t-prev_selected_t\\,{interval:.3f})"
     vf = f"select='{select}',scale='min({MAX_FRAME_WIDTH}\\,iw)':-2,showinfo"
-    argv = [
-        *info.argv, "-hide_banner", "-nostdin", "-loglevel", "info",
-        "-protocol_whitelist", "file", "-t", f"{window:.3f}", "-i", _file_url(Path(path)),
+    args = [
+        "-hide_banner", "-nostdin", "-loglevel", "info",
+        "-protocol_whitelist", "file", "-threads", str(FFMPEG_THREADS), "-t", f"{window:.3f}", "-i", _FILE_INPUT,
         "-vf", vf, "-fps_mode", "vfr", "-frames:v", str(max_frames), "-an", "-sn", "-dn",
-        str(pattern),
+        "-threads", str(FFMPEG_THREADS), "-filter_threads", str(FFMPEG_THREADS),
+        "{out}/frame_%04d.png",
     ]  # fmt: skip
     budget = timeout_s or min(600.0, max(60.0, span * 2))
+    mode = describe_mode(info)
     try:
-        proc = subprocess.run(argv, capture_output=True, timeout=budget, check=False)
-    except subprocess.TimeoutExpired:
-        return KeyframeResult(status="TIMEOUT", reason=f"ffmpeg exceeded {budget:.0f}s", tool_version=info.version)
+        proc = run_tool(info, args, input_path=Path(path), output_dir=out_dir, timeout_s=budget)
+    except ToolTimeoutError:
+        return KeyframeResult(
+            status="TIMEOUT", reason=f"ffmpeg exceeded {budget:.0f}s", tool_version=info.version, tool_mode=mode
+        )
     if proc.returncode != 0:
         return KeyframeResult(
-            status="FAILED", reason=f"ffmpeg exited with code {proc.returncode}", tool_version=info.version
+            status="FAILED",
+            reason=f"ffmpeg exited with code {proc.returncode}",
+            tool_version=info.version,
+            tool_mode=mode,
         )
     times = [float(m.group(1)) for m in _SHOWINFO_TIME.finditer(proc.stderr.decode("utf-8", "replace"))]
     files = sorted(out_dir.glob("frame_*.png"))
@@ -406,4 +417,4 @@ def extract_keyframes(
             width = height = None
         frames.append(Keyframe(index=index, time_ms=time_ms, path=str(file), width=width, height=height))
     truncated = bool(duration_s and duration_s > window) or len(frames) >= max_frames
-    return KeyframeResult(status="OK", frames=frames, truncated=truncated, tool_version=info.version)
+    return KeyframeResult(status="OK", frames=frames, truncated=truncated, tool_version=info.version, tool_mode=mode)

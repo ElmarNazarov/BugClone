@@ -41,6 +41,15 @@ class KeyframeResult(BaseModel):
     reason: str | None = None
     remediation: str | None = None
     tool_version: str | None = None
+    tool_mode: str | None = Field(default=None, description="native binary or the media tools container")
+
+
+class OcrWord(BaseModel):
+    """One recognised word with its normalized ``(x0, y0, x1, y1)`` box (used for region grounding)."""
+
+    text: str
+    bbox: tuple[float, float, float, float]
+    confidence: float
 
 
 class OcrLine(BaseModel):
@@ -48,6 +57,10 @@ class OcrLine(BaseModel):
     confidence: float
     bbox: tuple[float, float, float, float]
     words: int = 0
+    word_boxes: list[OcrWord] = Field(
+        default_factory=list,
+        description="per-word boxes; empty when sanitization changed the line (words would leak raw text)",
+    )
 
 
 class OcrResult(BaseModel):
@@ -59,3 +72,6 @@ class OcrResult(BaseModel):
     remediation: str | None = None
     tool_version: str | None = None
     language: str = "eng"
+    tool_mode: str | None = Field(default=None, description="native binary or the media tools container")
+    width: int | None = Field(default=None, description="pixel width the normalized boxes refer to")
+    height: int | None = Field(default=None, description="pixel height the normalized boxes refer to")
