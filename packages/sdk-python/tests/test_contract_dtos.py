@@ -66,12 +66,25 @@ async def test_webhook_ack_statuses(client: BugCloneClient, response: httpx.Resp
 
 
 @pytest.mark.req("BD-17", "FR-40")
-def test_sync_client_reproduce_finding_returns_the_domain_dto(payloads: Any) -> None:
+def test_sync_client_reproduce_finding_returns_the_finding_with_its_case(payloads: Any) -> None:
     with respx.mock:
         respx.post(f"{API}/discovery/findings/fd1/reproduce").mock(
             return_value=httpx.Response(202, json=payloads.reproduce)
         )
         with BugCloneSyncClient(BASE, "t") as client:
             out = client.reproduce_finding("fd1")
-    assert isinstance(out, domain_api.FindingReproduceOut)
-    assert (out.case_id, out.run_id, out.status, out.deduplicated) == ("c2", "r2", "QUEUED", False)
+    assert isinstance(out, domain_api.FindingOut)
+    assert (out.id, out.case_id, out.status) == ("fd1", "c2", "CANDIDATE")
+
+
+@pytest.mark.req("FP-17", "FR-40")
+@pytest.mark.parametrize("status", ["PENDING", "PROPOSED", "NEEDS_INPUT", "REJECTED", "FAILED", "SOMETHING_NEW"])
+async def test_fix_proposal_statuses_decode_tolerantly(client: BugCloneClient, payloads: Any, status: str) -> None:
+    with respx.mock:
+        respx.get(f"{API}/fix-proposals/f1").mock(
+            return_value=httpx.Response(200, json={**payloads.fix_pending, "status": status})
+        )
+        proposal = await client.get_fix_proposal("f1")
+    assert isinstance(proposal, domain_api.FixProposalOut)
+    assert proposal.status == status
+    assert proposal.is_final is (status in {"PROPOSED", "NEEDS_INPUT", "REJECTED", "FAILED"})

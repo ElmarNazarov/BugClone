@@ -44,6 +44,25 @@ def resolve_api_url(explicit: str | None = None) -> str:
     return url
 
 
+def resolve_link(base_url: str, url: str) -> str:
+    """Make an API-issued link absolute against the API origin ``base_url`` (as returned by
+    :func:`resolve_api_url`).
+
+    The API serves download links as server-relative paths that already include ``/api/v1``
+    (``/api/v1/artifacts/{id}/download?token=...``). Absolute links are accepted only for the API's own origin:
+    a link is a bearer capability and is never followed to another host.
+    """
+    parts = urlsplit(url)
+    base = urlsplit(base_url)
+    if parts.scheme or parts.netloc:
+        if (parts.scheme.lower(), parts.netloc.lower()) != (base.scheme.lower(), base.netloc.lower()):
+            raise ValidationFailedError("link points to another origin; refusing to follow it")
+        return url
+    if not url.startswith("/"):
+        raise ValidationFailedError("link must be an absolute path on the API origin")
+    return base_url.rstrip("/") + url
+
+
 def read_token_file(home: Path) -> str | None:
     path = home / "token"
     try:

@@ -13,12 +13,12 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import nullcontext
 from pathlib import Path
 from types import TracebackType
 from typing import IO, Any, Self, TypeVar
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 import anyio
 import httpx
@@ -27,16 +27,22 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from bugclone_domain.enums import (
     ApprovalStatus,
+    ApprovalType,
     ArtifactRole,
+    ArtifactStatus,
     CampaignStatus,
     CapsuleVariant,
     CapsuleVerificationState,
     CaseCategory,
     CaseState,
+    DataClassification,
     DataMode,
+    FindingStatus,
+    InvariantReviewStatus,
     RunEventType,
     RunKind,
     RunProfile,
+    RunStatus,
 )
 from bugclone_domain.errors import ValidationFailedError
 from bugclone_domain.models.api import (
@@ -65,10 +71,8 @@ from bugclone_domain.models.api import (
     ExperimentOut,
     FindingOut,
     FindingReproduce,
-    FindingReproduceOut,
     FindingReview,
     FixProposalCreate,
-    FixProposalOut,
     GithubIssueImport,
     GithubIssuePublish,
     HealthOut,
@@ -105,7 +109,6 @@ from bugclone_domain.models.api import (
     WorkerPoolOut,
 )
 from bugclone_domain.models.approvals import ApprovalDecision
-from bugclone_domain.models.capsule import CapsuleManifest
 from bugclone_domain.models.case import PredicateText
 from bugclone_domain.models.common import Budgets
 from bugclone_domain.models.discovery import DiscoverySpec, InvariantSpec
@@ -114,7 +117,7 @@ from bugclone_domain.models.oracle import OracleResult, TestPlan
 from bugclone_domain.models.platform import AdapterManifest
 from bugclone_domain.state import is_campaign_terminal, is_run_terminal
 from bugclone_sdk._http import RetryPolicy, Transport
-from bugclone_sdk.config import API_PREFIX, check_transport_security, resolve_api_url, resolve_token
+from bugclone_sdk.config import API_PREFIX, check_transport_security, resolve_api_url, resolve_link, resolve_token
 from bugclone_sdk.errors import (
     ApprovalRequired,
     BugCloneAPIError,
@@ -124,6 +127,18 @@ from bugclone_sdk.errors import (
     InvalidResponse,
     ServerError,
     ServerUnavailable,
+    WaitTimeout,
+)
+from bugclone_sdk.models import (
+    FIX_PROPOSAL_FINAL,
+    AdapterValidationOut,
+    CapsuleManifestOut,
+    FixProposalRecord,
+    IntegrationPublishRequest,
+    ListPage,
+    PageLike,
+    PublicationOut,
+    PullRequestCreate,
 )
 from bugclone_sdk.sse import aiter_sse
 
@@ -192,6 +207,12 @@ def _decode_page[T](item: type[T], response: httpx.Response) -> Page[T]:
     return _validate(Page[item], payload, response)  # type: ignore[valid-type,no-any-return]
 
 
+def _decode_list_page[T](item: type[T], response: httpx.Response) -> ListPage[T]:
+    """A ``Page`` (or bare array) as a :class:`ListPage`: a list that also carries ``next_cursor``."""
+    page = _decode_page(item, response)
+    return ListPage(page.items, page.next_cursor)
+
+
 def _seg(value: str) -> str:
     """Encode one path segment; ids are opaque and must never alter the route."""
     text = str(value)
@@ -204,6 +225,18 @@ def _page_params(limit: int | None, cursor: str | None) -> dict[str, Any]:
     if limit is not None and not 1 <= limit <= 100:
         raise ValidationFailedError("limit must be between 1 and 100")
     return {"limit": limit, "cursor": cursor}
+
+
+def _enum_value(value: Any) -> Any:
+    """Query values: enums by value, strings as given (the server validates them)."""
+    return getattr(value, "value", value)
+
+
+def _status_name(value: Any) -> str | None:
+    status = getattr(value, "status", None)
+    if status is None:
+        return None
+    return str(getattr(status, "value", status))
 
 
 def _create_body(body: BaseModel) -> dict[str, Any]:
@@ -285,8 +318,13 @@ class BugCloneClient:
         await self._t.aclose()
 
     # ---------------------------------------------------------------------------------- generic helpers
-    async def paginate(self, fetch: Callable[..., Awaitable[Page[T]]], *args: Any, **kwargs: Any) -> AsyncIterator[T]:
-        """Iterate every item of a cursor-paginated list method, e.g. ``paginate(client.list_cases, pid)``."""
+    async def paginate(
+        self, fetch: Callable[..., Awaitable[PageLike[T]]], *args: Any, **kwargs: Any
+    ) -> AsyncIterator[T]:
+        """Iterate every item of a cursor-paginated list method, e.g. ``paginate(client.list_cases, pid)``.
+
+        Works with every method that accepts ``cursor=`` and returns ``Page[T]`` or :class:`ListPage`.
+        """
         cursor: str | None = kwargs.pop("cursor", None)
         seen: set[str] = set()
         while True:
@@ -297,6 +335,34 @@ class BugCloneClient:
                 return
             seen.add(page.next_cursor)
             cursor = page.next_cursor
+
+    async def _poll[R](
+        self,
+        resource: str,
+        resource_id: str,
+        fetch: Callable[[], Awaitable[R]],
+        done: Callable[[R], bool],
+        delay: Callable[[R], float],
+        timeout: float | None,  # noqa: ASYNC109 - polling helper bounds itself with a deadline
+    ) -> R:
+        """Poll ``fetch`` until ``done``; raise :class:`WaitTimeout` (a ``TimeoutError``) after ``timeout``."""
+        if timeout is not None and timeout < 0:
+            raise ValidationFailedError("timeout must not be negative")
+        last: R | None = None
+        try:
+            with anyio.fail_after(timeout) if timeout is not None else nullcontext():
+                while True:
+                    current = await fetch()
+                    last = current
+                    if done(current):
+                        return current
+                    await _sleep(delay(current))
+        except TimeoutError as exc:
+            if isinstance(exc, WaitTimeout):
+                raise
+            raise WaitTimeout(
+                resource, resource_id, float(timeout or 0), last=last, last_status=_status_name(last)
+            ) from None
 
     # ---------------------------------------------------------------------------------- health / identity
     async def healthz(self) -> HealthOut:
@@ -325,9 +391,10 @@ class BugCloneClient:
         )
         return _decode(TokenOut, response)
 
-    async def list_tokens(self) -> list[TokenOut]:
-        """``GET /tokens``."""
-        return _decode_list(TokenOut, await self._t.request("GET", f"{API_PREFIX}/tokens"))
+    async def list_tokens(self, *, limit: int | None = None, cursor: str | None = None) -> ListPage[TokenOut]:
+        """``GET /tokens`` (one page; ``.next_cursor`` continues, or use :meth:`paginate`)."""
+        response = await self._t.request("GET", f"{API_PREFIX}/tokens", params=_page_params(limit, cursor))
+        return _decode_list_page(TokenOut, response)
 
     async def revoke_token(self, token_id: str) -> None:
         """``DELETE /tokens/{id}``."""
@@ -395,11 +462,14 @@ class BugCloneClient:
         )
         return _decode(MemberOut, response)
 
-    async def list_members(self, project_id: str) -> list[MemberOut]:
-        """``GET /projects/{id}/members``."""
-        return _decode_list(
-            MemberOut, await self._t.request("GET", f"{API_PREFIX}/projects/{_seg(project_id)}/members")
+    async def list_members(
+        self, project_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> ListPage[MemberOut]:
+        """``GET /projects/{id}/members`` (one page; ``.next_cursor`` continues)."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/projects/{_seg(project_id)}/members", params=_page_params(limit, cursor)
         )
+        return _decode_list_page(MemberOut, response)
 
     async def remove_member(self, project_id: str, principal_id: str) -> None:
         """``DELETE /projects/{id}/members/{principal}``."""
@@ -504,30 +574,48 @@ class BugCloneClient:
                 cleanups.pop()()
         return _decode(ArtifactOut, response)
 
+    async def list_project_artifacts(
+        self,
+        project_id: str,
+        *,
+        role: ArtifactRole | str | None = None,
+        status: ArtifactStatus | str | None = None,
+        classification: DataClassification | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> Page[ArtifactOut]:
+        """``GET /projects/{id}/artifacts?role=&status=&classification=`` (default: every status except DELETED)."""
+        params = {
+            **_page_params(limit, cursor),
+            "role": _enum_value(role),
+            "status": _enum_value(status),
+            "classification": _enum_value(classification),
+        }
+        response = await self._t.request("GET", f"{API_PREFIX}/projects/{_seg(project_id)}/artifacts", params=params)
+        return _decode_page(ArtifactOut, response)
+
     async def get_artifact(self, artifact_id: str) -> ArtifactOut:
         """``GET /artifacts/{id}`` (sanitized metadata)."""
         return _decode(ArtifactOut, await self._t.request("GET", f"{API_PREFIX}/artifacts/{_seg(artifact_id)}"))
 
     async def create_download_link(self, artifact_id: str, *, idempotency_key: str | None = None) -> DownloadLinkOut:
-        """``POST /artifacts/{id}/download-link`` → short-lived signed link."""
+        """``POST /artifacts/{id}/download-link`` → short-lived signed link.
+
+        The API returns a server-relative path (``/api/v1/artifacts/{id}/download?token=...``); the returned
+        ``url`` is resolved against this client's API origin so it can be handed to any HTTP client. A link to
+        another origin is refused (``ValidationFailedError``).
+        """
         response = await self._t.request(
             "POST", f"{API_PREFIX}/artifacts/{_seg(artifact_id)}/download-link", idempotency_key=idempotency_key
         )
-        return _decode(DownloadLinkOut, response)
+        link = _decode(DownloadLinkOut, response)
+        return link.model_copy(update={"url": resolve_link(self._t.base_url, link.url)})
 
     def _download_target(self, artifact_id: str, token: str | None, link: DownloadLinkOut | None) -> dict[str, Any]:
         if token is not None:
             return {"path": f"{API_PREFIX}/artifacts/{_seg(artifact_id)}/download", "params": {"token": token}}
         assert link is not None
-        parts = urlsplit(link.url)
-        if parts.scheme or parts.netloc:
-            base = urlsplit(self._t.base_url)
-            if (parts.scheme, parts.netloc) != (base.scheme, base.netloc):
-                raise ValidationFailedError("download link points to another origin; refusing to send credentials")
-            return {"path": "", "absolute_url": link.url}
-        if not link.url.startswith("/"):
-            raise InvalidResponse("download link is not an absolute path")
-        return {"path": link.url}
+        return {"path": "", "absolute_url": resolve_link(self._t.base_url, link.url)}
 
     async def _download_stream(
         self, artifact_id: str, token: str | None, sink: Callable[[bytes], Awaitable[Any]], max_bytes: int
@@ -682,11 +770,14 @@ class BugCloneClient:
         """Shorthand for :meth:`attach_artifact` (§10.3 example)."""
         return await self.attach_artifact(case_id, artifact_id, role)
 
-    async def list_case_artifacts(self, case_id: str) -> list[CaseArtifactOut]:
-        """``GET /cases/{id}/artifacts``."""
-        return _decode_list(
-            CaseArtifactOut, await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}/artifacts")
+    async def list_case_artifacts(
+        self, case_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> ListPage[CaseArtifactOut]:
+        """``GET /cases/{id}/artifacts`` (one page; ``.next_cursor`` continues, or use :meth:`paginate`)."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/cases/{_seg(case_id)}/artifacts", params=_page_params(limit, cursor)
         )
+        return _decode_list_page(CaseArtifactOut, response)
 
     async def analyze_case(self, case_id: str, *, idempotency_key: str | None = None) -> AnalysisOut:
         """``POST /cases/{id}/analyze``: observations, hypotheses, missing inputs and a proposed plan."""
@@ -775,10 +866,39 @@ class BugCloneClient:
         )
         return _decode_page(RunOut, response)
 
-    async def list_run_events(self, run_id: str, *, after: int = 0) -> list[RunEventOut]:
-        """``GET /runs/{id}/events?after=N`` (JSON): events with ``seq > after``."""
-        response = await self._t.request("GET", f"{API_PREFIX}/runs/{_seg(run_id)}/events", params={"after": after})
-        return _decode_list(RunEventOut, response)
+    async def list_project_runs(
+        self,
+        project_id: str,
+        *,
+        status: RunStatus | str | None = None,
+        kind: RunKind | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> Page[RunOut]:
+        """``GET /projects/{id}/runs?status=&kind=`` (newest first)."""
+        params = {**_page_params(limit, cursor), "status": _enum_value(status), "kind": _enum_value(kind)}
+        response = await self._t.request("GET", f"{API_PREFIX}/projects/{_seg(project_id)}/runs", params=params)
+        return _decode_page(RunOut, response)
+
+    async def list_run_events(
+        self, run_id: str, *, after: int = 0, limit: int | None = None, cursor: str | None = None
+    ) -> ListPage[RunEventOut]:
+        """``GET /runs/{id}/events?after=N&limit=M`` (JSON): one page of events with ``seq > after``.
+
+        ``limit`` is 1..1000 (server default 100). ``next_cursor`` is the last returned sequence number when more
+        events exist; passing it back as ``cursor`` (or via :meth:`paginate`) continues after it.
+        """
+        if limit is not None and not 1 <= limit <= 1000:
+            raise ValidationFailedError("limit must be between 1 and 1000")
+        start = after
+        if cursor is not None:
+            if not cursor.isdigit():
+                raise ValidationFailedError("run event cursor must be a sequence number")
+            start = int(cursor)
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/runs/{_seg(run_id)}/events", params={"after": start, "limit": limit}
+        )
+        return _decode_list_page(RunEventOut, response)
 
     async def stream_events(
         self,
@@ -917,22 +1037,61 @@ class BugCloneClient:
         poll_interval: float | None = None,
         stop_on: Callable[[RunOut], bool] | None = None,
     ) -> RunOut:
-        """Poll until the run is terminal (or ``stop_on(run)``); raises ``TimeoutError`` after ``timeout``."""
-        with anyio.fail_after(timeout) if timeout is not None else nullcontext():
-            while True:
-                run = await self.get_run(run_id)
-                if is_run_terminal(run.status) or (stop_on is not None and stop_on(run)):
-                    return run
-                delay = poll_interval if poll_interval is not None else max(0.5, min(run.next_poll_seconds, 30))
-                await _sleep(delay)
+        """Poll until the run is terminal (or ``stop_on(run)``).
+
+        Raises :class:`~bugclone_sdk.errors.WaitTimeout` (a ``TimeoutError``) after ``timeout`` seconds; the run
+        keeps going on the server.
+        """
+        return await self._poll(
+            "run",
+            run_id,
+            lambda: self.get_run(run_id),
+            lambda run: is_run_terminal(run.status) or (stop_on is not None and stop_on(run)),
+            lambda run: poll_interval if poll_interval is not None else max(0.5, min(run.next_poll_seconds, 30)),
+            timeout,
+        )
 
     # ---------------------------------------------------------------------------------- approvals
-    async def list_case_approvals(self, case_id: str, *, status: ApprovalStatus | None = None) -> list[ApprovalOut]:
-        """``GET /cases/{id}/approvals`` (pending actions with scope hash and expiry)."""
+    async def list_case_approvals(
+        self,
+        case_id: str,
+        *,
+        status: ApprovalStatus | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> ListPage[ApprovalOut]:
+        """``GET /cases/{id}/approvals``: one page of the case's approvals (newest first, effective status).
+
+        The route has no status filter, so ``status`` filters the returned page client-side (a page can then hold
+        fewer than ``limit`` items while ``next_cursor`` is still set). For a server-side filter across a project use
+        :meth:`list_project_approvals`.
+        """
+        wanted = ApprovalStatus(_enum_value(status).upper()) if status is not None else None
         response = await self._t.request(
-            "GET", f"{API_PREFIX}/cases/{_seg(case_id)}/approvals", params={"status": status}
+            "GET", f"{API_PREFIX}/cases/{_seg(case_id)}/approvals", params=_page_params(limit, cursor)
         )
-        return _decode_list(ApprovalOut, response)
+        page = _decode_list_page(ApprovalOut, response)
+        if wanted is None:
+            return page
+        return ListPage([a for a in page if a.status == wanted], page.next_cursor)
+
+    async def list_project_approvals(
+        self,
+        project_id: str,
+        *,
+        status: ApprovalStatus | str | None = None,
+        approval_type: ApprovalType | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> Page[ApprovalOut]:
+        """``GET /projects/{id}/approvals?status=&approval_type=``: the project's approval inbox (effective status)."""
+        params = {
+            **_page_params(limit, cursor),
+            "status": _enum_value(status),
+            "approval_type": _enum_value(approval_type),
+        }
+        response = await self._t.request("GET", f"{API_PREFIX}/projects/{_seg(project_id)}/approvals", params=params)
+        return _decode_page(ApprovalOut, response)
 
     async def get_approval(self, approval_id: str) -> ApprovalOut:
         """``GET /approvals/{id}``."""
@@ -982,10 +1141,10 @@ class BugCloneClient:
         """``GET /capsules/{id}``: manifest/status, verified digest, artifact id."""
         return _decode(CapsuleOut, await self._t.request("GET", f"{API_PREFIX}/capsules/{_seg(capsule_id)}"))
 
-    async def get_capsule_manifest(self, capsule_id: str) -> CapsuleManifest:
-        """``GET /capsules/{id}/manifest``."""
+    async def get_capsule_manifest(self, capsule_id: str) -> CapsuleManifestOut:
+        """``GET /capsules/{id}/manifest`` → ``{manifest_hash, manifest}`` (409 ``Conflict`` until it is built)."""
         response = await self._t.request("GET", f"{API_PREFIX}/capsules/{_seg(capsule_id)}/manifest")
-        return _decode(CapsuleManifest, response)
+        return _decode(CapsuleManifestOut, response)
 
     async def wait_for_capsule(
         self,
@@ -994,18 +1153,22 @@ class BugCloneClient:
         timeout: float | None = None,  # noqa: ASYNC109 - polling helper bounds itself with anyio.fail_after
         poll_interval: float = 2.0,
     ) -> CapsuleOut:
-        """Poll until the capsule has an artifact, is blocked/revoked, or waits for an approval."""
-        with anyio.fail_after(timeout) if timeout is not None else nullcontext():
-            while True:
-                capsule = await self.get_capsule(capsule_id)
-                if (
-                    capsule.artifact_id
-                    or capsule.pending_approval_id
-                    or capsule.revoked
-                    or capsule.verification_state == CapsuleVerificationState.BLOCKED
-                ):
-                    return capsule
-                await _sleep(poll_interval)
+        """Poll until the capsule has an artifact, is blocked/revoked, or waits for an approval.
+
+        Raises :class:`~bugclone_sdk.errors.WaitTimeout` (a ``TimeoutError``) after ``timeout`` seconds.
+        """
+
+        def settled(capsule: CapsuleOut) -> bool:
+            return bool(
+                capsule.artifact_id
+                or capsule.pending_approval_id
+                or capsule.revoked
+                or capsule.verification_state == CapsuleVerificationState.BLOCKED
+            )
+
+        return await self._poll(
+            "capsule", capsule_id, lambda: self.get_capsule(capsule_id), settled, lambda _: poll_interval, timeout
+        )
 
     async def download_capsule(self, capsule_id: str, dest: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
         """Download a ready capsule ``.bcz`` (raises ``ApprovalRequired`` while export approval is pending)."""
@@ -1101,14 +1264,72 @@ class BugCloneClient:
         )
         return _decode(IntegrationTestOut, response)
 
+    async def list_integrations(self, project_id: str) -> list[IntegrationOut]:
+        """``GET /projects/{id}/integrations`` (secret references are never returned, only ``has_secret``)."""
+        response = await self._t.request("GET", f"{API_PREFIX}/projects/{_seg(project_id)}/integrations")
+        return _decode_list(IntegrationOut, response)
+
+    async def get_integration(self, project_id: str, provider: str) -> IntegrationOut:
+        """``GET /projects/{id}/integrations/{provider}``."""
+        response = await self._t.request(
+            "GET", f"{API_PREFIX}/projects/{_seg(project_id)}/integrations/{_seg(provider)}"
+        )
+        return _decode(IntegrationOut, response)
+
+    async def delete_integration(self, project_id: str, provider: str) -> None:
+        """``DELETE /projects/{id}/integrations/{provider}`` (project admin)."""
+        await self._t.request("DELETE", f"{API_PREFIX}/projects/{_seg(project_id)}/integrations/{_seg(provider)}")
+
+    async def publish_report(
+        self,
+        project_id: str,
+        provider: str,
+        body: IntegrationPublishRequest,
+        *,
+        idempotency_key: str | None = None,
+    ) -> ApprovalOut:
+        """``POST /projects/{id}/integrations/{provider}/publish`` → 202 pending publication approval.
+
+        Publishes a terminal run's sanitized report (issue comment, GitHub check run or Slack message) only after a
+        human approves; track it with :meth:`list_publications`.
+        """
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/projects/{_seg(project_id)}/integrations/{_seg(provider)}/publish",
+            json=_create_body(body),
+            idempotency_key=key,
+        )
+        return _decode(ApprovalOut, response)
+
+    async def list_publications(
+        self, project_id: str, *, status: str | None = None, limit: int | None = None, cursor: str | None = None
+    ) -> Page[PublicationOut]:
+        """``GET /projects/{id}/publications?status=`` (outbound comments, check runs, messages, draft PRs)."""
+        params = {**_page_params(limit, cursor), "status": status.upper() if status else None}
+        response = await self._t.request("GET", f"{API_PREFIX}/projects/{_seg(project_id)}/publications", params=params)
+        return _decode_page(PublicationOut, response)
+
+    async def get_publication(self, publication_id: str) -> PublicationOut:
+        """``GET /publications/{id}``."""
+        response = await self._t.request("GET", f"{API_PREFIX}/publications/{_seg(publication_id)}")
+        return _decode(PublicationOut, response)
+
     async def deliver_webhook(
-        self, provider: str, payload: bytes, *, headers: Mapping[str, str], content_type: str = "application/json"
+        self,
+        provider: str,
+        payload: bytes,
+        *,
+        headers: Mapping[str, str],
+        content_type: str = "application/json",
+        project_id: str | None = None,
     ) -> WebhookAck:
-        """``POST /integrations/{provider}/webhooks``: relay a provider webhook verbatim (signature headers
-        included). Never retried: the provider owns redelivery."""
+        """``POST /integrations/{provider}/webhooks?project_id=``: relay a provider webhook verbatim (signature
+        headers included). Never retried: the provider owns redelivery."""
         response = await self._t.request(
             "POST",
             f"{API_PREFIX}/integrations/{_seg(provider)}/webhooks",
+            params={"project_id": project_id},
             body=lambda: {"content": payload},
             headers={**headers, "Content-Type": content_type},
             retryable=False,
@@ -1162,28 +1383,79 @@ class BugCloneClient:
         return _decode_list(AdapterOut, await self._t.request("GET", f"{API_PREFIX}/adapters"))
 
     async def validate_adapter(
-        self, body: AdapterValidateRequest | AdapterManifest, *, idempotency_key: str | None = None
-    ) -> AdapterOut:
-        """``POST /adapters/validate``."""
+        self,
+        body: AdapterValidateRequest | AdapterManifest,
+        *,
+        project_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> AdapterValidationOut:
+        """``POST /adapters/validate?project_id=``: validate a manifest and its distribution trust.
+
+        Nothing is installed or executed. With ``project_id`` (project owner) an allow-listed but unpinned adapter
+        yields HTTP 202 and an ``INSTALL_ADAPTER`` approval id that a human decides; without it the caller needs
+        ``workers:admin``.
+        """
         request = body if isinstance(body, AdapterValidateRequest) else AdapterValidateRequest(manifest=body)
         response = await self._t.request(
-            "POST", f"{API_PREFIX}/adapters/validate", json=_create_body(request), idempotency_key=idempotency_key
+            "POST",
+            f"{API_PREFIX}/adapters/validate",
+            params={"project_id": project_id},
+            json=_create_body(request),
+            idempotency_key=idempotency_key,
         )
-        return _decode(AdapterOut, response)
+        return _decode(AdapterValidationOut, response)
 
     # ---------------------------------------------------------------------------------- experiments / fixes / visual
     async def create_experiment(
-        self, case_id: str, body: ExperimentCreate, *, idempotency_key: str | None = None
+        self,
+        case_id: str,
+        body: ExperimentCreate | None = None,
+        *,
+        kind: str | None = None,
+        attempts: int | None = None,
+        seeds: Sequence[int] | None = None,
+        browsers: Sequence[str] | None = None,
+        fault_profile: Mapping[str, Any] | None = None,
+        idempotency_key: str | None = None,
     ) -> ExperimentOut:
-        """``POST /cases/{id}/experiments``."""
+        """``POST /cases/{id}/experiments`` → 202 queued experiment (200 on an idempotent replay).
+
+        Pass an ``ExperimentCreate`` or ``kind=`` (``flaky_repeat``, ``fault_injection``, ``cross_browser``,
+        ``event_order``, ``differential``) with optional ``attempts``/``seeds``/``browsers``/``fault_profile``.
+        """
+        if body is None:
+            if not kind:
+                raise ValidationFailedError("experiment kind is required")
+            fields: dict[str, Any] = {
+                "kind": kind,
+                "attempts": attempts,
+                "seeds": list(seeds) if seeds is not None else None,
+                "browsers": list(browsers) if browsers is not None else None,
+                "fault_profile": dict(fault_profile) if fault_profile is not None else None,
+                "idempotency_key": idempotency_key or Transport.new_key(),
+            }
+            body = ExperimentCreate.model_validate({k: v for k, v in fields.items() if v is not None})
         body, key = _with_key(body, idempotency_key)
         response = await self._t.request(
             "POST", f"{API_PREFIX}/cases/{_seg(case_id)}/experiments", json=_create_body(body), idempotency_key=key
         )
         return _decode(ExperimentOut, response)
 
+    async def list_experiments(
+        self,
+        case_id: str,
+        *,
+        status: RunStatus | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> Page[ExperimentOut]:
+        """``GET /cases/{id}/experiments?status=``."""
+        params = {**_page_params(limit, cursor), "status": _enum_value(status)}
+        response = await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}/experiments", params=params)
+        return _decode_page(ExperimentOut, response)
+
     async def get_experiment(self, experiment_id: str) -> ExperimentOut:
-        """``GET /experiments/{id}``."""
+        """``GET /experiments/{id}``: status and, once finished, the aggregated result (rates, CI, attempts)."""
         return _decode(ExperimentOut, await self._t.request("GET", f"{API_PREFIX}/experiments/{_seg(experiment_id)}"))
 
     async def cancel_experiment(self, experiment_id: str, *, idempotency_key: str | None = None) -> ExperimentOut:
@@ -1193,22 +1465,150 @@ class BugCloneClient:
         )
         return _decode(ExperimentOut, response)
 
-    async def get_visual_comparison(self, case_id: str) -> VisualComparisonOut:
-        """``GET /cases/{id}/visual-comparison``."""
-        response = await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}/visual-comparison")
+    async def wait_for_experiment(
+        self,
+        experiment_id: str,
+        *,
+        timeout: float | None = None,  # noqa: ASYNC109 - polling helper bounds itself with a deadline
+        poll_interval: float = 2.0,
+    ) -> ExperimentOut:
+        """Poll until the experiment is terminal; raises :class:`~bugclone_sdk.errors.WaitTimeout` after ``timeout``."""
+        return await self._poll(
+            "experiment",
+            experiment_id,
+            lambda: self.get_experiment(experiment_id),
+            lambda experiment: is_run_terminal(experiment.status),
+            lambda _: poll_interval,
+            timeout,
+        )
+
+    async def get_visual_comparison(
+        self,
+        case_id: str,
+        *,
+        expected: str | None = None,
+        actual: str | None = None,
+        masks: Sequence[str | Sequence[float]] | None = None,
+        threshold: int | None = None,
+    ) -> VisualComparisonOut:
+        """``GET /cases/{id}/visual-comparison``: pixel/DOM comparison of two case screenshots.
+
+        ``expected``/``actual`` are artifact ids (default: the latest ``reference_screenshot`` and ``screenshot``);
+        each mask is a normalized box ``(x0, y0, x1, y1)`` (or the string ``"x0,y0,x1,y1"``) excluded from the
+        diff; ``threshold`` is the per-channel tolerance 0..255. The result never decides a verdict.
+        """
+        if threshold is not None and not 0 <= threshold <= 255:
+            raise ValidationFailedError("threshold must be between 0 and 255")
+        encoded: list[str] = []
+        for mask in masks or ():
+            if isinstance(mask, str):
+                encoded.append(mask)
+                continue
+            box = list(mask)
+            if len(box) != 4:
+                raise ValidationFailedError("a mask is four numbers x0,y0,x1,y1")
+            encoded.append(",".join(f"{float(v):g}" for v in box))
+        params = {"expected": expected, "actual": actual, "mask": encoded or None, "threshold": threshold}
+        response = await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}/visual-comparison", params=params)
         return _decode(VisualComparisonOut, response)
 
     async def create_fix_proposal(
-        self, case_id: str, body: FixProposalCreate | str, *, idempotency_key: str | None = None
-    ) -> FixProposalOut:
-        """``POST /cases/{id}/fix-proposals`` (review-only diff). ``body`` may be a run id."""
+        self,
+        case_id: str,
+        body: FixProposalCreate | str,
+        *,
+        max_context_files: int | None = None,
+        idempotency_key: str | None = None,
+    ) -> FixProposalRecord:
+        """``POST /cases/{id}/fix-proposals`` → 202 queued proposal (``PENDING``); ``body`` may be a run id.
+
+        The diff is generated by a worker, stored as an artifact and never applied; a draft pull request needs
+        :meth:`request_fix_pull_request` and a human-approved ``CREATE_PULL_REQUEST`` approval.
+        """
         if isinstance(body, str):
-            body = FixProposalCreate(run_id=body, idempotency_key=idempotency_key or Transport.new_key())
+            fields: dict[str, Any] = {
+                "run_id": body,
+                "max_context_files": max_context_files,
+                "idempotency_key": idempotency_key or Transport.new_key(),
+            }
+            body = FixProposalCreate.model_validate({k: v for k, v in fields.items() if v is not None})
         body, key = _with_key(body, idempotency_key)
         response = await self._t.request(
             "POST", f"{API_PREFIX}/cases/{_seg(case_id)}/fix-proposals", json=_create_body(body), idempotency_key=key
         )
-        return _decode(FixProposalOut, response)
+        return _decode(FixProposalRecord, response)
+
+    async def list_fix_proposals(
+        self, case_id: str, *, status: str | None = None, limit: int | None = None, cursor: str | None = None
+    ) -> Page[FixProposalRecord]:
+        """``GET /cases/{id}/fix-proposals?status=`` (``PENDING``, ``PROPOSED``, ``NEEDS_INPUT``, ``REJECTED``,
+        ``FAILED``)."""
+        params = {**_page_params(limit, cursor), "status": status.upper() if status else None}
+        response = await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}/fix-proposals", params=params)
+        return _decode_page(FixProposalRecord, response)
+
+    async def get_fix_proposal(self, proposal_id: str) -> FixProposalRecord:
+        """``GET /fix-proposals/{id}``."""
+        response = await self._t.request("GET", f"{API_PREFIX}/fix-proposals/{_seg(proposal_id)}")
+        return _decode(FixProposalRecord, response)
+
+    async def reject_fix_proposal(self, proposal_id: str, *, idempotency_key: str | None = None) -> FixProposalRecord:
+        """``POST /fix-proposals/{id}/reject`` (409 ``Conflict`` when already rejected)."""
+        response = await self._t.request(
+            "POST", f"{API_PREFIX}/fix-proposals/{_seg(proposal_id)}/reject", idempotency_key=idempotency_key
+        )
+        return _decode(FixProposalRecord, response)
+
+    async def request_fix_pull_request(
+        self,
+        proposal_id: str,
+        body: PullRequestCreate | None = None,
+        *,
+        repo: str | None = None,
+        base: str | None = None,
+        head_branch: str | None = None,
+        title: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> ApprovalOut:
+        """``POST /fix-proposals/{id}/pull-request`` → 202 pending ``CREATE_PULL_REQUEST`` approval.
+
+        Nothing is pushed or opened until a human approves; the draft pull request is then published by the
+        integration worker.
+        """
+        if body is None:
+            fields: dict[str, Any] = {
+                "repo": repo,
+                "base": base,
+                "head_branch": head_branch,
+                "title": title,
+                "idempotency_key": idempotency_key or Transport.new_key(),
+            }
+            body = PullRequestCreate.model_validate({k: v for k, v in fields.items() if v is not None})
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/fix-proposals/{_seg(proposal_id)}/pull-request",
+            json=_create_body(body),
+            idempotency_key=key,
+        )
+        return _decode(ApprovalOut, response)
+
+    async def wait_for_fix_proposal(
+        self,
+        proposal_id: str,
+        *,
+        timeout: float | None = None,  # noqa: ASYNC109 - polling helper bounds itself with a deadline
+        poll_interval: float = 2.0,
+    ) -> FixProposalRecord:
+        """Poll until the proposal leaves ``PENDING``; raises :class:`~bugclone_sdk.errors.WaitTimeout`."""
+        return await self._poll(
+            "fix_proposal",
+            proposal_id,
+            lambda: self.get_fix_proposal(proposal_id),
+            lambda proposal: proposal.status in FIX_PROPOSAL_FINAL,
+            lambda _: poll_interval,
+            timeout,
+        )
 
     # ---------------------------------------------------------------------------------- discovery
     async def create_campaign(
@@ -1227,11 +1627,17 @@ class BugCloneClient:
         return _decode(CampaignOut, response)
 
     async def list_campaigns(
-        self, project_id: str, *, limit: int | None = None, cursor: str | None = None
+        self,
+        project_id: str,
+        *,
+        status: CampaignStatus | str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
     ) -> Page[CampaignOut]:
-        """``GET /projects/{id}/discovery/campaigns``."""
+        """``GET /projects/{id}/discovery/campaigns?status=``."""
+        params = {**_page_params(limit, cursor), "status": _enum_value(status)}
         response = await self._t.request(
-            "GET", f"{API_PREFIX}/projects/{_seg(project_id)}/discovery/campaigns", params=_page_params(limit, cursor)
+            "GET", f"{API_PREFIX}/projects/{_seg(project_id)}/discovery/campaigns", params=params
         )
         return _decode_page(CampaignOut, response)
 
@@ -1264,13 +1670,18 @@ class BugCloneClient:
         return _decode(CoverageOut, response)
 
     async def list_campaign_findings(
-        self, campaign_id: str, *, limit: int | None = None, cursor: str | None = None
+        self,
+        campaign_id: str,
+        *,
+        status: FindingStatus | str | None = None,
+        severity: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
     ) -> Page[FindingOut]:
-        """``GET /discovery/campaigns/{id}/findings``."""
+        """``GET /discovery/campaigns/{id}/findings?status=&severity=`` (severity: low, medium, high, critical)."""
+        params = {**_page_params(limit, cursor), "status": _enum_value(status), "severity": severity}
         response = await self._t.request(
-            "GET",
-            f"{API_PREFIX}/discovery/campaigns/{_seg(campaign_id)}/findings",
-            params=_page_params(limit, cursor),
+            "GET", f"{API_PREFIX}/discovery/campaigns/{_seg(campaign_id)}/findings", params=params
         )
         return _decode_page(FindingOut, response)
 
@@ -1292,8 +1703,13 @@ class BugCloneClient:
 
     async def reproduce_finding(
         self, finding_id: str, body: FindingReproduce | None = None, *, idempotency_key: str | None = None
-    ) -> FindingReproduceOut:
-        """``POST /discovery/findings/{id}/reproduce`` → deduplicated case/run handle or approval."""
+    ) -> FindingOut:
+        """``POST /discovery/findings/{id}/reproduce`` → 202 the finding with its ``case_id`` (BD-17).
+
+        The API creates (or reuses) one case per finding and submits the recorded action sequence as a reviewed
+        test plan; the plan waits for a human ``LAUNCH_PLAN`` approval on that case (see
+        :meth:`list_case_approvals`). Findings that are not reproducible answer 409 ``Conflict``.
+        """
         body = body or FindingReproduce(idempotency_key=idempotency_key or Transport.new_key())
         body, key = _with_key(body, idempotency_key)
         response = await self._t.request(
@@ -1302,7 +1718,7 @@ class BugCloneClient:
             json=_create_body(body),
             idempotency_key=key,
         )
-        return _decode(FindingReproduceOut, response)
+        return _decode(FindingOut, response)
 
     async def wait_for_campaign(
         self,
@@ -1311,22 +1727,36 @@ class BugCloneClient:
         timeout: float | None = None,  # noqa: ASYNC109 - polling helper bounds itself with anyio.fail_after
         poll_interval: float = 5.0,
     ) -> CampaignOut:
-        """Poll until the campaign is terminal, paused or waiting for approval/input."""
+        """Poll until the campaign is terminal, paused or waiting for approval/input.
+
+        Raises :class:`~bugclone_sdk.errors.WaitTimeout` (a ``TimeoutError``) after ``timeout`` seconds.
+        """
         waiting = {CampaignStatus.PAUSED, CampaignStatus.WAITING_APPROVAL, CampaignStatus.WAITING_INPUT}
-        with anyio.fail_after(timeout) if timeout is not None else nullcontext():
-            while True:
-                campaign = await self.get_campaign(campaign_id)
-                if is_campaign_terminal(campaign.status) or campaign.status in waiting:
-                    return campaign
-                await _sleep(poll_interval)
+        return await self._poll(
+            "campaign",
+            campaign_id,
+            lambda: self.get_campaign(campaign_id),
+            lambda campaign: is_campaign_terminal(campaign.status) or campaign.status in waiting,
+            lambda _: poll_interval,
+            timeout,
+        )
 
     async def list_invariants(
-        self, project_id: str, *, limit: int | None = None, cursor: str | None = None
+        self,
+        project_id: str,
+        *,
+        review_status: InvariantReviewStatus | str | None = None,
+        invariant_id: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
     ) -> Page[InvariantOut]:
-        """``GET /projects/{id}/invariants``."""
-        response = await self._t.request(
-            "GET", f"{API_PREFIX}/projects/{_seg(project_id)}/invariants", params=_page_params(limit, cursor)
-        )
+        """``GET /projects/{id}/invariants?review_status=&invariant_id=``."""
+        params = {
+            **_page_params(limit, cursor),
+            "review_status": _enum_value(review_status),
+            "invariant_id": invariant_id,
+        }
+        response = await self._t.request("GET", f"{API_PREFIX}/projects/{_seg(project_id)}/invariants", params=params)
         return _decode_page(InvariantOut, response)
 
     async def create_invariant(
