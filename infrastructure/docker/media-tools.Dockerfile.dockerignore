@@ -1,0 +1,9 @@
+# Build context filter for media-tools.Dockerfile (BuildKit reads <Dockerfile>.dockerignore).
+# The image copies nothing from the repository, so the whole context is excluded; the named entries
+# repeat the repository-wide rule (never send VCS data, env files, dependencies or virtualenvs).
+*
+.git
+.env
+.env.*
+node_modules
+.venv
