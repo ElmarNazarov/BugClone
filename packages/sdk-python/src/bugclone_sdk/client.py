@@ -649,6 +649,39 @@ class BugCloneClient:
         await self._download_stream(artifact_id, token, collect, max_bytes)
         return b"".join(chunks)
 
+    async def download_artifact_prefix(
+        self, artifact_id: str, max_bytes: int, *, token: str | None = None
+    ) -> tuple[bytes, bool]:
+        """At most ``max_bytes`` of an artifact as ``(prefix, truncated)``: reading stops at the cap.
+
+        For previews (e.g. MCP resources): unlike :meth:`download_artifact`, a larger artifact is not an error,
+        and the rest is never transferred into memory. A download link is created when no ``token`` is given.
+        """
+        if max_bytes < 0:
+            raise ValidationFailedError("max_bytes must be >= 0")
+        link = None if token is not None else await self.create_download_link(artifact_id)
+        target = self._download_target(artifact_id, token, link)
+        chunks: list[bytes] = []
+        total = 0
+        truncated = False
+        async with self._t.stream(
+            "GET",
+            target["path"],
+            params=target.get("params"),
+            absolute_url=target.get("absolute_url"),
+            headers={"Accept": "*/*"},
+        ) as response:
+            async for chunk in response.aiter_bytes(_CHUNK):
+                room = max_bytes - total
+                if len(chunk) > room:
+                    chunks.append(chunk[:room])
+                    total += room
+                    truncated = True
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+        return b"".join(chunks), truncated
+
     async def download_artifact_to(
         self,
         artifact_id: str,

@@ -258,6 +258,12 @@ class BugCloneSyncClient(SyncClientBase):
         """``GET /artifacts/{id}/download?token=`` into memory (a download link is created when no token)."""
         return self._call(self._client.download_artifact, artifact_id, token=token, max_bytes=max_bytes)
 
+    def download_artifact_prefix(
+        self, artifact_id: str, max_bytes: int, *, token: str | None = None
+    ) -> tuple[bytes, bool]:
+        """At most ``max_bytes`` of an artifact as ``(prefix, truncated)``: reading stops at the cap."""
+        return self._call(self._client.download_artifact_prefix, artifact_id, max_bytes, token=token)
+
     def download_artifact_to(
         self,
         artifact_id: str,

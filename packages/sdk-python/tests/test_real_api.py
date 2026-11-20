@@ -456,6 +456,7 @@ async def test_download_link_is_absolute_on_the_api_origin(real: RealApi) -> Non
     response = await real.http.get(link.url)
     assert response.status_code == 200 and response.content == b"synthetic log line\n"
     assert await sdk.download_artifact(artifact.id) == b"synthetic log line\n"
+    assert await sdk.download_artifact_prefix(artifact.id, 9) == (b"synthetic", True)
 
 
 # ------------------------------------------------------------------------------------------ experiments / visual
