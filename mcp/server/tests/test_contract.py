@@ -27,6 +27,15 @@ SPEC_10_4 = {
     "bugclone_cancel_run": {"run_id"},
     "bugclone_list_cases": {"project_id"},
 }
+#: Master §19.4 platform tools (``list_capabilities``, ``get_visual_comparison``, ``run_experiment``,
+#: ``get_experiment``, ``compare_fix``) with their required arguments.
+SPEC_19_4 = {
+    "bugclone_list_capabilities": set(),
+    "bugclone_get_visual_comparison": {"case_id"},
+    "bugclone_run_experiment": {"case_id", "kind", "idempotency_key"},
+    "bugclone_get_experiment": {"experiment_id"},
+    "bugclone_compare_fix": {"run_id"},
+}
 SPEC_21_8 = {
     "bugclone_start_discovery",
     "bugclone_get_discovery_status",
@@ -43,8 +52,11 @@ def test_every_specified_tool_exists_with_its_required_arguments() -> None:
     for name, required in SPEC_10_4.items():
         spec = TOOLS_BY_NAME[name]
         assert set(spec.input_schema().get("required", [])) == required, name
+    for name, required in SPEC_19_4.items():
+        assert set(TOOLS_BY_NAME[name].input_schema().get("required", [])) == required, name
     assert SPEC_21_8 <= set(TOOLS_BY_NAME)
-    assert "bugclone_list_capabilities" in TOOLS_BY_NAME
+    assert TOOLS_BY_NAME["bugclone_compare_fix"].read_only is True
+    assert TOOLS_BY_NAME["bugclone_get_experiment"].read_only is True
     assert "approved_spec_id" in TOOLS_BY_NAME["bugclone_start_run"].input_schema()["properties"]
     assert {"run_id", "kind"} <= set(TOOLS_BY_NAME["bugclone_list_artifacts"].input_schema()["properties"])
 
