@@ -14,11 +14,13 @@ from bugclone_domain.models.api import (
     CampaignOut,
     CapsuleOut,
     CaseOut,
+    ExperimentOut,
     FindingOut,
     ProjectOut,
     RunEventOut,
     RunOut,
     SourceOut,
+    VisualComparisonOut,
 )
 from bugclone_domain.models.dataset import DatasetReport
 from bugclone_domain.models.evidence import Hypothesis, MissingInput, Observation
@@ -30,6 +32,7 @@ from bugclone_mcp.schemas import (
     ArtifactPolicy,
     ArtifactView,
     AssertionView,
+    AttemptView,
     BudgetView,
     CampaignView,
     CapsuleView,
@@ -37,7 +40,10 @@ from bugclone_mcp.schemas import (
     CaseView,
     DatasetSummaryView,
     EventView,
+    ExperimentResultView,
+    ExperimentView,
     FindingView,
+    FixRunSideView,
     HypothesisView,
     MissingInputView,
     ObservationView,
@@ -49,6 +55,7 @@ from bugclone_mcp.schemas import (
     SignatureView,
     SourceView,
     VerificationView,
+    VisualComparisonOutput,
 )
 
 RESTRICTED = frozenset({DataClassification.PROJECT_RESTRICTED, DataClassification.SECRET_REF})
@@ -432,3 +439,69 @@ def finding_view(f: FindingOut) -> FindingView:
 def privacy_gate(report: dict[str, Any]) -> str | None:
     gate = report.get("gate") if isinstance(report, dict) else None
     return str(gate) if gate is not None else None
+
+
+def visual_output(
+    v: VisualComparisonOut, *, masks_applied: int, diff_artifact: ArtifactOut | None = None
+) -> VisualComparisonOutput:
+    return VisualComparisonOutput(
+        case_id=v.case_id,
+        conclusion=v.conclusion,
+        pixel_diff_ratio=v.pixel_diff_ratio,
+        expected_artifact_id=v.expected_artifact_id,
+        actual_artifact_id=v.actual_artifact_id,
+        diff_artifact_id=v.diff_artifact_id,
+        diff_artifact=artifact_view(diff_artifact) if diff_artifact is not None else None,
+        viewport=list(v.viewport) if v.viewport else None,
+        regions=[dict(r) for r in v.regions],
+        dom_differences=list(v.dom_differences),
+        notes=list(v.notes),
+        masks_applied=masks_applied,
+    )
+
+
+def experiment_view(e: ExperimentOut) -> ExperimentView:
+    result = e.result
+    return ExperimentView(
+        experiment_id=e.id,
+        case_id=e.case_id,
+        status=e.status.value,
+        terminal=is_run_terminal(e.status),
+        created_at=_iso(e.created_at),
+        result=None
+        if result is None
+        else ExperimentResultView(
+            kind=result.kind,
+            strict_verdict=result.strict_verdict,
+            match_count=result.match_count,
+            sample_count=result.sample_count,
+            confidence_interval=list(result.confidence_interval) if result.confidence_interval else None,
+            profile_fingerprint=result.profile_fingerprint,
+            run_ids=list(result.run_ids),
+            attempts=[
+                AttemptView(
+                    attempt=a.attempt,
+                    seed=a.seed,
+                    outcome=a.outcome,
+                    duration_ms=a.duration_ms,
+                    evidence_refs=list(a.evidence_refs),
+                )
+                for a in result.attempts
+            ],
+            blocked_reasons=list(result.blocked_reasons),
+            parameters=dict(result.parameters),
+        ),
+    )
+
+
+def fix_side_view(r: RunOut, verification: VerificationSummary | None) -> FixRunSideView:
+    return FixRunSideView(
+        run_id=r.id,
+        kind=r.kind.value,
+        status=r.status.value,
+        terminal=is_run_terminal(r.status),
+        verdict=r.verdict.value if r.verdict else None,
+        fix_verdict=r.fix_verdict.value,
+        verification=verification_view(verification) if verification is not None else None,
+        report_resource=run_report_uri(r.id),
+    )

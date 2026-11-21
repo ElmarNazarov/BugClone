@@ -9,6 +9,7 @@ import pytest
 
 from bugclone_domain.enums import ErrorCode
 from bugclone_domain.errors import ValidationFailedError
+from bugclone_mcp.backend import Backend
 from bugclone_mcp.config import HttpSettings, ServerConfig, normalize_origin
 from bugclone_mcp.errors import ToolError, from_api_error, from_exception, scrub
 from bugclone_mcp.http_transport import FailureLimiter, OriginHostGuard
@@ -122,3 +123,29 @@ def test_log_redaction_covers_tokens_bearer_headers_jwts_and_link_tokens() -> No
     assert RedactingFilter().filter(record)
     assert TOKEN not in record.getMessage()
     assert record.exc_text is not None and TOKEN not in record.exc_text
+
+
+@pytest.mark.req("FR-41", "FR-47", "NFR-25")
+def test_compose_environment_documented_in_the_readme(tmp_path: Path) -> None:
+    """The env block of mcp/server/README.md "Docker Compose": API over the private network, Host/Origin lists."""
+    env = {
+        "BUGCLONE_API_URL": "http://api:7460",
+        "BUGCLONE_ALLOW_INSECURE_HTTP": "1",
+        "BUGCLONE_MCP_ALLOWED_HOSTS": "mcp:7462",
+        "BUGCLONE_PUBLIC_URL": "https://mcp.example.test",
+        "BUGCLONE_MCP_ALLOWED_ORIGINS": "http://localhost:7461",
+        "BUGCLONE_HOME": str(tmp_path / "home"),
+    }
+    config = ServerConfig.from_env(env).with_http(host="0.0.0.0", port=7462)
+    Backend(config)  # plain HTTP to the "api" service is accepted only with the explicit opt-in
+    with pytest.raises(ValidationFailedError):
+        Backend(ServerConfig.from_env({k: v for k, v in env.items() if k != "BUGCLONE_ALLOW_INSECURE_HTTP"}))
+    guard = OriginHostGuard(config.http)
+    for host in ("mcp:7462", "localhost:7462", "127.0.0.1:7462", "mcp.example.test"):
+        assert guard.host_ok(host), host
+    assert not guard.host_ok("evil.example.test:7462")
+    assert not guard.host_ok("mcp:7463")
+    for origin in ("https://mcp.example.test", "http://localhost:7461", None):
+        assert guard.origin_ok(origin), origin
+    assert not guard.origin_ok("https://evil.example.test")
+    assert config.http.resource_url().startswith("https://mcp.example.test")

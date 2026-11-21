@@ -10,15 +10,17 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from bugclone_domain.enums import (
     ApprovalStatus,
     ArtifactRole,
+    CampaignStatus,
     CapsuleVariant,
     CaseCategory,
     CaseState,
     DataMode,
+    FindingStatus,
     RunProfile,
 )
 from bugclone_domain.models.discovery import DiscoverySpec
@@ -193,6 +195,17 @@ class CampaignPageInput(PageInput):
     campaign_id: Id
 
 
+class CampaignListInput(ProjectPageInput):
+    status: CampaignStatus | None = Field(default=None, description="Only campaigns in this status")
+
+
+class FindingListInput(CampaignPageInput):
+    status: FindingStatus | None = Field(default=None, description="Only findings in this status")
+    severity: Literal["low", "medium", "high", "critical"] | None = Field(
+        default=None, description="Only findings of this severity"
+    )
+
+
 class FindingIdInput(ToolInput):
     finding_id: Id
 
@@ -207,6 +220,56 @@ class ReviewFindingInput(ToolInput):
 class ReproduceFindingInput(ToolInput):
     finding_id: Id
     idempotency_key: IdempotencyKey
+
+
+class MaskBox(ToolInput):
+    """A region excluded from the pixel comparison, normalized to the image size (0..1)."""
+
+    x0: float = Field(ge=0, le=1)
+    y0: float = Field(ge=0, le=1)
+    x1: float = Field(ge=0, le=1)
+    y1: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> MaskBox:
+        if self.x0 >= self.x1 or self.y0 >= self.y1:
+            raise ValueError("a mask needs x0 < x1 and y0 < y1")
+        return self
+
+
+class VisualComparisonInput(ToolInput):
+    case_id: Id
+    expected_artifact_id: Id | None = Field(default=None, description="Default: the latest reference_screenshot")
+    actual_artifact_id: Id | None = Field(default=None, description="Default: the latest screenshot")
+    masks: list[MaskBox] = Field(default_factory=list, max_length=32, description="Regions ignored by the diff")
+    threshold: int = Field(default=0, ge=0, le=255, description="Per-channel tolerance (0 = exact)")
+
+
+ExperimentKind = Literal["flaky_repeat", "fault_injection", "cross_browser", "event_order", "differential"]
+
+
+class RunExperimentInput(ToolInput):
+    case_id: Id
+    kind: ExperimentKind
+    idempotency_key: IdempotencyKey
+    attempts: int = Field(default=5, ge=1, le=100, description="Attempts (each one a sandboxed replay)")
+    seeds: list[Annotated[int, Field(ge=0, le=2**53)]] = Field(default_factory=list, max_length=100)
+    browsers: list[Literal["chromium", "firefox", "webkit"]] = Field(
+        default_factory=list, max_length=3, description="Several browsers only for cross_browser"
+    )
+    fault_profile: dict[str, Any] = Field(
+        default_factory=dict,
+        max_length=64,
+        description="Fault profile for fault_injection only (test network faults; validated by the API)",
+    )
+
+
+class ExperimentIdInput(ToolInput):
+    experiment_id: Id
+
+
+class CompareFixInput(ToolInput):
+    run_id: Id = Field(description="A verify_fix run (returned by bugclone_verify_fix)")
 
 
 # ===================================================================================== outputs
@@ -754,10 +817,98 @@ class CoverageOutput(ToolOutput):
 
 
 class ReproduceFindingOutput(ToolOutput):
-    outcome: Literal["started", "approval_required", "deduplicated"]
+    outcome: Literal["approval_required", "handed_off"] = Field(
+        description="approval_required: the reproduction plan waits for a human LAUNCH_PLAN decision"
+    )
     finding_id: str
     case_id: str | None = None
-    run_id: str | None = None
-    status: str | None = None
+    plan_id: str | None = Field(default=None, description="Plan to pass as approved_spec_id to bugclone_start_run")
+    status: str | None = Field(default=None, description="Finding status")
+    finding: FindingView | None = None
     approval: ApprovalHandle | None = None
+    next_step: str
+
+
+class VisualComparisonOutput(ToolOutput):
+    case_id: str
+    conclusion: Literal["DIFFERENT", "SAME", "INCONCLUSIVE"]
+    pixel_diff_ratio: float | None = None
+    expected_artifact_id: str | None = None
+    actual_artifact_id: str | None = None
+    diff_artifact_id: str | None = None
+    diff_artifact: ArtifactView | None = Field(
+        default=None, description="Diff image metadata and policy (content of restricted evidence is never served)"
+    )
+    viewport: list[int] | None = None
+    regions: list[dict[str, Any]] = Field(default_factory=list)
+    dom_differences: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    masks_applied: int = 0
+
+
+class AttemptView(BaseModel):
+    attempt: int
+    seed: int | None = None
+    outcome: str
+    duration_ms: int = 0
+    evidence_refs: list[str] = Field(default_factory=list)
+
+
+class ExperimentResultView(BaseModel):
+    kind: str
+    strict_verdict: str
+    match_count: int = 0
+    sample_count: int = 0
+    confidence_interval: list[float] | None = None
+    profile_fingerprint: str
+    run_ids: list[str] = Field(default_factory=list)
+    attempts: list[AttemptView] = Field(default_factory=list)
+    blocked_reasons: list[str] = Field(default_factory=list)
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    statistics_note: str = (
+        "match counts and the confidence interval are statistics; only strict_verdict comes from the "
+        "deterministic oracle"
+    )
+
+
+class ExperimentView(BaseModel):
+    experiment_id: str
+    case_id: str
+    status: str
+    terminal: bool
+    created_at: str
+    result: ExperimentResultView | None = None
+
+
+class ExperimentOutput(ToolOutput):
+    outcome: Literal["started", "approval_required", "status", "cancel_requested"]
+    experiment: ExperimentView | None = None
+    approval: ApprovalHandle | None = None
+    next_poll_seconds: int = 5
+    next_step: str
+
+
+class FixRunSideView(BaseModel):
+    run_id: str
+    kind: str
+    status: str
+    terminal: bool
+    verdict: str | None = None
+    fix_verdict: str
+    verification: VerificationView | None = None
+    report_resource: str
+
+
+class CompareFixOutput(ToolOutput):
+    outcome: Literal["pending", "verified_on_patch", "regression_found", "inconclusive", "not_tested"]
+    meaning: str
+    decided_by: Literal["deterministic_oracle"] = "deterministic_oracle"
+    run_id: str
+    case_id: str
+    capsule_id: str | None = None
+    fix_verdict: str
+    patched: FixRunSideView
+    baseline: FixRunSideView | None = Field(default=None, description="The capsule's original run")
+    summary: str | None = None
+    limitations: list[str] = Field(default_factory=list)
     next_step: str
