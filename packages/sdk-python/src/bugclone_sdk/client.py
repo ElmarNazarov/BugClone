@@ -207,6 +207,10 @@ def _decode_page[T](item: type[T], response: httpx.Response) -> Page[T]:
     return _validate(Page[item], payload, response)  # type: ignore[valid-type,no-any-return]
 
 
+#: Page size of the JSON catch-up reads of :meth:`BugCloneClient.stream_events` (the route allows 1..1000).
+_EVENT_PAGE = 1000
+
+
 def _decode_list_page[T](item: type[T], response: httpx.Response) -> ListPage[T]:
     """A ``Page`` (or bare array) as a :class:`ListPage`: a list that also carries ``next_cursor``."""
     page = _decode_page(item, response)
@@ -1000,7 +1004,7 @@ class BugCloneClient:
                 if last is None:
                     raise
                 polled = True
-                for event in await self.list_run_events(run_id, after=last):
+                async for event in self.paginate(self.list_run_events, run_id, after=last, limit=_EVENT_PAGE):
                     if event.seq > last:
                         last = event.seq
                         yield event
@@ -1017,7 +1021,7 @@ class BugCloneClient:
             run = await self.get_run(run_id)
             if is_run_terminal(run.status):
                 # The stream closed without a terminal event (e.g. retention): catch up and stop.
-                for event in await self.list_run_events(run_id, after=last or 0):
+                async for event in self.paginate(self.list_run_events, run_id, after=last or 0, limit=_EVENT_PAGE):
                     if last is None or event.seq > last:
                         last = event.seq
                         yield event
