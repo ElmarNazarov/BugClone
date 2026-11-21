@@ -128,6 +128,21 @@ describe("streamEvents", () => {
     expect(events.map((e) => e.seq)).toEqual([1, 2]);
   });
 
+  it("[NFR-04] [FR-39] the terminal catch-up reads every event page", async () => {
+    const fake = new FakeFetch();
+    const pages = fake.on("GET", "/api/v1/runs/r1/events", (req) => {
+      if (req.headers.get("accept") === "text/event-stream") return sse([P.event(1)]);
+      expect(req.url.searchParams.get("limit")).toBe("1000");
+      return req.url.searchParams.get("after") === "1"
+        ? json({ items: [P.event(2), P.event(3)], next_cursor: "3" })
+        : json({ items: [P.event(4, "run_terminal")], next_cursor: null });
+    });
+    fake.on("GET", "/api/v1/runs/r1", json({ ...P.run, status: "COMPLETED" }));
+    const events = await collect(makeClient(fake).streamEvents("r1"));
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 3, 4]);
+    expect(pages.calls.map((c) => c.url.searchParams.get("after"))).toEqual([null, "1", "3"]);
+  });
+
   it("follow=false returns when the server closes the stream", async () => {
     const fake = new FakeFetch();
     fake.on("GET", "/api/v1/runs/r1/events", sse([P.event(1)]));

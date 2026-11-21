@@ -129,9 +129,36 @@ export class ConnectionFailedError extends ServerUnavailableError {}
 export class InvalidResponseError extends BugCloneApiError {
   static override readonly defaultCode: ErrorCode = "SCHEMA_MISMATCH";
 }
-/** A polling helper (`waitForRun`, ...) ran past its deadline. */
+export interface WaitTimeoutOptions extends ErrorOptions {
+  /** What was waited on: `run`, `capsule`, `campaign`, `experiment` or `fix_proposal`. */
+  resource?: string | undefined;
+  resourceId?: string | undefined;
+  timeoutMs?: number | undefined;
+  /** The last polled object (undefined when no poll finished in time). */
+  last?: unknown;
+  lastStatus?: string | undefined;
+}
+
+/**
+ * A polling helper (`waitForRun`, ...) ran past its deadline. Nothing on the server is cancelled:
+ * the operation keeps running, and `last`/`lastStatus` show where it was.
+ */
 export class WaitTimeoutError extends BugCloneError {
   static override readonly defaultCode: ErrorCode = "BACKEND_UNAVAILABLE";
+  readonly resource: string | undefined;
+  readonly resourceId: string | undefined;
+  readonly timeoutMs: number | undefined;
+  readonly last: unknown;
+  readonly lastStatus: string | undefined;
+
+  constructor(message: string, options: WaitTimeoutOptions = {}) {
+    super(message, options);
+    this.resource = options.resource;
+    this.resourceId = options.resourceId;
+    this.timeoutMs = options.timeoutMs;
+    this.last = options.last;
+    this.lastStatus = options.lastStatus;
+  }
 }
 
 type ApiErrorClass = new (message: string, options?: ErrorOptions) => BugCloneApiError;
