@@ -156,6 +156,24 @@ async def test_stream_closed_after_terminal_run_catches_up_and_stops(client: Bug
     assert seqs == [1, 2]
 
 
+@pytest.mark.req("NFR-04", "FR-39")
+async def test_terminal_catch_up_reads_every_event_page(client: BugCloneClient, payloads: Any) -> None:
+    with respx.mock:
+        respx.get(f"{API}/runs/r1/events", headers={"Accept": "text/event-stream"}).mock(
+            return_value=stream_response(sse(ev(1)))
+        )
+        first = respx.get(f"{API}/runs/r1/events", params={"after": "1", "limit": "1000"}).mock(
+            return_value=httpx.Response(200, json={"items": [ev(2), ev(3)], "next_cursor": "3"})
+        )
+        second = respx.get(f"{API}/runs/r1/events", params={"after": "3", "limit": "1000"}).mock(
+            return_value=httpx.Response(200, json={"items": [ev(4, "run_terminal")], "next_cursor": None})
+        )
+        respx.get(f"{API}/runs/r1").mock(return_value=httpx.Response(200, json={**payloads.run, "status": "COMPLETED"}))
+        seqs = [e.seq async for e in client.stream_events("r1")]
+    assert seqs == [1, 2, 3, 4]
+    assert first.called and second.called
+
+
 @pytest.mark.req("NFR-04")
 async def test_follow_false_returns_after_one_connection(client: BugCloneClient) -> None:
     with respx.mock:
