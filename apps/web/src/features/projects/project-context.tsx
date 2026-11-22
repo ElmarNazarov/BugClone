@@ -28,11 +28,13 @@ export function useProject(): ProjectContextValue {
 const SECTIONS = [
   { path: "", key: "projectNav.overview" },
   { path: "/cases", key: "projectNav.cases" },
+  { path: "/runs", key: "projectNav.runs" },
   { path: "/sources", key: "projectNav.sources" },
   { path: "/artifacts", key: "projectNav.artifacts" },
   { path: "/approvals", key: "projectNav.approvals" },
-  { path: "/audit", key: "projectNav.audit" },
   { path: "/discovery", key: "projectNav.discovery" },
+  { path: "/integrations", key: "projectNav.integrations" },
+  { path: "/audit", key: "projectNav.audit" },
   { path: "/settings", key: "projectNav.settings" },
 ] as const;
 

@@ -12,7 +12,7 @@ import { type ArtifactOut, type ArtifactRole, type CaseOut } from "@/lib/api/typ
 import { usePaged } from "@/lib/hooks/use-resource";
 
 function AttachById({ caseId, onAttached }: { caseId: string; onAttached: () => void }) {
-  const { t } = useI18n();
+  const { t, tEnum } = useI18n();
   const [artifactId, setArtifactId] = useState("");
   const [role, setRole] = useState<ArtifactRole>("screenshot");
   const [busy, setBusy] = useState(false);
@@ -43,7 +43,7 @@ function AttachById({ caseId, onAttached }: { caseId: string; onAttached: () => 
           label={t("artifacts.role")}
           value={role}
           onChange={(e) => setRole(e.target.value as ArtifactRole)}
-          options={UPLOAD_ROLES.map((value) => ({ value, label: value }))}
+          options={UPLOAD_ROLES.map((value) => ({ value, label: tEnum("artifactRole", value) }))}
         />
         <Button type="submit" busy={busy} disabled={busy || !artifactId.trim()}>
           {t("case.attachUploaded")}
