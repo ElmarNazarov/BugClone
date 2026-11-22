@@ -122,6 +122,19 @@ Other known differences:
 - `POST /integrations/{provider}/webhooks` answers `{accepted, status, receipt_id, delivery_id}` plus
   provider keys; the SDK decodes it as the lenient `WebhookAck`.
 
+## Cross-package requests
+
+- **bugclone-domain:** publish the shapes in the table above in `bugclone_domain.models.api` (and
+  regenerate `schemas/`), so this package, the TypeScript SDK and the MCP server re-export one DTO each.
+- **bugclone-api:** serve `FindingReproduceOut` from `POST /discovery/findings/{id}/reproduce` (or add
+  the plan id and its `LAUNCH_PLAN` approval id to the response), and honour `status` (plus an
+  `approval_type`) on `GET /cases/{id}/approvals`.
+- **Root `pyproject.toml` / `uv.lock`:** declare `bugclone-api`, `uvicorn` and `pillow` in this
+  package's dev dependency group; `tests/test_real_api.py` relies on `uv sync --all-packages` today and
+  skips itself (`importorskip`) when they are absent.
+- **benchmarks/runner:** the stack backend reads only the first page of run events; use `paginate`
+  (or `limit=1000`) now that the route pages.
+
 ## Limitations
 
 - The SSE client reconnects at most `max_reconnects` times in a row (default 10). Each successfully
