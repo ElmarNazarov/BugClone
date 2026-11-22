@@ -5,13 +5,22 @@
 export * from "@/lib/api/types.gen";
 
 import type {
+  AdapterOut,
+  ApprovalStatus,
   ApprovalType,
+  ArtifactRole,
+  ArtifactStatus,
+  CampaignStatus,
+  CapabilityReport,
+  DataClassification,
+  ExperimentCreate,
+  FindingStatus,
+  FixProposalOut,
+  InvariantReviewStatus,
   OracleOutcome,
-  PrincipalOut,
-  Role,
   RunEventType,
+  RunKind,
   RunStatus,
-  Scope,
   Stage,
   Verdict,
 } from "@/lib/api/types.gen";
@@ -64,12 +73,6 @@ export interface ApprovalDecision {
   decision: "approve" | "reject";
   reviewed_scope_hash: string;
   comment?: string | null;
-}
-
-/** GET /me returns PrincipalOut "+ roles"; the role shape is not part of the exported schema. */
-export interface MeOut extends PrincipalOut {
-  roles?: Record<string, Role> | Array<{ project_id: string; role: Role }>;
-  scopes?: Scope[];
 }
 
 /** Every enum value is re-exported as a runtime list so the UI can iterate options. */
@@ -174,3 +177,199 @@ export const APPROVAL_TYPES: readonly ApprovalType[] = [
   "INSTALL_ADAPTER",
   "CREATE_PULL_REQUEST",
 ];
+
+export const RUN_KINDS: readonly RunKind[] = ["reproduce", "replay", "verify_fix", "experiment", "discovery_verify"];
+
+export const APPROVAL_STATUSES: readonly ApprovalStatus[] = [
+  "PENDING",
+  "APPROVED",
+  "REJECTED",
+  "EXPIRED",
+  "CONSUMED",
+  "SUPERSEDED",
+];
+
+export const ARTIFACT_ROLES: readonly ArtifactRole[] = [
+  "screenshot",
+  "reference_screenshot",
+  "video",
+  "report_text",
+  "pdf",
+  "har",
+  "log",
+  "otel_trace",
+  "playwright_trace",
+  "sentry_event",
+  "jaeger_trace",
+  "evidence_bundle",
+  "openapi",
+  "schema_dump",
+  "reference_dataset",
+  "fixture",
+  "source_snapshot",
+  "patch",
+  "spec",
+  "receipt",
+  "report",
+  "capsule",
+  "other",
+  "dom_snapshot",
+  "network_log",
+];
+
+export const ARTIFACT_STATUSES: readonly ArtifactStatus[] = [
+  "QUARANTINED",
+  "VALIDATED",
+  "REJECTED",
+  "PUBLISHED",
+  "REVOKED",
+  "DELETED",
+];
+
+export const DATA_CLASSIFICATIONS: readonly DataClassification[] = [
+  "PUBLIC_FIXTURE",
+  "PROJECT_SANITIZED",
+  "PROJECT_RESTRICTED",
+  "SECRET_REF",
+];
+
+export const CAMPAIGN_STATUSES: readonly CampaignStatus[] = [
+  "DRAFT",
+  "VALIDATING",
+  "WAITING_APPROVAL",
+  "QUEUED",
+  "PROVISIONING",
+  "EXPLORING",
+  "TRIAGING",
+  "VERIFYING",
+  "COMPLETED",
+  "WAITING_INPUT",
+  "PAUSED",
+  "CANCELLING",
+  "CANCELLED",
+  "FAILED",
+  "BUDGET_EXHAUSTED",
+  "POLICY_DENIED",
+];
+
+export const FINDING_STATUSES: readonly FindingStatus[] = [
+  "OBSERVATION",
+  "NEEDS_ORACLE_REVIEW",
+  "CANDIDATE",
+  "VERIFIED_DEFECT",
+  "DUPLICATE",
+  "EXPECTED_BEHAVIOR",
+  "INFRA_ERROR",
+  "FLAKY",
+  "INCONCLUSIVE",
+  "DISMISSED",
+];
+
+export const INVARIANT_REVIEW_STATUSES: readonly InvariantReviewStatus[] = ["PROPOSED", "APPROVED", "REJECTED", "SUPERSEDED"];
+
+// ------------------------------------------------------------------------------------------ experiments
+export type ExperimentKind = ExperimentCreate["kind"];
+export const EXPERIMENT_KINDS: readonly ExperimentKind[] = [
+  "flaky_repeat",
+  "fault_injection",
+  "cross_browser",
+  "event_order",
+  "differential",
+];
+export type BrowserEngine = NonNullable<ExperimentCreate["browsers"]>[number];
+export const BROWSER_ENGINES: readonly BrowserEngine[] = ["chromium", "firefox", "webkit"];
+
+// ------------------------------------------------------------------------------------------ fix proposals
+/**
+ * `GET/POST /cases/{id}/fix-proposals` answer `FixProposalRecordOut` (apps/api): the domain
+ * `FixProposalOut` plus the queue states PENDING/FAILED and a few metadata fields (contract gap).
+ */
+export type FixProposalStatus = "PENDING" | "PROPOSED" | "NEEDS_INPUT" | "REJECTED" | "FAILED";
+export const FIX_PROPOSAL_STATUSES: readonly FixProposalStatus[] = ["PENDING", "PROPOSED", "NEEDS_INPUT", "REJECTED", "FAILED"];
+
+export interface FixProposalRecord extends Omit<FixProposalOut, "status"> {
+  /** Unknown future values are rendered verbatim. */
+  status: FixProposalStatus | (string & {});
+  files_artifact_id?: string | null;
+  max_context_files?: number;
+  created_at?: string | null;
+  finished_at?: string | null;
+}
+
+/** `POST /fix-proposals/{id}/pull-request` body (apps/api `PullRequestCreate`, contract gap). */
+export interface PullRequestCreate {
+  repo: string;
+  base: string;
+  head_branch: string;
+  title?: string | null;
+  idempotency_key: string;
+}
+
+// ------------------------------------------------------------------------------------------ integrations
+/** Providers known to `bugclone_integrations.get_integration` (unknown names answer 404). */
+export const INTEGRATION_PROVIDERS = ["github", "gitlab", "jira", "linear", "slack", "sentry", "jaeger", "tempo", "otlp"] as const;
+export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number];
+
+/** Secret references only (`env:NAME`, `file:path`, `keyring:name`); pasted secrets are rejected by the API. */
+export const SECRET_REF_PATTERN = /^(env|file|keyring):\S+$/;
+
+export interface IssueCommentTarget {
+  kind: "issue_comment";
+  provider: "github" | "gitlab" | "jira" | "linear";
+  container?: string | null;
+  item: string;
+}
+export interface CheckRunTarget {
+  kind: "check_run";
+  provider: "github";
+  repo: string;
+  head_sha: string;
+  name?: string;
+  conclusion?: "success" | "failure" | "neutral" | "action_required" | "skipped";
+  details_url?: string | null;
+}
+export interface ChatMessageTarget {
+  kind: "chat_message";
+  provider: "slack";
+  channel?: string | null;
+}
+export type PublishTarget = IssueCommentTarget | CheckRunTarget | ChatMessageTarget;
+
+/** `POST /projects/{id}/integrations/{provider}/publish` (apps/api `IntegrationPublishRequest`, contract gap). */
+export interface IntegrationPublishRequest {
+  run_id: string;
+  target: PublishTarget;
+  capsule_id?: string | null;
+  idempotency_key: string;
+}
+
+/** An outbound publication (apps/api `PublicationOut`, contract gap). */
+export interface PublicationOut {
+  id: string;
+  project_id: string;
+  provider: string;
+  kind: string;
+  destination: string;
+  status: string;
+  approval_id?: string | null;
+  spec_hash: string;
+  case_id?: string | null;
+  run_id?: string | null;
+  subject_ref?: string | null;
+  receipt?: Record<string, unknown> | null;
+  error?: string | null;
+  created_at: string;
+  published_at?: string | null;
+}
+
+// ------------------------------------------------------------------------------------------ adapters
+/** `POST /adapters/validate` answer: `AdapterOut` plus the trust evidence (apps/api, contract gap). */
+export interface AdapterValidationOut extends AdapterOut {
+  distribution?: string | null;
+  distribution_version?: string | null;
+  trust_verdict?: string | null;
+  trust_reason?: string | null;
+  approval_id?: string | null;
+  problems?: string[];
+  reports?: CapabilityReport[];
+}

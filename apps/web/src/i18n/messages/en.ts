@@ -1,3 +1,5 @@
+import { enWorkflows } from "@/i18n/messages/en-workflows";
+
 /** English UI strings (source catalog). Every key must exist in every other locale (type-checked). */
 export const en = {
   // ------------------------------------------------------------------ app / common
@@ -1076,6 +1078,7 @@ export const en = {
   "discoveryCapability.event_scenarios": "Event scenarios",
   "discoveryCapability.fault_scenarios": "Fault scenarios",
   "discoveryCapability.device_actions": "Device actions",
+  ...enWorkflows,
 } as const;
 
 export type MessageKey = keyof typeof en;

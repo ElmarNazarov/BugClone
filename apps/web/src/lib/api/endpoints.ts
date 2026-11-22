@@ -3,13 +3,16 @@ import { apiRequest, asPage, seg, type RequestOptions } from "@/lib/api/client";
 import type {
   AdapterManifest,
   AdapterOut,
+  AdapterValidationOut,
   AnalysisOut,
   ApprovalDecision,
   ApprovalOut,
   ArtifactOut,
   ArtifactRole,
+  ArtifactStatus,
   AuditEventOut,
   AuditExportCreate,
+  AuditExportOut,
   CampaignCreate,
   CampaignOut,
   CapabilitiesOut,
@@ -22,13 +25,24 @@ import type {
   CasePatch,
   CaseState,
   CoverageOut,
+  DataClassification,
   DatasetOut,
   DownloadLinkOut,
+  ExperimentCreate,
+  ExperimentOut,
   FindingOut,
   FindingReproduce,
+  FindingReproduceOut,
   FindingReview,
+  FixProposalCreate,
+  FixProposalRecord,
+  GithubIssueImport,
   HealthOut,
   Hypothesis,
+  IntegrationConfig,
+  IntegrationOut,
+  IntegrationPublishRequest,
+  IntegrationTestOut,
   InvariantCreate,
   InvariantOut,
   MemberOut,
@@ -38,6 +52,8 @@ import type {
   OracleResult,
   Page,
   PlanSubmit,
+  PublicationOut,
+  PullRequestCreate,
   ProjectCreate,
   ProjectOut,
   ProjectPatch,
@@ -46,7 +62,9 @@ import type {
   RunCreate,
   RunEventOut,
   RunOut,
+  RunKind,
   RunRetry,
+  RunStatus,
   ScheduleCreate,
   ScheduleOut,
   SourceCreate,
@@ -70,6 +88,21 @@ const pageQuery = (q: PageQuery = {}) => ({ cursor: q.cursor ?? undefined, limit
 async function page<T>(path: string, q: PageQuery = {}, extra: Record<string, string | undefined> = {}) {
   return asPage(await apiRequest<Page<T> | T[]>(path, { query: { ...pageQuery(q), ...extra }, signal: q.signal }));
 }
+
+/** Query of `GET /cases/{id}/visual-comparison` (masks are normalized `x0,y0,x1,y1` boxes). */
+export interface VisualComparisonQuery extends Opts {
+  expected?: string | null;
+  actual?: string | null;
+  masks?: ReadonlyArray<readonly [number, number, number, number]>;
+  threshold?: number;
+}
+
+export function maskParam(box: readonly [number, number, number, number]): string {
+  return box.map((n) => Number(n.toFixed(4))).join(",");
+}
+
+/** `reproduce` answers `FindingOut` (current API) or `FindingReproduceOut` (contract); both carry `case_id`. */
+export type FindingHandoff = Partial<FindingOut> & Partial<FindingReproduceOut>;
 
 export const api = {
   // ---------------------------------------------------------------- identity / health
@@ -117,6 +150,15 @@ export const api = {
       signal: opts.signal,
     });
   },
+  listProjectArtifacts: (
+    projectId: string,
+    q: PageQuery & { role?: ArtifactRole | ""; status?: ArtifactStatus | ""; classification?: DataClassification | "" } = {},
+  ) =>
+    page<ArtifactOut>(`projects/${seg(projectId)}/artifacts`, q, {
+      role: q.role || undefined,
+      status: q.status || undefined,
+      classification: q.classification || undefined,
+    }),
   getArtifact: (id: string, o: Opts = {}) => apiRequest<ArtifactOut>(`artifacts/${seg(id)}`, o),
   createDownloadLink: (id: string) =>
     apiRequest<DownloadLinkOut>(`artifacts/${seg(id)}/download-link`, { method: "POST" }),
@@ -143,8 +185,46 @@ export const api = {
   listHypotheses: (caseId: string, q: PageQuery = {}) => page<Hypothesis>(`cases/${seg(caseId)}/hypotheses`, q),
   submitPlan: (caseId: string, body: PlanSubmit) =>
     apiRequest<AnalysisOut>(`cases/${seg(caseId)}/plans`, { method: "POST", json: body }),
-  getVisualComparison: (caseId: string, o: Opts = {}) =>
-    apiRequest<VisualComparisonOut>(`cases/${seg(caseId)}/visual-comparison`, o),
+  getVisualComparison: (caseId: string, q: VisualComparisonQuery = {}) =>
+    apiRequest<VisualComparisonOut>(`cases/${seg(caseId)}/visual-comparison`, {
+      signal: q.signal,
+      query: {
+        expected: q.expected ?? undefined,
+        actual: q.actual ?? undefined,
+        mask: (q.masks ?? []).map(maskParam),
+        threshold: q.threshold && q.threshold > 0 ? q.threshold : undefined,
+      },
+    }),
+
+  // ---------------------------------------------------------------- experiments (FP-13, FP-15)
+  createExperiment: (caseId: string, body: ExperimentCreate) =>
+    apiRequest<ExperimentOut>(`cases/${seg(caseId)}/experiments`, {
+      method: "POST",
+      json: body,
+      idempotencyKey: body.idempotency_key,
+    }),
+  listExperiments: (caseId: string, q: PageQuery & { status?: RunStatus | "" } = {}) =>
+    page<ExperimentOut>(`cases/${seg(caseId)}/experiments`, q, { status: q.status || undefined }),
+  getExperiment: (id: string, o: Opts = {}) => apiRequest<ExperimentOut>(`experiments/${seg(id)}`, o),
+  cancelExperiment: (id: string) => apiRequest<ExperimentOut>(`experiments/${seg(id)}/cancel`, { method: "POST" }),
+
+  // ---------------------------------------------------------------- fix proposals (FP-17)
+  createFixProposal: (caseId: string, body: FixProposalCreate) =>
+    apiRequest<FixProposalRecord>(`cases/${seg(caseId)}/fix-proposals`, {
+      method: "POST",
+      json: body,
+      idempotencyKey: body.idempotency_key,
+    }),
+  listFixProposals: (caseId: string, q: PageQuery & { status?: string } = {}) =>
+    page<FixProposalRecord>(`cases/${seg(caseId)}/fix-proposals`, q, { status: q.status || undefined }),
+  getFixProposal: (id: string, o: Opts = {}) => apiRequest<FixProposalRecord>(`fix-proposals/${seg(id)}`, o),
+  rejectFixProposal: (id: string) => apiRequest<FixProposalRecord>(`fix-proposals/${seg(id)}/reject`, { method: "POST" }),
+  requestPullRequest: (id: string, body: PullRequestCreate) =>
+    apiRequest<ApprovalOut>(`fix-proposals/${seg(id)}/pull-request`, {
+      method: "POST",
+      json: body,
+      idempotencyKey: body.idempotency_key,
+    }),
 
   // ---------------------------------------------------------------- runs
   startRun: (caseId: string, body: RunCreate) =>
@@ -155,6 +235,8 @@ export const api = {
     apiRequest<RunOut>(`runs/${seg(id)}/cancel`, { method: "POST", idempotencyKey }),
   retryRun: (id: string, body: RunRetry) =>
     apiRequest<RunOut>(`runs/${seg(id)}/retry`, { method: "POST", json: body, idempotencyKey: body.idempotency_key }),
+  listProjectRuns: (projectId: string, q: PageQuery & { status?: RunStatus | ""; kind?: RunKind | "" } = {}) =>
+    page<RunOut>(`projects/${seg(projectId)}/runs`, q, { status: q.status || undefined, kind: q.kind || undefined }),
   listRunEvents: async (id: string, after: number, o: Opts = {}) =>
     asPage(await apiRequest<Page<RunEventOut> | RunEventOut[]>(`runs/${seg(id)}/events`, { query: { after }, ...o })),
   getDatasets: (id: string, o: Opts = {}) => apiRequest<DatasetOut>(`runs/${seg(id)}/datasets`, o),
@@ -163,8 +245,11 @@ export const api = {
 
   // ---------------------------------------------------------------- approvals
   listCaseApprovals: (caseId: string, q: PageQuery = {}) => page<ApprovalOut>(`cases/${seg(caseId)}/approvals`, q),
-  listProjectApprovals: (projectId: string, q: PageQuery & { status?: string } = {}) =>
-    page<ApprovalOut>(`projects/${seg(projectId)}/approvals`, q, { status: q.status }),
+  listProjectApprovals: (projectId: string, q: PageQuery & { status?: string; approvalType?: string } = {}) =>
+    page<ApprovalOut>(`projects/${seg(projectId)}/approvals`, q, {
+      status: q.status || undefined,
+      approval_type: q.approvalType || undefined,
+    }),
   getApproval: (id: string, o: Opts = {}) => apiRequest<ApprovalOut>(`approvals/${seg(id)}`, o),
   decideApproval: (id: string, body: ApprovalDecision) =>
     apiRequest<ApprovalOut>(`approvals/${seg(id)}/decide`, { method: "POST", json: body }),
@@ -191,7 +276,7 @@ export const api = {
   // ---------------------------------------------------------------- audit / admin / capabilities
   listAudit: (projectId: string, q: PageQuery = {}) => page<AuditEventOut>(`projects/${seg(projectId)}/audit`, q),
   createAuditExport: (projectId: string, body: AuditExportCreate) =>
-    apiRequest<Record<string, unknown>>(`projects/${seg(projectId)}/audit-exports`, { method: "POST", json: body }),
+    apiRequest<AuditExportOut>(`projects/${seg(projectId)}/audit-exports`, { method: "POST", json: body }),
   listWorkers: async (o: Opts = {}) => {
     const value = await apiRequest<WorkerOut[] | Page<WorkerOut>>("admin/workers", o);
     return asPage(value).items;
@@ -203,8 +288,40 @@ export const api = {
   getWorkerPoolHealth: (id: string, o: Opts = {}) => apiRequest<WorkerPoolOut>(`worker-pools/${seg(id)}/health`, o),
   capabilities: (o: Opts = {}) => apiRequest<CapabilitiesOut>("capabilities", o),
   adapters: async (o: Opts = {}) => asPage(await apiRequest<AdapterOut[] | Page<AdapterOut>>("adapters", o)).items,
-  validateAdapter: (manifest: AdapterManifest) =>
-    apiRequest<AdapterOut>("adapters/validate", { method: "POST", json: { manifest } }),
+  /** Owners pass their project (INSTALL_ADAPTER approvals are per project); operators may omit it. */
+  validateAdapter: (manifest: AdapterManifest, projectId?: string | null) =>
+    apiRequest<AdapterValidationOut>("adapters/validate", {
+      method: "POST",
+      json: { manifest },
+      query: { project_id: projectId || undefined },
+    }),
+
+  // ---------------------------------------------------------------- integrations (FP-21, FP-22)
+  listIntegrations: async (projectId: string, o: Opts = {}) =>
+    asPage(await apiRequest<IntegrationOut[] | Page<IntegrationOut>>(`projects/${seg(projectId)}/integrations`, o)).items,
+  getIntegration: (projectId: string, provider: string, o: Opts = {}) =>
+    apiRequest<IntegrationOut>(`projects/${seg(projectId)}/integrations/${seg(provider)}`, o),
+  configureIntegration: (projectId: string, provider: string, body: IntegrationConfig) =>
+    apiRequest<IntegrationOut>(`projects/${seg(projectId)}/integrations/${seg(provider)}`, { method: "PUT", json: body }),
+  deleteIntegration: (projectId: string, provider: string) =>
+    apiRequest<void>(`projects/${seg(projectId)}/integrations/${seg(provider)}`, { method: "DELETE" }),
+  testIntegration: (projectId: string, provider: string) =>
+    apiRequest<IntegrationTestOut>(`projects/${seg(projectId)}/integrations/${seg(provider)}/test`, { method: "POST" }),
+  importGithubIssue: (body: GithubIssueImport) =>
+    apiRequest<CaseOut>("integrations/github/issues/import", {
+      method: "POST",
+      json: body,
+      idempotencyKey: body.idempotency_key ?? undefined,
+    }),
+  publishReport: (projectId: string, provider: string, body: IntegrationPublishRequest) =>
+    apiRequest<ApprovalOut>(`projects/${seg(projectId)}/integrations/${seg(provider)}/publish`, {
+      method: "POST",
+      json: body,
+      idempotencyKey: body.idempotency_key,
+    }),
+  listPublications: (projectId: string, q: PageQuery & { status?: string } = {}) =>
+    page<PublicationOut>(`projects/${seg(projectId)}/publications`, q, { status: q.status || undefined }),
+  getPublication: (id: string, o: Opts = {}) => apiRequest<PublicationOut>(`publications/${seg(id)}`, o),
 
   // ---------------------------------------------------------------- discovery (§21.8)
   listCampaigns: (projectId: string, q: PageQuery = {}) =>
@@ -225,7 +342,7 @@ export const api = {
   reviewFinding: (id: string, body: FindingReview) =>
     apiRequest<FindingOut>(`discovery/findings/${seg(id)}/review`, { method: "POST", json: body }),
   reproduceFinding: (id: string, body: FindingReproduce) =>
-    apiRequest<Record<string, unknown>>(`discovery/findings/${seg(id)}/reproduce`, {
+    apiRequest<FindingHandoff>(`discovery/findings/${seg(id)}/reproduce`, {
       method: "POST",
       json: body,
       idempotencyKey: body.idempotency_key,
