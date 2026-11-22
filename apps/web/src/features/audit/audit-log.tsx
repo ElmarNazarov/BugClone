@@ -2,11 +2,29 @@
 
 import { useState, type FormEvent } from "react";
 
+import { ArtifactDownloadButton } from "@/components/artifact-download";
 import { ErrorView } from "@/components/error-view";
-import { Button, DataTable, EmptyState, EnumBadge, JsonView, LoadMore, Loading, Notice, PageHeader, Panel, ShortId, Td, TextField } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  DataTable,
+  EmptyState,
+  EnumBadge,
+  JsonView,
+  KeyValues,
+  LoadMore,
+  Loading,
+  Notice,
+  PageHeader,
+  Panel,
+  ShortId,
+  Td,
+  TextField,
+} from "@/components/ui";
 import { useProject } from "@/features/projects/project-context";
 import { useI18n } from "@/i18n/provider";
 import { api } from "@/lib/api/endpoints";
+import { type AuditExportOut } from "@/lib/api/types";
 import { usePaged } from "@/lib/hooks/use-resource";
 import { can } from "@/lib/permissions";
 
@@ -18,12 +36,12 @@ export function localToIso(value: string): string | null {
 }
 
 function AuditExport({ projectId }: { projectId: string }) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const [since, setSince] = useState("");
   const [until, setUntil] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [result, setResult] = useState<AuditExportOut | null>(null);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
@@ -47,12 +65,33 @@ function AuditExport({ projectId }: { projectId: string }) {
         </Button>
       </div>
       {result ? (
-        <Notice tone="ok" live>
-          {t("audit.exportRequested")}
-          <div className="mt-1">
-            <JsonView value={result} />
-          </div>
-        </Notice>
+        <div className="space-y-2">
+          <Notice tone={result.status === "FAILED" ? "danger" : "ok"} live>
+            {t("audit.exportRequested")}
+          </Notice>
+          <KeyValues
+            items={[
+              [t("common.status"), <Badge key="s">{t(`auditExport.status.${result.status}`)}</Badge>],
+              [t("auditExport.events"), formatNumber(result.event_count ?? 0)],
+              [
+                t("auditExport.chain"),
+                result.chain_verified ? (
+                  <Badge key="c" tone="ok">
+                    {t("auditExport.chainVerified")}
+                  </Badge>
+                ) : (
+                  <Badge key="c" tone="danger">
+                    {t("auditExport.chainBroken")}
+                  </Badge>
+                ),
+              ],
+              [t("auditExport.head"), <ShortId key="h" value={result.head_hash} length={16} />],
+            ]}
+          />
+          {result.artifact_id ? (
+            <ArtifactDownloadButton artifactId={result.artifact_id} fileName={`bugclone-audit-${result.id}.jsonl`} />
+          ) : null}
+        </div>
       ) : null}
       {error ? <ErrorView error={error} /> : null}
     </form>

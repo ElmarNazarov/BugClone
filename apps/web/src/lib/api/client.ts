@@ -50,7 +50,9 @@ export class ApiError extends Error {
   }
 }
 
-export type QueryValue = string | number | boolean | null | undefined;
+export type QueryScalar = string | number | boolean | null | undefined;
+/** Arrays become repeated parameters (`?mask=a&mask=b`), as FastAPI list queries expect. */
+export type QueryValue = QueryScalar | readonly QueryScalar[];
 
 export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD";
@@ -87,8 +89,11 @@ export function proxyUrl(path: string, query?: Record<string, QueryValue>): stri
   const clean = path.replace(/^\/+/, "");
   const url = new URL(`${PROXY_PREFIX}/${clean}`, clientOrigin());
   for (const [key, value] of Object.entries(query ?? {})) {
-    if (value === undefined || value === null || value === "") continue;
-    url.searchParams.set(key, String(value));
+    const values: readonly QueryScalar[] = Array.isArray(value) ? value : [value as QueryScalar];
+    for (const item of values) {
+      if (item === undefined || item === null || item === "") continue;
+      url.searchParams.append(key, String(item));
+    }
   }
   return url.toString();
 }
