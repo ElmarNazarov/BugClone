@@ -2,7 +2,14 @@
  * Typed BugClone REST API v1 client (Master spec §10.1, §10.3; REST table in the implementation
  * guide §7). It mirrors `bugclone_sdk.BugCloneClient` method for method (camelCase names).
  */
-import { API_PREFIX, checkTransportSecurity, isBrowserRuntime, resolveApiUrl, resolveToken } from "./config.js";
+import {
+  API_PREFIX,
+  checkTransportSecurity,
+  isBrowserRuntime,
+  resolveApiUrl,
+  resolveLink,
+  resolveToken,
+} from "./config.js";
 import {
   ApprovalRequiredError,
   BugCloneApiError,
@@ -30,16 +37,20 @@ import {
 import { iterSSE } from "./sse.js";
 import {
   CAMPAIGN_TERMINAL_STATUSES,
+  FIX_PROPOSAL_FINAL_STATUSES,
   RUN_TERMINAL_STATUSES,
   type AdapterManifest,
   type AdapterOut,
   type AdapterValidateRequest,
+  type AdapterValidationOut,
   type AnalysisOut,
   type ApprovalDecision,
   type ApprovalOut,
   type ApprovalStatus,
+  type ApprovalType,
   type ArtifactOut,
   type ArtifactRole,
+  type ArtifactStatus,
   type AuditEventOut,
   type AuditExportCreate,
   type AuditExportOut,
@@ -48,7 +59,7 @@ import {
   type CampaignStatus,
   type CapabilitiesOut,
   type CapsuleCreate,
-  type CapsuleManifest,
+  type CapsuleManifestOut,
   type CapsuleOut,
   type CaseArtifactOut,
   type CaseAttach,
@@ -57,6 +68,7 @@ import {
   type CasePatch,
   type CaseState,
   type CoverageOut,
+  type DataClassification,
   type DatasetOut,
   type DiscoverySpec,
   type DownloadLinkOut,
@@ -64,34 +76,42 @@ import {
   type ExperimentOut,
   type FindingOut,
   type FindingReproduce,
-  type FindingReproduceOut,
   type FindingReview,
+  type FindingSeverity,
+  type FindingStatus,
   type FixProposalCreate,
-  type FixProposalOut,
+  type FixProposalRecord,
   type GithubIssueImport,
   type GithubIssuePublish,
   type HealthOut,
   type Hypothesis,
   type IntegrationConfig,
   type IntegrationOut,
+  type IntegrationPublishRequest,
   type IntegrationTestOut,
   type InvariantCreate,
   type InvariantOut,
+  type InvariantReviewStatus,
+  type ListPage,
   type MeOut,
   type MemberOut,
   type MemberSet,
   type Observation,
   type OracleResult,
   type Page,
+  type PageLike,
   type PlanSubmit,
   type ProjectCreate,
   type ProjectOut,
   type ProjectPatch,
+  type PublicationOut,
+  type PullRequestCreate,
   type ReadyOut,
   type ReplayRequest,
   type ReportOut,
   type RunCreate,
   type RunEventOut,
+  type RunKind,
   type RunOut,
   type RunRetry,
   type RunStatus,
@@ -104,6 +124,7 @@ import {
   type TokenOut,
   type VerifyFixRequest,
   type VisualComparisonOut,
+  type VisualMask,
   type WebhookAck,
   type WithOptionalKey,
   type WorkerOut,
@@ -113,6 +134,8 @@ import {
 export const DEFAULT_TIMEOUT_MS = 30_000;
 export const SSE_CONNECT_TIMEOUT_MS = 30_000;
 export const DEFAULT_MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024;
+/** Largest page `GET /runs/{id}/events` serves (the JSON catch-up of `streamEvents` uses it). */
+export const MAX_EVENT_PAGE = 1000;
 
 export interface ClientOptions {
   /** API origin; default `BUGCLONE_API_URL` or `http://127.0.0.1:7460`. */
@@ -164,6 +187,26 @@ export interface WaitOptions {
   signal?: AbortSignal;
 }
 
+export interface RunEventsOptions {
+  /** Events with `seq > after` (default 0). */
+  after?: number;
+  /** 1..1000 (server default 100). */
+  limit?: number;
+  /** A previous page's `next_cursor` (the last sequence number returned); overrides `after`. */
+  cursor?: string | null;
+}
+
+export interface VisualComparisonOptions {
+  /** Reference screenshot artifact id (default: the case's latest `reference_screenshot`). */
+  expected?: string;
+  /** Actual screenshot artifact id (default: the case's latest `screenshot`). */
+  actual?: string;
+  /** Regions excluded from the diff, as normalized boxes. */
+  masks?: readonly VisualMask[];
+  /** Per-channel tolerance 0..255. */
+  threshold?: number;
+}
+
 export type UploadInput = Blob | Uint8Array | ArrayBuffer | string;
 
 const MEDIA_TYPES: Record<string, string> = {
@@ -204,6 +247,41 @@ function pageQuery(options: PageOptions | undefined): Record<string, QueryValue>
     throw new ValidationFailedError("limit must be between 1 and 100");
   }
   return { limit, cursor: options?.cursor ?? undefined };
+}
+
+function eventQuery(options: RunEventsOptions): Record<string, QueryValue> {
+  const limit = options.limit;
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > MAX_EVENT_PAGE)) {
+    throw new ValidationFailedError(`limit must be between 1 and ${MAX_EVENT_PAGE}`);
+  }
+  let after = options.after ?? 0;
+  if (options.cursor !== undefined && options.cursor !== null) {
+    if (!/^\d+$/u.test(options.cursor)) throw new ValidationFailedError("run event cursor must be a sequence number");
+    after = Number(options.cursor);
+  }
+  return { after, limit };
+}
+
+function maskParam(mask: VisualMask): string {
+  if (typeof mask === "string") return mask;
+  if (mask.length !== 4 || !mask.every((value) => Number.isFinite(value))) {
+    throw new ValidationFailedError("a mask is four numbers x0,y0,x1,y1");
+  }
+  return mask.map((value) => String(value)).join(",");
+}
+
+/** Wrap one page as a `ListPage`: an array with non-enumerable `items` and `next_cursor`. */
+export function listPage<T>(items: readonly T[], nextCursor: string | null = null): ListPage<T> {
+  const page = [...items] as T[];
+  Object.defineProperty(page, "next_cursor", { value: nextCursor, enumerable: false });
+  Object.defineProperty(page, "items", { get: () => [...page], enumerable: false });
+  return page as ListPage<T>;
+}
+
+function statusOf(value: unknown): string | undefined {
+  if (!isRecord(value)) return undefined;
+  const status = value["status"] ?? value["verification_state"];
+  return typeof status === "string" ? status : undefined;
 }
 
 /** Drop `undefined`/`null` members (pydantic `exclude_none` semantics for create bodies). */
@@ -271,6 +349,12 @@ async function decodePage<T>(response: Response, what: string): Promise<Page<T>>
   return { items: payload["items"] as T[], next_cursor: (next as string | null | undefined) ?? null };
 }
 
+/** A `Page` (or bare array) as a `ListPage`: an array that also carries `next_cursor`. */
+async function decodeListPage<T>(response: Response, what: string): Promise<ListPage<T>> {
+  const page = await decodePage<T>(response, what);
+  return listPage(page.items, page.next_cursor ?? null);
+}
+
 function parseEvent(data: string): RunEventOut {
   let value: unknown;
   try {
@@ -333,8 +417,11 @@ export class BugCloneClient {
   }
 
   // ------------------------------------------------------------------------------- generic helpers
-  /** Iterate every item of a cursor-paginated list: `client.paginate((c) => client.listCases(pid, { cursor: c }))`. */
-  async *paginate<T>(fetchPage: (cursor: string | undefined) => Promise<Page<T>>): AsyncGenerator<T> {
+  /**
+   * Iterate every item of a cursor-paginated list: `client.paginate((c) => client.listCases(pid, { cursor: c }))`.
+   * Works with every list method that takes `cursor` and returns a `Page` or a `ListPage`.
+   */
+  async *paginate<T>(fetchPage: (cursor: string | undefined) => Promise<PageLike<T>>): AsyncGenerator<T> {
     let cursor: string | undefined;
     const seen = new Set<string>();
     for (;;) {
@@ -378,9 +465,9 @@ export class BugCloneClient {
     return decode(await this.post(`${API_PREFIX}/tokens`, createBody(body), options), "TokenOut");
   }
 
-  /** `GET /tokens`. */
-  async listTokens(): Promise<TokenOut[]> {
-    return decodeList(await this.t.request("GET", `${API_PREFIX}/tokens`), "TokenOut");
+  /** `GET /tokens` (one page; `next_cursor` continues, or use `paginate`). */
+  async listTokens(options?: PageOptions): Promise<ListPage<TokenOut>> {
+    return decodeListPage(await this.get(`${API_PREFIX}/tokens`, pageQuery(options)), "TokenOut");
   }
 
   /** `DELETE /tokens/{id}`. */
@@ -437,9 +524,12 @@ export class BugCloneClient {
     );
   }
 
-  /** `GET /projects/{id}/members`. */
-  async listMembers(projectId: string): Promise<MemberOut[]> {
-    return decodeList(await this.get(`${API_PREFIX}/projects/${seg(projectId)}/members`), "MemberOut");
+  /** `GET /projects/{id}/members` (one page; `next_cursor` continues). */
+  async listMembers(projectId: string, options?: PageOptions): Promise<ListPage<MemberOut>> {
+    return decodeListPage(
+      await this.get(`${API_PREFIX}/projects/${seg(projectId)}/members`, pageQuery(options)),
+      "MemberOut",
+    );
   }
 
   /** `DELETE /projects/{id}/members/{principal}`. */
@@ -511,37 +601,54 @@ export class BugCloneClient {
     return decode(response, "ArtifactOut");
   }
 
+  /** `GET /projects/{id}/artifacts?role=&status=&classification=` (default: every status except DELETED). */
+  async listProjectArtifacts(
+    projectId: string,
+    options: PageOptions & { role?: ArtifactRole; status?: ArtifactStatus; classification?: DataClassification } = {},
+  ): Promise<Page<ArtifactOut>> {
+    const query = {
+      ...pageQuery(options),
+      role: options.role,
+      status: options.status,
+      classification: options.classification,
+    };
+    return decodePage(await this.get(`${API_PREFIX}/projects/${seg(projectId)}/artifacts`, query), "ArtifactOut");
+  }
+
   /** `GET /artifacts/{id}` (sanitized metadata). */
   async getArtifact(artifactId: string): Promise<ArtifactOut> {
     return decode(await this.get(`${API_PREFIX}/artifacts/${seg(artifactId)}`), "ArtifactOut");
   }
 
-  /** `POST /artifacts/{id}/download-link` → short-lived signed link. */
+  /**
+   * `POST /artifacts/{id}/download-link` → short-lived signed link. The API returns a server-relative
+   * path; the returned `url` is resolved against this client's API origin so any HTTP client can use
+   * it. A link to another origin is refused (`ValidationFailedError`).
+   */
   async createDownloadLink(artifactId: string, options: KeyOptions = {}): Promise<DownloadLinkOut> {
-    return decode(
+    const link = await decode<DownloadLinkOut>(
       await this.post(`${API_PREFIX}/artifacts/${seg(artifactId)}/download-link`, undefined, options),
       "DownloadLinkOut",
     );
+    if (typeof link.url !== "string") throw new InvalidResponseError("download link has no url");
+    return { ...link, url: resolveLink(this.baseUrl, link.url) };
   }
 
-  private downloadTarget(
+  private async downloadResponse(
     artifactId: string,
     token: string | undefined,
-    link: DownloadLinkOut | undefined,
-  ): { path: string; query?: Record<string, QueryValue>; absoluteUrl?: string } {
-    if (token !== undefined) {
-      return { path: `${API_PREFIX}/artifacts/${seg(artifactId)}/download`, query: { token } };
-    }
-    const url = link?.url ?? "";
-    if (/^[a-z][a-z0-9+.-]*:/iu.test(url) || url.startsWith("//")) {
-      const target = new URL(url, this.baseUrl);
-      if (target.origin !== new URL(this.baseUrl).origin) {
-        throw new ValidationFailedError("download link points to another origin; refusing to send credentials");
-      }
-      return { path: "", absoluteUrl: target.toString() };
-    }
-    if (!url.startsWith("/")) throw new InvalidResponseError("download link is not an absolute path");
-    return { path: url };
+    signal: AbortSignal | undefined,
+  ): Promise<Response> {
+    const target =
+      token !== undefined
+        ? { path: `${API_PREFIX}/artifacts/${seg(artifactId)}/download`, query: { token } }
+        : { path: "", absoluteUrl: (await this.createDownloadLink(artifactId)).url };
+    return this.t.stream("GET", target.path, {
+      query: "query" in target ? target.query : undefined,
+      absoluteUrl: "absoluteUrl" in target ? target.absoluteUrl : undefined,
+      headers: { Accept: "*/*" },
+      signal,
+    });
   }
 
   private async downloadStream(
@@ -550,14 +657,7 @@ export class BugCloneClient {
     sink: (chunk: Uint8Array) => Promise<void> | void,
   ): Promise<number> {
     const maxBytes = options.maxBytes ?? DEFAULT_MAX_DOWNLOAD_BYTES;
-    const link = options.token === undefined ? await this.createDownloadLink(artifactId) : undefined;
-    const target = this.downloadTarget(artifactId, options.token, link);
-    const response = await this.t.stream("GET", target.path, {
-      query: target.query,
-      absoluteUrl: target.absoluteUrl,
-      headers: { Accept: "*/*" },
-      signal: options.signal,
-    });
+    const response = await this.downloadResponse(artifactId, options.token, options.signal);
     let total = 0;
     if (!response.body) return 0;
     const reader = response.body.getReader();
@@ -585,6 +685,44 @@ export class BugCloneClient {
       chunks.push(chunk);
     });
     return concatBytes(chunks);
+  }
+
+  /**
+   * At most `maxBytes` of an artifact, for previews: reading stops at the cap and the rest is never
+   * transferred. Unlike `downloadArtifact`, a larger artifact is not an error (`truncated` is true).
+   */
+  async downloadArtifactPrefix(
+    artifactId: string,
+    maxBytes: number,
+    options: { token?: string; signal?: AbortSignal } = {},
+  ): Promise<{ data: Uint8Array; truncated: boolean }> {
+    if (!Number.isInteger(maxBytes) || maxBytes < 0) {
+      throw new ValidationFailedError("maxBytes must be a non-negative integer");
+    }
+    const response = await this.downloadResponse(artifactId, options.token, options.signal);
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    let truncated = false;
+    if (!response.body) return { data: new Uint8Array(0), truncated };
+    const reader = response.body.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const room = maxBytes - total;
+        if (value.byteLength > room) {
+          chunks.push(value.subarray(0, room));
+          total += room;
+          truncated = true;
+          break;
+        }
+        chunks.push(value);
+        total += value.byteLength;
+      }
+    } finally {
+      void reader.cancel().catch(() => undefined);
+    }
+    return { data: concatBytes(chunks), truncated };
   }
 
   /** (Node) Stream an artifact to `dest` (written to `<dest>.part`, then renamed). */
@@ -691,9 +829,12 @@ export class BugCloneClient {
     return this.attachArtifact(caseId, artifactId, role === undefined ? {} : { role });
   }
 
-  /** `GET /cases/{id}/artifacts`. */
-  async listCaseArtifacts(caseId: string): Promise<CaseArtifactOut[]> {
-    return decodeList(await this.get(`${API_PREFIX}/cases/${seg(caseId)}/artifacts`), "CaseArtifactOut");
+  /** `GET /cases/{id}/artifacts` (one page; `next_cursor` continues, or use `paginate`). */
+  async listCaseArtifacts(caseId: string, options?: PageOptions): Promise<ListPage<CaseArtifactOut>> {
+    return decodeListPage(
+      await this.get(`${API_PREFIX}/cases/${seg(caseId)}/artifacts`, pageQuery(options)),
+      "CaseArtifactOut",
+    );
   }
 
   /** `POST /cases/{id}/analyze`: observations, hypotheses, missing inputs and a proposed plan. */
@@ -754,11 +895,31 @@ export class BugCloneClient {
     return decodePage(await this.get(`${API_PREFIX}/cases/${seg(caseId)}/runs`, pageQuery(options)), "RunOut");
   }
 
-  /** `GET /runs/{id}/events?after=N` (JSON): events with `seq > after`. */
-  async listRunEvents(runId: string, options: { after?: number } = {}): Promise<RunEventOut[]> {
-    return decodeList(
-      await this.get(`${API_PREFIX}/runs/${seg(runId)}/events`, { after: options.after ?? 0 }),
+  /** `GET /projects/{id}/runs?status=&kind=` (newest first). */
+  async listProjectRuns(
+    projectId: string,
+    options: PageOptions & { status?: RunStatus; kind?: RunKind } = {},
+  ): Promise<Page<RunOut>> {
+    const query = { ...pageQuery(options), status: options.status, kind: options.kind };
+    return decodePage(await this.get(`${API_PREFIX}/projects/${seg(projectId)}/runs`, query), "RunOut");
+  }
+
+  /**
+   * `GET /runs/{id}/events?after=N&limit=M` (JSON): one page of events with `seq > after`.
+   * `next_cursor` is the last returned sequence number when more events exist; pass it back as
+   * `cursor` (or use `paginate`) to continue.
+   */
+  async listRunEvents(runId: string, options: RunEventsOptions = {}): Promise<ListPage<RunEventOut>> {
+    return decodeListPage(
+      await this.get(`${API_PREFIX}/runs/${seg(runId)}/events`, eventQuery(options)),
       "RunEventOut",
+    );
+  }
+
+  /** Every event with `seq > after`, page by page (`MAX_EVENT_PAGE` per request). */
+  private eventsAfter(runId: string, after: number): AsyncGenerator<RunEventOut> {
+    return this.paginate((cursor) =>
+      this.listRunEvents(runId, { after, limit: MAX_EVENT_PAGE, ...(cursor === undefined ? {} : { cursor }) }),
     );
   }
 
@@ -824,7 +985,7 @@ export class BugCloneClient {
         if (signal?.aborted || isAbortError(error)) throw error;
         if ((error instanceof GoneError || error instanceof ConflictError) && last !== undefined) {
           polled = true;
-          for (const event of await this.listRunEvents(runId, { after: last })) {
+          for await (const event of this.eventsAfter(runId, last)) {
             if (event.seq > last) {
               last = event.seq;
               yield event;
@@ -850,7 +1011,7 @@ export class BugCloneClient {
       const run = await this.getRun(runId);
       if (isRunTerminal(run.status)) {
         // The stream closed without a terminal event (e.g. retention): catch up and stop.
-        for (const event of await this.listRunEvents(runId, { after: last ?? 0 })) {
+        for await (const event of this.eventsAfter(runId, last ?? 0)) {
           if (last === undefined || event.seq > last) {
             last = event.seq;
             yield event;
@@ -913,21 +1074,45 @@ export class BugCloneClient {
   /** Poll until the run is terminal (or `stopOn(run)`); throws `WaitTimeoutError` after `timeoutMs`. */
   async waitForRun(runId: string, options: WaitOptions & { stopOn?: (run: RunOut) => boolean } = {}): Promise<RunOut> {
     return this.poll(
+      "run",
+      runId,
       () => this.getRun(runId),
       (run) => isRunTerminal(run.status) || (options.stopOn?.(run) ?? false),
       (run) => options.pollIntervalMs ?? Math.max(500, Math.min((run.next_poll_seconds ?? 2) * 1000, 30_000)),
       options,
-      `run ${runId}`,
     );
   }
 
   // ------------------------------------------------------------------------------- approvals
-  /** `GET /cases/{id}/approvals` (pending actions with scope hash and expiry). */
-  async listCaseApprovals(caseId: string, options: { status?: ApprovalStatus } = {}): Promise<ApprovalOut[]> {
-    return decodeList(
-      await this.get(`${API_PREFIX}/cases/${seg(caseId)}/approvals`, { status: options.status }),
+  /**
+   * `GET /cases/{id}/approvals`: one page of the case's approvals (newest first, effective status).
+   * The route has no status filter, so `status` filters the returned page client-side (a page can
+   * then hold fewer than `limit` items while `next_cursor` is still set). For a server-side filter
+   * across a project use `listProjectApprovals`.
+   */
+  async listCaseApprovals(
+    caseId: string,
+    options: PageOptions & { status?: ApprovalStatus } = {},
+  ): Promise<ListPage<ApprovalOut>> {
+    const page = await decodeListPage<ApprovalOut>(
+      await this.get(`${API_PREFIX}/cases/${seg(caseId)}/approvals`, pageQuery(options)),
       "ApprovalOut",
     );
+    if (options.status === undefined) return page;
+    const wanted = options.status.toUpperCase();
+    return listPage(
+      page.filter((approval) => approval.status === wanted),
+      page.next_cursor,
+    );
+  }
+
+  /** `GET /projects/{id}/approvals?status=&approval_type=`: the project's approval inbox (effective status). */
+  async listProjectApprovals(
+    projectId: string,
+    options: PageOptions & { status?: ApprovalStatus; approvalType?: ApprovalType } = {},
+  ): Promise<Page<ApprovalOut>> {
+    const query = { ...pageQuery(options), status: options.status, approval_type: options.approvalType };
+    return decodePage(await this.get(`${API_PREFIX}/projects/${seg(projectId)}/approvals`, query), "ApprovalOut");
   }
 
   /** `GET /approvals/{id}`. */
@@ -968,19 +1153,23 @@ export class BugCloneClient {
     return decode(await this.get(`${API_PREFIX}/capsules/${seg(capsuleId)}`), "CapsuleOut");
   }
 
-  /** `GET /capsules/{id}/manifest`. */
-  async getCapsuleManifest(capsuleId: string): Promise<CapsuleManifest> {
-    return decode(await this.get(`${API_PREFIX}/capsules/${seg(capsuleId)}/manifest`), "CapsuleManifest");
+  /** `GET /capsules/{id}/manifest` → `{ manifest_hash, manifest }` (409 `ConflictError` until it is built). */
+  async getCapsuleManifest(capsuleId: string): Promise<CapsuleManifestOut> {
+    const response = await this.get(`${API_PREFIX}/capsules/${seg(capsuleId)}/manifest`);
+    const envelope = await decode<CapsuleManifestOut>(response, "CapsuleManifestOut");
+    if (!isRecord(envelope.manifest)) throw mismatch("CapsuleManifestOut", response);
+    return envelope;
   }
 
   /** Poll until the capsule has an artifact, is blocked/revoked, or waits for an approval. */
   async waitForCapsule(capsuleId: string, options: WaitOptions = {}): Promise<CapsuleOut> {
     return this.poll(
+      "capsule",
+      capsuleId,
       () => this.getCapsule(capsuleId),
       (c) => Boolean(c.artifact_id || c.pending_approval_id || c.revoked || c.verification_state === "BLOCKED"),
       () => options.pollIntervalMs ?? 2000,
       options,
-      `capsule ${capsuleId}`,
     );
   }
 
@@ -1086,6 +1275,63 @@ export class BugCloneClient {
     );
   }
 
+  /** `GET /projects/{id}/integrations` (secret references are never returned, only `has_secret`). */
+  async listIntegrations(projectId: string): Promise<IntegrationOut[]> {
+    return decodeList(await this.get(`${API_PREFIX}/projects/${seg(projectId)}/integrations`), "IntegrationOut");
+  }
+
+  /** `GET /projects/{id}/integrations/{provider}`. */
+  async getIntegration(projectId: string, provider: string): Promise<IntegrationOut> {
+    return decode(
+      await this.get(`${API_PREFIX}/projects/${seg(projectId)}/integrations/${seg(provider)}`),
+      "IntegrationOut",
+    );
+  }
+
+  /** `DELETE /projects/{id}/integrations/{provider}` (project admin). */
+  async deleteIntegration(projectId: string, provider: string, options: KeyOptions = {}): Promise<void> {
+    await this.t.request("DELETE", `${API_PREFIX}/projects/${seg(projectId)}/integrations/${seg(provider)}`, {
+      idempotencyKey: options.idempotencyKey,
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * `POST /projects/{id}/integrations/{provider}/publish` → 202 pending publication approval. A
+   * terminal run's sanitized report is published (issue comment, GitHub check run or Slack message)
+   * only after a human approves; follow it with `listPublications`.
+   */
+  async publishReport(
+    projectId: string,
+    provider: string,
+    body: WithOptionalKey<IntegrationPublishRequest>,
+    options: KeyOptions = {},
+  ): Promise<ApprovalOut> {
+    const [payload, key] = withKey(body, options.idempotencyKey);
+    return decode(
+      await this.post(
+        `${API_PREFIX}/projects/${seg(projectId)}/integrations/${seg(provider)}/publish`,
+        createBody(payload),
+        { ...options, idempotencyKey: key },
+      ),
+      "ApprovalOut",
+    );
+  }
+
+  /** `GET /projects/{id}/publications?status=` (outbound comments, check runs, messages, draft PRs). */
+  async listPublications(
+    projectId: string,
+    options: PageOptions & { status?: string } = {},
+  ): Promise<Page<PublicationOut>> {
+    const query = { ...pageQuery(options), status: options.status?.toUpperCase() };
+    return decodePage(await this.get(`${API_PREFIX}/projects/${seg(projectId)}/publications`, query), "PublicationOut");
+  }
+
+  /** `GET /publications/{id}`. */
+  async getPublication(publicationId: string): Promise<PublicationOut> {
+    return decode(await this.get(`${API_PREFIX}/publications/${seg(publicationId)}`), "PublicationOut");
+  }
+
   /**
    * `POST /integrations/{provider}/webhooks`: relay a provider webhook verbatim (signature headers
    * included). Never retried: the provider owns redelivery.
@@ -1157,17 +1403,34 @@ export class BugCloneClient {
     return decodeList(await this.get(`${API_PREFIX}/adapters`), "AdapterOut");
   }
 
-  /** `POST /adapters/validate`. `body` is an `AdapterValidateRequest` or a bare manifest. */
-  async validateAdapter(body: AdapterValidateRequest | AdapterManifest, options: KeyOptions = {}): Promise<AdapterOut> {
+  /**
+   * `POST /adapters/validate?project_id=`: validate a manifest and its distribution trust. Nothing is
+   * installed or executed. With `projectId` (project owner) an allow-listed but unpinned adapter
+   * yields HTTP 202 and an `INSTALL_ADAPTER` `approval_id` a human decides; without it the caller
+   * needs `workers:admin`. `body` is an `AdapterValidateRequest` or a bare manifest.
+   */
+  async validateAdapter(
+    body: AdapterValidateRequest | AdapterManifest,
+    options: KeyOptions & { projectId?: string } = {},
+  ): Promise<AdapterValidationOut> {
     const request: AdapterValidateRequest =
       "manifest" in body && isRecord(body.manifest)
         ? (body as AdapterValidateRequest)
         : { manifest: body as AdapterManifest };
-    return decode(await this.post(`${API_PREFIX}/adapters/validate`, createBody(request), options), "AdapterOut");
+    const response = await this.t.request("POST", `${API_PREFIX}/adapters/validate`, {
+      query: { project_id: options.projectId },
+      json: createBody(request),
+      idempotencyKey: options.idempotencyKey,
+      signal: options.signal,
+    });
+    return decode(response, "AdapterValidationOut");
   }
 
   // ------------------------------------------------------------------------------- experiments / fixes / visual
-  /** `POST /cases/{id}/experiments`. */
+  /**
+   * `POST /cases/{id}/experiments` → 202 queued experiment (200 on an idempotent replay). `kind` is
+   * `flaky_repeat`, `fault_injection`, `cross_browser`, `event_order` or `differential`.
+   */
   async createExperiment(
     caseId: string,
     body: WithOptionalKey<ExperimentCreate>,
@@ -1183,7 +1446,16 @@ export class BugCloneClient {
     );
   }
 
-  /** `GET /experiments/{id}`. */
+  /** `GET /cases/{id}/experiments?status=`. */
+  async listExperiments(
+    caseId: string,
+    options: PageOptions & { status?: RunStatus } = {},
+  ): Promise<Page<ExperimentOut>> {
+    const query = { ...pageQuery(options), status: options.status };
+    return decodePage(await this.get(`${API_PREFIX}/cases/${seg(caseId)}/experiments`, query), "ExperimentOut");
+  }
+
+  /** `GET /experiments/{id}`: status and, once finished, the aggregated result (rates, CI, attempts). */
   async getExperiment(experimentId: string): Promise<ExperimentOut> {
     return decode(await this.get(`${API_PREFIX}/experiments/${seg(experimentId)}`), "ExperimentOut");
   }
@@ -1196,24 +1468,108 @@ export class BugCloneClient {
     );
   }
 
-  /** `GET /cases/{id}/visual-comparison`. */
-  async getVisualComparison(caseId: string): Promise<VisualComparisonOut> {
-    return decode(await this.get(`${API_PREFIX}/cases/${seg(caseId)}/visual-comparison`), "VisualComparisonOut");
+  /** Poll until the experiment is terminal; throws `WaitTimeoutError` after `timeoutMs`. */
+  async waitForExperiment(experimentId: string, options: WaitOptions = {}): Promise<ExperimentOut> {
+    return this.poll(
+      "experiment",
+      experimentId,
+      () => this.getExperiment(experimentId),
+      (experiment) => isRunTerminal(experiment.status),
+      () => options.pollIntervalMs ?? 2000,
+      options,
+    );
   }
 
-  /** `POST /cases/{id}/fix-proposals` (review-only diff). `body` may be a run id. */
+  /**
+   * `GET /cases/{id}/visual-comparison`: pixel/DOM comparison of two case screenshots. The API stores
+   * the diff image as a derived artifact; the result never decides a verdict.
+   */
+  async getVisualComparison(caseId: string, options: VisualComparisonOptions = {}): Promise<VisualComparisonOut> {
+    const threshold = options.threshold;
+    if (threshold !== undefined && (!Number.isInteger(threshold) || threshold < 0 || threshold > 255)) {
+      throw new ValidationFailedError("threshold must be between 0 and 255");
+    }
+    const masks = (options.masks ?? []).map(maskParam);
+    const query = {
+      expected: options.expected,
+      actual: options.actual,
+      mask: masks.length > 0 ? masks : undefined,
+      threshold,
+    };
+    return decode(await this.get(`${API_PREFIX}/cases/${seg(caseId)}/visual-comparison`, query), "VisualComparisonOut");
+  }
+
+  /**
+   * `POST /cases/{id}/fix-proposals` → 202 queued proposal (`PENDING`); `body` may be a run id. The
+   * diff is generated by a worker, stored as an artifact and never applied; a draft pull request
+   * needs `requestFixPullRequest` and a human-approved `CREATE_PULL_REQUEST` approval.
+   */
   async createFixProposal(
     caseId: string,
     body: WithOptionalKey<FixProposalCreate> | string,
     options: KeyOptions = {},
-  ): Promise<FixProposalOut> {
+  ): Promise<FixProposalRecord> {
     const [payload, key] = withKey(typeof body === "string" ? { run_id: body } : body, options.idempotencyKey);
     return decode(
       await this.post(`${API_PREFIX}/cases/${seg(caseId)}/fix-proposals`, createBody(payload), {
         ...options,
         idempotencyKey: key,
       }),
-      "FixProposalOut",
+      "FixProposalRecord",
+    );
+  }
+
+  /** `GET /cases/{id}/fix-proposals?status=` (`PENDING`, `PROPOSED`, `NEEDS_INPUT`, `REJECTED`, `FAILED`). */
+  async listFixProposals(
+    caseId: string,
+    options: PageOptions & { status?: string } = {},
+  ): Promise<Page<FixProposalRecord>> {
+    const query = { ...pageQuery(options), status: options.status?.toUpperCase() };
+    return decodePage(await this.get(`${API_PREFIX}/cases/${seg(caseId)}/fix-proposals`, query), "FixProposalRecord");
+  }
+
+  /** `GET /fix-proposals/{id}`. */
+  async getFixProposal(proposalId: string): Promise<FixProposalRecord> {
+    return decode(await this.get(`${API_PREFIX}/fix-proposals/${seg(proposalId)}`), "FixProposalRecord");
+  }
+
+  /** `POST /fix-proposals/{id}/reject` (409 `ConflictError` when already rejected). */
+  async rejectFixProposal(proposalId: string, options: KeyOptions = {}): Promise<FixProposalRecord> {
+    return decode(
+      await this.post(`${API_PREFIX}/fix-proposals/${seg(proposalId)}/reject`, undefined, options),
+      "FixProposalRecord",
+    );
+  }
+
+  /**
+   * `POST /fix-proposals/{id}/pull-request` → 202 pending `CREATE_PULL_REQUEST` approval. Nothing is
+   * pushed or opened until a human approves; the integration worker then publishes the draft PR.
+   */
+  async requestFixPullRequest(
+    proposalId: string,
+    body: WithOptionalKey<PullRequestCreate>,
+    options: KeyOptions = {},
+  ): Promise<ApprovalOut> {
+    const [payload, key] = withKey(body, options.idempotencyKey);
+    return decode(
+      await this.post(`${API_PREFIX}/fix-proposals/${seg(proposalId)}/pull-request`, createBody(payload), {
+        ...options,
+        idempotencyKey: key,
+      }),
+      "ApprovalOut",
+    );
+  }
+
+  /** Poll until the proposal leaves `PENDING`; throws `WaitTimeoutError` after `timeoutMs`. */
+  async waitForFixProposal(proposalId: string, options: WaitOptions = {}): Promise<FixProposalRecord> {
+    const final = new Set<string>(FIX_PROPOSAL_FINAL_STATUSES);
+    return this.poll(
+      "fix_proposal",
+      proposalId,
+      () => this.getFixProposal(proposalId),
+      (proposal) => final.has(proposal.status),
+      () => options.pollIntervalMs ?? 2000,
+      options,
     );
   }
 
@@ -1238,10 +1594,14 @@ export class BugCloneClient {
     );
   }
 
-  /** `GET /projects/{id}/discovery/campaigns`. */
-  async listCampaigns(projectId: string, options?: PageOptions): Promise<Page<CampaignOut>> {
+  /** `GET /projects/{id}/discovery/campaigns?status=`. */
+  async listCampaigns(
+    projectId: string,
+    options: PageOptions & { status?: CampaignStatus } = {},
+  ): Promise<Page<CampaignOut>> {
+    const query = { ...pageQuery(options), status: options.status };
     return decodePage(
-      await this.get(`${API_PREFIX}/projects/${seg(projectId)}/discovery/campaigns`, pageQuery(options)),
+      await this.get(`${API_PREFIX}/projects/${seg(projectId)}/discovery/campaigns`, query),
       "CampaignOut",
     );
   }
@@ -1278,10 +1638,14 @@ export class BugCloneClient {
     return decode(await this.get(`${API_PREFIX}/discovery/campaigns/${seg(campaignId)}/coverage`), "CoverageOut");
   }
 
-  /** `GET /discovery/campaigns/{id}/findings`. */
-  async listCampaignFindings(campaignId: string, options?: PageOptions): Promise<Page<FindingOut>> {
+  /** `GET /discovery/campaigns/{id}/findings?status=&severity=`. */
+  async listCampaignFindings(
+    campaignId: string,
+    options: PageOptions & { status?: FindingStatus; severity?: FindingSeverity } = {},
+  ): Promise<Page<FindingOut>> {
+    const query = { ...pageQuery(options), status: options.status, severity: options.severity };
     return decodePage(
-      await this.get(`${API_PREFIX}/discovery/campaigns/${seg(campaignId)}/findings`, pageQuery(options)),
+      await this.get(`${API_PREFIX}/discovery/campaigns/${seg(campaignId)}/findings`, query),
       "FindingOut",
     );
   }
@@ -1299,19 +1663,24 @@ export class BugCloneClient {
     );
   }
 
-  /** `POST /discovery/findings/{id}/reproduce` → deduplicated case/run handle or approval. */
+  /**
+   * `POST /discovery/findings/{id}/reproduce` → 202 the finding with its `case_id`. The API creates
+   * (or reuses) one case per finding and submits the recorded actions as a reviewed test plan, which
+   * waits for a human `LAUNCH_PLAN` approval on that case (see `listCaseApprovals`). Findings that
+   * are not reproducible answer 409 `ConflictError`.
+   */
   async reproduceFinding(
     findingId: string,
     body: WithOptionalKey<FindingReproduce> = {},
     options: KeyOptions = {},
-  ): Promise<FindingReproduceOut> {
+  ): Promise<FindingOut> {
     const [payload, key] = withKey(body, options.idempotencyKey);
     return decode(
       await this.post(`${API_PREFIX}/discovery/findings/${seg(findingId)}/reproduce`, createBody(payload), {
         ...options,
         idempotencyKey: key,
       }),
-      "FindingReproduceOut",
+      "FindingOut",
     );
   }
 
@@ -1319,20 +1688,22 @@ export class BugCloneClient {
   async waitForCampaign(campaignId: string, options: WaitOptions = {}): Promise<CampaignOut> {
     const waiting = new Set(["PAUSED", "WAITING_APPROVAL", "WAITING_INPUT"]);
     return this.poll(
+      "campaign",
+      campaignId,
       () => this.getCampaign(campaignId),
       (c) => isCampaignTerminal(c.status) || waiting.has(c.status),
       () => options.pollIntervalMs ?? 5000,
       options,
-      `campaign ${campaignId}`,
     );
   }
 
-  /** `GET /projects/{id}/invariants`. */
-  async listInvariants(projectId: string, options?: PageOptions): Promise<Page<InvariantOut>> {
-    return decodePage(
-      await this.get(`${API_PREFIX}/projects/${seg(projectId)}/invariants`, pageQuery(options)),
-      "InvariantOut",
-    );
+  /** `GET /projects/{id}/invariants?review_status=&invariant_id=`. */
+  async listInvariants(
+    projectId: string,
+    options: PageOptions & { reviewStatus?: InvariantReviewStatus; invariantId?: string } = {},
+  ): Promise<Page<InvariantOut>> {
+    const query = { ...pageQuery(options), review_status: options.reviewStatus, invariant_id: options.invariantId };
+    return decodePage(await this.get(`${API_PREFIX}/projects/${seg(projectId)}/invariants`, query), "InvariantOut");
   }
 
   /** `POST /projects/{id}/invariants` (a new reviewed revision; running campaigns stay frozen). */
@@ -1369,27 +1740,40 @@ export class BugCloneClient {
   }
 
   private async poll<T>(
+    resource: string,
+    resourceId: string,
     fetchOnce: () => Promise<T>,
     done: (value: T) => boolean,
     interval: (value: T) => number,
     options: WaitOptions,
-    what: string,
   ): Promise<T> {
-    const deadline = options.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs;
+    const timeoutMs = options.timeoutMs;
+    if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs < 0)) {
+      throw new ValidationFailedError("timeoutMs must not be negative");
+    }
+    const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
+    const timedOut = (last: T): WaitTimeoutError => {
+      const lastStatus = statusOf(last);
+      const state = lastStatus ? ` (last status ${lastStatus})` : "";
+      return new WaitTimeoutError(
+        `timed out after ${(timeoutMs ?? 0) / 1000}s waiting for ${resource} ${resourceId}${state}`,
+        { resource, resourceId, timeoutMs, last, lastStatus },
+      );
+    };
     for (;;) {
       const value = await fetchOnce();
       if (done(value)) return value;
       let delay = interval(value);
       if (deadline !== undefined) {
         const remaining = deadline - Date.now();
-        if (remaining <= 0) throw new WaitTimeoutError(`timed out waiting for ${what}`);
+        if (remaining <= 0) throw timedOut(value);
         delay = Math.min(delay, remaining);
       }
       await this.t.sleep(delay, options.signal);
       if (deadline !== undefined && Date.now() >= deadline) {
         const last = await fetchOnce();
         if (done(last)) return last;
-        throw new WaitTimeoutError(`timed out waiting for ${what}`);
+        throw timedOut(last);
       }
     }
   }

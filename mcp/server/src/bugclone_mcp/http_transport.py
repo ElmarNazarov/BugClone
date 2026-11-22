@@ -37,7 +37,8 @@ from starlette.authentication import AuthCredentials
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from bugclone_domain.enums import ErrorCode
-from bugclone_mcp.backend import Backend, Caller, Identity
+from bugclone_domain.models.api import MeOut
+from bugclone_mcp.backend import Backend, Caller
 from bugclone_mcp.config import HttpSettings, is_loopback_host, normalize_origin
 from bugclone_mcp.errors import ToolError
 from bugclone_mcp.server import build_server
@@ -54,7 +55,7 @@ _LOOPBACK_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1"})
 class BugCloneUser(AuthenticatedUser):
     """Authenticated MCP HTTP caller. The SDK binds each session to (client_id, issuer, subject)."""
 
-    def __init__(self, access_token: AccessToken, identity: Identity) -> None:
+    def __init__(self, access_token: AccessToken, identity: MeOut) -> None:
         super().__init__(access_token)
         self.principal = identity
 
@@ -70,7 +71,7 @@ def http_caller(server: Server[Any, Any]) -> Caller:
         token=user.access_token.token,
         transport="streamable-http",
         principal_id=user.principal.id,
-        scopes=frozenset(user.principal.token_scopes),
+        scopes=frozenset(scope_name.value for scope_name in user.principal.token_scopes),
     )
 
 
@@ -147,10 +148,10 @@ class TokenVerifier:
     def __init__(self, backend: Backend, ttl: float) -> None:
         self.backend = backend
         self.ttl = ttl
-        self._cache: OrderedDict[str, tuple[Identity, float]] = OrderedDict()
+        self._cache: OrderedDict[str, tuple[MeOut, float]] = OrderedDict()
         self._lock = anyio.Lock()
 
-    async def verify(self, token: str) -> Identity:
+    async def verify(self, token: str) -> MeOut:
         key = hashlib.sha256(token.encode("utf-8")).hexdigest()
         now = time.monotonic()
         cached = self._cache.get(key)
@@ -379,12 +380,12 @@ class McpHttpApp:
         access = AccessToken(
             token=token,
             client_id=identity.id,
-            scopes=list(identity.token_scopes),
+            scopes=[scope_name.value for scope_name in identity.token_scopes],
             subject=identity.subject,
             claims={"iss": "bugclone", "auth_method": identity.auth_method},
         )
         scope["user"] = BugCloneUser(access, identity)
-        scope["auth"] = AuthCredentials(list(identity.token_scopes))
+        scope["auth"] = AuthCredentials([scope_name.value for scope_name in identity.token_scopes])
         await self.manager.handle_request(scope, receive, send)
 
 

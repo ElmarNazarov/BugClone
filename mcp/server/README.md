@@ -61,9 +61,38 @@ Client configuration examples:
 | `BUGCLONE_ALLOW_INSECURE_HTTP` | unset | allow plain HTTP to a non-loopback API (container networks) |
 | `BUGCLONE_WEB_URL` | API URL | base for "decide in the web UI" links in approval handles |
 
+### Docker Compose
+
+Inside a compose stack the MCP server reaches the API over the private network by service name and is itself
+reached by service name from other containers and through a published port from the host. Three settings are
+needed (pinned by `tests/test_units.py::test_compose_environment_documented_in_the_readme`):
+
+```yaml
+mcp:
+  command: ["python", "-m", "bugclone_mcp", "serve", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "7462"]
+  environment:
+    BUGCLONE_API_URL: http://api:7460
+    BUGCLONE_ALLOW_INSECURE_HTTP: "1"          # plain HTTP to a non-loopback API: refused without this opt-in
+    BUGCLONE_MCP_ALLOWED_HOSTS: mcp:7462       # Host header of in-network clients (exact host:port values)
+    # behind a TLS proxy, or for browser clients on another origin:
+    # BUGCLONE_PUBLIC_URL: https://mcp.example.test   # adds its host and origin; announced to OAuth clients
+    # BUGCLONE_MCP_ALLOWED_ORIGINS: http://localhost:7461
+  ports: ["127.0.0.1:7462:7462"]
+```
+
+- `BUGCLONE_ALLOW_INSECURE_HTTP=1` is required for `http://api:7460`: the SDK refuses plain HTTP to any
+  non-loopback host otherwise (FR-47, NFR-25). Use it only on a private compose network.
+- Host headers of loopback names (`localhost`, `127.0.0.1`, `[::1]`) are accepted on any port, so the published
+  port works from the host without configuration. Every other Host value must be listed exactly in
+  `BUGCLONE_MCP_ALLOWED_HOSTS` (with the port) or come from `BUGCLONE_PUBLIC_URL`; anything else gets 421.
+- Browser-based clients send an `Origin`; it must be the server's own loopback origin, `BUGCLONE_PUBLIC_URL` or
+  listed in `BUGCLONE_MCP_ALLOWED_ORIGINS` (403 otherwise). Non-browser clients send no Origin and are accepted.
+- Binding `0.0.0.0` logs a warning; publish the port on `127.0.0.1` unless a TLS proxy fronts the server.
+- HTTP mode never uses a server token: each request carries the caller's own bearer token.
+
 ## Tools
 
-36 tools, all with strict input schemas (`additionalProperties: false`, Draft 2020-12), an `outputSchema`,
+41 tools, all with strict input schemas (`additionalProperties: false`, Draft 2020-12), an `outputSchema`,
 accurate annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint: false`) and `_meta`
 (`io.bugclone/tool_contract`, required scopes, examples, MCP Apps `ui.resourceUri`).
 
@@ -72,10 +101,25 @@ accurate annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `open
 | projects / sources | `bugclone_list_projects`, `bugclone_get_project`, `bugclone_list_sources`, `bugclone_get_source` |
 | cases (§10.4) | `bugclone_list_cases`, `bugclone_get_case`, `bugclone_create_case`, `bugclone_attach_artifact`, `bugclone_analyze_case`, `bugclone_get_analysis`, `bugclone_submit_plan`, `bugclone_list_hypotheses` |
 | runs (§10.4) | `bugclone_start_run`, `bugclone_get_run`, `bugclone_list_run_events`, `bugclone_cancel_run`, `bugclone_get_report`, `bugclone_list_oracle_results`, `bugclone_get_dataset`, `bugclone_list_artifacts` |
-| capsules / fixes (§10.4, §19.4) | `bugclone_request_capsule`, `bugclone_get_capsule`, `bugclone_replay_capsule`, `bugclone_verify_fix` |
+| capsules / fixes (§10.4, §19.4) | `bugclone_request_capsule`, `bugclone_get_capsule`, `bugclone_replay_capsule`, `bugclone_verify_fix`, `bugclone_compare_fix` |
 | approvals (read-only) | `bugclone_list_approvals`, `bugclone_get_approval` |
-| capabilities | `bugclone_list_capabilities` |
-| discovery (§21.8) | `bugclone_start_discovery`, `bugclone_get_discovery_status`, `bugclone_list_discovery_campaigns`, `bugclone_list_discovery_findings`, `bugclone_get_discovery_finding`, `bugclone_get_discovery_coverage`, `bugclone_review_discovery_finding`, `bugclone_reproduce_discovery_finding`, `bugclone_cancel_discovery` |
+| platform (§19.4) | `bugclone_list_capabilities`, `bugclone_get_visual_comparison`, `bugclone_run_experiment`, `bugclone_get_experiment`, `bugclone_cancel_experiment` |
+| discovery (§21.8) | `bugclone_start_discovery`, `bugclone_get_discovery_status`, `bugclone_list_discovery_campaigns` (status filter), `bugclone_list_discovery_findings` (status/severity filters), `bugclone_get_discovery_finding`, `bugclone_get_discovery_coverage`, `bugclone_review_discovery_finding`, `bugclone_reproduce_discovery_finding`, `bugclone_cancel_discovery` |
+
+§19.4 tools in detail:
+
+- `bugclone_get_visual_comparison(case_id, expected_artifact_id?, actual_artifact_id?, masks?, threshold?)`:
+  the API's pixel diff of a reference and an actual screenshot. Masks are `{x0, y0, x1, y1}` boxes normalized to
+  0..1 (at most 32). The diff image is reported as artifact metadata with policy flags; restricted evidence is
+  never previewed. Not read-only: the API stores the diff image as a content-addressed derived artifact.
+- `bugclone_run_experiment(case_id, kind, idempotency_key, attempts?, seeds?, browsers?, fault_profile?)`,
+  `bugclone_get_experiment(experiment_id)`, `bugclone_cancel_experiment(experiment_id)`: queue and follow
+  flaky-repeat, fault-injection, cross-browser, event-order and differential experiments. Results show the strict
+  verdict next to the statistics (match counts, confidence interval) and say which is which.
+- `bugclone_compare_fix(run_id)`: read-only view of a `verify_fix` run next to the capsule's original run, with
+  both verification summaries. `outcome` is the API's fix verdict (`verified_on_patch`, `regression_found`,
+  `inconclusive`, `not_tested`) or `pending` while the run is in progress; `decided_by` is always
+  `deterministic_oracle`.
 
 Results: `structuredContent` (validated against `outputSchema`) plus a short text summary and the JSON text.
 Every output carries `truncated`, `truncation {omitted, full_resource, rest_path}` and `untrusted_fields`
@@ -84,8 +128,10 @@ Every output carries `truncated`, `truncation {omitted, full_resource, rest_path
 error envelope (`bugclone_domain.enums.ErrorCode`).
 
 Approval outcomes are **successful results**, not errors: `start_run`, `request_capsule`, `start_discovery`,
-`reproduce_discovery_finding` return `outcome: "approval_required"` with an `approval` handle (id, type, status,
-expiry, `how_to_decide`). There is no tool that decides an approval.
+`reproduce_discovery_finding`, `run_experiment` (should the API ever require one) return
+`outcome: "approval_required"` with an `approval` handle (id, type, status, expiry, `how_to_decide`). There is no
+tool that decides an approval; finding triage (`review_discovery_finding`) is refused by the API for service
+principals, so an agent token gets `FORBIDDEN` there.
 
 ## Resources and prompts
 
@@ -147,27 +193,58 @@ bounded report), `bugclone_suggest_next_diagnostics(case_id)`.
 9. **`tests/__init__.py`** exists because pytest `--import-mode=importlib` would otherwise derive the module name
    `mcp.server.tests.*` from the folder path and shadow the real `mcp` SDK package.
 10. **HTTP auth failures are counted per client address** (30 failures per 60 s by default) to blunt token guessing.
+11. **Every API call goes through the SDK.** The raw `GET` helper and the local `Identity` model are gone:
+    `GET /me` decodes as the domain `MeOut`, case artifacts/approvals and run events use the SDK's paged
+    methods, the capsule manifest resource uses the SDK envelope (`CapsuleManifestOut`) and the artifact
+    preview reads a bounded prefix through `download_artifact_prefix` (the signed link is resolved by the SDK
+    against the configured API origin). Only the `OPTIONS` feature probe stays a raw request: it carries no
+    credential and the SDK has no equivalent.
+12. **`reproduce_discovery_finding` follows the real hand-off.** The API answers with the finding (`case_id` set)
+    and submits the recorded actions as plan `discovery-<finding id>` (64 characters at most). The tool finds the
+    newest `LAUNCH_PLAN` approval naming that plan among the case approvals: pending gives
+    `outcome: "approval_required"` with the handle and `plan_id`; otherwise `handed_off` with the approval's
+    state and the next step (`bugclone_start_run` with `approved_spec_id=plan_id` once approved).
+13. **`compare_fix` never judges.** It reports the run's `fix_verdict` (written by the deterministic oracle and
+    verification gate) and both runs' verification summaries; it accepts only `verify_fix` runs
+    (`VALIDATION_FAILED` otherwise) and treats the capsule run (`parent_run_id`) as the baseline.
+14. **Experiments and visual comparison are feature-probed** like discovery (`/experiments/probe`,
+    `/cases/probe/visual-comparison`), so an API build without those routers answers `unsupported` rather than
+    `NOT_FOUND`.
+15. **Fix proposals are not exposed over MCP.** Proposals carry repository context and lead to pull requests
+    (`CREATE_PULL_REQUEST` approvals); they stay with the CLI/UI/SDK. `compare_fix` covers the verification side.
 
 ## Contract gaps
 
-- `bugclone_sdk.BugCloneClient.get_capsule_manifest` decodes the response as a `CapsuleManifest`, but the API
-  returns `{manifest_hash, manifest}`; the server reads `/capsules/{id}/manifest` directly.
-- The SDK `MeOut` drops `is_bootstrap_admin`, `token_scopes` and `token_project_ids`; the server uses a local
-  `Identity` model for `GET /me`.
-- SDK `list_case_artifacts` / `list_case_approvals` have no `cursor`/`limit`, and `list_run_events` has no
-  `limit`; the server issues those paged GETs itself.
-- `GET /cases/{id}/approvals` ignores a status filter; the server filters client-side.
-- The wave-1 API serves no discovery endpoints; the discovery tools are complete against the §21.8 contract
-  (`bugclone_domain.models.api.CampaignOut`, `FindingOut`, `CoverageOut`, `FindingReview`) and report
-  `unsupported` until the API module lands.
+- `GET /me` is decoded as the domain `MeOut`, whose `token_scopes` are `Scope` enum values: a scope added by a
+  newer API than the installed `bugclone_domain` fails token verification (502) instead of being ignored.
+- The reproduction hand-off has no published response shape: the API returns `FindingOut`, not the domain
+  `FindingReproduceOut`, and the plan's approval is located by its plan id in `scope.materials` (an API
+  implementation detail). Returning `plan_id`/`approval_id` from the route would remove the lookup.
+- `GET /cases/{id}/approvals` ignores a status filter; the SDK filters each page client-side.
+- `ExperimentCreate.fault_profile` is a free-form object; the MCP input bounds it to 64 keys and the API to
+  16 KiB, but its keys are not specified anywhere.
+- The visual comparison diff artifact inherits the classification of its inputs; a diff of restricted
+  screenshots is listed as metadata only.
+
+## Cross-package requests
+
+- **bugclone-api:** return `plan_id` and the plan's `approval_id` from `POST /discovery/findings/{id}/reproduce`
+  (or publish `FindingReproduceOut` as the route's shape).
+- **bugclone-api:** honour `status` (and add `approval_type`) on `GET /cases/{id}/approvals`.
+- **bugclone-domain:** decode unknown `Scope` values in `MeOut.token_scopes` leniently (or as strings), so that
+  an older client keeps verifying tokens of a newer API.
+- **stack (compose/Helm):** set `BUGCLONE_API_URL=http://api:7460`, `BUGCLONE_ALLOW_INSECURE_HTTP=1` and
+  `BUGCLONE_MCP_ALLOWED_HOSTS=mcp:7462` for the `mcp` service (see "Docker Compose"), plus
+  `BUGCLONE_PUBLIC_URL` / `BUGCLONE_MCP_ALLOWED_ORIGINS` when a proxy or a browser client is in front.
 
 ## Known limitations
 
-- Experiment tools (§19.4 `compare_fix`, visual comparison, experiment matrices) are not exposed: the API has no
-  endpoints for them yet.
 - OAuth 2.1 authorization-server flows are not implemented in the MCP server; with `BUGCLONE_OIDC_ISSUER` it
   advertises protected-resource metadata, and IdP-issued JWTs are verified by the API through `GET /me`.
-- MCP Apps views are informational; human approval decisions stay in the BugClone web UI / CLI.
+- MCP Apps views are informational; human approval decisions stay in the BugClone web UI / CLI. The
+  §19.4 tools carry no MCP Apps view.
+- The approval lookup behind `start_run` and `reproduce_discovery_finding` reads at most 10 pages of 100
+  approvals per case.
 
 ## Tests
 
@@ -177,6 +254,10 @@ uv run python -m pytest mcp/server -q
 
 In-memory client/server sessions against the real `bugclone_api` app for every tool, resource and prompt;
 security (cross-project, restricted evidence, scopes, prompt injection, secrets, typed failures); discovery
-(unsupported and a contract-faithful router mounted on the real app); the stdio transport as a subprocess driven
-by the official client; Streamable HTTP on ephemeral loopback ports (auth, Origin/Host, body limit, session
+against the real routes (an app built without the discovery routers for `unsupported`, and the full flow: a
+service principal's campaign waiting for a human START_DISCOVERY approval decided over REST, the in-process
+discovery worker on the synthetic warehouse replica, status/coverage/findings, human-only triage, reproduction
+hand-off waiting for LAUNCH_PLAN); the §19.4 tools (visual comparison with masks, experiment lifecycle with
+recorded attempts, fix comparison of a verify-fix run); the compose environment; the stdio transport as a
+subprocess driven by the official client; Streamable HTTP on ephemeral loopback ports (auth, Origin/Host, body limit, session
 binding, truncation, bootstrap refusal, throttling, protected-resource metadata).

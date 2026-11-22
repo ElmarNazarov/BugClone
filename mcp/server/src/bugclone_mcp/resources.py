@@ -369,7 +369,7 @@ async def _artifact_preview(ctx: _Ctx, uri: str, artifact_id: str) -> str:
     media = target.media_type.split(";", 1)[0].strip().lower()
     if _TEXT_MEDIA.match(media):
         cap = min(_PREVIEW_CAP, max(1024, ctx.limits.max_resource_bytes // 2))
-        raw, truncated = await ctx.backend.read_artifact_prefix(ctx.caller, target.id, cap)
+        raw, truncated = await ctx.client.download_artifact_prefix(target.id, cap)
         preview.update(
             {
                 "encoding": "utf-8",
@@ -396,7 +396,7 @@ async def _artifact_preview(ctx: _Ctx, uri: str, artifact_id: str) -> str:
 async def _capsule_manifest(ctx: _Ctx, uri: str, capsule_id: str) -> str:
     capsule = await ctx.client.get_capsule(capsule_id)
     try:
-        payload = await ctx.backend.get_json(ctx.caller, f"/capsules/{views.seg(capsule_id)}/manifest")
+        envelope = await ctx.client.get_capsule_manifest(capsule_id)
     except Conflict as exc:
         raise ToolError(
             ErrorCode.CONFLICT,
@@ -405,15 +405,12 @@ async def _capsule_manifest(ctx: _Ctx, uri: str, capsule_id: str) -> str:
             remediation="poll bugclone_get_capsule",
             retryable=True,
         ) from exc
-    manifest = payload.get("manifest") if isinstance(payload, dict) else None
-    if not isinstance(manifest, dict):
-        raise ToolError(ErrorCode.SCHEMA_MISMATCH, "the API returned an unexpected capsule manifest shape")
     data = {
         "capsule_id": capsule.id,
-        "manifest_hash": payload.get("manifest_hash") or capsule.manifest_hash,
+        "manifest_hash": envelope.manifest_hash or capsule.manifest_hash,
         "verification_state": capsule.verification_state.value,
         "export_gate": capsule.export_gate.value,
-        "manifest": manifest,
+        "manifest": envelope.manifest.model_dump(mode="json"),
     }
     return _document(uri, data, ctx.limits, f"/api/v1/capsules/{views.seg(capsule_id)}/manifest", untrusted=False)
 

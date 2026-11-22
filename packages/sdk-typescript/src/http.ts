@@ -65,7 +65,8 @@ export const defaultSleep: Sleep = (ms, signal) =>
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 
-export type QueryValue = string | number | boolean | null | undefined;
+/** A query parameter; an array is sent as a repeated parameter (`?mask=a&mask=b`). */
+export type QueryValue = string | number | boolean | null | undefined | readonly (string | number)[];
 
 export interface RequestOptions {
   query?: Record<string, QueryValue> | undefined;
@@ -148,6 +149,11 @@ export class Transport {
     const url = new URL(absoluteUrl ?? this.baseUrl + path);
     for (const [key, value] of Object.entries(query ?? {})) {
       if (value === undefined || value === null) continue;
+      if (Array.isArray(value)) {
+        url.searchParams.delete(key);
+        for (const item of value as readonly (string | number)[]) url.searchParams.append(key, String(item));
+        continue;
+      }
       url.searchParams.set(key, typeof value === "boolean" ? (value ? "true" : "false") : String(value));
     }
     return url.toString();

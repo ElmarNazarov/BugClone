@@ -13,23 +13,20 @@ unchanged, and CLI/UI/MCP rights are identical (stage 13 exit gate).
 from __future__ import annotations
 
 import time
-import uuid
-from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal
-from urllib.parse import parse_qs, quote, urlsplit
+from typing import Literal
 
 import anyio
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
 
-from bugclone_domain.enums import ErrorCode, Scope
+from bugclone_domain.enums import ErrorCode
+from bugclone_domain.models.api import MeOut
 from bugclone_domain.version import TOOL_VERSION
 from bugclone_mcp.config import ServerConfig
 from bugclone_mcp.errors import ToolError, remediation_for
 from bugclone_sdk import BugCloneClient, RetryPolicy
 from bugclone_sdk.config import API_PREFIX, check_transport_security
-from bugclone_sdk.errors import ConnectionFailed, InvalidResponse, error_from_response
+from bugclone_sdk.errors import ConnectionFailed
 
 USER_AGENT = f"bugclone-mcp/{TOOL_VERSION}"
 #: Bounded retries for idempotent calls: an MCP tool call must not hang on a flapping API (T-27).
@@ -53,28 +50,8 @@ class Caller:
         return f"Caller(transport={self.transport!r}, principal_id={self.principal_id!r})"
 
 
-class Identity(BaseModel):
-    """``GET /me`` as returned by the API (local model: the shared ``MeOut`` DTO is a contract gap)."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    id: str
-    kind: str
-    subject: str
-    display_name: str = ""
-    disabled: bool = False
-    token_scopes: list[str] = Field(default_factory=list)
-    token_project_ids: list[str] | None = None
-    is_bootstrap_admin: bool = False
-    auth_method: str = "token"
-
-    @property
-    def can_decide_approvals(self) -> bool:
-        return Scope.APPROVAL_DECIDE.value in self.token_scopes
-
-
 class Backend:
-    """Factory for per-caller SDK clients plus a few raw calls the SDK does not cover."""
+    """Factory for per-caller SDK clients (every API call goes through ``BugCloneClient``) plus feature probes."""
 
     def __init__(
         self,
@@ -129,74 +106,14 @@ class Backend:
             user_agent=USER_AGENT,
         )
 
-    def _headers(self, token: str | None) -> dict[str, str]:
-        headers = {"Accept": "application/json", "X-Request-ID": str(uuid.uuid4()), "User-Agent": USER_AGENT}
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-        return headers
-
-    async def get_json(self, caller: Caller, path: str, params: Mapping[str, Any] | None = None) -> Any:
-        """Raw authenticated GET (for responses the SDK does not expose, e.g. page cursors)."""
-        clean = {k: v for k, v in (params or {}).items() if v is not None}
-        try:
-            response = await self.http().get(
-                self.config.api_url + API_PREFIX + path, params=clean or None, headers=self._headers(caller.token)
-            )
-        except httpx.TransportError as exc:
-            raise ConnectionFailed(f"cannot reach the BugClone API ({type(exc).__name__})") from exc
-        if not response.is_success:
-            raise error_from_response(response)
-        try:
-            return response.json()
-        except ValueError as exc:
-            raise InvalidResponse("API response is not JSON", status_code=response.status_code) from exc
-
-    async def read_artifact_prefix(self, caller: Caller, artifact_id: str, max_bytes: int) -> tuple[bytes, bool]:
-        """Read at most ``max_bytes`` of an artifact through a short-lived signed download link.
-
-        The link is minted by the API for the caller (authorization, revocation and audit happen there);
-        only its signed token is reused against the configured API origin so a public ``api_url`` behind a
-        proxy does not matter. Returns ``(prefix, truncated)``.
-        """
-        link = await self.client(caller).create_download_link(artifact_id)
-        token_values = parse_qs(urlsplit(link.url).query).get("token") or []
-        if len(token_values) != 1 or not token_values[0]:
-            raise InvalidResponse("download link does not carry a signed token")
-        url = f"{self.config.api_url}{API_PREFIX}/artifacts/{quote(artifact_id, safe='')}/download"
-        chunks: list[bytes] = []
-        total = 0
-        truncated = False
-        try:
-            async with self.http().stream(
-                "GET",
-                url,
-                params={"token": token_values[0]},
-                headers={"Accept": "*/*", "User-Agent": USER_AGENT, "X-Request-ID": str(uuid.uuid4())},
-            ) as response:
-                if not response.is_success:
-                    await response.aread()
-                    raise error_from_response(response)
-                async for chunk in response.aiter_bytes(16 * 1024):
-                    room = max_bytes - total
-                    if len(chunk) > room:
-                        chunks.append(chunk[:room])
-                        total += room
-                        truncated = True
-                        break
-                    chunks.append(chunk)
-                    total += len(chunk)
-        except httpx.TransportError as exc:
-            raise ConnectionFailed(f"cannot reach the BugClone API ({type(exc).__name__})") from exc
-        return b"".join(chunks), truncated
-
     # ------------------------------------------------------------------------------------ identity
-    async def whoami(self, token: str) -> Identity:
+    async def whoami(self, token: str) -> MeOut:
         """Resolve a bearer token through ``GET /me`` (authoritative: expiry, revocation, OIDC)."""
-        payload = await self.get_json(Caller(token=token, transport="memory"), "/me")
+        client = self.client(Caller(token=token, transport="memory"))
         try:
-            return Identity.model_validate(payload)
-        except ValueError as exc:
-            raise InvalidResponse("GET /me response does not match the expected identity shape") from exc
+            return await client.me()
+        finally:
+            await client.aclose()
 
     # ------------------------------------------------------------------------------------ feature probes
     async def route_served(self, path: str) -> bool:

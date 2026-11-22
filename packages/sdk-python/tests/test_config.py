@@ -10,7 +10,7 @@ import respx
 
 from bugclone_domain.errors import ValidationFailedError
 from bugclone_sdk import BugCloneClient, resolve_api_url, resolve_token
-from bugclone_sdk.config import check_transport_security, is_loopback_host
+from bugclone_sdk.config import check_transport_security, is_loopback_host, resolve_link
 
 
 @pytest.mark.req("FR-47")
@@ -101,3 +101,25 @@ def test_plain_http_to_remote_host_is_refused(isolated_env: Path, monkeypatch: p
 def test_tls_verification_cannot_be_disabled() -> None:
     with pytest.raises(ValidationFailedError):
         BugCloneClient("https://bugclone.example.com", "t", verify=False)
+
+
+@pytest.mark.req("NFR-25", "T-25")
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("/api/v1/artifacts/a1/download?token=t", "https://bc.example.test/api/v1/artifacts/a1/download?token=t"),
+        ("https://bc.example.test/api/v1/x?token=t", "https://bc.example.test/api/v1/x?token=t"),
+        ("HTTPS://BC.example.test/api/v1/x", "HTTPS://BC.example.test/api/v1/x"),
+    ],
+)
+def test_resolve_link_joins_relative_paths_on_the_api_origin(url: str, expected: str) -> None:
+    assert resolve_link("https://bc.example.test", url) == expected
+
+
+@pytest.mark.req("NFR-25", "T-25")
+@pytest.mark.parametrize(
+    "url", ["https://evil.example.com/x", "//evil.example.com/x", "http://bc.example.test/x", "relative/path"]
+)
+def test_resolve_link_refuses_other_origins_and_relative_paths(url: str) -> None:
+    with pytest.raises(ValidationFailedError):
+        resolve_link("https://bc.example.test", url)

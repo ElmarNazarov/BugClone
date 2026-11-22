@@ -18,10 +18,10 @@ import httpx
 from anyio.from_thread import BlockingPortal, start_blocking_portal
 
 from bugclone_domain.errors import ValidationFailedError
-from bugclone_domain.models.api import Page
 from bugclone_sdk._http import RetryPolicy
 from bugclone_sdk.client import DEFAULT_TIMEOUT, BugCloneClient
 from bugclone_sdk.config import check_transport_security, resolve_api_url
+from bugclone_sdk.models import PageLike
 
 T = TypeVar("T")
 
@@ -122,8 +122,11 @@ class SyncClientBase:
             if not self._closed:
                 self._portal.call(_aclose, iterator)
 
-    def paginate(self, fetch: Callable[..., Page[T]], *args: Any, **kwargs: Any) -> Iterator[T]:
-        """Iterate every item of a paginated sync list method, e.g. ``paginate(client.list_cases, pid)``."""
+    def paginate(self, fetch: Callable[..., PageLike[T]], *args: Any, **kwargs: Any) -> Iterator[T]:
+        """Iterate every item of a paginated sync list method, e.g. ``paginate(client.list_cases, pid)``.
+
+        Works with every method that accepts ``cursor=`` and returns ``Page[T]`` or ``ListPage[T]``.
+        """
         cursor: str | None = kwargs.pop("cursor", None)
         seen: set[str] = set()
         while True:
