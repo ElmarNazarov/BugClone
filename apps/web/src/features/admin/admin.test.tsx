@@ -5,19 +5,20 @@ import { describe, expect, it } from "vitest";
 import { CapabilitiesView } from "@/features/admin/capabilities-view";
 import { TokensView } from "@/features/admin/tokens-view";
 import { WorkersView } from "@/features/admin/workers-view";
-import { ApprovalsInbox } from "@/features/approvals/approvals-inbox";
+import { ApprovalsInbox, inboxFiltersFrom } from "@/features/approvals/approvals-inbox";
 import { AuditLog, localToIso } from "@/features/audit/audit-log";
 import { ProjectSettings, splitList } from "@/features/settings/project-settings";
 import { translate } from "@/i18n/core";
 import { type ProjectPolicy, type TokenCreate } from "@/lib/api/types";
 import { makeApproval, makeCase, makeProject } from "@/test/fixtures";
+import { navigation } from "@/test/navigation";
 import { renderInProject, renderUi } from "@/test/render";
 import { api, envelope, http, HttpResponse, page, server } from "@/test/server";
 
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => translate("en", key, params);
 
 describe("approvals inbox (TH-11, FR-26)", () => {
-  it("FR-26: falls back to per-case approvals when the project route is missing and filters pending ones", async () => {
+  it("FR-26: falls back to per-case approvals when the project route is missing and filters by effective status", async () => {
     server.use(
       http.get(api("projects/prj_demo/approvals"), () => envelope(404, "NOT_FOUND", "Not Found")),
       http.get(api("projects/prj_demo/cases"), () => page([makeCase({ id: "case_1" }), makeCase({ id: "case_2", title: "Other" })])),
@@ -31,24 +32,64 @@ describe("approvals inbox (TH-11, FR-26)", () => {
     const user = userEvent.setup();
     renderInProject(<ApprovalsInbox />, makeProject());
     expect(await screen.findByText(t("approvals.aggregated"))).toBeInTheDocument();
-    const pendingOnly = screen.getByLabelText(t("approvals.pendingOnly"));
-    expect(pendingOnly).toBeChecked();
+    const status = screen.getByRole("combobox", { name: t("approvals.filter.status") });
+    expect(status).toHaveValue("PENDING");
     const pending = await screen.findByRole("table", { name: t("approvals.title") });
     expect(within(pending).getAllByRole("row")).toHaveLength(2);
-    expect(within(pending).getByRole("link", { name: /Approval/ })).toHaveAttribute("href", "/approvals/apr_1");
+    expect(within(pending).getByRole("link", { name: "Review Launch plan approval apr_1" })).toHaveAttribute("href", "/approvals/apr_1");
 
-    await user.click(pendingOnly);
+    await user.selectOptions(status, "all");
+    await waitFor(() => expect(within(screen.getByRole("table", { name: t("approvals.title") })).getAllByRole("row")).toHaveLength(4));
     const all = screen.getByRole("table", { name: t("approvals.title") });
-    expect(within(all).getAllByRole("row")).toHaveLength(4);
     expect(within(all).getAllByText("Expired").length).toBeGreaterThan(0);
     expect(within(all).getAllByText("Rejected").length).toBeGreaterThan(0);
+
+    await user.selectOptions(status, "EXPIRED");
+    await waitFor(() => expect(within(screen.getByRole("table", { name: t("approvals.title") })).getAllByRole("row")).toHaveLength(2));
   });
 
-  it("TH-07: uses the project approvals route when the API offers it", async () => {
-    server.use(http.get(api("projects/prj_demo/approvals"), () => page([makeApproval()])));
-    renderInProject(<ApprovalsInbox />, makeProject());
-    expect(await screen.findByRole("table", { name: t("approvals.title") })).toBeInTheDocument();
+  it("TH-11: filters on the server and shows what is approved, its hash binding and its expiry", async () => {
+    const queries: string[] = [];
+    server.use(
+      http.get(api("projects/prj_demo/approvals"), ({ request }) => {
+        queries.push(new URL(request.url).search);
+        return page([
+          makeApproval({
+            approval_type: "EXPORT_CAPSULE",
+            scope: {
+              approval_type: "EXPORT_CAPSULE",
+              project_id: "prj_demo",
+              action: "export_capsule",
+              spec_hash: "c".repeat(64),
+              materials: ["cap_1", "art_2"],
+              destinations: ["download"],
+              expected_effect: "Create a portable capsule archive",
+            },
+          }),
+        ]);
+      }),
+    );
+    const user = userEvent.setup();
+    renderInProject(<ApprovalsInbox initialFilters={{ status: "PENDING", type: "" }} />, makeProject());
+    const table = await screen.findByRole("table", { name: t("approvals.title") });
+    expect(queries[0]).toContain("status=PENDING");
+    expect(within(table).getByText("export_capsule")).toBeInTheDocument();
+    expect(within(table).getByText("Create a portable capsule archive")).toBeInTheDocument();
+    expect(within(table).getByText(/2 material\(s\)/)).toBeInTheDocument();
+    expect(within(table).getByText("ffffffffffff")).toHaveAttribute("title", "f".repeat(64));
+    expect(within(table).getByText("cccccccccccc")).toHaveAttribute("title", "c".repeat(64));
+    expect(within(table).getByRole("link", { name: "Review Export capsule approval apr_1" })).toBeInTheDocument();
     expect(screen.queryByText(t("approvals.aggregated"))).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: t("approvals.filter.type") }), "PUBLISH_ISSUE");
+    await waitFor(() => expect(queries.at(-1)).toContain("approval_type=PUBLISH_ISSUE"));
+    expect(navigation.router.replace).toHaveBeenLastCalledWith("/projects/prj_demo/approvals?type=PUBLISH_ISSUE", { scroll: false });
+  });
+
+  it("TH-11: reads the inbox filters from the URL (missing status means PENDING)", () => {
+    expect(inboxFiltersFrom({})).toEqual({ status: "PENDING", type: "" });
+    expect(inboxFiltersFrom({ status: "all", type: "EXPORT_CAPSULE" })).toEqual({ status: "all", type: "EXPORT_CAPSULE" });
+    expect(inboxFiltersFrom({ status: "bogus" })).toEqual({ status: "PENDING", type: "" });
   });
 });
 
