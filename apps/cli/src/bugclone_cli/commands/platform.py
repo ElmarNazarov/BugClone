@@ -9,21 +9,31 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 
 import typer
+from pydantic import ValidationError
 
 from bugclone_cli.core import AllOpt, CursorOpt, JsonFlag, LimitOpt, sub_app
-from bugclone_cli.helpers import collect_page, load_model, resolve_project
+from bugclone_cli.exit_codes import status_exit_code
+from bugclone_cli.helpers import collect_page, load_model, parse_enum, resolve_project
 from bugclone_cli.state import fail, finish, get_state, page_table, print_table
-from bugclone_domain.enums import ExitCode
+from bugclone_domain.enums import ExitCode, RunStatus
 from bugclone_domain.models.api import (
     AdapterValidateRequest,
     AuditExportCreate,
     ExperimentCreate,
+    ExperimentOut,
     GithubIssueImport,
     GithubIssuePublish,
     IntegrationConfig,
 )
 from bugclone_domain.models.platform import AdapterManifest
-from bugclone_sdk import BugCloneClient
+from bugclone_sdk import (
+    AdapterValidationOut,
+    BugCloneClient,
+    ChatMessageTarget,
+    CheckRunTarget,
+    IntegrationPublishRequest,
+    IssueCommentTarget,
+)
 
 adapters_app = sub_app("Adapters (versioned AdapterProtocol v1).")
 experiment_app = sub_app("Experiments: flaky repeats, fault injection, cross-browser.")
@@ -31,6 +41,9 @@ integrations_app = sub_app("Project integrations (secrets only as references).")
 workers_app = sub_app("Worker pools and health (operators).")
 audit_app = sub_app("Audit log and exports.")
 github_app = sub_app("GitHub issues (publishing always needs approval).")
+
+TimeoutOpt = Annotated[float, typer.Option("--timeout", min=1, help="Seconds to wait (exit 15 when exceeded).")]
+PollOpt = Annotated[float, typer.Option("--poll", min=0.2, help="Polling interval (seconds).")]
 
 ExperimentKind = Literal["flaky_repeat", "fault_injection", "cross_browser", "event_order", "differential"]
 Browser = Literal["chromium", "firefox", "webkit"]
@@ -58,16 +71,37 @@ def adapters_list(ctx: typer.Context, json_: JsonFlag = False) -> None:
     st.emit({"items": items}, human=human)
 
 
-@adapters_app.command("validate", help="Validate an adapter manifest (YAML/JSON) without installing it.")
+@adapters_app.command("validate", help="Validate an adapter manifest (YAML/JSON) and its trust without installing it.")
 def adapters_validate(
     ctx: typer.Context,
     manifest: Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True)],
+    project: Annotated[
+        str | None,
+        typer.Option("--project", "-p", help="Project that would use it (owner); required unless you are an operator."),
+    ] = None,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
     body = AdapterValidateRequest(manifest=load_model(AdapterManifest, manifest))
-    result = st.call(lambda c: c.validate_adapter(body))
-    st.emit(result)
+
+    async def run(c: BugCloneClient) -> AdapterValidationOut:
+        pid = (await resolve_project(c, project)).id if project else None
+        return await c.validate_adapter(body, project_id=pid)
+
+    result = st.call(run)
+
+    def human(value: Any) -> None:
+        typer.echo(f"adapter {value.manifest.kind}/{value.manifest.name} {value.manifest.version}: {value.level.value}")
+        if value.trust_verdict:
+            typer.echo(f"trust: {value.trust_verdict}" + (f" ({value.trust_reason})" if value.trust_reason else ""))
+        for problem in value.problems:
+            typer.echo(f"problem: {problem}")
+
+    if result.approval_id:
+        st.progress(f"installation needs a human approval: bugclone approval review {result.approval_id}")
+    st.emit(result, human=human)
+    if result.approval_id:
+        finish(ExitCode.DENIED)
     finish(ExitCode.OK if result.level.value in ("supported", "experimental") else ExitCode.INFRA_OR_CONFIG)
 
 
@@ -85,6 +119,11 @@ def experiment_run(
         list[str] | None, typer.Option("--browser", help="chromium | firefox | webkit (repeatable).")
     ] = None,
     fault_profile: Annotated[Path | None, typer.Option("--fault-profile", exists=True, dir_okay=False)] = None,
+    wait: Annotated[
+        bool, typer.Option("--wait", help="Wait for the experiment and exit with its status code.")
+    ] = False,
+    timeout: TimeoutOpt = 3600.0,
+    poll: PollOpt = 2.0,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
@@ -102,20 +141,74 @@ def experiment_run(
         except ValueError:
             fail(f"{fault_profile} is not valid JSON", exit_code=ExitCode.INFRA_OR_CONFIG)
     body = ExperimentCreate.model_validate(fields)
-    st.emit(st.call(lambda c: c.create_experiment(case_id, body)))
+
+    async def run(c: BugCloneClient) -> ExperimentOut:
+        experiment = await c.create_experiment(case_id, body)
+        st.progress(f"experiment {experiment.id} {experiment.status.value}")
+        if wait:
+            return await c.wait_for_experiment(experiment.id, timeout=timeout, poll_interval=poll)
+        return experiment
+
+    experiment = st.call(run)
+    st.emit(experiment, human=_human_experiment)
+    if wait:
+        finish(status_exit_code(experiment.status))
+
+
+def _human_experiment(value: Any) -> None:
+    typer.echo(f"experiment {value.id} {value.status.value} (case {value.case_id})")
+    result = value.result
+    if result is None:
+        return
+    typer.echo(
+        f"{result.kind}: strict verdict {result.strict_verdict}, matched {result.match_count}/{result.sample_count}"
+    )
+    if result.confidence_interval is not None:
+        low, high = result.confidence_interval
+        typer.echo(f"confidence interval {low:.3f}..{high:.3f} (statistics, not a verdict)")
+    for reason in result.blocked_reasons:
+        typer.echo(f"blocked: {reason}")
+
+
+@experiment_app.command("list", help="List experiments of a case.")
+def experiment_list(
+    ctx: typer.Context,
+    case_id: str,
+    status: Annotated[str | None, typer.Option("--status", help="Run status, e.g. COMPLETED.")] = None,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    wanted = parse_enum(RunStatus, status, "experiment status")
+    page = st.call(
+        lambda c: collect_page(c.list_experiments, case_id, status=wanted, all_items=all_, limit=limit, cursor=cursor)
+    )
+    st.emit(page, human=page_table(["id", "status", "created_at"]))
 
 
 @experiment_app.command("status", help="Show an experiment and its result.")
 def experiment_status(ctx: typer.Context, experiment_id: str, json_: JsonFlag = False) -> None:
     st = get_state(ctx, json_)
-    st.emit(st.call(lambda c: c.get_experiment(experiment_id)))
+    st.emit(st.call(lambda c: c.get_experiment(experiment_id)), human=_human_experiment)
+
+
+@experiment_app.command("wait", help="Wait for an experiment to finish (exit 0 completed, 13 failed, 15 cancelled).")
+def experiment_wait(
+    ctx: typer.Context, experiment_id: str, timeout: TimeoutOpt = 3600.0, poll: PollOpt = 2.0, json_: JsonFlag = False
+) -> None:
+    st = get_state(ctx, json_)
+    experiment = st.call(lambda c: c.wait_for_experiment(experiment_id, timeout=timeout, poll_interval=poll))
+    st.emit(experiment, human=_human_experiment)
+    finish(status_exit_code(experiment.status))
 
 
 @experiment_app.command("cancel", help="Cancel an experiment.")
 def experiment_cancel(ctx: typer.Context, experiment_id: str, json_: JsonFlag = False) -> None:
     st = get_state(ctx, json_)
     result = st.call(lambda c: c.cancel_experiment(experiment_id))
-    st.emit(result)
+    st.emit(result, human=_human_experiment)
 
 
 # ------------------------------------------------------------------------------------------- integrations
@@ -169,6 +262,164 @@ def integrations_test(
     result = st.call(run)
     st.emit(result)
     finish(ExitCode.OK if result.ok else ExitCode.INFRA_OR_CONFIG)
+
+
+@integrations_app.command("list", help="List a project's integrations (secret references are never shown).")
+def integrations_list(
+    ctx: typer.Context,
+    project: Annotated[str, typer.Argument(help="Project id, slug or name.")],
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        return {"items": await c.list_integrations((await resolve_project(c, project)).id)}
+
+    st.emit(st.call(run), human=page_table(["provider", "enabled", "has_secret", "last_test_ok", "live_verified"]))
+
+
+@integrations_app.command("show", help="Show one integration.")
+def integrations_show(
+    ctx: typer.Context,
+    project: Annotated[str, typer.Argument()],
+    provider: Annotated[str, typer.Argument()],
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        return await c.get_integration((await resolve_project(c, project)).id, provider)
+
+    st.emit(st.call(run))
+
+
+@integrations_app.command("delete", help="Remove an integration (project admin).")
+def integrations_delete(
+    ctx: typer.Context,
+    project: Annotated[str, typer.Argument()],
+    provider: Annotated[str, typer.Argument()],
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        pid = (await resolve_project(c, project)).id
+        await c.delete_integration(pid, provider)
+        return {"project_id": pid, "provider": provider, "deleted": True}
+
+    st.emit(st.call(run))
+
+
+def _publish_target(
+    provider: str,
+    kind: str,
+    *,
+    container: str | None,
+    item: str | None,
+    head_sha: str | None,
+    name: str | None,
+    conclusion: str | None,
+    details_url: str | None,
+    channel: str | None,
+) -> IssueCommentTarget | CheckRunTarget | ChatMessageTarget:
+    normalized = kind.strip().lower().replace("-", "_")
+    try:
+        if normalized == "issue_comment":
+            if not item:
+                fail("--item is required for an issue comment", exit_code=ExitCode.INFRA_OR_CONFIG)
+            return IssueCommentTarget.model_validate({"provider": provider, "container": container, "item": item})
+        if normalized == "check_run":
+            fields: dict[str, Any] = {"repo": container, "head_sha": head_sha, "details_url": details_url}
+            if name:
+                fields["name"] = name
+            if conclusion:
+                fields["conclusion"] = conclusion
+            return CheckRunTarget.model_validate(fields)
+        if normalized == "chat_message":
+            return ChatMessageTarget.model_validate({"channel": channel})
+    except ValidationError as exc:
+        fail(f"invalid publish target: {_summary(exc)}", exit_code=ExitCode.INFRA_OR_CONFIG)
+    fail(
+        f"unknown target kind {kind!r}; choose issue-comment, check-run or chat-message",
+        exit_code=ExitCode.INFRA_OR_CONFIG,
+    )
+
+
+def _summary(exc: ValidationError) -> str:
+    return "; ".join(
+        f"{'.'.join(str(p) for p in e.get('loc', ()))}: {e.get('msg', 'invalid')}"
+        for e in exc.errors(include_input=False, include_url=False)[:3]
+    )
+
+
+@integrations_app.command("publish", help="Request publishing a terminal run's report (needs a human approval).")
+def integrations_publish(
+    ctx: typer.Context,
+    project: Annotated[str, typer.Argument(help="Project id, slug or name.")],
+    provider: Annotated[str, typer.Argument(help="github | gitlab | jira | linear | slack")],
+    run: Annotated[str, typer.Option("--run", help="Terminal run whose sanitized report is published.")],
+    kind: Annotated[str, typer.Option("--kind", help="issue-comment | check-run | chat-message")] = "issue-comment",
+    container: Annotated[
+        str | None, typer.Option("--container", "--repo", help="GitHub owner/repo or GitLab project path.")
+    ] = None,
+    item: Annotated[str | None, typer.Option("--item", help="Issue number, IID, key or identifier.")] = None,
+    head_sha: Annotated[str | None, typer.Option("--head-sha", help="Commit for a check run.")] = None,
+    name: Annotated[str | None, typer.Option("--name", help="Check run name.")] = None,
+    conclusion: Annotated[str | None, typer.Option("--conclusion", help="Check run conclusion.")] = None,
+    details_url: Annotated[str | None, typer.Option("--details-url")] = None,
+    channel: Annotated[
+        str | None, typer.Option("--channel", help="Slack channel id (default: incoming webhook).")
+    ] = None,
+    capsule: Annotated[str | None, typer.Option("--capsule", help="Capsule id to link.")] = None,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    target = _publish_target(
+        provider.strip().lower(),
+        kind,
+        container=container,
+        item=item,
+        head_sha=head_sha,
+        name=name,
+        conclusion=conclusion,
+        details_url=details_url,
+        channel=channel,
+    )
+    body = IntegrationPublishRequest(run_id=run, target=target, capsule_id=capsule, idempotency_key=str(uuid.uuid4()))
+
+    async def send(c: BugCloneClient) -> Any:
+        return await c.publish_report((await resolve_project(c, project)).id, provider, body)
+
+    approval = st.call(send)
+    st.progress(f"nothing is published until a human approves: bugclone approval review {approval.id}")
+    st.emit(approval)
+
+
+@integrations_app.command("publications", help="List outbound publications of a project and their state.")
+def integrations_publications(
+    ctx: typer.Context,
+    project: Annotated[str, typer.Argument(help="Project id, slug or name.")],
+    status: Annotated[
+        str | None, typer.Option("--status", help="AWAITING_APPROVAL | QUEUED | PUBLISHED | REJECTED | FAILED")
+    ] = None,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        pid = (await resolve_project(c, project)).id
+        return await collect_page(c.list_publications, pid, status=status, all_items=all_, limit=limit, cursor=cursor)
+
+    st.emit(st.call(run), human=page_table(["id", "provider", "kind", "destination", "status", "approval_id"]))
+
+
+@integrations_app.command("publication", help="Show one publication (receipt or error).")
+def integrations_publication(ctx: typer.Context, publication_id: str, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    st.emit(st.call(lambda c: c.get_publication(publication_id)))
 
 
 # ------------------------------------------------------------------------------------------- workers

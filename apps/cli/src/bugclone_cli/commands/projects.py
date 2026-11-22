@@ -10,7 +10,16 @@ import typer
 from bugclone_cli.core import AllOpt, CursorOpt, JsonFlag, LimitOpt, sub_app
 from bugclone_cli.helpers import collect_page, infer_role, parse_enum, parse_run_profile, resolve_project
 from bugclone_cli.state import fail, get_state, page_table, print_table
-from bugclone_domain.enums import ExitCode, PrincipalKind, Role, Scope, SourceKind
+from bugclone_domain.enums import (
+    ArtifactRole,
+    ArtifactStatus,
+    DataClassification,
+    ExitCode,
+    PrincipalKind,
+    Role,
+    Scope,
+    SourceKind,
+)
 from bugclone_domain.models.api import MemberSet, ProjectPatch, SourceCreate, TokenCreate
 from bugclone_sdk import BugCloneClient
 
@@ -84,11 +93,19 @@ def project_delete(ctx: typer.Context, project: ProjectArg, json_: JsonFlag = Fa
 
 
 @member_app.command("list", help="List project members.")
-def member_list(ctx: typer.Context, project: ProjectArg, json_: JsonFlag = False) -> None:
+def member_list(
+    ctx: typer.Context,
+    project: ProjectArg,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
+    json_: JsonFlag = False,
+) -> None:
     st = get_state(ctx, json_)
 
     async def run(c: BugCloneClient) -> Any:
-        return {"items": await c.list_members((await resolve_project(c, project)).id)}
+        pid = (await resolve_project(c, project)).id
+        return await collect_page(c.list_members, pid, all_items=all_, limit=limit, cursor=cursor)
 
     st.emit(st.call(run), human=page_table(["principal_id", "role", "additional_scopes"]))
 
@@ -214,6 +231,36 @@ def artifact_upload(
     st.emit(st.call(run))
 
 
+@artifact_app.command("list", help="List artifacts of a project (sanitized metadata; default: not deleted).")
+def artifact_list(
+    ctx: typer.Context,
+    project: ProjectOpt,
+    role: Annotated[str | None, typer.Option("--role", help="Artifact role, e.g. screenshot.")] = None,
+    status: Annotated[str | None, typer.Option("--status", help="QUARANTINED | VALIDATED | PUBLISHED | ...")] = None,
+    classification: Annotated[
+        str | None, typer.Option("--classification", help="PROJECT_SANITIZED | PROJECT_RESTRICTED | ...")
+    ] = None,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    filters: dict[str, Any] = {
+        "role": parse_enum(ArtifactRole, role, "artifact role"),
+        "status": parse_enum(ArtifactStatus, status, "artifact status"),
+        "classification": parse_enum(DataClassification, classification, "classification"),
+    }
+
+    async def run(c: BugCloneClient) -> Any:
+        pid = (await resolve_project(c, project)).id
+        return await collect_page(c.list_project_artifacts, pid, all_items=all_, limit=limit, cursor=cursor, **filters)
+
+    st.emit(
+        st.call(run), human=page_table(["id", "role", "media_type", "bytes", "status", "classification", "created_at"])
+    )
+
+
 @artifact_app.command("show", help="Show sanitized artifact metadata.")
 def artifact_show(ctx: typer.Context, artifact_id: str, json_: JsonFlag = False) -> None:
     st = get_state(ctx, json_)
@@ -233,7 +280,7 @@ def artifact_download(
     st.emit({"artifact_id": artifact_id, "path": str(path), "bytes": path.stat().st_size})
 
 
-@artifact_app.command("link", help="Create a short-lived signed download link.")
+@artifact_app.command("link", help="Create a short-lived signed download link (absolute URL on the API origin).")
 def artifact_link(ctx: typer.Context, artifact_id: str, json_: JsonFlag = False) -> None:
     st = get_state(ctx, json_)
     st.emit(st.call(lambda c: c.create_download_link(artifact_id)))
@@ -276,11 +323,20 @@ def token_create(
 
 
 @token_app.command("list", help="List tokens (values are never shown).")
-def token_list(ctx: typer.Context, json_: JsonFlag = False) -> None:
+def token_list(
+    ctx: typer.Context,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
+    json_: JsonFlag = False,
+) -> None:
     st = get_state(ctx, json_)
-    tokens = st.call(lambda c: c.list_tokens())
-    rows = [t.model_copy(update={"token": None}) for t in tokens]
-    st.emit({"items": rows}, human=page_table(["id", "name", "principal_id", "expires_at", "revoked_at"]))
+    page = st.call(lambda c: collect_page(c.list_tokens, all_items=all_, limit=limit, cursor=cursor))
+    rows = [t.model_copy(update={"token": None}) for t in page.items]
+    st.emit(
+        {"items": rows, "next_cursor": page.next_cursor},
+        human=page_table(["id", "name", "principal_id", "expires_at", "revoked_at"]),
+    )
 
 
 @token_app.command("revoke", help="Revoke a token.")

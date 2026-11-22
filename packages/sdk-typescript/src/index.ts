@@ -2,13 +2,17 @@ export {
   BugCloneClient,
   DEFAULT_MAX_DOWNLOAD_BYTES,
   DEFAULT_TIMEOUT_MS,
+  MAX_EVENT_PAGE,
   isCampaignTerminal,
   isRunTerminal,
+  listPage,
   type ClientOptions,
   type KeyOptions,
   type PageOptions,
+  type RunEventsOptions,
   type StreamEventsOptions,
   type UploadInput,
+  type VisualComparisonOptions,
   type WaitOptions,
 } from "./client.js";
 export {
@@ -17,6 +21,7 @@ export {
   checkTransportSecurity,
   isLoopbackHost,
   resolveApiUrl,
+  resolveLink,
   resolveToken,
 } from "./config.js";
 export {
@@ -44,6 +49,7 @@ export {
   VersionConflictError,
   WaitTimeoutError,
   errorFromResponse,
+  type WaitTimeoutOptions,
 } from "./errors.js";
 export { DEFAULT_RETRY, NO_RETRY, SDK_VERSION, type RetryPolicy, type Sleep } from "./http.js";
 export { SSEDecoder, iterSSE, type SSEEvent } from "./sse.js";

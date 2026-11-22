@@ -47,6 +47,29 @@ export function resolveApiUrl(explicit?: string): string {
   return url;
 }
 
+/**
+ * Make an API-issued link absolute against the API origin `baseUrl` (as returned by `resolveApiUrl`).
+ * The API serves download links as server-relative paths that already include `/api/v1`. Absolute
+ * links are accepted only for the API's own origin: a link is a bearer capability and is never
+ * followed to another host.
+ */
+export function resolveLink(baseUrl: string, url: string): string {
+  if (/^[a-z][a-z0-9+.-]*:/iu.test(url) || url.startsWith("//")) {
+    let target: URL;
+    try {
+      target = new URL(url, baseUrl);
+    } catch {
+      throw new ValidationFailedError("link is not a valid URL");
+    }
+    if (target.origin !== new URL(baseUrl).origin) {
+      throw new ValidationFailedError("link points to another origin; refusing to follow it");
+    }
+    return target.toString();
+  }
+  if (!url.startsWith("/")) throw new ValidationFailedError("link must be an absolute path on the API origin");
+  return baseUrl.replace(/\/+$/u, "") + url;
+}
+
 /** `{BUGCLONE_HOME}`: explicit value, then the environment, then `~/.bugclone`. */
 export async function bugcloneHome(explicit?: string): Promise<string | undefined> {
   if (explicit) return explicit;

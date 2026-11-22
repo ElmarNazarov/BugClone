@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import uuid
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
 import yaml
 
+from bugclone_cli.commands.fixes import create_proposal
 from bugclone_cli.core import AllOpt, CursorOpt, JsonFlag, LimitOpt, sub_app
 from bugclone_cli.helpers import (
     collect_page,
@@ -20,8 +20,8 @@ from bugclone_cli.helpers import (
     resolve_project,
 )
 from bugclone_cli.state import CliState, fail, get_state, is_interactive, page_table
-from bugclone_domain.enums import ApprovalStatus, ArtifactRole, CaseCategory, CaseState, ExitCode
-from bugclone_domain.models.api import CasePatch, FixProposalCreate, PlanSubmit
+from bugclone_domain.enums import ApprovalStatus, ApprovalType, ArtifactRole, CaseCategory, CaseState, ExitCode
+from bugclone_domain.models.api import CasePatch, PlanSubmit
 from bugclone_domain.models.approvals import ApprovalDecision
 from bugclone_domain.models.case import PredicateText
 from bugclone_domain.models.oracle import TestPlan
@@ -162,9 +162,16 @@ def case_attach(
 
 
 @case_app.command("artifacts", help="List artifacts attached to a case.")
-def case_artifacts(ctx: typer.Context, case_id: CaseArg, json_: JsonFlag = False) -> None:
+def case_artifacts(
+    ctx: typer.Context,
+    case_id: CaseArg,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
+    json_: JsonFlag = False,
+) -> None:
     st = get_state(ctx, json_)
-    items = st.call(lambda c: c.list_case_artifacts(case_id))
+    page = st.call(lambda c: collect_page(c.list_case_artifacts, case_id, all_items=all_, limit=limit, cursor=cursor))
 
     def human(value: Any) -> None:
         rows = [
@@ -174,11 +181,11 @@ def case_artifacts(ctx: typer.Context, case_id: CaseArg, json_: JsonFlag = False
                 "media_type": i.artifact.media_type,
                 "status": i.artifact.status,
             }
-            for i in value["items"]
+            for i in value.items
         ]
-        page_table(["artifact", "role", "media_type", "status"])({"items": rows})
+        page_table(["artifact", "role", "media_type", "status"])({"items": rows, "next_cursor": value.next_cursor})
 
-    st.emit({"items": items}, human=human)
+    st.emit(page, human=human)
 
 
 @case_app.command("analyze", help="Analyze evidence: observations, hypotheses, missing inputs and a plan.")
@@ -214,29 +221,63 @@ def case_hypotheses(
     st.emit(page, human=page_table(["id", "statement", "state"]))
 
 
-@case_app.command("compare", help="Visual comparison of expected vs actual evidence.")
-def case_compare(ctx: typer.Context, case_id: CaseArg, json_: JsonFlag = False) -> None:
-    st = get_state(ctx, json_)
-    st.emit(st.call(lambda c: c.get_visual_comparison(case_id)))
+def _mask(value: str) -> tuple[float, float, float, float]:
+    parts = [p.strip() for p in value.split(",")]
+    try:
+        box = tuple(float(p) for p in parts)
+    except ValueError:
+        box = ()
+    if len(box) != 4 or not all(0.0 <= v <= 1.0 for v in box) or box[0] >= box[2] or box[1] >= box[3]:
+        fail(
+            f"--mask expects x0,y0,x1,y1 normalized to 0..1 with x0<x1 and y0<y1, got {value!r}",
+            exit_code=ExitCode.INFRA_OR_CONFIG,
+        )
+    return box
 
 
-@case_app.command("fix-proposal", help="Ask for a review-only fix proposal for a verified run.")
-def case_fix_proposal(
+@case_app.command("compare", help="Visual comparison of expected vs actual screenshots (pixel diff, masks).")
+def case_compare(
     ctx: typer.Context,
     case_id: CaseArg,
-    run: Annotated[str, typer.Option("--run", help="Run id with a verified reproduction.")],
-    max_context_files: Annotated[int | None, typer.Option("--max-context-files", min=1)] = None,
+    expected: Annotated[
+        str | None, typer.Option("--expected", help="Expected screenshot artifact id (default: latest reference).")
+    ] = None,
+    actual: Annotated[
+        str | None, typer.Option("--actual", help="Actual screenshot artifact id (default: latest screenshot).")
+    ] = None,
+    mask: Annotated[
+        list[str] | None, typer.Option("--mask", help="Ignored region x0,y0,x1,y1 normalized to 0..1 (repeatable).")
+    ] = None,
+    threshold: Annotated[int | None, typer.Option("--threshold", min=0, max=255, help="Per-channel tolerance.")] = None,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
-    fields: dict[str, Any] = {"run_id": run, "idempotency_key": _key()}
-    if max_context_files:
-        fields["max_context_files"] = max_context_files
-    st.emit(st.call(lambda c: c.create_fix_proposal(case_id, FixProposalCreate.model_validate(fields))))
+    masks = [_mask(m) for m in mask or []]
+    result = st.call(
+        lambda c: c.get_visual_comparison(case_id, expected=expected, actual=actual, masks=masks, threshold=threshold)
+    )
+
+    def human(value: Any) -> None:
+        ratio = "-" if value.pixel_diff_ratio is None else f"{value.pixel_diff_ratio:.4%}"
+        typer.echo(f"case {value.case_id}: {value.conclusion} (pixel diff {ratio}, regions {len(value.regions)})")
+        typer.echo(f"expected {value.expected_artifact_id or '-'}  actual {value.actual_artifact_id or '-'}")
+        if value.diff_artifact_id:
+            typer.echo(f"diff artifact {value.diff_artifact_id}")
+        for note in value.notes:
+            typer.echo(f"note: {note}")
+
+    st.emit(result, human=human)
 
 
-def _key() -> str:
-    return str(uuid.uuid4())
+@case_app.command("fix-proposal", help="Ask for a review-only fix proposal (same as `bugclone fix create`).")
+def case_fix_proposal(
+    ctx: typer.Context,
+    case_id: CaseArg,
+    run: Annotated[str, typer.Option("--run", help="Completed run of the case.")],
+    max_context_files: Annotated[int | None, typer.Option("--max-context-files", min=1, max=50)] = None,
+    json_: JsonFlag = False,
+) -> None:
+    create_proposal(get_state(ctx, json_), case_id, run, max_context_files, wait=False, timeout=0.0, poll=0.0)
 
 
 # ------------------------------------------------------------------------------------------- plans
@@ -293,17 +334,45 @@ def plan_submit(
 
 
 # ------------------------------------------------------------------------------------------- approvals
-@approval_app.command("list", help="List approvals of a case.")
+@approval_app.command("list", help="List approvals of a case (--case) or a project's approval inbox (--project).")
 def approval_list(
     ctx: typer.Context,
-    case: Annotated[str, typer.Option("--case", help="Case id.")],
+    case: Annotated[str | None, typer.Option("--case", help="Case id.")] = None,
+    project: Annotated[str | None, typer.Option("--project", "-p", help="Project id, slug or name.")] = None,
     status: Annotated[str | None, typer.Option("--status", help="PENDING | APPROVED | ...")] = None,
+    approval_type: Annotated[
+        str | None, typer.Option("--type", help="Approval type, e.g. LAUNCH_PLAN (project inbox only).")
+    ] = None,
+    limit: LimitOpt = None,
+    cursor: CursorOpt = None,
+    all_: AllOpt = False,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
+    if (case is None) == (project is None):
+        fail("pass exactly one of --case or --project", exit_code=ExitCode.INFRA_OR_CONFIG)
     approval_status = parse_enum(ApprovalStatus, status, "approval status")
-    items = st.call(lambda c: c.list_case_approvals(case, status=approval_status))
-    st.emit({"items": items}, human=page_table(["id", "approval_type", "status", "expires_at", "reason"]))
+    kind = parse_enum(ApprovalType, approval_type, "approval type")
+
+    async def run(c: BugCloneClient) -> Any:
+        if case is not None:
+            if kind is not None:
+                fail("--type is only supported with --project", exit_code=ExitCode.INFRA_OR_CONFIG)
+            return await collect_page(
+                c.list_case_approvals, case, status=approval_status, all_items=all_, limit=limit, cursor=cursor
+            )
+        pid = (await resolve_project(c, project or "")).id
+        return await collect_page(
+            c.list_project_approvals,
+            pid,
+            status=approval_status,
+            approval_type=kind,
+            all_items=all_,
+            limit=limit,
+            cursor=cursor,
+        )
+
+    st.emit(st.call(run), human=page_table(["id", "approval_type", "status", "case_id", "expires_at", "reason"]))
 
 
 @approval_app.command("show", help="Show an approval and its exact scope.")
