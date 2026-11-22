@@ -6,7 +6,10 @@ import { guessRole } from "@/features/artifacts/artifact-upload";
 import { ArtifactsView } from "@/features/artifacts/artifacts-view";
 import { makeArtifact, makeProject } from "@/test/fixtures";
 import { renderInProject } from "@/test/render";
-import { api, envelope, http, HttpResponse, readMultipart, server } from "@/test/server";
+import { navigation } from "@/test/navigation";
+import { api, envelope, http, HttpResponse, page, readMultipart, server } from "@/test/server";
+
+const emptyListing = () => http.get(api("projects/prj_demo/artifacts"), () => page([]));
 
 describe("artifact upload (FR-03, FR-04, FR-05)", () => {
   it("FR-03: guesses evidence roles from file names and media types", () => {
@@ -21,6 +24,7 @@ describe("artifact upload (FR-03, FR-04, FR-05)", () => {
     let uploaded: { role: string | undefined; name: string | null | undefined; body: string | undefined; key: string | null } | null = null;
     let polls = 0;
     server.use(
+      emptyListing(),
       http.post(api("projects/prj_demo/artifacts"), async ({ request }) => {
         const key = request.headers.get("idempotency-key");
         const form = await readMultipart(request);
@@ -48,7 +52,7 @@ describe("artifact upload (FR-03, FR-04, FR-05)", () => {
     expect(screen.getByRole("combobox", { name: "Role" })).toHaveValue("har");
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
-    const table = await screen.findByRole("table", { name: "Uploaded in this browser session" });
+    const table = await screen.findByRole("table", { name: "Project artifacts" });
     expect(within(table).getByText("Quarantined")).toBeInTheDocument();
     expect(uploaded).toMatchObject({ role: "har", name: "trace.har", body: '{"log":{}}' });
     expect(uploaded!.key).toBeTruthy();
@@ -62,7 +66,7 @@ describe("artifact upload (FR-03, FR-04, FR-05)", () => {
   });
 
   it("FR-03: rejected uploads surface the API error (e.g. size limit)", async () => {
-    server.use(http.post(api("projects/prj_demo/artifacts"), () => envelope(413, "PAYLOAD_TOO_LARGE", "File exceeds 100 MiB")));
+    server.use(emptyListing(), http.post(api("projects/prj_demo/artifacts"), () => envelope(413, "PAYLOAD_TOO_LARGE", "File exceeds 100 MiB")));
     const user = userEvent.setup();
     renderInProject(<ArtifactsView />, makeProject());
     await user.upload(await screen.findByLabelText("Files"), new File(["x"], "big.png", { type: "image/png" }));
@@ -71,12 +75,67 @@ describe("artifact upload (FR-03, FR-04, FR-05)", () => {
     expect(screen.getByText("File exceeds 100 MiB")).toBeInTheDocument();
   });
 
-  it("FR-04: looks up an artifact by id when no listing route exists", async () => {
-    server.use(http.get(api("artifacts/art_7"), () => HttpResponse.json(makeArtifact({ id: "art_7", original_name: "invoice.pdf" }))));
+  it("FR-04: looks up an artifact by id when the API has no listing route (session fallback)", async () => {
+    server.use(
+      http.get(api("projects/prj_demo/artifacts"), () => envelope(404, "NOT_FOUND", "Not Found")),
+      http.get(api("artifacts/art_7"), () => HttpResponse.json(makeArtifact({ id: "art_7", original_name: "invoice.pdf" }))),
+    );
     const user = userEvent.setup();
     renderInProject(<ArtifactsView />, makeProject());
+    expect(await screen.findByText(/no project-wide artifact listing/i)).toBeInTheDocument();
     await user.type(await screen.findByLabelText("Artifact ID"), "art_7");
     await user.click(screen.getByRole("button", { name: "Look up" }));
     expect(await screen.findByText("invoice.pdf")).toBeInTheDocument();
+  });
+
+  it("FR-04: lists project artifacts with server-side filters kept in the URL", async () => {
+    const queries: string[] = [];
+    server.use(
+      http.get(api("projects/prj_demo/artifacts"), ({ request }) => {
+        const url = new URL(request.url);
+        queries.push(url.search);
+        const role = url.searchParams.get("role");
+        return page(
+          role === "har"
+            ? [makeArtifact({ id: "art_h", role: "har", original_name: "session.har", media_type: "application/json" })]
+            : [makeArtifact(), makeArtifact({ id: "art_h", role: "har", original_name: "session.har" })],
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderInProject(<ArtifactsView initialFilters={{ role: "", status: "VALIDATED", classification: "" }} />, makeProject());
+    const table = await screen.findByRole("table", { name: "Project artifacts" });
+    expect(within(table).getByText("order.png")).toBeInTheDocument();
+    expect(within(table).getAllByText("Screenshot").length).toBeGreaterThan(0);
+    expect(queries[0]).toContain("status=VALIDATED");
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter by role" }), "har");
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Project artifacts" })).queryByText("order.png")).toBeNull());
+    expect(queries.at(-1)).toContain("role=har");
+    expect(navigation.router.replace).toHaveBeenLastCalledWith("/projects/prj_demo/artifacts?role=har&status=VALIDATED", { scroll: false });
+  });
+
+  it("NFR-25: downloads an artifact through a short-lived link rewritten to the same-origin proxy", async () => {
+    server.use(
+      http.get(api("projects/prj_demo/artifacts"), () => page([makeArtifact()])),
+      http.post(api("artifacts/art_1/download-link"), () =>
+        HttpResponse.json({ url: "/api/v1/artifacts/art_1/download?token=bcd1.tok", expires_at: "2099-01-01T00:05:00Z" }),
+      ),
+    );
+    const clicked: string[] = [];
+    const original = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function click(this: HTMLAnchorElement) {
+      clicked.push(this.getAttribute("href") ?? "");
+    };
+    try {
+      const user = userEvent.setup();
+      renderInProject(<ArtifactsView />, makeProject());
+      const table = await screen.findByRole("table", { name: "Project artifacts" });
+      await user.click(within(table).getByRole("button", { name: "Download" }));
+      expect(await screen.findByText(/The signed link expires at/)).toBeInTheDocument();
+      expect(clicked).toEqual(["/api/proxy/artifacts/art_1/download?token=bcd1.tok"]);
+    } finally {
+      HTMLAnchorElement.prototype.click = original;
+    }
   });
 });

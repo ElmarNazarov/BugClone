@@ -593,6 +593,26 @@ export function CheckboxGroup<T extends string>({
   );
 }
 
+/** Filter controls of a list: a fieldset with an (optionally hidden) legend, responsive grid. */
+export function FilterBar({ legend, children, columns = 3 }: { legend: string; children: ReactNode; columns?: 2 | 3 | 4 }) {
+  const grid = columns === 2 ? "sm:grid-cols-2" : columns === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3";
+  return (
+    <fieldset className={cx("grid min-w-0 gap-3", grid)}>
+      <legend className="sr-only">{legend}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
+/** Polite live region announcing list/status changes to screen readers (NFR-27 status updates). */
+export function LiveStatus({ message }: { message: string }) {
+  return (
+    <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+      {message}
+    </p>
+  );
+}
+
 // ------------------------------------------------------------------------------------------ tabs
 export interface TabItem {
   id: string;
