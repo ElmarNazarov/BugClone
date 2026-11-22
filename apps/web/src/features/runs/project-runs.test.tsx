@@ -24,7 +24,7 @@ describe("project runs list (FR-40)", () => {
         return page(
           status === "FAILED"
             ? [makeRun({ id: "run_f", status: "FAILED", verdict: null })]
-            : [makeRun({ id: "run_a", status: "COMPLETED", verdict: "REPRODUCED" }), makeRun({ id: "run_f", status: "FAILED" })],
+            : [makeRun({ id: "run_a", status: "COMPLETED", verdict: "VERIFIED_REPRODUCTION" }), makeRun({ id: "run_f", status: "FAILED" })],
         );
       }),
     );

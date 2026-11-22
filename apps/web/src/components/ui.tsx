@@ -208,8 +208,12 @@ export function KeyValues({ items }: { items: Array<[ReactNode, ReactNode] | nul
   );
 }
 
-export function Mono({ children, className }: { children: ReactNode; className?: string }) {
-  return <code className={cx("rounded bg-surface-2 px-1 py-0.5 font-mono text-[0.8125rem]", className)}>{children}</code>;
+export function Mono({ children, className, title }: { children: ReactNode; className?: string; title?: string }) {
+  return (
+    <code title={title} className={cx("rounded bg-surface-2 px-1 py-0.5 font-mono text-[0.8125rem]", className)}>
+      {children}
+    </code>
+  );
 }
 
 /** Shortened opaque id with the full value in the tooltip. */
