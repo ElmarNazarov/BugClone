@@ -133,7 +133,7 @@ describe("experiments (FP-15, FT-11)", () => {
   });
 
   it("FP-15: cancels a running experiment after a keyboard confirmation and announces the new status", async () => {
-    let status: ExperimentOut["status"] = "EXECUTING";
+    let status: ExperimentOut["status"] = "SEARCHING";
     server.use(
       http.get(api("experiments/exp_1"), () =>
         HttpResponse.json(makeExperiment({ status, result: { ...makeExperiment().result!, strict_verdict: "PENDING", attempts: [] } })),
