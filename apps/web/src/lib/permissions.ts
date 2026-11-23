@@ -13,7 +13,8 @@ export type UiAction =
   | "approval:decide"
   | "audit:read"
   | "project:admin"
-  | "discovery:write";
+  | "discovery:write"
+  | "integration:request";
 
 const ROLE_ACTIONS: Record<Role, ReadonlySet<UiAction>> = {
   owner: new Set<UiAction>([
@@ -26,6 +27,7 @@ const ROLE_ACTIONS: Record<Role, ReadonlySet<UiAction>> = {
     "audit:read",
     "project:admin",
     "discovery:write",
+    "integration:request",
   ]),
   developer: new Set<UiAction>([
     "case:write",
@@ -35,6 +37,7 @@ const ROLE_ACTIONS: Record<Role, ReadonlySet<UiAction>> = {
     "export:request",
     "approval:decide",
     "discovery:write",
+    "integration:request",
   ]),
   reviewer: new Set<UiAction>(["approval:decide", "audit:read"]),
   operator: new Set<UiAction>([]),
