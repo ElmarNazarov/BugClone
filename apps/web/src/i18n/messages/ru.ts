@@ -280,7 +280,7 @@ export const ru: Messages = {
   "case.tab.plan": "Проверка плана",
   "case.tab.runs": "Запуски",
   "case.tab.approvals": "Одобрения",
-  "case.tab.visual": "Визуальное сравнение",
+  "case.tab.visual": "Визуальная лаборатория",
   "case.tabs": "Разделы кейса",
   "case.expected": "Ожидается",
   "case.observed": "Наблюдается",
