@@ -164,6 +164,9 @@ describe("visual laboratory (FP-09, FT-06)", () => {
     );
     const user = userEvent.setup();
     renderUi(<VisualComparison caseId="case_1" images={[ref, shot]} />);
+    // the default pair is compared on open, without parameters
+    expect(await screen.findByText("Different")).toBeInTheDocument();
+    expect(query!.toString()).toBe("");
     await user.selectOptions(screen.getByRole("combobox", { name: t("visual.expected") }), "art_ref");
     await user.selectOptions(screen.getByRole("combobox", { name: t("visual.actual") }), "art_shot");
     await user.clear(screen.getByLabelText(/Tolerance per channel/));
@@ -172,8 +175,8 @@ describe("visual laboratory (FP-09, FT-06)", () => {
     const mask = screen.getByRole("group", { name: "Mask 1" });
     await user.clear(within(mask).getByLabelText("Right"));
     await user.type(within(mask).getByLabelText("Right"), "0.05");
-    await user.click(screen.getByRole("button", { name: t("visual.compare") }));
-    expect(await screen.findByText("Different")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: t("visual.compareAgain") }));
+    await waitFor(() => expect(query!.get("threshold")).toBe("8"));
     expect(query!.get("expected")).toBe("art_ref");
     expect(query!.get("actual")).toBe("art_shot");
     expect(query!.get("threshold")).toBe("8");
@@ -196,16 +199,18 @@ describe("visual laboratory (FP-09, FT-06)", () => {
     );
     const user = userEvent.setup();
     renderUi(<VisualComparison caseId="case_1" />);
+    expect(await screen.findByText(t("visual.inconclusive"))).toBeInTheDocument();
+    expect(screen.getByText("images have different dimensions (1280x720 vs 1024x768); not resized")).toBeInTheDocument();
+    expect(calls).toBe(1);
     await user.click(screen.getByRole("button", { name: t("visual.addMask") }));
     await user.clear(within(screen.getByRole("group", { name: "Mask 1" })).getByLabelText("Left"));
     await user.type(within(screen.getByRole("group", { name: "Mask 1" })).getByLabelText("Left"), "0.5");
-    await user.click(screen.getByRole("button", { name: t("visual.compare") }));
+    await user.click(screen.getByRole("button", { name: t("visual.compareAgain") }));
     expect(screen.getByText(t("visual.maskInvalid"))).toBeInTheDocument();
-    expect(calls).toBe(0);
+    expect(calls).toBe(1);
     await user.click(screen.getByRole("button", { name: "Remove mask 1" }));
-    await user.click(screen.getByRole("button", { name: t("visual.compare") }));
-    expect(await screen.findByText(t("visual.inconclusive"))).toBeInTheDocument();
-    expect(screen.getByText("images have different dimensions (1280x720 vs 1024x768); not resized")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: t("visual.compareAgain") }));
+    await waitFor(() => expect(calls).toBe(2));
   });
 
   it("FT-06: conflicting UI and log evidence is flagged explicitly without a root cause", () => {
