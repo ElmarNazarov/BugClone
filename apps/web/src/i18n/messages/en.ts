@@ -278,7 +278,7 @@ export const en = {
   "case.tab.plan": "Plan review",
   "case.tab.runs": "Runs",
   "case.tab.approvals": "Approvals",
-  "case.tab.visual": "Visual comparison",
+  "case.tab.visual": "Visual lab",
   "case.tabs": "Case sections",
   "case.expected": "Expected",
   "case.observed": "Observed",
