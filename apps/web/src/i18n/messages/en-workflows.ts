@@ -319,4 +319,21 @@ export const enWorkflows = {
   "publicationStatus.EXPIRED": "Expired",
   // ------------------------------------------------------------ common
   "common.edit": "Edit",
+  // -------------------------------------- adapter trust (FP-24, FT-18)
+  "adapters.validateHelp": "Checks the manifest against this host and the local trust policy. Unpinned third-party adapters need an INSTALL_ADAPTER approval in a project before they run.",
+  "adapters.project": "Project for the approval",
+  "adapters.projectHelp": "Project owners request the approval in one of their projects; operators may validate without a project.",
+  "adapters.noProject": "No project (operators only)",
+  "adapters.objectExpected": "a JSON object is expected",
+  "adapters.distribution": "Installed distribution",
+  "adapters.trustVerdict": "Trust decision",
+  "adapters.trustReason": "Reason",
+  "adapters.problems": "Blocking problems",
+  "adapters.reports": "Host capability checks",
+  "adapters.approvalNeeded": "This adapter runs only after a human approves the exact package and digest below.",
+  "trustVerdict.trusted_builtin": "Built-in (trusted)",
+  "trustVerdict.trusted_pinned": "Pinned digest (trusted)",
+  "trustVerdict.approved_unpinned": "Approved, not pinned",
+  "trustVerdict.approval_required": "Approval required",
+  "trustVerdict.rejected": "Rejected",
 } as const;

@@ -241,6 +241,7 @@ describe("workers and capabilities (FR-46, FR-49)", () => {
       http.get(api("adapters"), () =>
         HttpResponse.json([{ manifest: { name: "django", kind: "app", version: "1.0.0", features: ["seed"] }, level: "supported", installed: true }]),
       ),
+      http.get(api("projects"), () => page([])),
       http.post(api("adapters/validate"), async ({ request }) => {
         validated = await request.json();
         return HttpResponse.json({ manifest: { name: "x", kind: "app" }, level: "experimental" });
@@ -265,5 +266,59 @@ describe("workers and capabilities (FR-46, FR-49)", () => {
     await user.click(screen.getByRole("button", { name: t("adapters.validateButton") }));
     expect(await screen.findByText(t("adapters.validResult", { level: "experimental" }))).toBeInTheDocument();
     expect(validated).toEqual({ manifest: { name: "x", kind: "app" } });
+  });
+
+  it("FT-18: validates a third-party adapter for a project and shows the blocking trust problems and the approval", async () => {
+    let query = "";
+    const approval = makeApproval({
+      id: "apr_ad",
+      approval_type: "INSTALL_ADAPTER",
+      case_id: null,
+      scope: {
+        approval_type: "INSTALL_ADAPTER",
+        project_id: "prj_demo",
+        action: "install_adapter",
+        spec_hash: "9".repeat(64),
+        materials: ["acme-adapter==1.2.0", "sha256:" + "1".repeat(64)],
+        destinations: [],
+        expected_effect: "Allow the adapter to run in this project",
+      },
+    });
+    server.use(
+      http.get(api("capabilities"), () => HttpResponse.json({ tool_version: "0.9.0", components: [] })),
+      http.get(api("adapters"), () => HttpResponse.json([])),
+      http.get(api("projects"), () => page([makeProject(), makeProject({ id: "prj_rev", name: "Reviewed", my_role: "reviewer" })])),
+      http.post(api("adapters/validate"), ({ request }) => {
+        query = new URL(request.url).search;
+        return HttpResponse.json({
+          manifest: { name: "acme-adapter", kind: "app", version: "1.2.0", trusted: false },
+          level: "blocked",
+          detail: "approval_required: INSTALL_ADAPTER approval apr_ad is pending",
+          distribution: "acme-adapter",
+          distribution_version: "1.2.0",
+          trust_verdict: "approval_required",
+          trust_reason: "not in the trust policy",
+          approval_id: "apr_ad",
+          problems: ["approval_required: INSTALL_ADAPTER approval apr_ad is pending", "digest_mismatch: declared digest does not match the installed distribution"],
+          reports: [{ component: "docker", level: "supported", detail: "24.0" }],
+        });
+      }),
+      http.get(api("approvals/apr_ad"), () => HttpResponse.json(approval)),
+    );
+    const user = userEvent.setup();
+    renderUi(<CapabilitiesView />);
+    const projectSelect = await screen.findByRole("combobox", { name: t("adapters.project") });
+    await waitFor(() => expect(projectSelect).toHaveValue("prj_demo"));
+    expect(within(projectSelect).queryByRole("option", { name: "Reviewed" })).toBeNull();
+    await user.click(screen.getByLabelText(t("adapters.manifest")));
+    await user.paste('{"name":"acme-adapter","kind":"app","version":"1.2.0"}');
+    await user.click(screen.getByRole("button", { name: t("adapters.validateButton") }));
+    expect(await screen.findByText(t("adapters.problems"))).toBeInTheDocument();
+    expect(query).toBe("?project_id=prj_demo");
+    expect(screen.getByText("digest_mismatch: declared digest does not match the installed distribution")).toBeInTheDocument();
+    expect(screen.getByText("Approval required")).toBeInTheDocument();
+    expect(screen.getByText("not in the trust policy")).toBeInTheDocument();
+    expect(await screen.findByText("install_adapter")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: t("adapters.reports") })).toBeInTheDocument();
   });
 });

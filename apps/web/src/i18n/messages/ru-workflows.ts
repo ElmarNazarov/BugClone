@@ -317,4 +317,21 @@ export const ruWorkflows: Record<keyof typeof enWorkflows, string> = {
   "publicationStatus.EXPIRED": "Истекло",
   // ------------------------------------------------------------ common
   "common.edit": "Изменить",
+  // -------------------------------------- adapter trust (FP-24, FT-18)
+  "adapters.validateHelp": "Проверяет манифест на этом хосте и по локальной политике доверия. Незакреплённым сторонним адаптерам перед запуском нужно согласование INSTALL_ADAPTER в проекте.",
+  "adapters.project": "Проект для согласования",
+  "adapters.projectHelp": "Владельцы проекта запрашивают согласование в своём проекте; операторы могут проверять без проекта.",
+  "adapters.noProject": "Без проекта (только операторы)",
+  "adapters.objectExpected": "ожидается JSON-объект",
+  "adapters.distribution": "Установленный пакет",
+  "adapters.trustVerdict": "Решение о доверии",
+  "adapters.trustReason": "Причина",
+  "adapters.problems": "Блокирующие проблемы",
+  "adapters.reports": "Проверки возможностей хоста",
+  "adapters.approvalNeeded": "Адаптер запустится только после того, как человек согласует указанный ниже пакет и дайджест.",
+  "trustVerdict.trusted_builtin": "Встроенный (доверенный)",
+  "trustVerdict.trusted_pinned": "Закреплённый дайджест (доверенный)",
+  "trustVerdict.approved_unpinned": "Согласован, не закреплён",
+  "trustVerdict.approval_required": "Требуется согласование",
+  "trustVerdict.rejected": "Отклонён",
 };
