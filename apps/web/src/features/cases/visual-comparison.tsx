@@ -8,6 +8,7 @@ import { useI18n } from "@/i18n/provider";
 import { artifactLink } from "@/lib/api/download";
 import { api } from "@/lib/api/endpoints";
 import { type ArtifactOut, type VisualComparisonOut } from "@/lib/api/types";
+import { useResource } from "@/lib/hooks/use-resource";
 
 type Slot = "expected" | "actual" | "diff";
 export interface Box {
@@ -380,7 +381,11 @@ export function VisualComparison({ caseId, images = [] }: { caseId: string; imag
   const [thresholdError, setThresholdError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [result, setResult] = useState<{ data: VisualComparisonOut; masks: NormalizedBox[] } | null>(null);
+  const [custom, setCustom] = useState<{ data: VisualComparisonOut; masks: NormalizedBox[] } | null>(null);
+  // The default pair (latest reference vs latest screenshot, no masks) is compared on open.
+  const initial = useResource(`visual:${caseId}`, (signal) => api.getVisualComparison(caseId, { signal }));
+  const result = custom ?? (initial.data ? { data: initial.data, masks: [] as NormalizedBox[] } : null);
+  const loadError = custom ? null : initial.error;
 
   const options = [
     { value: DEFAULT_PAIR, label: t("visual.latestDefault") },
@@ -399,7 +404,7 @@ export function VisualComparison({ caseId, images = [] }: { caseId: string; imag
     setError(null);
     try {
       const data = await api.getVisualComparison(caseId, { expected: expected || null, actual: actual || null, masks, threshold: tolerance });
-      setResult({ data, masks });
+      setCustom({ data, masks });
     } catch (err) {
       setError(err);
     } finally {
@@ -437,8 +442,14 @@ export function VisualComparison({ caseId, images = [] }: { caseId: string; imag
             {result ? t("visual.compareAgain") : t("visual.compare")}
           </Button>
         </form>
-        {isNotFound(error) ? <EmptyState>{t("visual.none")}</EmptyState> : error ? <ErrorView error={error} /> : null}
-        {busy && !result ? <Loading /> : null}
+        {isNotFound(error ?? loadError) ? (
+          <EmptyState>{t("visual.none")}</EmptyState>
+        ) : error ? (
+          <ErrorView error={error} />
+        ) : loadError ? (
+          <ErrorView error={loadError} onRetry={initial.reload} />
+        ) : null}
+        {(busy || initial.loading) && !result ? <Loading /> : null}
         {result ? <ComparisonResult data={result.data} masks={result.masks} onMask={maskRegion} /> : null}
       </div>
     </Panel>

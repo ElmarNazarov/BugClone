@@ -145,7 +145,7 @@ describe("visual comparison (FR-23 visual, TH-17)", () => {
     const user = userEvent.setup();
     renderUi(<VisualComparison caseId="case_1" />);
     expect(await screen.findByText("A visual difference alone does not establish a diagnosis.")).toBeInTheDocument();
-    expect(screen.getByText("Different")).toBeInTheDocument();
+    expect(await screen.findByText("Different")).toBeInTheDocument();
     expect(screen.getByText("button#pay hidden")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Load images" }));
     expect(await screen.findByRole("img", { name: "Expected screenshot" })).toHaveAttribute("src", "/api/proxy/artifacts/art_e/download?sig=s");
