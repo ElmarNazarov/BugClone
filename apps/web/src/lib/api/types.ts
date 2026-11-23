@@ -343,6 +343,9 @@ export interface IntegrationPublishRequest {
   idempotency_key: string;
 }
 
+/** Publication states of apps/api `services/integrations.py` (unknown values render verbatim). */
+export const PUBLICATION_STATUSES = ["AWAITING_APPROVAL", "QUEUED", "PUBLISHED", "FAILED", "REJECTED", "EXPIRED"] as const;
+
 /** An outbound publication (apps/api `PublicationOut`, contract gap). */
 export interface PublicationOut {
   id: string;
