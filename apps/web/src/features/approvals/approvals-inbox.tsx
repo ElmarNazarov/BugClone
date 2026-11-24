@@ -25,9 +25,10 @@ import { ApprovalExpiry, approvalHref, isExpired } from "@/features/approvals/ap
 import { projectHref, useProject } from "@/features/projects/project-context";
 import { useI18n } from "@/i18n/provider";
 import { api } from "@/lib/api/endpoints";
-import { APPROVAL_STATUSES, APPROVAL_TYPES, type ApprovalOut, type ApprovalStatus, type ApprovalType } from "@/lib/api/types";
+import { APPROVAL_STATUSES, APPROVAL_TYPES, type ApprovalOut } from "@/lib/api/types";
 import { usePaged } from "@/lib/hooks/use-resource";
-import { firstParam, pickEnum, queryString, type SearchParams } from "@/lib/query";
+import { type InboxFilters, type InboxStatus } from "@/lib/list-filters";
+import { queryString } from "@/lib/query";
 
 const CASE_SCAN_LIMIT = 50;
 
@@ -127,19 +128,6 @@ export function ApprovalsTable({ approvals, caption }: { approvals: ApprovalOut[
 }
 
 /** `all` shows every status; a missing parameter means the actionable default (PENDING). */
-export type InboxStatus = ApprovalStatus | "all";
-
-export interface InboxFilters {
-  status: InboxStatus;
-  type: ApprovalType | "";
-}
-
-export function inboxFiltersFrom(search: SearchParams): InboxFilters {
-  const raw = firstParam(search.status);
-  const status: InboxStatus = raw === "all" ? "all" : pickEnum(raw, APPROVAL_STATUSES) || "PENDING";
-  return { status, type: pickEnum(search.type, APPROVAL_TYPES) };
-}
-
 /** Client-side equivalent of the server filter (effective status: lapsed PENDING reads as EXPIRED). */
 function matches(approval: ApprovalOut, filters: InboxFilters, now: number): boolean {
   if (filters.type && approval.approval_type !== filters.type) return false;
