@@ -5,7 +5,6 @@ import { useRef, useState, type FormEvent } from "react";
 import { ErrorView, FeatureUnavailable, isNotFound } from "@/components/error-view";
 import { AppLink } from "@/components/link";
 import {
-  Badge,
   Button,
   CheckboxField,
   CheckboxGroup,
@@ -298,11 +297,11 @@ function Invariants({ projectId, canWrite }: { projectId: string; canWrite: bool
             <tr key={inv.id}>
               <Td className="font-mono text-xs">{inv.invariant_id}</Td>
               <Td className="max-w-md text-sm">{inv.spec.description || "—"}</Td>
-              <Td>{inv.spec.scope}</Td>
+              <Td>{tEnum("invariantScope", inv.spec.scope)}</Td>
               <Td>{tEnum("severity", inv.spec.severity ?? "medium")}</Td>
               <Td className="tabular-nums">{inv.version}</Td>
               <Td>
-                <Badge tone={inv.review_status === "approved" ? "ok" : "warn"}>{inv.review_status}</Badge>
+                <EnumBadge kind="invariantStatus" value={inv.review_status} />
               </Td>
             </tr>
           ))}

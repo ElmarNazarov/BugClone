@@ -1,11 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { CampaignDetail } from "@/features/discovery/campaign-detail";
+import { CAMPAIGN_POLL_MS, CampaignDetail, FindingDetail, handoffOf } from "@/features/discovery/campaign-detail";
 import { buildDiscoverySpec, DiscoveryView } from "@/features/discovery/discovery-view";
 import { regionBox, VisualComparison } from "@/features/cases/visual-comparison";
-import { type CampaignOut, type DiscoverySpec } from "@/lib/api/types";
+import { type CampaignOut, type DiscoverySpec, type FindingOut } from "@/lib/api/types";
 import { makeProject } from "@/test/fixtures";
 import { renderInProject, renderUi } from "@/test/render";
 import { api, envelope, http, HttpResponse, page, server } from "@/test/server";
@@ -157,5 +157,126 @@ describe("visual comparison (FR-23 visual, TH-17)", () => {
     server.use(http.get(api("cases/case_1/visual-comparison"), () => envelope(404, "NOT_FOUND", "none")));
     renderUi(<VisualComparison caseId="case_1" />);
     expect(await screen.findByText("No visual comparison for this case.")).toBeInTheDocument();
+  });
+});
+
+function finding(overrides: Partial<FindingOut> = {}): FindingOut {
+  return {
+    id: "fnd_1",
+    campaign_id: "cmp_1",
+    status: "VERIFIED",
+    fingerprint: "fp1",
+    expected: "stock >= 0",
+    actual: "stock = -1",
+    confidence: "LIKELY",
+    occurrence_count: 2,
+    ...overrides,
+  };
+}
+
+describe("discovery review and hand-off (FR-39, FR-44, FR-49)", () => {
+  it("FR-49: invariants show their translated scope and review status", async () => {
+    server.use(
+      http.get(api("projects/prj_demo/discovery/campaigns"), () => page([])),
+      http.get(api("projects/prj_demo/invariants"), () =>
+        page([
+          {
+            id: "inv_row_1",
+            project_id: "prj_demo",
+            invariant_id: "stock_non_negative",
+            version: 1,
+            review_status: "APPROVED",
+            created_by: "usr_owner",
+            created_at: "2026-12-01T10:00:00Z",
+            spec: { invariant_id: "stock_non_negative", scope: "store", description: "Stock never negative", provenance: { source: "user" } },
+          },
+          {
+            id: "inv_row_2",
+            project_id: "prj_demo",
+            invariant_id: "total_matches",
+            version: 2,
+            review_status: "PROPOSED",
+            created_by: "usr_owner",
+            created_at: "2026-12-01T10:00:00Z",
+            spec: { invariant_id: "total_matches", scope: "api", provenance: { source: "model" } },
+          },
+        ]),
+      ),
+    );
+    const user = userEvent.setup();
+    renderInProject(<DiscoveryView />, makeProject());
+    await user.click(await screen.findByRole("tab", { name: "Invariants" }));
+    const table = await screen.findByRole("table", { name: "Invariants" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(within(rows[0]!).getByText("Data store")).toBeInTheDocument();
+    expect(within(rows[0]!).getByText("Approved")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("Proposed (needs review)")).toBeInTheDocument();
+  });
+
+  it("FR-39: a running campaign is re-read, its status change is announced and coverage labels are translated", async () => {
+    let current = campaign();
+    let findingsCalls = 0;
+    server.use(
+      http.get(api("discovery/campaigns/cmp_1"), () => HttpResponse.json(current)),
+      http.get(api("projects/prj_demo"), () => HttpResponse.json(makeProject())),
+      http.get(api("discovery/campaigns/cmp_1/coverage"), () =>
+        HttpResponse.json({ campaign_id: "cmp_1", metrics: [{ metric_kind: "routes", numerator: 3, denominator: 4, source: "openapi" }] }),
+      ),
+      http.get(api("discovery/campaigns/cmp_1/findings"), () => {
+        findingsCalls += 1;
+        return page(findingsCalls === 1 ? [finding()] : [finding(), finding({ id: "fnd_2", actual: "total = 0" })]);
+      }),
+    );
+    const intervals: Array<{ fn: () => void; ms: number }> = [];
+    const spy = vi.spyOn(window, "setInterval").mockImplementation(((fn: () => void, ms?: number) => {
+      intervals.push({ fn, ms: ms ?? 0 });
+      return intervals.length;
+    }) as typeof window.setInterval);
+    try {
+      renderUi(<CampaignDetail campaignId="cmp_1" />);
+      expect(await screen.findByText("stock = -1")).toBeInTheDocument();
+      expect(await screen.findByText("Routes")).toBeInTheDocument();
+      expect(screen.getByText("OpenAPI contract")).toBeInTheDocument();
+      const poll = intervals.find((i) => i.ms === CAMPAIGN_POLL_MS);
+      expect(poll).toBeDefined();
+      current = campaign({ status: "COMPLETED", findings_count: 2 });
+      await act(async () => {
+        poll!.fn();
+      });
+      expect(await screen.findByText("Campaign status: Finished.")).toBeInTheDocument();
+      expect(await screen.findByText("total = 0")).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("FR-44: reproducing a finding links the created case and the plan approval instead of navigating away", async () => {
+    server.use(
+      http.get(api("discovery/findings/fnd_1"), () => HttpResponse.json(finding())),
+      http.get(api("discovery/campaigns/cmp_1"), () => HttpResponse.json(campaign())),
+      http.get(api("projects/prj_demo"), () => HttpResponse.json(makeProject())),
+      http.post(api("discovery/findings/fnd_1/reproduce"), () =>
+        HttpResponse.json({ finding_id: "fnd_1", case_id: "case_9", approval_id: "apr_9", status: "WAITING_APPROVAL", deduplicated: false }, { status: 202 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderUi(<FindingDetail findingId="fnd_1" />);
+    await user.click(await screen.findByRole("button", { name: "Reproduce as case" }));
+    expect(await screen.findByText("A case and its test plan were created. Review and approve the plan to start reproduction.")).toBeInTheDocument();
+    const open = screen.getByRole("link", { name: "Open the case" });
+    expect(open).toHaveAttribute("href", "/cases/case_9");
+    expect(open).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Review approval" })).toHaveAttribute("href", "/approvals/apr_9");
+    expect(screen.queryByRole("button", { name: "Reproduce as case" })).not.toBeInTheDocument();
+  });
+
+  it("FR-44: decodes both hand-off shapes tolerantly", () => {
+    expect(handoffOf({ ...finding({ case_id: "case_1" }) }, "fnd_1")).toEqual({ caseId: "case_1", approvalId: null, status: "QUEUED", deduplicated: false });
+    expect(handoffOf({ finding_id: "fnd_1", case_id: "case_2", status: "DEDUPLICATED", deduplicated: true }, "fnd_1")).toEqual({
+      caseId: "case_2",
+      approvalId: null,
+      status: "DEDUPLICATED",
+      deduplicated: true,
+    });
   });
 });
