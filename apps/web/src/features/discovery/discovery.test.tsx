@@ -164,7 +164,7 @@ function finding(overrides: Partial<FindingOut> = {}): FindingOut {
   return {
     id: "fnd_1",
     campaign_id: "cmp_1",
-    status: "VERIFIED",
+    status: "VERIFIED_DEFECT",
     fingerprint: "fp1",
     expected: "stock >= 0",
     actual: "stock = -1",

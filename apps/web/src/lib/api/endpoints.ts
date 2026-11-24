@@ -102,7 +102,7 @@ export function maskParam(box: readonly [number, number, number, number]): strin
 }
 
 /** `reproduce` answers `FindingOut` (current API) or `FindingReproduceOut` (contract); both carry `case_id`. */
-export type FindingHandoff = Partial<FindingOut> & Partial<FindingReproduceOut>;
+export type FindingHandoff = Omit<Partial<FindingOut>, "status"> & Omit<Partial<FindingReproduceOut>, "status"> & { status?: string };
 
 export const api = {
   // ---------------------------------------------------------------- identity / health
