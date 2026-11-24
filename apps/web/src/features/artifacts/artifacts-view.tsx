@@ -15,13 +15,11 @@ import {
   ARTIFACT_STATUSES,
   DATA_CLASSIFICATIONS,
   type ArtifactOut,
-  type ArtifactRole,
-  type ArtifactStatus,
-  type DataClassification,
 } from "@/lib/api/types";
 import { usePaged } from "@/lib/hooks/use-resource";
 import { can } from "@/lib/permissions";
-import { pickEnum, queryString } from "@/lib/query";
+import { type ArtifactFilters } from "@/lib/list-filters";
+import { queryString } from "@/lib/query";
 
 const STORAGE_PREFIX = "bc_recent_artifacts:";
 const MAX_RECENT = 50;
@@ -44,21 +42,6 @@ export function rememberArtifactId(projectId: string, id: string): void {
   } catch {
     // storage unavailable (private mode): the fallback list simply stays empty
   }
-}
-
-export interface ArtifactFilters {
-  role: ArtifactRole | "";
-  status: ArtifactStatus | "";
-  classification: DataClassification | "";
-}
-
-/** Reads `?role=&status=&classification=` (unknown values are ignored, never sent to the API). */
-export function artifactFiltersFrom(search: Record<string, string | string[] | undefined>): ArtifactFilters {
-  return {
-    role: pickEnum(search.role, ARTIFACT_ROLES),
-    status: pickEnum(search.status, ARTIFACT_STATUSES),
-    classification: pickEnum(search.classification, DATA_CLASSIFICATIONS),
-  };
 }
 
 function ArtifactActions({ artifact }: { artifact: ArtifactOut }) {

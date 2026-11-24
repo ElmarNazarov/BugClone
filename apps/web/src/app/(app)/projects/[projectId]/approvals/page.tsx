@@ -1,6 +1,7 @@
 import { type Metadata } from "next";
 
-import { ApprovalsInbox, inboxFiltersFrom } from "@/features/approvals/approvals-inbox";
+import { ApprovalsInbox } from "@/features/approvals/approvals-inbox";
+import { inboxFiltersFrom } from "@/lib/list-filters";
 import { type SearchParams } from "@/lib/query";
 import { pageMetadata } from "@/server/locale";
 

@@ -9,19 +9,11 @@ import { RunsTable } from "@/features/cases/case-runs";
 import { projectHref, useProject } from "@/features/projects/project-context";
 import { useI18n } from "@/i18n/provider";
 import { api } from "@/lib/api/endpoints";
-import { RUN_KINDS, RUN_STATUSES, RUN_TERMINAL_STATUSES, type RunKind, type RunStatus } from "@/lib/api/types";
+import { RUN_KINDS, RUN_STATUSES, RUN_TERMINAL_STATUSES } from "@/lib/api/types";
 import { usePaged } from "@/lib/hooks/use-resource";
 import { useInterval } from "@/lib/hooks/use-interval";
-import { pickEnum, queryString, type SearchParams } from "@/lib/query";
-
-export interface RunFilters {
-  status: RunStatus | "";
-  kind: RunKind | "";
-}
-
-export function runFiltersFrom(search: SearchParams): RunFilters {
-  return { status: pickEnum(search.status, RUN_STATUSES), kind: pickEnum(search.kind, RUN_KINDS) };
-}
+import { type RunFilters } from "@/lib/list-filters";
+import { queryString } from "@/lib/query";
 
 const POLL_MS = 10_000;
 

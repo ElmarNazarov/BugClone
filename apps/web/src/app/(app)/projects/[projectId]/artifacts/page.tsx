@@ -1,6 +1,7 @@
 import { type Metadata } from "next";
 
-import { ArtifactsView, artifactFiltersFrom } from "@/features/artifacts/artifacts-view";
+import { ArtifactsView } from "@/features/artifacts/artifacts-view";
+import { artifactFiltersFrom } from "@/lib/list-filters";
 import { type SearchParams } from "@/lib/query";
 import { pageMetadata } from "@/server/locale";
 

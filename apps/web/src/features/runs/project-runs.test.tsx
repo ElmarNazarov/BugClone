@@ -2,7 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { ProjectRuns, runFiltersFrom } from "@/features/runs/project-runs";
+import { ProjectRuns } from "@/features/runs/project-runs";
+import { runFiltersFrom } from "@/lib/list-filters";
 import { makeProject, makeRun } from "@/test/fixtures";
 import { navigation } from "@/test/navigation";
 import { renderInProject } from "@/test/render";
