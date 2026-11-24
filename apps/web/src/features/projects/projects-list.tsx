@@ -18,6 +18,7 @@ import {
   Td,
   TextField,
 } from "@/components/ui";
+import { WelcomePanel } from "@/features/projects/onboarding";
 import { projectHref } from "@/features/projects/project-context";
 import { useI18n } from "@/i18n/provider";
 import { newIdempotencyKey } from "@/lib/api/client";
@@ -98,25 +99,30 @@ export function ProjectsList() {
   const { t, tEnum, formatDateTime } = useI18n();
   const [created, setCreated] = useState<string | null>(null);
   const projects = usePaged("projects", (cursor, signal) => api.listProjects({ cursor, signal }));
+  const formId = "create-project";
+  const firstRun = !projects.loading && !projects.error && projects.items.length === 0;
 
   return (
     <div className="space-y-5">
       <PageHeader title={t("projects.title")} subtitle={t("projects.subtitle")} />
-      <Panel title={t("projects.new")}>
-        <CreateProjectForm
-          onCreated={(project) => {
-            setCreated(t("projects.created", { name: project.name }));
-            projects.setItems((items) => [project, ...items.filter((p) => p.id !== project.id)]);
-          }}
-        />
-        {created ? (
-          <div className="mt-3">
-            <Notice tone="ok" live>
-              {created}
-            </Notice>
-          </div>
-        ) : null}
-      </Panel>
+      {firstRun ? <WelcomePanel createFormId={formId} /> : null}
+      <div id={formId} tabIndex={-1} className="outline-none">
+        <Panel title={t("projects.new")}>
+          <CreateProjectForm
+            onCreated={(project) => {
+              setCreated(t("projects.created", { name: project.name }));
+              projects.setItems((items) => [project, ...items.filter((p) => p.id !== project.id)]);
+            }}
+          />
+          {created ? (
+            <div className="mt-3">
+              <Notice tone="ok" live>
+                {created}
+              </Notice>
+            </div>
+          ) : null}
+        </Panel>
+      </div>
       {projects.error ? <ErrorView error={projects.error} onRetry={projects.reload} /> : null}
       {projects.loading && projects.items.length === 0 ? <Loading /> : null}
       {!projects.loading && !projects.error && projects.items.length === 0 ? (

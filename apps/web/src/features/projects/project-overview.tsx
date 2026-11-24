@@ -3,6 +3,7 @@
 import { ErrorView } from "@/components/error-view";
 import { AppLink } from "@/components/link";
 import { EmptyState, EnumBadge, KeyValues, LinkButton, Loading, Panel, ShortId } from "@/components/ui";
+import { GettingStarted } from "@/features/projects/onboarding";
 import { projectHref, useProject } from "@/features/projects/project-context";
 import { useI18n } from "@/i18n/provider";
 import { api } from "@/lib/api/endpoints";
@@ -15,6 +16,7 @@ const FAILED_RUN_STATUSES = new Set(["FAILED", "BUDGET_EXHAUSTED", "POLICY_DENIE
 const RECENT_RUN_PROBE = 10;
 
 interface OverviewData {
+  empty: boolean;
   active: CaseOut[];
   failed: Array<{ run: RunOut; caseTitle: string }>;
 }
@@ -29,7 +31,7 @@ async function loadOverview(projectId: string, signal: AbortSignal): Promise<Ove
       ? [{ run: result.value, caseTitle: withRuns[index]?.title ?? "" }]
       : [],
   );
-  return { active, failed };
+  return { empty: page.items.length === 0, active, failed };
 }
 
 function Capabilities() {
@@ -68,6 +70,7 @@ export function ProjectOverview() {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
+        {overview.data?.empty ? <GettingStarted project={project} /> : null}
         <Panel
           headingLevel={3}
           title={t("overview.activeCases")}
