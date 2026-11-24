@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ErrorView, FeatureUnavailable, isNotFound } from "@/components/error-view";
@@ -14,6 +13,7 @@ import {
   EnumBadge,
   JsonView,
   KeyValues,
+  LiveStatus,
   LoadMore,
   Loading,
   Mono,
@@ -30,16 +30,19 @@ import { campaignHref, findingHref } from "@/features/discovery/discovery-view";
 import { type MessageKey } from "@/i18n/core";
 import { useI18n } from "@/i18n/provider";
 import { newIdempotencyKey } from "@/lib/api/client";
-import { api } from "@/lib/api/endpoints";
+import { api, type FindingHandoff } from "@/lib/api/endpoints";
 import { type CampaignOut, type CoverageOut, type FindingOut, type FindingReview } from "@/lib/api/types";
+import { useInterval } from "@/lib/hooks/use-interval";
 import { usePaged, useResource } from "@/lib/hooks/use-resource";
 import { can } from "@/lib/permissions";
 
 const ACTIVE = new Set(["QUEUED", "PROVISIONING", "EXPLORING", "TRIAGING", "VERIFYING", "VALIDATING"]);
 const STOPPABLE = new Set([...ACTIVE, "PAUSED", "WAITING_APPROVAL", "WAITING_INPUT"]);
+/** Campaigns that are still moving are re-read this often (paused while the tab is hidden). */
+export const CAMPAIGN_POLL_MS = 5000;
 
 function CoverageView({ coverage }: { coverage: CoverageOut }) {
-  const { t, formatNumber } = useI18n();
+  const { t, tEnum, formatNumber } = useI18n();
   const metrics = coverage.metrics ?? [];
   return (
     <div className="space-y-3">
@@ -53,12 +56,12 @@ function CoverageView({ coverage }: { coverage: CoverageOut }) {
               : t("coverage.unknownUniverse", { count: formatNumber(m.numerator) });
             return (
               <tr key={m.metric_kind}>
-                <Td>{m.metric_kind}</Td>
+                <Td>{tEnum("coverageMetric", m.metric_kind)}</Td>
                 <Td className="min-w-48">
                   <div className="mb-1 text-xs tabular-nums">{label}</div>
-                  {known ? <ProgressBar value={m.numerator} max={m.denominator ?? null} label={`${m.metric_kind}: ${label}`} /> : null}
+                  {known ? <ProgressBar value={m.numerator} max={m.denominator ?? null} label={`${tEnum("coverageMetric", m.metric_kind)}: ${label}`} /> : null}
                 </Td>
-                <Td className="text-xs">{m.source ?? "unknown"}</Td>
+                <Td className="text-xs">{tEnum("coverageSource", m.source ?? "unknown")}</Td>
               </tr>
             );
           })}
@@ -155,12 +158,42 @@ function CampaignControls({ campaign, onChange }: { campaign: CampaignOut; onCha
 }
 
 export function CampaignDetail({ campaignId }: { campaignId: string }) {
-  const { t, formatDateTime } = useI18n();
+  const { t, tEnum, formatDateTime } = useI18n();
   const campaign = useResource(`campaign:${campaignId}`, (signal) => api.getCampaign(campaignId, { signal }));
   const projectId = campaign.data?.project_id ?? null;
   const project = useResource(projectId ? `project:${projectId}` : null, (signal) => api.getProject(projectId as string, { signal }));
   const coverage = useResource(campaign.data ? `coverage:${campaignId}:${campaign.data.status}` : null, (signal) => api.getCoverage(campaignId, { signal }));
   const findings = usePaged(campaign.data ? `findings:${campaignId}` : null, (cursor, signal) => api.listFindings(campaignId, { cursor, signal }));
+  const moving = campaign.data ? ACTIVE.has(campaign.data.status) : false;
+  const polling = useRef(false);
+  useInterval(
+    () => {
+      if (polling.current || !campaign.data) return;
+      polling.current = true;
+      const before = campaign.data;
+      api
+        .getCampaign(campaignId)
+        .then((next) => {
+          if ((next.findings_count ?? 0) !== (before.findings_count ?? 0) && !findings.hasMore) findings.reload();
+          campaign.setData(next);
+        })
+        .catch(() => undefined) // the next tick retries; a persistent failure shows on manual refresh
+        .finally(() => {
+          polling.current = false;
+        });
+    },
+    moving ? CAMPAIGN_POLL_MS : null,
+  );
+  const [announcement, setAnnouncement] = useState("");
+  const lastStatus = useRef<string | null>(null);
+  const status = campaign.data?.status ?? null;
+  useEffect(() => {
+    if (status === null) return;
+    if (lastStatus.current !== null && lastStatus.current !== status) {
+      setAnnouncement(t("campaign.statusChanged", { status: tEnum("campaignStatus", status) }));
+    }
+    lastStatus.current = status;
+  }, [status, t, tEnum]);
 
   if (campaign.loading && !campaign.data) return <Loading />;
   if (isNotFound(campaign.error)) return <FeatureUnavailable message={t("discovery.unavailable")} />;
@@ -184,7 +217,9 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
         <Button variant="ghost" onClick={campaign.reload}>
           {t("common.refresh")}
         </Button>
+        {moving ? <span className="text-xs text-muted">{t("campaign.autoRefresh", { seconds: CAMPAIGN_POLL_MS / 1000 })}</span> : null}
       </header>
+      <LiveStatus message={announcement} />
       {c.pending_approval_id ? (
         <Notice tone="warn" title={t("error.approvalRequired")}>
           <AppLink href={approvalHref(c.pending_approval_id)}>{t("error.reviewApproval")}</AppLink>
@@ -215,7 +250,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
                 [t("discovery.col.findings"), c.findings_count ?? 0],
                 [t("discovery.col.verified"), c.verified_findings ?? 0],
                 [t("discovery.sourceRef"), <Mono key="s">{c.spec.source_ref}</Mono>],
-                [t("discovery.strategies"), (c.spec.strategies ?? []).join(", ") || "—"],
+                [t("discovery.strategies"), (c.spec.strategies ?? []).map((x) => tEnum("strategy", x)).join(", ") || "—"],
                 [t("approval.specHash"), <ShortId key="h" value={c.spec_hash} length={16} />],
                 [t("run.started"), formatDateTime(c.started_at)],
                 [t("run.finished"), formatDateTime(c.finished_at)],
@@ -292,12 +327,39 @@ function ReviewFinding({ finding, onChange }: { finding: FindingOut; onChange: (
   );
 }
 
-function ReproduceFinding({ finding }: { finding: FindingOut }) {
+/** Case/plan/approval handle of a reproduction hand-off (tolerates FindingOut and FindingReproduceOut). */
+export function handoffOf(result: FindingHandoff, findingId: string): { caseId: string | null; approvalId: string | null; status: string; deduplicated: boolean } {
+  const caseId = typeof result.case_id === "string" ? result.case_id : null;
+  const approvalId = typeof result.approval_id === "string" ? result.approval_id : null;
+  const status = typeof result.status === "string" && !("fingerprint" in result) ? result.status : approvalId ? "WAITING_APPROVAL" : "QUEUED";
+  return { caseId: caseId ?? (result.id && result.id !== findingId ? result.id : null), approvalId, status, deduplicated: result.deduplicated === true };
+}
+
+function HandoffNotice({ handoff }: { handoff: ReturnType<typeof handoffOf> }) {
   const { t } = useI18n();
-  const router = useRouter();
+  const caseLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    caseLink.current?.focus();
+  }, []);
+  return (
+    <Notice tone="ok" live title={handoff.deduplicated ? t("finding.handoffDeduplicated") : t("finding.reproduceRequested")}>
+      <p>{handoff.approvalId || handoff.status === "WAITING_APPROVAL" ? t("finding.handoffNeedsApproval") : t("finding.handoffQueued")}</p>
+      <p className="mt-1 flex flex-wrap gap-3">
+        {handoff.caseId ? (
+          <AppLink ref={caseLink} href={`/cases/${encodeURIComponent(handoff.caseId)}`}>
+            {t("finding.openCase")}
+          </AppLink>
+        ) : null}
+        {handoff.approvalId ? <AppLink href={approvalHref(handoff.approvalId)}>{t("error.reviewApproval")}</AppLink> : null}
+      </p>
+    </Notice>
+  );
+}
+
+function ReproduceFinding({ finding, onHandoff }: { finding: FindingOut; onHandoff: (result: FindingHandoff) => void }) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [done, setDone] = useState(false);
   const keyRef = useRef<string | null>(null);
   const reproduce = async () => {
     keyRef.current ??= newIdempotencyKey();
@@ -306,9 +368,7 @@ function ReproduceFinding({ finding }: { finding: FindingOut }) {
     try {
       const result = await api.reproduceFinding(finding.id, { idempotency_key: keyRef.current });
       keyRef.current = null;
-      setDone(true);
-      const caseId = typeof result.case_id === "string" ? result.case_id : typeof result.id === "string" ? result.id : null;
-      if (caseId) router.push(`/cases/${encodeURIComponent(caseId)}`);
+      onHandoff(result);
     } catch (err) {
       setError(err);
     } finally {
@@ -317,14 +377,10 @@ function ReproduceFinding({ finding }: { finding: FindingOut }) {
   };
   return (
     <div className="space-y-2">
-      <Button variant="primary" onClick={reproduce} busy={busy} disabled={busy || done}>
+      <p className="text-sm text-muted">{t("finding.reproduceHelp")}</p>
+      <Button variant="primary" onClick={reproduce} busy={busy} disabled={busy}>
         {t("finding.reproduce")}
       </Button>
-      {done ? (
-        <Notice tone="ok" live>
-          {t("finding.reproduceRequested")}
-        </Notice>
-      ) : null}
       {error ? <ErrorView error={error} /> : null}
     </div>
   );
@@ -337,6 +393,7 @@ export function FindingDetail({ findingId }: { findingId: string }) {
   const campaign = useResource(campaignId ? `campaign:${campaignId}` : null, (signal) => api.getCampaign(campaignId as string, { signal }));
   const projectId = campaign.data?.project_id ?? null;
   const project = useResource(projectId ? `project:${projectId}` : null, (signal) => api.getProject(projectId as string, { signal }));
+  const [handoff, setHandoff] = useState<ReturnType<typeof handoffOf> | null>(null);
 
   if (finding.loading && !finding.data) return <Loading />;
   if (isNotFound(finding.error)) return <FeatureUnavailable message={t("discovery.unavailable")} />;
@@ -397,11 +454,25 @@ export function FindingDetail({ findingId }: { findingId: string }) {
             <Panel title={t("finding.review")}>
               <ReviewFinding finding={f} onChange={(next) => finding.setData(next)} />
             </Panel>
-            {!f.case_id ? (
-              <Panel title={t("finding.reproduce")}>
-                <ReproduceFinding finding={f} />
-              </Panel>
-            ) : null}
+            <Panel title={t("finding.reproduce")}>
+              {handoff ? (
+                <HandoffNotice handoff={handoff} />
+              ) : f.case_id ? (
+                <p className="text-sm">
+                  {t("finding.alreadyHandedOff")} <AppLink href={`/cases/${encodeURIComponent(f.case_id)}`}>{t("finding.openCase")}</AppLink>
+                </p>
+              ) : (
+                <ReproduceFinding
+                  finding={f}
+                  onHandoff={(result) => {
+                    const next = handoffOf(result, f.id);
+                    setHandoff(next);
+                    if ("fingerprint" in result && typeof result.fingerprint === "string") finding.setData(result as FindingOut);
+                    else if (next.caseId) finding.setData({ ...f, case_id: next.caseId });
+                  }}
+                />
+              )}
+            </Panel>
           </div>
         ) : null}
       </div>
