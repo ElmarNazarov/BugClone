@@ -451,4 +451,7 @@ export const ruWorkflows: Record<keyof typeof enWorkflows, string> = {
   "onboarding.step.discovery": "Или поручите поиск ошибок исследованию",
   "onboarding.step.discoveryHelp": "Ограниченные кампании исследуют приложение и передают подтверждённые находки как дела.",
   "onboarding.needsWrite": "(нужна роль разработчика или владельца)",
+  // ------------------------------------------- capsule export approval
+  "capsule.pendingApprovalHelp": "Экспорту нужно отдельное одобрение. Ниже указано, что именно покидает систему; скачивание станет доступно после одобрения.",
+  "capsule.openApproval": "Открыть страницу одобрения",
 };

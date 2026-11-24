@@ -453,4 +453,7 @@ export const enWorkflows = {
   "onboarding.step.discovery": "Or let discovery find bugs",
   "onboarding.step.discoveryHelp": "Bounded campaigns explore the application and hand verified findings over as cases.",
   "onboarding.needsWrite": "(needs a developer or owner role)",
+  // ------------------------------------------- capsule export approval
+  "capsule.pendingApprovalHelp": "The export needs its own approval. Review exactly what leaves the system below; the download is enabled once it is approved.",
+  "capsule.openApproval": "Open the approval page",
 } as const;
