@@ -1,9 +1,34 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
+import { CAPABILITIES, STRATEGIES } from "@/features/discovery/discovery-view";
 import { interpolate, translate, translateEnum } from "@/i18n/core";
 import { en } from "@/i18n/messages/en";
+import { enWorkflows } from "@/i18n/messages/en-workflows";
 import { ru } from "@/i18n/messages/ru";
-import { APPROVAL_TYPES, ORACLE_OUTCOMES, RUN_EVENT_TYPES, RUN_STATUSES, STAGES, VERDICTS } from "@/lib/api/types";
+import {
+  APPROVAL_STATUSES,
+  APPROVAL_TYPES,
+  ARTIFACT_ROLES,
+  ARTIFACT_STATUSES,
+  BROWSER_ENGINES,
+  CAMPAIGN_STATUSES,
+  DATA_CLASSIFICATIONS,
+  EXPERIMENT_KINDS,
+  FINDING_STATUSES,
+  FIX_PROPOSAL_STATUSES,
+  INTEGRATION_PROVIDERS,
+  INVARIANT_REVIEW_STATUSES,
+  ORACLE_OUTCOMES,
+  PUBLICATION_STATUSES,
+  RUN_EVENT_TYPES,
+  RUN_KINDS,
+  RUN_STATUSES,
+  STAGES,
+  VERDICTS,
+} from "@/lib/api/types";
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
@@ -38,6 +63,45 @@ describe("i18n catalogs (NFR-28 translatable UI, optional Russian)", () => {
         expect(translateEnum("ru", prefix, value)).not.toBe(value);
       }
     }
+  });
+
+  it("FP-31: every enum the workflows render has an English and a Russian label", () => {
+    const groups: Array<[string, readonly string[]]> = [
+      ["runKind", RUN_KINDS],
+      ["approvalStatus", APPROVAL_STATUSES],
+      ["artifactRole", ARTIFACT_ROLES],
+      ["artifactStatus", ARTIFACT_STATUSES],
+      ["classification", DATA_CLASSIFICATIONS],
+      ["campaignStatus", CAMPAIGN_STATUSES],
+      ["findingStatus", FINDING_STATUSES],
+      ["invariantStatus", INVARIANT_REVIEW_STATUSES],
+      ["invariantScope", ["ui", "api", "store", "event"]],
+      ["coverageMetric", ["states", "transitions", "actions", "roles", "routes", "endpoints", "branches", "lines"]],
+      ["coverageSource", ["semantic_runner", "openapi", "ui_tree", "instrumentation", "unknown"]],
+      ["strategy", STRATEGIES],
+      ["discoveryCapability", CAPABILITIES],
+      ["experimentKind", EXPERIMENT_KINDS],
+      ["browser", BROWSER_ENGINES],
+      ["fixStatus", FIX_PROPOSAL_STATUSES],
+      ["provider", INTEGRATION_PROVIDERS],
+      ["publicationStatus", PUBLICATION_STATUSES],
+      ["trustVerdict", ["trusted_builtin", "trusted_pinned", "approved_unpinned", "approval_required", "rejected"]],
+      ["checkConclusion", ["success", "failure", "neutral", "action_required", "skipped"]],
+    ];
+    for (const [prefix, values] of groups) {
+      for (const value of values) {
+        expect(`${prefix}.${value}` in en, `${prefix}.${value}`).toBe(true);
+        expect(translateEnum("ru", prefix, value)).not.toBe(value);
+      }
+    }
+  });
+
+  it("FP-31: workflow strings never silently override a base catalog key", () => {
+    const base = readFileSync(join(process.cwd(), "src/i18n/messages/en.ts"), "utf8");
+    const baseKeys = [...base.matchAll(/^ {2}"([^"]+)":/gm)].map((m) => m[1]);
+    const overlap = Object.keys(enWorkflows).filter((key) => baseKeys.includes(key));
+    expect(overlap).toEqual([]);
+    expect(new Set(baseKeys).size).toBe(baseKeys.length);
   });
 
   it("NFR-28: interpolates variables and leaves unknown placeholders intact", () => {
