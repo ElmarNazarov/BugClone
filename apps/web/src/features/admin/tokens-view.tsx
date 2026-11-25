@@ -111,7 +111,7 @@ export function TokensView() {
       {secret ? <NewTokenSecret token={secret} onDismiss={() => setSecret(null)} /> : null}
       <Panel title={t("tokens.create")}>
         <form onSubmit={create} className="space-y-3">
-          <div className="grid gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
             <TextField label={t("tokens.name")} required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
             <SelectField
               label={t("tokens.kind")}

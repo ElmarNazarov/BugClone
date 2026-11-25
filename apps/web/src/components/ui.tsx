@@ -102,7 +102,8 @@ export function Badge({ tone = "neutral", children, title }: { tone?: Tone; chil
     <span
       title={title}
       className={cx(
-        "inline-flex items-center whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-medium",
+        // Wraps instead of overflowing narrow columns (phones, sidebars): WCAG 1.4.10 reflow.
+        "inline-flex max-w-full items-center rounded border px-1.5 py-0.5 text-xs font-medium [overflow-wrap:anywhere] sm:whitespace-nowrap",
         TONE_CLASSES[tone],
       )}
     >
@@ -194,12 +195,12 @@ export function Panel({
 
 export function KeyValues({ items }: { items: Array<[ReactNode, ReactNode] | null | false> }) {
   return (
-    <dl className="grid grid-cols-[minmax(8rem,max-content)_1fr] gap-x-4 gap-y-1.5 text-sm">
+    <dl className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
       {items.filter(Boolean).map((item, index) => {
         const [key, value] = item as [ReactNode, ReactNode];
         return (
           <div key={index} className="contents">
-            <dt className="text-muted">{key}</dt>
+            <dt className="min-w-0 break-words text-muted">{key}</dt>
             <dd className="min-w-0 break-words">{value ?? "—"}</dd>
           </div>
         );
@@ -208,8 +209,12 @@ export function KeyValues({ items }: { items: Array<[ReactNode, ReactNode] | nul
   );
 }
 
-export function Mono({ children, className }: { children: ReactNode; className?: string }) {
-  return <code className={cx("rounded bg-surface-2 px-1 py-0.5 font-mono text-[0.8125rem]", className)}>{children}</code>;
+export function Mono({ children, className, title }: { children: ReactNode; className?: string; title?: string }) {
+  return (
+    <code title={title} className={cx("rounded bg-surface-2 px-1 py-0.5 font-mono text-[0.8125rem]", className)}>
+      {children}
+    </code>
+  );
 }
 
 /** Shortened opaque id with the full value in the tooltip. */
@@ -314,7 +319,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
     <Button
       variant="ghost"
       className="px-1.5 py-0.5 text-xs"
-      aria-label={t("common.copyValue", { label })}
+      aria-label={copied ? t("common.copiedValue", { label }) : t("common.copyValue", { label })}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);
@@ -590,6 +595,26 @@ export function CheckboxGroup<T extends string>({
         ))}
       </div>
     </fieldset>
+  );
+}
+
+/** Filter controls of a list: a fieldset with an (optionally hidden) legend, responsive grid. */
+export function FilterBar({ legend, children, columns = 3 }: { legend: string; children: ReactNode; columns?: 2 | 3 | 4 }) {
+  const grid = columns === 2 ? "sm:grid-cols-2" : columns === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3";
+  return (
+    <fieldset className={cx("grid min-w-0 gap-3", grid)}>
+      <legend className="sr-only">{legend}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
+/** Polite live region announcing list/status changes to screen readers (NFR-27 status updates). */
+export function LiveStatus({ message }: { message: string }) {
+  return (
+    <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+      {message}
+    </p>
   );
 }
 

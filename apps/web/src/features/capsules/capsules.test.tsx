@@ -7,7 +7,7 @@ import { CaseRuns } from "@/features/cases/case-runs";
 import { SourcesView } from "@/features/sources/sources-view";
 import { translate } from "@/i18n/core";
 import { type CapsuleOut, type ReplayRequest, type RunCreate, type SourceCreate } from "@/lib/api/types";
-import { makeCase, makeProject, makeRun } from "@/test/fixtures";
+import { makeApproval, makeCase, makeProject, makeRun } from "@/test/fixtures";
 import { navigation } from "@/test/navigation";
 import { renderInProject, renderUi } from "@/test/render";
 import { api, envelope, http, HttpResponse, page, server } from "@/test/server";
@@ -133,11 +133,47 @@ describe("capsule page (FR-36, FR-37)", () => {
     expect(replay).toMatchObject({ repetitions: 3, source_id: "src_1", profile: "local_trusted" });
   });
 
-  it("FR-36: an export awaiting approval links to the approval instead of downloading", async () => {
-    mockCapsule({ pending_approval_id: "apr_exp", artifact_id: null });
-    renderUi(<CapsuleView capsuleId="cap_1" />);
-    expect(await screen.findByText(t("capsule.pendingApproval"))).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: t("error.reviewApproval") })).toHaveAttribute("href", "/approvals/apr_exp");
+  it("FR-36: an export awaiting approval is reviewed in place and the download appears once approved", async () => {
+    let approved = false;
+    server.use(
+      http.get(api("capsules/cap_1"), () =>
+        HttpResponse.json(approved ? capsule : { ...capsule, pending_approval_id: "apr_exp", artifact_id: null }),
+      ),
+      http.get(api("cases/case_1"), () => HttpResponse.json(makeCase())),
+      http.get(api("projects/prj_demo"), () => HttpResponse.json(makeProject())),
+      http.get(api("approvals/apr_exp"), () =>
+        HttpResponse.json(
+          makeApproval({
+            id: "apr_exp",
+            approval_type: "EXPORT_CAPSULE",
+            scope_hash: "c".repeat(64),
+            scope: {
+              approval_type: "EXPORT_CAPSULE",
+              project_id: "prj_demo",
+              case_id: "case_1",
+              action: "export_capsule",
+              spec_hash: "b".repeat(64),
+              materials: ["capsule:cap_1"],
+              destinations: ["local download"],
+              expected_effect: "Export capsule cap_1 (source referenced)",
+            },
+          }),
+        ),
+      ),
+      http.post(api("approvals/apr_exp/decide"), () => {
+        approved = true;
+        return HttpResponse.json(makeApproval({ id: "apr_exp", approval_type: "EXPORT_CAPSULE", status: "APPROVED" }));
+      }),
+    );
+    const user = userEvent.setup();
+    renderUi(<CapsuleView capsuleId="cap_1" />, { me: { id: "usr_owner", kind: "user", display_name: "Owner", subject: "owner" } });
+    const pending = await screen.findByRole("region", { name: t("capsule.pendingApproval") });
+    expect(within(pending).getByRole("link", { name: t("capsule.openApproval") })).toHaveAttribute("href", "/approvals/apr_exp");
+    expect(await within(pending).findByText("Export capsule cap_1 (source referenced)")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t("capsule.download") })).not.toBeInTheDocument();
+    await user.click(within(pending).getByLabelText(t("approval.confirm", { hash: "c".repeat(16) })));
+    await user.click(within(pending).getByRole("button", { name: t("approval.approve") }));
+    expect(await screen.findByRole("button", { name: t("capsule.download") })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: t("capsule.pendingApproval") })).not.toBeInTheDocument();
   });
 });

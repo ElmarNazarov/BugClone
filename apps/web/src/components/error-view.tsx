@@ -37,6 +37,11 @@ export function errorTitleKey(error: unknown): MessageKey {
     case "QUOTA_EXCEEDED":
     case "BUDGET_EXHAUSTED":
       return "error.quota";
+    case "UNSUPPORTED_CONSTRAINT":
+    case "UNSUPPORTED_PROFILE":
+      return "error.unsupported";
+    case "DEPENDENCY_MISMATCH":
+      return "error.dependencyMismatch";
     case "BACKEND_UNAVAILABLE":
       return "error.backendUnavailable";
     case "UNEXPECTED_RESPONSE":
@@ -46,6 +51,22 @@ export function errorTitleKey(error: unknown): MessageKey {
   }
 }
 
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.trim() !== "") : [];
+}
+
+/**
+ * Exact, human-readable blocking reasons from an error envelope (FP-31: "human-readable exact
+ * blocked reasons"): `details.remediation` plus any `reasons` / `blocked_reasons` / `problems`.
+ */
+export function errorGuidance(error: unknown): { remediation: string | null; reasons: string[] } {
+  if (!(error instanceof ApiError)) return { remediation: null, reasons: [] };
+  const details = error.details;
+  const remediation = typeof details.remediation === "string" && details.remediation.trim() ? details.remediation : null;
+  const reasons = [...stringList(details.reasons), ...stringList(details.blocked_reasons), ...stringList(details.problems)];
+  return { remediation, reasons };
+}
+
 /** Uniform rendering of API failures; APPROVAL_REQUIRED links straight to the approval review. */
 export function ErrorView({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const { t } = useI18n();
@@ -53,9 +74,22 @@ export function ErrorView({ error, onRetry }: { error: unknown; onRetry?: () => 
   const apiError = error instanceof ApiError ? error : null;
   const approvalId = apiError?.approvalId ?? null;
   const detail = apiError && apiError.code !== "NETWORK_ERROR" ? apiError.message : null;
+  const { remediation, reasons } = errorGuidance(error);
   return (
     <Notice tone={approvalId ? "warn" : "danger"} title={t(errorTitleKey(error))} live>
       {detail ? <p>{detail}</p> : null}
+      {reasons.length > 0 ? (
+        <ul className="mt-1 list-disc pl-5">
+          {reasons.map((reason, index) => (
+            <li key={index}>{reason}</li>
+          ))}
+        </ul>
+      ) : null}
+      {remediation ? (
+        <p className="mt-1">
+          <span className="font-medium">{t("blocked.remediation")}:</span> {remediation}
+        </p>
+      ) : null}
       {apiError?.requestId ? (
         <p className="mt-1 font-mono text-xs opacity-80">{t("error.requestId", { id: apiError.requestId })}</p>
       ) : null}
@@ -85,4 +119,32 @@ export function isNotFound(error: unknown): boolean {
 export function FeatureUnavailable({ message }: { message?: string }) {
   const { t } = useI18n();
   return <Notice tone="neutral" title={t("error.featureUnavailable")}>{message}</Notice>;
+}
+
+/**
+ * A typed BLOCKED / unsupported state (missing host tool, policy, capability): the exact reason
+ * and the remediation, never a fake success (FP-31, NFR-27).
+ */
+export function BlockedNotice({
+  title,
+  reason,
+  remediation,
+  tone = "warn",
+}: {
+  title?: string;
+  reason: string;
+  remediation?: string | null;
+  tone?: "warn" | "neutral" | "danger";
+}) {
+  const { t } = useI18n();
+  return (
+    <Notice tone={tone} title={title ?? t("blocked.title")}>
+      <p>{reason}</p>
+      {remediation ? (
+        <p className="mt-1">
+          <span className="font-medium">{t("blocked.remediation")}:</span> {remediation}
+        </p>
+      ) : null}
+    </Notice>
+  );
 }

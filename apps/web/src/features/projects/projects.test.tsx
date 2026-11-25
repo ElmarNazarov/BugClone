@@ -36,7 +36,10 @@ describe("projects screens (FR-01, FR-40)", () => {
   });
 
   it("NFR-27: invalid slugs are reported inline and block submission", async () => {
-    server.use(http.get(api("projects"), () => page([])));
+    server.use(
+      http.get(api("projects"), () => page([])),
+      http.get(api("capabilities"), () => HttpResponse.json({ tool_version: "0.9.0", components: [] })),
+    );
     const user = userEvent.setup();
     renderUi(<ProjectsList />);
     expect(await screen.findByText("No projects yet. Create the first one.")).toBeInTheDocument();
@@ -87,5 +90,41 @@ describe("projects screens (FR-01, FR-40)", () => {
     renderUi(<ProjectFrame projectId="prj_x">child</ProjectFrame>);
     expect(await screen.findByText("Not found, or you do not have access to it.")).toBeInTheDocument();
     expect(screen.queryByText("child")).not.toBeInTheDocument();
+  });
+
+  it("FP-31: an empty install shows a first-run guide with an honest environment check", async () => {
+    server.use(
+      http.get(api("projects"), () => page([])),
+      http.get(api("capabilities"), () =>
+        HttpResponse.json({
+          tool_version: "0.9.0",
+          components: [
+            { component: "docker", level: "supported" },
+            { component: "media-tools:tesseract", level: "blocked", detail: "tesseract not found in the media image", remediation: "rebuild the media image with tesseract-ocr" },
+          ],
+        }),
+      ),
+    );
+    renderUi(<ProjectsList />);
+    expect(await screen.findByRole("heading", { name: "Welcome to BugClone" })).toBeInTheDocument();
+    const steps = screen.getByRole("list", { name: "Steps to the first reproduction" });
+    expect(within(steps).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(steps).getByRole("link", { name: "Go to the form" })).toHaveAttribute("href", "#create-project");
+    expect(await screen.findByText("1 component(s) are not available. Features that need them report BLOCKED with the reason below.")).toBeInTheDocument();
+    expect(screen.getByText("tesseract not found in the media image")).toBeInTheDocument();
+    expect(screen.getByText("rebuild the media image with tesseract-ocr")).toBeInTheDocument();
+    expect(document.getElementById("create-project")).toContainElement(screen.getByLabelText(/Project name/));
+  });
+
+  it("FP-31: a project without cases shows a getting-started checklist linking each step", async () => {
+    server.use(
+      http.get(api("projects/prj_demo/cases"), () => page([])),
+      http.get(api("capabilities"), () => HttpResponse.json({ tool_version: "0.9.0", components: [] })),
+    );
+    renderInProject(<ProjectOverview />, makeProject());
+    const panel = await screen.findByRole("region", { name: "Getting started" });
+    expect(within(panel).getByRole("link", { name: "Sources" })).toHaveAttribute("href", "/projects/prj_demo/sources");
+    expect(within(panel).getByRole("link", { name: "New case" })).toHaveAttribute("href", "/projects/prj_demo/cases/new");
+    expect(within(panel).getByRole("link", { name: "Discovery" })).toHaveAttribute("href", "/projects/prj_demo/discovery");
   });
 });

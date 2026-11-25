@@ -9,7 +9,9 @@ import { CaseEvidence } from "@/features/cases/case-evidence";
 import { CaseOverview } from "@/features/cases/case-overview";
 import { CasePlan } from "@/features/cases/case-plan";
 import { CaseRuns } from "@/features/cases/case-runs";
-import { VisualComparison } from "@/features/cases/visual-comparison";
+import { VisualLab } from "@/features/cases/visual-lab";
+import { CaseExperiments } from "@/features/experiments/experiments";
+import { CaseFixProposals } from "@/features/fix-proposals/fix-proposals";
 import { projectHref } from "@/features/projects/project-context";
 import { useI18n } from "@/i18n/provider";
 import { api } from "@/lib/api/endpoints";
@@ -75,8 +77,10 @@ export function CaseDetail({ caseId }: { caseId: string }) {
             label: t("case.tab.runs"),
             content: <CaseRuns value={value} planId={analysis.data?.plan?.plan_id ?? null} canRun={can(role, "run:write")} />,
           },
+          { id: "experiments", label: t("case.tab.experiments"), content: <CaseExperiments caseId={caseId} canRun={can(role, "run:write")} /> },
+          { id: "fixes", label: t("case.tab.fixes"), content: <CaseFixProposals caseId={caseId} canRequest={can(role, "run:write")} /> },
           { id: "approvals", label: t("case.tab.approvals"), content: <CaseApprovals caseId={caseId} /> },
-          { id: "visual", label: t("case.tab.visual"), content: <VisualComparison caseId={caseId} /> },
+          { id: "visual", label: t("case.tab.visual"), content: <VisualLab caseId={caseId} analysis={analysis.data} /> },
         ]}
       />
     </div>
