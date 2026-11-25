@@ -1,4 +1,5 @@
 import type { Messages } from "@/i18n/messages/en";
+import { ruWorkflows } from "@/i18n/messages/ru-workflows";
 
 /** Russian UI strings. Typed as `Messages`, so a missing or extra key is a compile error. */
 export const ru: Messages = {
@@ -221,7 +222,7 @@ export const ru: Messages = {
   "artifacts.recent": "Загружено в этой сессии браузера",
   "artifacts.noRecent": "В этой сессии ещё ничего не загружено.",
   "artifacts.listNote":
-    "API не предоставляет общий список артефактов проекта; прикреплённые к кейсам артефакты видны на странице каждого кейса.",
+    "В этой версии API нет списка артефактов проекта; показаны артефакты, загруженные в этой сессии браузера. Артефакты, прикреплённые к делам, видны на странице каждого дела.",
   "artifacts.lookup": "Найти артефакт по ID",
   "artifacts.lookupButton": "Найти",
   "artifacts.col.name": "Имя",
@@ -243,7 +244,7 @@ export const ru: Messages = {
   "artifacts.statusHelp.PUBLISHED": "Опубликован",
   "artifacts.statusHelp.REVOKED": "Отозван",
   "artifacts.statusHelp.DELETED": "Удалён",
-  "artifacts.remove": "Убрать {name}",
+  "artifacts.remove": "Удалить {name}",
 
   // ------------------------------------------------------------------ sources
   "sources.title": "Исходники",
@@ -279,7 +280,7 @@ export const ru: Messages = {
   "case.tab.plan": "Проверка плана",
   "case.tab.runs": "Запуски",
   "case.tab.approvals": "Одобрения",
-  "case.tab.visual": "Визуальное сравнение",
+  "case.tab.visual": "Визуальная лаборатория",
   "case.tabs": "Разделы кейса",
   "case.expected": "Ожидается",
   "case.observed": "Наблюдается",
@@ -1080,4 +1081,5 @@ export const ru: Messages = {
   "discoveryCapability.event_scenarios": "Сценарии событий",
   "discoveryCapability.fault_scenarios": "Сценарии сбоев",
   "discoveryCapability.device_actions": "Действия на устройстве",
+  ...ruWorkflows,
 };

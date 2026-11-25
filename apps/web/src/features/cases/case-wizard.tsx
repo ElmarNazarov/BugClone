@@ -234,7 +234,7 @@ export function CaseWizard() {
 
         {step === "expectation" ? (
           <div className="space-y-4">
-            <div className="grid gap-3 md:grid-cols-[10rem_1fr]">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-[10rem_1fr]">
               <SelectField
                 label={t("wizard.predicateKind")}
                 value={draft.expectedKind}
@@ -249,7 +249,7 @@ export function CaseWizard() {
                 onChange={(event) => update("expected", event.target.value)}
               />
             </div>
-            <div className="grid gap-3 md:grid-cols-[10rem_1fr]">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-[10rem_1fr]">
               <SelectField
                 label={t("wizard.predicateKind")}
                 value={draft.observedKind}
@@ -278,7 +278,7 @@ export function CaseWizard() {
               help={sources.data && sources.data.items.length === 0 ? t("wizard.noSources") : undefined}
             />
             {sources.error ? <ErrorView error={sources.error} onRetry={sources.reload} /> : null}
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <SelectField
                 label={t("wizard.profile")}
                 value={draft.profile}
@@ -292,7 +292,7 @@ export function CaseWizard() {
                 options={DATA_MODES.map((value) => ({ value, label: tEnum("dataMode", value) }))}
               />
             </div>
-            <fieldset className="grid gap-3 md:grid-cols-4">
+            <fieldset className="grid grid-cols-1 gap-3 md:grid-cols-4">
               <legend className="mb-1 text-sm font-medium">{t("wizard.budgets")}</legend>
               <TextField
                 label={t("wizard.wallSeconds")}

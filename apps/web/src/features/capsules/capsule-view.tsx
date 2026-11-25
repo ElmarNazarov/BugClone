@@ -22,7 +22,7 @@ import {
   Td,
   TextField,
 } from "@/components/ui";
-import { approvalHref } from "@/features/approvals/approval-review";
+import { ApprovalReview, approvalHref } from "@/features/approvals/approval-review";
 import { runHref } from "@/features/cases/case-runs";
 import { type MessageKey } from "@/i18n/core";
 import { useI18n } from "@/i18n/provider";
@@ -84,6 +84,25 @@ export function CapsuleDownload({ capsule }: { capsule: CapsuleOut }) {
   );
 }
 
+/**
+ * A capsule export waits for its own EXPORT_CAPSULE approval: review it in place (exact materials,
+ * destination, hash binding and expiry), then the download becomes available (FR-26, NFR-25).
+ */
+function PendingExportApproval({ approvalId, onDecided }: { approvalId: string; onDecided: () => void }) {
+  const { t } = useI18n();
+  return (
+    <section className="space-y-3 rounded-md border border-warn-line bg-warn-bg p-3" aria-labelledby={`pending-${approvalId}`}>
+      <h2 id={`pending-${approvalId}`} className="text-sm font-semibold text-warn-fg">
+        {t("capsule.pendingApproval")}
+      </h2>
+      <p className="text-sm">
+        {t("capsule.pendingApprovalHelp")} <AppLink href={approvalHref(approvalId)}>{t("capsule.openApproval")}</AppLink>
+      </p>
+      <ApprovalReview approvalId={approvalId} showPlan={false} headingLevel={3} onDecided={onDecided} />
+    </section>
+  );
+}
+
 function RunStarted({ run }: { run: RunOut }) {
   const { t } = useI18n();
   return (
@@ -126,7 +145,7 @@ function ReplayForm({ capsule }: { capsule: CapsuleOut }) {
   return (
     <form onSubmit={submit} className="space-y-3">
       <p className="text-sm text-muted">{t("capsule.replayHelp")}</p>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <TextField
           label={t("capsule.repetitions")}
           type="number"
@@ -292,12 +311,8 @@ export function CapsuleView({ capsuleId }: { capsuleId: string }) {
         <EnumBadge kind="capsuleState" value={c.verification_state} />
         <EnumBadge kind="exportGate" value={c.export_gate} />
       </header>
-      {c.pending_approval_id ? (
-        <Notice tone="warn" title={t("capsule.pendingApproval")}>
-          <AppLink href={approvalHref(c.pending_approval_id)}>{t("error.reviewApproval")}</AppLink>
-        </Notice>
-      ) : null}
-      <div className="grid gap-4 lg:grid-cols-3">
+      {c.pending_approval_id ? <PendingExportApproval approvalId={c.pending_approval_id} onDecided={capsule.reload} /> : null}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Panel title={t("capsule.title")}>
             <CapsuleSummary capsule={c} />
@@ -327,7 +342,7 @@ export function CapsuleView({ capsuleId }: { capsuleId: string }) {
         </div>
       </div>
       {can(role, "run:write") && !c.revoked ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Panel title={t("capsule.replay")}>
             <ReplayForm capsule={c} />
           </Panel>
@@ -392,11 +407,7 @@ export function CapsuleExport({
             {t("capsule.requested")}
           </Notice>
         ) : null}
-        {c.pending_approval_id ? (
-          <Notice tone="warn" title={t("capsule.pendingApproval")}>
-            <AppLink href={approvalHref(c.pending_approval_id)}>{t("error.reviewApproval")}</AppLink>
-          </Notice>
-        ) : null}
+        {c.pending_approval_id ? <PendingExportApproval approvalId={c.pending_approval_id} onDecided={existing.reload} /> : null}
         <Panel title={t("capsule.title")} actions={<AppLink href={capsuleHref(c.id)}>{t("capsule.open")}</AppLink>}>
           <CapsuleSummary capsule={c} />
           <div className="mt-4">

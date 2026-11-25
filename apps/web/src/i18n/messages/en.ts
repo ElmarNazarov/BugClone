@@ -1,3 +1,5 @@
+import { enWorkflows } from "@/i18n/messages/en-workflows";
+
 /** English UI strings (source catalog). Every key must exist in every other locale (type-checked). */
 export const en = {
   // ------------------------------------------------------------------ app / common
@@ -219,7 +221,7 @@ export const en = {
   "artifacts.recent": "Uploaded in this browser session",
   "artifacts.noRecent": "Nothing uploaded in this session yet.",
   "artifacts.listNote":
-    "The API exposes no project-wide artifact listing; artifacts attached to cases are listed on each case page.",
+    "This API version has no project-wide artifact listing; showing artifacts uploaded in this browser session. Artifacts attached to cases are listed on each case page.",
   "artifacts.lookup": "Look up an artifact by ID",
   "artifacts.lookupButton": "Look up",
   "artifacts.col.name": "Name",
@@ -276,7 +278,7 @@ export const en = {
   "case.tab.plan": "Plan review",
   "case.tab.runs": "Runs",
   "case.tab.approvals": "Approvals",
-  "case.tab.visual": "Visual comparison",
+  "case.tab.visual": "Visual lab",
   "case.tabs": "Case sections",
   "case.expected": "Expected",
   "case.observed": "Observed",
@@ -1076,6 +1078,7 @@ export const en = {
   "discoveryCapability.event_scenarios": "Event scenarios",
   "discoveryCapability.fault_scenarios": "Fault scenarios",
   "discoveryCapability.device_actions": "Device actions",
+  ...enWorkflows,
 } as const;
 
 export type MessageKey = keyof typeof en;

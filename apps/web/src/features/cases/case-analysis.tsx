@@ -4,26 +4,15 @@ import { useRef, useState } from "react";
 
 import { ErrorView, isNotFound } from "@/components/error-view";
 import { Badge, Button, DataTable, EmptyState, EnumBadge, Loading, Mono, Notice, Panel, ShortId, Td } from "@/components/ui";
-import { type I18n, useI18n } from "@/i18n/provider";
+import { useI18n } from "@/i18n/provider";
 import { newIdempotencyKey } from "@/lib/api/client";
 import { api } from "@/lib/api/endpoints";
-import { type AnalysisOut, type Locator } from "@/lib/api/types";
+import { EvidenceConflicts, analysisReportsConflict } from "@/features/cases/evidence-conflicts";
+import { describeLocator } from "@/features/cases/locator";
+import { type AnalysisOut } from "@/lib/api/types";
 import { type Resource } from "@/lib/hooks/use-resource";
 
-/** Renders an evidence locator (page / time range / frame / event / line / bbox / jsonpath) – FR-08. */
-export function describeLocator(locator: Locator, t: I18n["t"]): string {
-  const parts: string[] = [];
-  if (locator.page !== null && locator.page !== undefined) parts.push(t("locator.page", { page: locator.page }));
-  if (locator.start_ms !== null && locator.start_ms !== undefined)
-    parts.push(t("locator.timestamp", { start: locator.start_ms, end: locator.end_ms ?? locator.start_ms }));
-  if (locator.frame_index !== null && locator.frame_index !== undefined) parts.push(t("locator.frame", { frame: locator.frame_index }));
-  if (locator.event_id) parts.push(t("locator.event", { event: locator.event_id }));
-  if (locator.line !== null && locator.line !== undefined) parts.push(t("locator.line", { line: locator.line }));
-  if (locator.bbox) parts.push(t("locator.bbox", { bbox: locator.bbox.join(", ") }));
-  if (locator.jsonpath) parts.push(t("locator.jsonpath", { path: locator.jsonpath }));
-  if (parts.length === 0) parts.push(t("locator.whole"));
-  return parts.join(" · ");
-}
+export { describeLocator } from "@/features/cases/locator";
 
 function AnalysisTables({ analysis }: { analysis: AnalysisOut }) {
   const { t } = useI18n();
@@ -31,8 +20,10 @@ function AnalysisTables({ analysis }: { analysis: AnalysisOut }) {
   const hypotheses = analysis.hypotheses ?? [];
   const missing = analysis.missing_inputs ?? [];
   const codeRefs = analysis.code_refs ?? [];
+  const conflicting = analysisReportsConflict(analysis);
   return (
     <div className="space-y-4">
+      <EvidenceConflicts analysis={analysis} />
       {(analysis.warnings ?? []).length > 0 ? (
         <Notice tone="warn" title={t("analysis.warnings")}>
           <ul className="list-disc pl-5">
@@ -79,6 +70,9 @@ function AnalysisTables({ analysis }: { analysis: AnalysisOut }) {
 
       <Panel title={t("analysis.hypotheses")}>
         <p className="mb-2 text-xs text-muted">{t("analysis.hypothesesNote")}</p>
+        {conflicting ? (
+          <p className="mb-2 text-xs font-medium text-warn-fg">{t("conflict.hypothesesNote")}</p>
+        ) : null}
         {hypotheses.length === 0 ? (
           <EmptyState>{t("analysis.noHypotheses")}</EmptyState>
         ) : (

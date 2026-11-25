@@ -10,6 +10,7 @@ import { PlanSummary } from "@/features/cases/oracle-spec-viewer";
 import { useI18n } from "@/i18n/provider";
 import { api } from "@/lib/api/endpoints";
 import { type ApprovalOut } from "@/lib/api/types";
+import { useNow } from "@/lib/hooks/use-now";
 import { useResource } from "@/lib/hooks/use-resource";
 
 export function approvalHref(id: string): string {
@@ -18,6 +19,26 @@ export function approvalHref(id: string): string {
 
 export function isExpired(approval: ApprovalOut, now = Date.now()): boolean {
   return new Date(approval.expires_at).getTime() <= now;
+}
+
+const SOON_MS = 15 * 60 * 1000;
+
+/** Expiry with a relative hint; approvals that are about to lapse are highlighted (TH-11). */
+export function ApprovalExpiry({ approval, now: fixedNow }: { approval: ApprovalOut; now?: number }) {
+  const { t, formatDateTime, formatRelative } = useI18n();
+  const ticking = useNow();
+  const now = fixedNow ?? ticking;
+  const expired = isExpired(approval, now);
+  const remaining = new Date(approval.expires_at).getTime() - now;
+  const soon = !expired && remaining <= SOON_MS;
+  return (
+    <span className="block whitespace-nowrap">
+      <time dateTime={approval.expires_at}>{formatDateTime(approval.expires_at)}</time>
+      <span className={soon || expired ? "block text-xs font-medium text-warn-fg" : "block text-xs text-muted"}>
+        {expired ? t("approvals.expiredAgo", { when: formatRelative(approval.expires_at, now) }) : formatRelative(approval.expires_at, now)}
+      </span>
+    </span>
+  );
 }
 
 /** Plan preview for LAUNCH_PLAN approvals: the plan the approval is bound to (by plan_approval_id). */
@@ -140,7 +161,7 @@ export function ApprovalDetails({ approval }: { approval: ApprovalOut }) {
         [t("approval.requestedBy"), approval.requested_by],
         approval.approved_by ? [t("approval.decidedBy"), approval.approved_by] : null,
         [t("approvals.col.requested"), formatDateTime(approval.created_at)],
-        [t("approval.expires"), formatDateTime(approval.expires_at)],
+        [t("approval.expires"), <ApprovalExpiry key="e" approval={approval} />],
         [t("approval.singleUse"), approval.single_use ? t("common.yes") : t("common.no")],
       ]}
     />

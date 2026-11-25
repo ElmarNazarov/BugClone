@@ -148,7 +148,9 @@ export function ArtifactRow({
         </div>
       </Td>
       <Td>
-        <code className="text-xs">{artifact.role}</code>
+        <span className="text-xs" title={artifact.role}>
+          {tEnum("artifactRole", artifact.role)}
+        </span>
       </Td>
       <Td>
         <ArtifactStatus artifact={artifact} />
@@ -217,7 +219,7 @@ export function ArtifactUploader({
   projectId: string;
   onUploaded: (artifact: ArtifactOut) => void;
 }) {
-  const { t } = useI18n();
+  const { t, tEnum } = useI18n();
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<PendingFile[]>([]);
@@ -308,7 +310,7 @@ export function ArtifactUploader({
                   >
                     {UPLOAD_ROLES.map((role) => (
                       <option key={role} value={role}>
-                        {role}
+                        {tEnum("artifactRole", role)}
                       </option>
                     ))}
                   </select>
@@ -325,7 +327,7 @@ export function ArtifactUploader({
                     aria-label={t("artifacts.remove", { name: item.file.name })}
                     onClick={() => setPending((prev) => prev.filter((p) => p.key !== item.key))}
                   >
-                    {t("common.delete")}
+                    {t("common.remove")}
                   </Button>
                 )}
               </div>

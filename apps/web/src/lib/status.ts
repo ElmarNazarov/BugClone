@@ -33,7 +33,11 @@ export type EnumKind =
   | "projectStatus"
   | "sourceKind"
   | "auditOutcome"
-  | "conclusion";
+  | "conclusion"
+  | "fixStatus"
+  | "publicationStatus"
+  | "invariantStatus"
+  | "trustVerdict";
 
 const TONES: Partial<Record<EnumKind, Record<string, Tone>>> = {
   runStatus: {
@@ -133,6 +137,17 @@ const TONES: Partial<Record<EnumKind, Record<string, Tone>>> = {
   hypothesisState: { SUPPORTED: "info", REFUTED: "neutral", HYPOTHESIS: "neutral", UNKNOWN: "neutral" },
   auditOutcome: { allowed: "ok", denied: "warn", error: "danger" },
   conclusion: { DIFFERENT: "warn", SAME: "ok", INCONCLUSIVE: "neutral" },
+  // A proposed patch is never "ok": only a fix-verification run can verify it (FP-17).
+  fixStatus: { PENDING: "info", PROPOSED: "info", NEEDS_INPUT: "warn", REJECTED: "neutral", FAILED: "danger" },
+  publicationStatus: { AWAITING_APPROVAL: "warn", QUEUED: "info", PUBLISHED: "ok", FAILED: "danger", REJECTED: "neutral", EXPIRED: "neutral" },
+  invariantStatus: { PROPOSED: "warn", APPROVED: "ok", REJECTED: "neutral", SUPERSEDED: "neutral" },
+  trustVerdict: {
+    trusted_builtin: "ok",
+    trusted_pinned: "ok",
+    approved_unpinned: "warn",
+    approval_required: "warn",
+    rejected: "danger",
+  },
 };
 
 const DEFAULT_TONE: Partial<Record<EnumKind, Tone>> = { campaignStatus: "info" };

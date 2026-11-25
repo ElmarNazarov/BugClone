@@ -189,7 +189,7 @@ function PolicyEditor({ project, readOnly, onSaved }: { project: ProjectOut; rea
         </Panel>
         <Panel headingLevel={3} title={t("settings.policy")}>
           <div className="space-y-4">
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <SelectField
                 label={t("policy.defaultProfile")}
                 value={form.defaultProfile}
@@ -213,7 +213,7 @@ function PolicyEditor({ project, readOnly, onSaved }: { project: ProjectOut; rea
               onChange={(e) => set("allowedProviders", e.target.value)}
             />
             <CheckboxField label={t("policy.allowPrivateExport")} checked={form.allowPrivateExport} onChange={(e) => set("allowPrivateExport", e.target.checked)} />
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <TextField label={t("policy.egressAllowlist")} multiline rows={3} value={form.egress} onChange={(e) => set("egress", e.target.value)} />
               <TextField
                 label={t("policy.captureOrigins")}
@@ -223,20 +223,20 @@ function PolicyEditor({ project, readOnly, onSaved }: { project: ProjectOut; rea
                 onChange={(e) => set("captureOrigins", e.target.value)}
               />
             </div>
-            <fieldset className="grid gap-3 md:grid-cols-4">
+            <fieldset className="grid grid-cols-1 gap-3 md:grid-cols-4">
               <legend className="mb-1 text-sm font-medium">{t("wizard.budgets")}</legend>
               <NumberField label={t("wizard.wallSeconds")} min={10} value={form.budgets.wall} onChange={(n) => set("budgets", { ...form.budgets, wall: n })} />
               <NumberField label={t("wizard.maxCandidates")} value={form.budgets.candidates} onChange={(n) => set("budgets", { ...form.budgets, candidates: n })} />
               <NumberField label={t("wizard.maxLlmCalls")} value={form.budgets.llm} onChange={(n) => set("budgets", { ...form.budgets, llm: n })} />
               <NumberField label={t("wizard.maxTokens")} value={form.budgets.tokens} onChange={(n) => set("budgets", { ...form.budgets, tokens: n })} />
             </fieldset>
-            <fieldset className="grid gap-3 md:grid-cols-3">
+            <fieldset className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <legend className="mb-1 text-sm font-medium">{t("policy.retention")}</legend>
               <NumberField label={t("policy.retentionRestricted")} min={1} value={form.retention.restricted} onChange={(n) => set("retention", { ...form.retention, restricted: n })} />
               <NumberField label={t("policy.retentionSanitized")} min={1} value={form.retention.sanitized} onChange={(n) => set("retention", { ...form.retention, sanitized: n })} />
               <NumberField label={t("policy.retentionMetadata")} min={1} value={form.retention.metadata} onChange={(n) => set("retention", { ...form.retention, metadata: n })} />
             </fieldset>
-            <fieldset className="grid gap-3 md:grid-cols-5">
+            <fieldset className="grid grid-cols-1 gap-3 md:grid-cols-5">
               <legend className="mb-1 text-sm font-medium">{t("policy.limits")}</legend>
               <NumberField label={t("policy.cpu")} min={1} value={form.limits.cpu} onChange={(n) => set("limits", { ...form.limits, cpu: n })} />
               <NumberField label={t("policy.memory")} min={64} value={form.limits.memory} onChange={(n) => set("limits", { ...form.limits, memory: n })} />
@@ -244,7 +244,7 @@ function PolicyEditor({ project, readOnly, onSaved }: { project: ProjectOut; rea
               <NumberField label={t("policy.pids")} min={16} value={form.limits.pids} onChange={(n) => set("limits", { ...form.limits, pids: n })} />
               <NumberField label={t("policy.ttl")} min={60} value={form.limits.ttl} onChange={(n) => set("limits", { ...form.limits, ttl: n })} />
             </fieldset>
-            <fieldset className="grid gap-3 md:grid-cols-2">
+            <fieldset className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <legend className="mb-1 text-sm font-medium">{t("policy.uploads")}</legend>
               <NumberField label={t("policy.maxFile")} min={1} value={form.uploads.maxFile} onChange={(n) => set("uploads", { ...form.uploads, maxFile: n })} />
               <NumberField label={t("policy.maxCase")} min={1} value={form.uploads.maxCase} onChange={(n) => set("uploads", { ...form.uploads, maxCase: n })} />
@@ -337,7 +337,7 @@ function Members({ projectId, admin }: { projectId: string; admin: boolean }) {
                     aria-label={t("members.remove", { name: m.display_name ?? m.principal_id })}
                     onClick={() => remove(m.principal_id)}
                   >
-                    {t("common.delete")}
+                    {t("common.remove")}
                   </Button>
                 </Td>
               ) : null}
@@ -349,7 +349,7 @@ function Members({ projectId, admin }: { projectId: string; admin: boolean }) {
       {admin ? (
         <form onSubmit={save} className="mt-4 space-y-3 border-t border-line pt-4">
           <h4 className="text-sm font-medium">{t("members.add")}</h4>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <TextField label={t("members.principal")} required value={principal} onChange={(e) => setPrincipal(e.target.value)} />
             <SelectField
               label={t("common.role")}

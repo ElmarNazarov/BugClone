@@ -93,7 +93,7 @@ export function RunDataset({ runId, refreshKey }: { runId: string; refreshKey: s
   return (
     <div className="space-y-4">
       <Notice tone="neutral">{t("dataset.rawHidden")}</Notice>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel title={t("dataset.minimal")}>
           {minimal ? (
             <KeyValues
