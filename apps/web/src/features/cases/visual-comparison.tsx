@@ -255,7 +255,7 @@ function MaskEditor({ masks, onChange, invalid }: { masks: MaskDraft[]; onChange
                   />
                 ))}
                 <Button className="self-end" onClick={() => onChange(masks.filter((_, i) => i !== index))} aria-label={t("visual.removeMaskN", { n: index + 1 })}>
-                  {t("common.delete")}
+                  {t("visual.removeMask")}
                 </Button>
               </div>
               {invalid.includes(index) ? (
@@ -422,7 +422,7 @@ export function VisualComparison({ caseId, images = [] }: { caseId: string; imag
       <div className="space-y-4">
         <Notice tone="info">{t("visual.disclaimer")}</Notice>
         <form onSubmit={compare} className="space-y-3" noValidate>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <SelectField label={t("visual.expected")} value={expected} onChange={(e) => setExpected(e.target.value)} options={options} />
             <SelectField label={t("visual.actual")} value={actual} onChange={(e) => setActual(e.target.value)} options={options} />
             <TextField

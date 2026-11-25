@@ -74,7 +74,7 @@ export function WorkersView() {
           <Panel title={t("workers.pools")}>
             {data.data.poolsError ? <ErrorView error={data.data.poolsError} /> : null}
             {data.data.pools.length === 0 && !data.data.poolsError ? <EmptyState>{t("workers.noPools")}</EmptyState> : null}
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               {data.data.pools.map((pool) => {
                 const busy = pool.workers.reduce((sum, w) => sum + (w.active_leases ?? 0), 0);
                 const capacity = pool.capacity ?? 0;

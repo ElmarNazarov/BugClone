@@ -222,7 +222,7 @@ export function RunDetail({ runId, eventSourceFactory }: { runId: string; eventS
             id: "timeline",
             label: t("run.tab.timeline"),
             content: (
-              <div className="grid gap-4 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <div className="space-y-4 lg:col-span-2">
                   <Panel title={t("run.stages")}>
                     <StageTimeline run={r} events={events} />

@@ -287,7 +287,7 @@ function ConfigureIntegration({
   return (
     <form onSubmit={submit} className="space-y-3" noValidate id="configure-integration">
       <Notice tone="neutral">{t("integrations.secretPolicy")}</Notice>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <SelectField
           label={t("integrations.provider")}
           value={provider}
@@ -393,7 +393,7 @@ function ImportGithubIssue() {
   return (
     <form onSubmit={submit} className="space-y-3" noValidate>
       <p className="text-sm text-muted">{t("integrations.importHelp")}</p>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <TextField
           label={t("fix.repo")}
           required
@@ -565,7 +565,7 @@ function PublishReport({ configured }: { configured: IntegrationOut[] }) {
   return (
     <form onSubmit={submit} className="space-y-3" noValidate>
       <p className="text-sm text-muted">{t("integrations.publishHelp")}</p>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <SelectField
           label={t("integrations.provider")}
           value={draft.provider}
@@ -604,7 +604,7 @@ function PublishReport({ configured }: { configured: IntegrationOut[] }) {
         )}
       </div>
       {draft.kind === "issue_comment" ? (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {draft.provider === "github" || draft.provider === "gitlab" ? (
             <TextField
               label={draft.provider === "github" ? t("fix.repo") : t("integrations.gitlabProject")}
@@ -624,7 +624,7 @@ function PublishReport({ configured }: { configured: IntegrationOut[] }) {
         </div>
       ) : null}
       {draft.kind === "check_run" ? (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <TextField label={t("fix.repo")} required value={draft.repo} error={errors.repo} onChange={(e) => update({ repo: e.target.value })} />
           <TextField label={t("integrations.headSha")} required spellCheck={false} value={draft.headSha} error={errors.headSha} onChange={(e) => update({ headSha: e.target.value })} />
           <TextField label={t("integrations.checkName")} maxLength={100} value={draft.name} error={errors.name} onChange={(e) => update({ name: e.target.value })} />
