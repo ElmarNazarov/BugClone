@@ -4,3 +4,5 @@ next-env.d.ts
 coverage/
 *.tsbuildinfo
 node_modules/
+# Playwright end-to-end output (reports, traces, screenshots)
+e2e-results/
