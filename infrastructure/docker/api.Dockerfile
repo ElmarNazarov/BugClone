@@ -5,6 +5,11 @@
 #
 # Runs as an unprivileged user, listens on 7460 and stores local state in /var/lib/bugclone.
 # Base images are pinned; release builds additionally pin digests (Master §5.3).
+#
+# The same image runs the one-shot `migrate` service of the compose stack
+# (`python -m bugclone_api bootstrap`: migrations, signing key, bootstrap token in the home volume)
+# and ships /usr/local/lib/bugclone/operator_token.py, which mints a personal operator token over
+# loopback so that the bootstrap token never leaves the container (scripts/dev/stack.py).
 
 ARG PYTHON_IMAGE=python:3.12.12-slim-bookworm
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.32
@@ -41,6 +46,7 @@ RUN apt-get update \
     && install -d -o bugclone -g bugclone -m 0750 /var/lib/bugclone
 COPY --from=build --chown=root:root /opt/venv /opt/venv
 COPY --chown=root:root migrations /app/migrations
+COPY --chown=root:root infrastructure/docker/healthcheck.py infrastructure/docker/operator_token.py /usr/local/lib/bugclone/
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -51,5 +57,5 @@ USER bugclone:bugclone
 EXPOSE 7460
 VOLUME ["/var/lib/bugclone"]
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
-    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7460/healthz', timeout=4)"]
+    CMD ["python", "/usr/local/lib/bugclone/healthcheck.py", "api"]
 CMD ["uvicorn", "bugclone_api.main:app", "--host", "0.0.0.0", "--port", "7460", "--proxy-headers", "--no-server-header"]
