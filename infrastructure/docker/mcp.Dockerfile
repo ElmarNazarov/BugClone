@@ -31,6 +31,7 @@ LABEL org.opencontainers.image.title="bugclone-mcp" \
 RUN groupadd --system --gid 10001 bugclone \
     && useradd --system --uid 10001 --gid bugclone --home-dir /home/bugclone --create-home --shell /usr/sbin/nologin bugclone
 COPY --from=build --chown=root:root /opt/venv /opt/venv
+COPY --chown=root:root infrastructure/docker/healthcheck.py /usr/local/lib/bugclone/healthcheck.py
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -38,7 +39,7 @@ ENV PATH=/opt/venv/bin:$PATH \
 WORKDIR /home/bugclone
 USER bugclone:bugclone
 EXPOSE 7462
-# The MCP protocol defines no health endpoint; liveness = the Streamable HTTP port accepts connections.
+# The MCP protocol defines no health endpoint; liveness = /mcp answers (401 without a bearer token).
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
-    CMD ["python", "-c", "import socket; socket.create_connection(('127.0.0.1', 7462), timeout=4).close()"]
+    CMD ["python", "/usr/local/lib/bugclone/healthcheck.py", "mcp"]
 CMD ["python", "-m", "bugclone_mcp", "serve", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "7462"]
