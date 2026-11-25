@@ -37,7 +37,7 @@ describe("approvals inbox (TH-11, FR-26)", () => {
     expect(status).toHaveValue("PENDING");
     const pending = await screen.findByRole("table", { name: t("approvals.title") });
     expect(within(pending).getAllByRole("row")).toHaveLength(2);
-    expect(within(pending).getByRole("link", { name: "Review Launch plan approval apr_1" })).toHaveAttribute("href", "/approvals/apr_1");
+    expect(within(pending).getByRole("link", { name: "Review and decide: Launch plan approval apr_1" })).toHaveAttribute("href", "/approvals/apr_1");
 
     await user.selectOptions(status, "all");
     await waitFor(() => expect(within(screen.getByRole("table", { name: t("approvals.title") })).getAllByRole("row")).toHaveLength(4));
@@ -79,7 +79,7 @@ describe("approvals inbox (TH-11, FR-26)", () => {
     expect(within(table).getByText(/2 material\(s\)/)).toBeInTheDocument();
     expect(within(table).getByText("ffffffffffff")).toHaveAttribute("title", "f".repeat(64));
     expect(within(table).getByText("cccccccccccc")).toHaveAttribute("title", "c".repeat(64));
-    expect(within(table).getByRole("link", { name: "Review Export capsule approval apr_1" })).toBeInTheDocument();
+    expect(within(table).getByRole("link", { name: "Review and decide: Export capsule approval apr_1" })).toBeInTheDocument();
     expect(screen.queryByText(t("approvals.aggregated"))).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole("combobox", { name: t("approvals.filter.type") }), "PUBLISH_ISSUE");

@@ -117,7 +117,7 @@ function SpecFields({ form, onChange }: { form: SpecForm; onChange: (f: SpecForm
   const set = <K extends keyof SpecForm>(key: K, value: SpecForm[K]) => onChange({ ...form, [key]: value });
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <TextField label={t("discovery.sourceRef")} required value={form.sourceRef} onChange={(e) => set("sourceRef", e.target.value)} />
         <TextField label={t("discovery.profile")} value={form.profile} onChange={(e) => set("profile", e.target.value)} />
       </div>
@@ -134,11 +134,11 @@ function SpecFields({ form, onChange }: { form: SpecForm; onChange: (f: SpecForm
         onChange={(v) => set("capabilities", v)}
       />
       <TextField label={t("discovery.invariants")} value={form.invariants} onChange={(e) => set("invariants", e.target.value)} />
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <TextField label={t("discovery.routes")} multiline rows={3} value={form.routes} onChange={(e) => set("routes", e.target.value)} />
         <TextField label={t("discovery.operations")} multiline rows={3} value={form.operations} onChange={(e) => set("operations", e.target.value)} />
       </div>
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
         <TextField label={t("discovery.maxWall")} type="number" min={60} value={form.maxWall} onChange={(e) => set("maxWall", Number(e.target.value))} />
         <TextField label={t("discovery.maxActions")} type="number" min={1} value={form.maxActions} onChange={(e) => set("maxActions", Number(e.target.value))} />
         <TextField label={t("discovery.maxEpisodes")} type="number" min={1} value={form.maxEpisodes} onChange={(e) => set("maxEpisodes", Number(e.target.value))} />
@@ -397,7 +397,7 @@ function Schedules({ projectId, canWrite }: { projectId: string; canWrite: boole
       {canWrite ? (
         <Panel headingLevel={3} title={t("schedules.create")}>
           <form onSubmit={submit} className="space-y-3">
-            <div className="grid gap-3 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <TextField label={t("schedules.cron")} required value={cron} onChange={(e) => setCron(e.target.value)} />
               <SelectField
                 label={t("schedules.threshold")}

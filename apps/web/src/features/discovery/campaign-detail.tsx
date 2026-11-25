@@ -225,7 +225,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
           <AppLink href={approvalHref(c.pending_approval_id)}>{t("error.reviewApproval")}</AppLink>
         </Notice>
       ) : null}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Panel title={t("campaign.findings")}>
             {findings.error && !isNotFound(findings.error) ? <ErrorView error={findings.error} onRetry={findings.reload} /> : null}
@@ -414,7 +414,7 @@ export function FindingDetail({ findingId }: { findingId: string }) {
         <EnumBadge kind="findingStatus" value={f.status} />
         {f.severity ? <Badge tone={f.severity === "critical" || f.severity === "high" ? "danger" : "warn"}>{tEnum("severity", f.severity)}</Badge> : null}
       </header>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Panel title={t("common.details")}>
             <KeyValues

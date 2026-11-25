@@ -95,7 +95,7 @@ export function RequestFixProposal({ caseId }: { caseId: string }) {
   return (
     <form onSubmit={submit} className="space-y-3" noValidate>
       <p className="text-sm text-muted">{t("fix.requestHelp")}</p>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <SelectField
           label={t("fix.run")}
           value={selected}
@@ -142,7 +142,8 @@ export function FixProposalsTable({ proposals, caption }: { proposals: FixPropos
       {proposals.map((proposal) => (
         <tr key={proposal.id}>
           <Td>
-            <AppLink href={fixProposalHref(proposal.id)} aria-label={t("fix.open", { id: proposal.id })}>
+            <AppLink href={fixProposalHref(proposal.id)}>
+              <span className="sr-only">{t("fix.open")}</span>{" "}
               <ShortId value={proposal.id} />
             </AppLink>
           </Td>
@@ -354,7 +355,7 @@ function PullRequestRequest({ proposal }: { proposal: FixProposalRecord }) {
   return (
     <form onSubmit={submit} className="space-y-3" noValidate>
       <p className="text-sm text-muted">{t("fix.prHelp")}</p>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <TextField label={t("fix.repo")} help={t("fix.repoHelp")} required value={draft.repo} error={errors.repo} onChange={(e) => update({ repo: e.target.value })} />
         <TextField label={t("fix.prTitleField")} maxLength={250} value={draft.title} error={errors.title} onChange={(e) => update({ title: e.target.value })} />
         <TextField label={t("fix.base")} required value={draft.base} error={errors.base} onChange={(e) => update({ base: e.target.value })} />

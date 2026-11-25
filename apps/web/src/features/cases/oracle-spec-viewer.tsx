@@ -206,7 +206,7 @@ export function OracleSpecViewer({ oracle }: { oracle: OracleSpec }) {
         </Section>
       ) : null}
 
-      <div className="grid gap-5 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
         <Section title={t("oracle.setup")}>
           <ActionList actions={oracle.setup as Action[] | undefined} />
         </Section>
@@ -225,7 +225,7 @@ export function OracleSpecViewer({ oracle }: { oracle: OracleSpec }) {
         <CheckList checks={oracle.expected as Check[]} />
       </Section>
 
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <Section title={t("oracle.referenceFailure")}>
           <KeyValues
             items={[

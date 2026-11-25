@@ -121,7 +121,7 @@ describe("visual laboratory (FP-09, FT-06)", () => {
     expect(within(table).getByText("Total: 120.00 EUR")).toBeInTheDocument();
     expect(within(table).getByText("91%")).toBeInTheDocument();
     expect(within(table).getAllByText(/region 0.1, 0.2, 0.4, 0.25/).length).toBe(1);
-    expect(within(table).getAllByRole("button", { name: /Show observation .* in its evidence/ })).toHaveLength(2);
+    expect(within(table).getAllByRole("button", { name: /^Show in evidence: observation / })).toHaveLength(2);
 
     const dom = screen.getByRole("table", { name: t("lab.domTitle") });
     expect(within(dom).getByText("click #pay failed: element is not visible")).toBeInTheDocument();
@@ -183,7 +183,7 @@ describe("visual laboratory (FP-09, FT-06)", () => {
     expect(query!.getAll("mask")).toEqual(["0,0,0.05,0.1"]);
     const regions = screen.getByRole("table", { name: t("visual.regions") });
     expect(within(regions).getByText("left 10%, top 20%, 30% wide, 5% high")).toBeInTheDocument();
-    await user.click(within(regions).getByRole("button", { name: "Mask region R1" }));
+    await user.click(within(regions).getByRole("button", { name: "Mask this region (R1)" }));
     expect(screen.getByRole("group", { name: "Mask 2" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: t("visual.compareAgain") }));
     await waitFor(() => expect(query!.getAll("mask")).toEqual(["0,0,0.05,0.1", "0.1,0.2,0.4,0.25"]));

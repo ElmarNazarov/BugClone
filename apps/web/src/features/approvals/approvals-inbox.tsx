@@ -112,13 +112,19 @@ export function ApprovalsTable({ approvals, caption }: { approvals: ApprovalOut[
               <ApprovalExpiry approval={approval} />
             </Td>
             <Td>
-              <AppLink
-                href={approvalHref(approval.id)}
-                className="font-medium"
-                aria-label={t("approvals.reviewNamed", { type: tEnum("approvalType", approval.approval_type), id: approval.id })}
-              >
-                {approval.status === "PENDING" && !isExpired(approval) ? t("approvals.review") : t("common.view")}
-              </AppLink>
+              {(() => {
+                // The accessible name starts with the visible text (WCAG 2.5.3 label in name).
+                const action = approval.status === "PENDING" && !isExpired(approval) ? t("approvals.review") : t("common.view");
+                return (
+                  <AppLink
+                    href={approvalHref(approval.id)}
+                    className="font-medium"
+                    aria-label={t("approvals.reviewNamed", { action, type: tEnum("approvalType", approval.approval_type), id: approval.id })}
+                  >
+                    {action}
+                  </AppLink>
+                );
+              })()}
             </Td>
           </tr>
         );

@@ -62,7 +62,7 @@ function CreateProjectForm({ onCreated }: { onCreated: (project: ProjectOut) => 
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[2fr_1.5fr_1.5fr_auto] sm:items-end">
+    <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1.5fr_1.5fr_auto] sm:items-end">
       <TextField
         label={t("projects.name")}
         required

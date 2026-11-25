@@ -145,7 +145,7 @@ function ReplayForm({ capsule }: { capsule: CapsuleOut }) {
   return (
     <form onSubmit={submit} className="space-y-3">
       <p className="text-sm text-muted">{t("capsule.replayHelp")}</p>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <TextField
           label={t("capsule.repetitions")}
           type="number"
@@ -312,7 +312,7 @@ export function CapsuleView({ capsuleId }: { capsuleId: string }) {
         <EnumBadge kind="exportGate" value={c.export_gate} />
       </header>
       {c.pending_approval_id ? <PendingExportApproval approvalId={c.pending_approval_id} onDecided={capsule.reload} /> : null}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Panel title={t("capsule.title")}>
             <CapsuleSummary capsule={c} />
@@ -342,7 +342,7 @@ export function CapsuleView({ capsuleId }: { capsuleId: string }) {
         </div>
       </div>
       {can(role, "run:write") && !c.revoked ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Panel title={t("capsule.replay")}>
             <ReplayForm capsule={c} />
           </Panel>

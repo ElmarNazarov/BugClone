@@ -159,7 +159,7 @@ export function StartExperiment({ caseId, onStarted }: { caseId: string; onStart
   return (
     <form onSubmit={submit} className="space-y-3" noValidate>
       <p className="text-sm text-muted">{t("experiments.help")}</p>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <SelectField
           label={t("experiments.kind")}
           value={draft.kind}
@@ -272,7 +272,8 @@ export function ExperimentsTable({ experiments, caption }: { experiments: Experi
         return (
           <tr key={experiment.id}>
             <Td>
-              <AppLink href={experimentHref(experiment.id)} aria-label={t("experiments.open", { id: experiment.id })}>
+              <AppLink href={experimentHref(experiment.id)}>
+                <span className="sr-only">{t("experiments.open")}</span>{" "}
                 <ShortId value={experiment.id} />
               </AppLink>
             </Td>

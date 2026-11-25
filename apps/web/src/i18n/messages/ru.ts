@@ -244,7 +244,7 @@ export const ru: Messages = {
   "artifacts.statusHelp.PUBLISHED": "Опубликован",
   "artifacts.statusHelp.REVOKED": "Отозван",
   "artifacts.statusHelp.DELETED": "Удалён",
-  "artifacts.remove": "Убрать {name}",
+  "artifacts.remove": "Удалить {name}",
 
   // ------------------------------------------------------------------ sources
   "sources.title": "Исходники",

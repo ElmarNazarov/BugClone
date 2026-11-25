@@ -56,7 +56,7 @@ function StartRun({ value, planId }: { value: CaseOut; planId: string | null }) 
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <SelectField
           label={t("runs.kind")}
           value={kind}
@@ -108,13 +108,15 @@ export function RunsTable({ runs, caption, captionHidden, showCase = false }: { 
       {runs.map((run) => (
         <tr key={run.id}>
           <Td>
-            <AppLink href={runHref(run.id)} aria-label={t("runs.open", { id: run.id })}>
+            <AppLink href={runHref(run.id)}>
+              <span className="sr-only">{t("runs.open")}</span>{" "}
               <ShortId value={run.id} />
             </AppLink>
           </Td>
           {showCase ? (
             <Td>
-              <AppLink href={`/cases/${encodeURIComponent(run.case_id)}`} aria-label={t("runs.openCase", { id: run.case_id })}>
+              <AppLink href={`/cases/${encodeURIComponent(run.case_id)}`}>
+                <span className="sr-only">{t("runs.openCase")}</span>{" "}
                 <ShortId value={run.case_id} />
               </AppLink>
             </Td>

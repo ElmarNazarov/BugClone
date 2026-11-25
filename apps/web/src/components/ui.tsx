@@ -102,7 +102,8 @@ export function Badge({ tone = "neutral", children, title }: { tone?: Tone; chil
     <span
       title={title}
       className={cx(
-        "inline-flex items-center whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-medium",
+        // Wraps instead of overflowing narrow columns (phones, sidebars): WCAG 1.4.10 reflow.
+        "inline-flex max-w-full items-center rounded border px-1.5 py-0.5 text-xs font-medium [overflow-wrap:anywhere] sm:whitespace-nowrap",
         TONE_CLASSES[tone],
       )}
     >
@@ -194,12 +195,12 @@ export function Panel({
 
 export function KeyValues({ items }: { items: Array<[ReactNode, ReactNode] | null | false> }) {
   return (
-    <dl className="grid grid-cols-[minmax(8rem,max-content)_1fr] gap-x-4 gap-y-1.5 text-sm">
+    <dl className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
       {items.filter(Boolean).map((item, index) => {
         const [key, value] = item as [ReactNode, ReactNode];
         return (
           <div key={index} className="contents">
-            <dt className="text-muted">{key}</dt>
+            <dt className="min-w-0 break-words text-muted">{key}</dt>
             <dd className="min-w-0 break-words">{value ?? "—"}</dd>
           </div>
         );
@@ -318,7 +319,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
     <Button
       variant="ghost"
       className="px-1.5 py-0.5 text-xs"
-      aria-label={t("common.copyValue", { label })}
+      aria-label={copied ? t("common.copiedValue", { label }) : t("common.copyValue", { label })}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);

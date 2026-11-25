@@ -327,7 +327,7 @@ export function ArtifactUploader({
                     aria-label={t("artifacts.remove", { name: item.file.name })}
                     onClick={() => setPending((prev) => prev.filter((p) => p.key !== item.key))}
                   >
-                    {t("common.delete")}
+                    {t("common.remove")}
                   </Button>
                 )}
               </div>
