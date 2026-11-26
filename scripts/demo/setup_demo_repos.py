@@ -4,7 +4,9 @@
 For every demo under ``examples/`` this builds ``{BUGCLONE_HOME}/demo-repos/<name>`` with exactly
 two commits on ``main``:
 
-1. the bugged revision (the demo without its ``patches/`` directory);
+1. the bugged revision (the demo without its ``patches/`` directory; the top-level ``patches:``
+   list is removed from the committed ``bugclone.app.yaml`` as well, because the repository does
+   not ship the patch files and the app adapter rejects a manifest that names missing files);
 2. the fixed revision (all known-good patches from ``patches/`` applied).
 
 Commits use the fictional identity ``BugClone Demo <demo@example.invalid>`` and fixed dates, so
@@ -39,6 +41,7 @@ FIXED_DATE = "2026-01-06T09:00:00+00:00"
 IGNORED = ("patches", "__pycache__", "node_modules", ".pytest_cache", ".ruff_cache", "*.pyc", ".venv")
 EXIT_FOREIGN_DESTINATION = 2
 EXIT_GIT_FAILURE = 3
+MANIFEST = "bugclone.app.yaml"
 
 
 class SetupError(Exception):
@@ -100,9 +103,32 @@ def _force_remove(path: Path) -> None:
     shutil.rmtree(path, onexc=retry)
 
 
+def strip_patches_block(text: str) -> str:
+    """Remove the top-level ``patches:`` key (and its indented items) from a manifest text.
+
+    Only that block changes; every other line, comment and the key order stay byte-identical. A
+    manifest without the key is returned unchanged.
+    """
+    out: list[str] = []
+    skipping = False
+    for line in text.splitlines(keepends=True):
+        top_level = bool(line.strip()) and not line[0].isspace() and not line.lstrip().startswith("#")
+        if top_level:
+            skipping = line.rstrip().split("#", 1)[0].strip() == "patches:"
+            if skipping:
+                continue
+        elif skipping and (not line.strip() or line[0].isspace()):
+            continue
+        out.append(line)
+    return "".join(out)
+
+
 def build_repo(git: Git, demo_dir: Path, target: Path) -> tuple[str, str]:
     """Create the two-commit repository in ``target`` (which must not exist)."""
     shutil.copytree(demo_dir, target, ignore=shutil.ignore_patterns(*IGNORED))
+    manifest = target / MANIFEST
+    text = manifest.read_text(encoding="utf-8")
+    manifest.write_text(strip_patches_block(text), encoding="utf-8", newline="")
     patches = sorted((demo_dir / "patches").glob("*.patch"))
     if not patches:
         raise SetupError(f"{demo_dir.name} has no patches/*.patch", EXIT_GIT_FAILURE)
