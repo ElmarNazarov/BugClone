@@ -1,6 +1,7 @@
 # Prometheus configuration for the BugClone observability overlay
 # (infrastructure/compose/compose.observability.yaml). BugClone services push OTLP to the
-# OpenTelemetry Collector, which exposes their metrics on :8889 (metric names: docs/operator-guide.md).
+# OpenTelemetry Collector, which exposes their metrics on :8889; the worker also serves its own
+# Prometheus registry on :9464 (metric names: docs/operator-guide.md).
 
 global:
   scrape_interval: 15s
@@ -16,6 +17,10 @@ scrape_configs:
     honor_labels: true
     static_configs:
       - targets: ["otel-collector:8889"]
+
+  - job_name: bugclone-worker
+    static_configs:
+      - targets: ["worker:9464"]
 
   - job_name: otel-collector
     static_configs:
