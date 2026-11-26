@@ -19,11 +19,16 @@ adapter = get_datastore_adapter("postgresql")  # aliases: postgres, pg, mysql8, 
 sql = adapter.introspection_query()  # one read-only statement / mongosh script
 schema = adapter.schema_from_introspection(rows)  # -> DatasetSchema
 script = adapter.render_fixture(schema, fixture, load_order)  # load_order = engine SCC groups
+body = adapter.render_fixture_statements(schema, fixture, load_order)  # runner-safe (PostgreSQL)
 ```
 
 Every adapter implements `bugclone_domain.protocols.DatastoreAdapter` (`manifest`,
 `introspection_query`, `schema_from_introspection`, `render_fixture`). An unknown engine raises
 `UnsupportedError` (`UNSUPPORTED_PROFILE`), and its `details` give remediation text.
+
+`render_fixture` returns a self-contained script with its own transaction and session settings.
+`render_fixture_statements` is the runner-safe form for executors that own the transaction and
+refuse `BEGIN`/`COMMIT`/`SET` in fixture text, such as the BugClone runner (Decision 16).
 
 | Module | Engine-specific extras |
 | --- | --- |
@@ -142,6 +147,15 @@ in this package's dev group.
     switched to `journal_mode = DELETE`. Helpers refuse to overwrite existing files.
 15. **MariaDB is reported as unsupported**, not aliased to MySQL. Its catalog and CHECK semantics
     are different.
+16. **Runner-safe rendering (`render_fixture_statements`).** It emits the same INSERT/UPDATE
+    statements as `render_fixture` and the post-load statements that are valid inside a
+    transaction (PostgreSQL `setval`), with no `BEGIN`/`COMMIT` and no `SET`/`PRAGMA`. The
+    executor must run the script in ONE transaction with deferred constraints and the engine's
+    default string semantics. The BugClone runner does exactly that (`psql --single-transaction`
+    after `SET CONSTRAINTS ALL DEFERRED`). Only PostgreSQL offers it (`runner_safe = True`):
+    MySQL loads depend on the session time zone, SQL mode and foreign-key toggles, and SQLite
+    needs `PRAGMA defer_foreign_keys`, so both raise `UnsupportedError` with remediation. A load
+    plan that would switch foreign-key checks off raises `UnsupportedConstraintError`.
 
 ## Contract gaps
 
