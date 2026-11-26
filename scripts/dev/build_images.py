@@ -50,7 +50,9 @@ class ImageSpec:
 
 
 IMAGES: tuple[ImageSpec, ...] = (
-    ImageSpec("engine", "packages/engine-rs/Dockerfile", "bugclone/engine", context="packages/engine-rs", optional=True),
+    ImageSpec(
+        "engine", "packages/engine-rs/Dockerfile", "bugclone/engine", context="packages/engine-rs", optional=True
+    ),
     ImageSpec("runner", "infrastructure/runner-images/runner/Dockerfile", "bugclone/runner"),
     ImageSpec(
         "browser-runner",
