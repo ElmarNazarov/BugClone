@@ -25,6 +25,8 @@ x-team-env: &team-env
   BUGCLONE_OIDC_ISSUER: ${BUGCLONE_OIDC_ISSUER:?set BUGCLONE_OIDC_ISSUER}
   BUGCLONE_OIDC_AUDIENCE: ${BUGCLONE_OIDC_AUDIENCE:?set BUGCLONE_OIDC_AUDIENCE}
   BUGCLONE_OIDC_JWKS_URL: ${BUGCLONE_OIDC_JWKS_URL:?set BUGCLONE_OIDC_JWKS_URL}
+  # Shared deployments register sources as uploaded snapshots or remote revisions only.
+  BUGCLONE_ALLOW_LOCAL_REPO_PATHS: "false"
 
 services:
   metadata-db:
@@ -60,7 +62,6 @@ services:
     ports: !reset []
 
   mcp:
-    profiles: !reset []
     environment:
       BUGCLONE_PUBLIC_URL: https://${BUGCLONE_DOMAIN:?set BUGCLONE_DOMAIN}
       BUGCLONE_MCP_ALLOWED_ORIGINS: https://${BUGCLONE_DOMAIN:?set BUGCLONE_DOMAIN}
@@ -152,13 +153,9 @@ services:
 
 networks:
   temporal:
-    name: bugclone-temporal
     internal: true
 
 volumes:
-  temporal-db:
-    name: bugclone-temporal-db
-  caddy-data:
-    name: bugclone-caddy-data
-  caddy-config:
-    name: bugclone-caddy-config
+  temporal-db: {}
+  caddy-data: {}
+  caddy-config: {}
