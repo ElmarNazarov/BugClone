@@ -4,6 +4,10 @@ The rendered script is self-contained: it opens and commits its own transaction,
 execute it as-is (``psql -v ON_ERROR_STOP=1 -f -``, ``mysql``, ``sqlite3``) and must NOT wrap it in
 another transaction (for example ``psql --single-transaction``). Every value goes through a
 type-aware literal renderer; nothing is concatenated unescaped.
+
+:meth:`SqlDatastoreAdapter.render_fixture_statements` is the runner-safe alternative for executors
+that own the transaction and refuse transaction control or session settings in fixture text (the
+BugClone runner): data statements only, no ``BEGIN``/``COMMIT``, no ``SET``/``PRAGMA``.
 """
 
 from __future__ import annotations
@@ -12,6 +16,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from typing import Any, ClassVar
 
+from bugclone_datastores.errors import UnsupportedConstraintError
 from bugclone_datastores.literals import ValueContext
 from bugclone_datastores.loadplan import (
     DeferredUpdate,
@@ -23,7 +28,7 @@ from bugclone_datastores.loadplan import (
 )
 from bugclone_datastores.naming import quote_ident
 from bugclone_datastores.sqlexpr import Dialect
-from bugclone_domain.errors import ValidationFailedError
+from bugclone_domain.errors import UnsupportedError, ValidationFailedError
 from bugclone_domain.models.dataset import Column, DatasetSchema, Fixture, FixtureValue, Table
 from bugclone_domain.models.platform import AdapterManifest
 
@@ -37,6 +42,9 @@ class SqlDatastoreAdapter(ABC):
     dialect: ClassVar[Dialect]
     capabilities: ClassVar[PlannerCapabilities]
     supports_default_keyword: ClassVar[bool] = True
+    # Whether data statements alone load correctly inside an executor-owned transaction with
+    # deferred constraints and the engine's default session settings (see render_fixture_statements).
+    runner_safe: ClassVar[bool] = False
     manifest: AdapterManifest
 
     def __init__(self, *, batch_size: int = DEFAULT_BATCH_SIZE, detect_sensitive: bool = True) -> None:
@@ -78,6 +86,51 @@ class SqlDatastoreAdapter(ABC):
         lines.extend(self._before_commit(schema, fixture, plan))
         lines.append("COMMIT;")
         lines.extend(self._after_commit(schema, fixture, plan))
+        return "\n".join(lines) + "\n"
+
+    def render_fixture_statements(self, schema: DatasetSchema, fixture: Fixture, load_order: list[list[str]]) -> str:
+        """Runner-safe rendering: the fixture's data statements without transaction control.
+
+        For executors that own the transaction and reject ``BEGIN``/``COMMIT``/``SET`` in fixture
+        text (the BugClone runner runs a plain script with ``psql --single-transaction`` after
+        ``SET CONSTRAINTS ALL DEFERRED``). The executor must (1) run the whole script in ONE
+        transaction, (2) defer deferrable constraints - the script relies on it when the load plan
+        breaks a deferrable cycle - and (3) keep the engine's default string semantics (PostgreSQL:
+        ``standard_conforming_strings = on``, UTF-8 or SQL_ASCII client encoding).
+
+        The INSERT/UPDATE statements and the post-load statements that are valid inside a
+        transaction (PostgreSQL ``setval``) are byte-identical to :meth:`render_fixture`. Engines whose
+        loads depend on session settings (MySQL time zone, SQL mode and foreign-key toggles; SQLite
+        deferred foreign keys) raise :class:`UnsupportedError`; use :meth:`render_fixture` there.
+        """
+        if not self.runner_safe:
+            raise UnsupportedError(
+                f"runner-safe fixture rendering is not available for {self.engine}",
+                details={
+                    "engine": self.engine,
+                    "remediation": "run render_fixture() as-is with the engine's own client (it manages "
+                    "its transaction and session settings)",
+                },
+            )
+        plan = self.plan_load(schema, fixture, load_order)
+        toggled = [", ".join(g.tables) for g in plan.groups if g.fk_checks_off]
+        if toggled:
+            raise UnsupportedConstraintError(
+                "the load needs foreign-key checks switched off, which a runner-safe script cannot do",
+                details={"groups": toggled},
+            )
+        tables = {t.name: t for t in schema.tables}
+        lines: list[str] = [
+            f"-- BugClone fixture statements (engine: {self.engine}; runner-safe: no transaction control)",
+            f"-- schema_hash: {schema.schema_hash()}",
+            f"-- rows: {plan.row_count}; tables: {len(plan.tables)}",
+            "-- run in ONE transaction with deferred constraints (the executor owns BEGIN/COMMIT)",
+        ]
+        if plan.skipped_generated:
+            lines.append("-- generated columns are computed by the database: " + ", ".join(plan.skipped_generated))
+        for group in plan.groups:
+            lines.extend(self._group_sql(tables, group))
+        lines.extend(self._before_commit(schema, fixture, plan))
         return "\n".join(lines) + "\n"
 
     # ------------------------------------------------------------------ dialect hooks
