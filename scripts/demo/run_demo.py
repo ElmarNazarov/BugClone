@@ -37,6 +37,7 @@ import asyncio
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -240,6 +241,16 @@ def _extract(tar_path: Path, dest: Path) -> Path:
     with tarfile.open(tar_path, mode="r:") as tar:
         tar.extractall(dest, filter="data")
     return dest
+
+
+def _make_writable_and_retry(func: Callable[..., object], path: str, _exc: BaseException) -> None:
+    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)  # read-only files cannot be deleted on Windows
+    func(path)
+
+
+def _remove_tree(path: Path) -> None:
+    if path.exists():
+        shutil.rmtree(path, onexc=_make_writable_and_retry)
 
 
 def _engine_env() -> dict[str, str]:
@@ -715,7 +726,7 @@ async def run_demo(options: DemoOptions, out: Printer = _default_print) -> DemoS
     finally:
         summary.timings_s["total"] = round(time.monotonic() - started, 2)
         if cleanup_work and not summary.capsule_path:
-            shutil.rmtree(work, ignore_errors=True)
+            _remove_tree(work)
     return summary
 
 
