@@ -45,8 +45,14 @@ spec:
                 name: {{ include "bugclone.fullname" . }}-config
           env:
             {{- include "bugclone.env" . | nindent 12 }}
-            - name: BUGCLONE_WORKER_CONCURRENCY
+            - name: BUGCLONE_ORCHESTRATOR_CONCURRENCY
               value: {{ .Values.worker.concurrency | quote }}
+            # One executor id per pod: sandboxes on the runner host are labelled with it, so a
+            # replaced pod never adopts or reaps another worker's sandboxes.
+            - name: BUGCLONE_WORKER_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             - name: BUGCLONE_RUNNER_MODE
               value: {{ .Values.worker.runner.mode | quote }}
             - name: DOCKER_CONFIG
@@ -61,6 +67,20 @@ spec:
             - name: DOCKER_CERT_PATH
               value: /etc/bugclone/docker-tls
             {{- end }}
+          # The worker has no HTTP API. Its metrics endpoint (127.0.0.1:9464 inside the pod, image
+          # default) answers only while the event loop runs; the default-deny policy keeps it private.
+          livenessProbe:
+            exec:
+              command: ["python", "/usr/local/lib/bugclone/healthcheck.py", "worker"]
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          startupProbe:
+            exec:
+              command: ["python", "/usr/local/lib/bugclone/healthcheck.py", "worker"]
+            periodSeconds: 5
+            timeoutSeconds: 10
+            failureThreshold: 24
           securityContext:
             {{- include "bugclone.containerSecurityContext" . | nindent 12 }}
           resources:
