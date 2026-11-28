@@ -63,7 +63,7 @@ build-images:
     uv run python scripts/dev/build_images.py
 
 benchmark *ARGS:
-    uv run bugclone-bench run {{ARGS}}
+    uv run python -m bugclone_bench run {{ARGS}}
 
 docs-check:
     uv run python scripts/dev/docs_check.py
@@ -83,12 +83,38 @@ spec-release-check:
 release-dry-run:
     uv run python scripts/dev/release_dry_run.py
 
-# Local single-user stack.
+# Local single-user Docker stack (compose.local.yaml); `--observability` adds Prometheus and Grafana.
+# A personal operator token is written to {BUGCLONE_HOME}/token.
+# Start the Docker stack healthy and mint the CLI token (scripts/dev/stack.py).
 up *ARGS:
+    uv run python scripts/dev/stack.py up {{ARGS}}
+
+# Stop the Docker stack; --volumes also deletes its data.
+down *ARGS:
+    uv run python scripts/dev/stack.py down {{ARGS}}
+
+stack-status:
+    uv run python scripts/dev/stack.py status
+
+stack-token *ARGS:
+    uv run python scripts/dev/stack.py token {{ARGS}}
+
+# Lite mode: API and worker as local processes instead of containers.
+up-lite *ARGS:
     uv run python -m bugclone_cli up {{ARGS}}
 
-down:
+down-lite:
     uv run python -m bugclone_cli down
 
-demo:
-    uv run python scripts/demo/run_demo.py
+# --yes approves the printed approval scopes as the operator; without it each one is asked.
+# Demo Order System from report to verified fix against the running stack.
+demo *ARGS:
+    uv run python scripts/demo/run_demo.py --stack-project bugclone {{ARGS}}
+
+# Whole-stack end-to-end test under a throw-away bctest-stack-<random> project.
+e2e:
+    uv run python -m pytest -q tests/e2e -m e2e
+
+# Run the whole-stack e2e test and record host facts, timings and results in build/evidence/.
+evidence:
+    uv run python scripts/dev/stack_evidence.py
