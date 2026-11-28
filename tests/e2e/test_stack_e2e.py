@@ -180,4 +180,4 @@ def test_stack_runs_the_demo_from_report_to_verified_fix(
                 print(f"cleanup of {project} failed: {exc}")
         target = os.environ.get(RECORD_ENV)
         if target:
-            Path(target).write_text(json.dumps(record, indent=2, sort_keys=True, default=str) + "\n", encoding="utf-8")
+            Path(target).write_text(json.dumps(record, indent=2, default=str) + "\n", encoding="utf-8")

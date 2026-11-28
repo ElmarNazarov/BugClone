@@ -145,7 +145,7 @@ def render(
         "",
         "## Images",
         "",
-        "| Image | Id | Size (MB) |",
+        "| Image | Id | Size (MB, `docker image inspect` .Size) |",
         "|---|---|---|",
     ]
     for image, info in facts["images"].items():
