@@ -47,12 +47,6 @@ spec:
             {{- include "bugclone.env" . | nindent 12 }}
             - name: BUGCLONE_ORCHESTRATOR_CONCURRENCY
               value: {{ .Values.worker.concurrency | quote }}
-            # One executor id per pod: sandboxes on the runner host are labelled with it, so a
-            # replaced pod never adopts or reaps another worker's sandboxes.
-            - name: BUGCLONE_WORKER_ID
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.name
             - name: BUGCLONE_RUNNER_MODE
               value: {{ .Values.worker.runner.mode | quote }}
             - name: DOCKER_CONFIG
