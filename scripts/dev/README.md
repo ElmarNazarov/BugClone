@@ -16,6 +16,7 @@ one of three outcomes:
 | `just build-engine` | `build_engine.py` | `cargo build --release`, then prints the binary path from `cargo metadata` (use it as `BUGCLONE_ENGINE_BIN`) |
 | `just build-images` | `build_images.py` | builds `bugclone/{engine,runner,browser-runner,api,worker,web,mcp}:dev` (plus `bugclone/media-tools:dev` when `infrastructure/docker/media-tools.Dockerfile` exists); `--only`, `--tag`, `--dry-run`; skips Dockerfiles that are not present; never pushes |
 | `just up` / `just down` / `just stack-token` | `stack.py` | `docker compose up -d --wait` of `infrastructure/compose/compose.local.yaml` (`--observability`, `--project-name`, `--ephemeral-ports`), then a personal operator token in `{BUGCLONE_HOME}/token`; `down` also removes sandboxes left by the stack's worker (`--volumes` deletes the data) |
+| `just evidence` | `stack_evidence.py` | runs `tests/e2e/test_stack_e2e.py` once and writes `build/evidence/stack-<UTC>.{md,record.json,junit.xml}`: host facts (OS, CPUs, Docker and Compose versions, image ids and sizes, git revision), test counts, verdicts, minimal dataset and timings; reports `BLOCKED` when the test was skipped |
 | `just docs-check` | `docs_check.py` | required documents, relative links and anchors, UTF-8 without BOM, LF |
 | `just release-dry-run` | `release_dry_run.py` | version consistency, CHANGELOG entry, contract drift, image pins, CycloneDX dependency inventory in `build/release/`; never publishes |
 
@@ -42,3 +43,7 @@ All scripts accept `--root PATH` so they can be exercised against fixture trees 
 5. **`engine` and `media-tools` are optional images.** When their Dockerfile is missing they are
    reported with `NOTE` rather than `SKIP`. The `SKIP` count stays the number of stack images whose
    owner has not delivered a Dockerfile.
+6. **Evidence files restate one run and nothing else.** `stack_evidence.py` writes only what that
+   run measured, names the tool that produced it and says that it is not a review or an approval.
+   It writes to `build/` (ignored by Git). Copying a file to `docs/evidence/` is a deliberate,
+   reviewed step.
