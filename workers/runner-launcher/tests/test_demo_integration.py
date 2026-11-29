@@ -52,24 +52,8 @@ class KnownOracleGap(AssertionError):
     """The runner reproduced the defect, but a demo oracle and bugclone_oracle disagree on the verdict."""
 
 
-def demo_api_unresolvable_check(result: OracleResult, receipt: ExecutionReceipt) -> bool:
-    """examples/demo-api/oracle.yaml lists ``total-matches-lines`` in ``reference_failure``, but on the
-    bugged tree the 500 body has no ``total_cents``, so bugclone_oracle reports the check unresolved
-    (not failed) and the signature cannot match. Everything else about the reproduction is asserted."""
-    total = [o for o in receipt.http if o.request == "get_invoice_total"]
-    return (
-        result.outcome is OracleOutcome.DIFFERENT_FAILURE
-        and len(total) == 1
-        and total[0].status == 500
-        and "TOTAL_OVERFLOW" in json.dumps(total[0].json_body)
-        and sorted(a.id for a in result.assertions if not a.passed) == ["no-overflow-marker", "total-ok"]
-        and any("total-matches-lines unresolved" in note for note in result.notes)
-    )
-
-
-KNOWN_GAPS: dict[str, Callable[[OracleResult, ExecutionReceipt], bool]] = {
-    "invoice-total-null-discount": demo_api_unresolvable_check,
-}
+# oracle_id -> predicate recognising a known demo-oracle / bugclone_oracle disagreement (none open).
+KNOWN_GAPS: dict[str, Callable[[OracleResult, ExecutionReceipt], bool]] = {}
 
 
 @dataclass(frozen=True)
@@ -365,21 +349,7 @@ def assert_no_test_leftovers(h: Any, executor_id: str) -> None:
 
 # ------------------------------------------------------------------------------------------- tests
 @pytest.mark.req("FR-12", "FR-14", "FR-21", "FR-24", "T-11")
-@pytest.mark.parametrize(
-    "name",
-    [
-        pytest.param(
-            "demo-api",
-            marks=pytest.mark.xfail(
-                raises=KnownOracleGap,
-                strict=True,
-                reason="examples/demo-api/oracle.yaml declares total-matches-lines failed; bugclone_oracle "
-                "reports it unresolved on the 500 body (cross-package request)",
-            ),
-        ),
-        "demo-data-only",
-    ],
-)
+@pytest.mark.parametrize("name", ["demo-api", "demo-data-only"])
 def test_demo_reproduces_and_patch_passes(
     name: str, tmp_path: Path, runner_image: str, executor_id: str, h: Any
 ) -> None:

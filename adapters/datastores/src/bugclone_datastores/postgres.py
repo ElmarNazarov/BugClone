@@ -215,6 +215,7 @@ class PostgresAdapter(SqlDatastoreAdapter):
     capabilities: ClassVar[PlannerCapabilities] = PlannerCapabilities(
         deferral="per_constraint", self_row_reference_ok=True, fk_checks_toggle=False
     )
+    runner_safe: ClassVar[bool] = True
     manifest: AdapterManifest = PG_MANIFEST
 
     # ------------------------------------------------------------------ introspection

@@ -31,7 +31,7 @@ Exactly one row triggers the defect in the reference dataset: line 2 of invoice 
 | `bugclone.app.yaml` | BugClone app manifest |
 | `schema.sql` | Database DDL |
 | `openapi.json` | OpenAPI 3.1 document (operation ids used by the oracle) |
-| `oracle.yaml` | Approved oracle: total of invoice 2077 is HTTP 200 and equals the SQL-computed sum |
+| `oracle.yaml` | Approved oracle: the total of invoice 2077 is HTTP 200 without the `TOTAL_OVERFLOW` marker |
 | `reference/generate.py` | Deterministic generator (seed 20260418), 1081 rows |
 | `reference/dataset-schema.json`, `reference/fixture.json`, `reference/seed.sql`, `reference/trigger.json` | Reference dataset IR, SQL and trigger predicate (`discount_cents IS NULL`) |
 | `src/`, `test/` | Application code and `node --test` unit tests (`npm test`) |
@@ -64,3 +64,14 @@ docker compose down -v
   which is what makes the `parseInt(null)` defect realistic.
 * No authentication (API failure scenario); see `examples/warehouse-crm` for synthetic accounts.
 * `npm ci --ignore-scripts`: dependency lifecycle scripts never run during the image build.
+* The oracle checks only what resolves on both trees: `total-ok` (HTTP 200) and
+  `no-overflow-marker`. Both fail on the bugged tree, and `reference_failure.failed_check_ids`
+  lists exactly these two.
+  * An earlier version also compared `total_cents` with a SQL sum. On the bugged tree the 500
+    body has no `total_cents`, so the deterministic oracle reports that check as unresolved, and
+    an unresolved expected check makes every bugged run `INCONCLUSIVE`, never `MATCHED_FAILURE`.
+  * OracleSpec v1 has no conditional ("only when the request succeeded") checks, so the equality
+    check was removed.
+  * The patch's own test (`test/invoice-total.test.js`) asserts the correct total. Fix
+    verification through this oracle therefore proves "200 without overflow", not the exact
+    amount.
