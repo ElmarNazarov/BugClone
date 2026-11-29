@@ -24,6 +24,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -87,8 +88,16 @@ class EmbeddedApi:
     """The control-plane API inside this process: ASGI transport from a loopback client address, its
     own BugClone home and SQLite database, bootstrap token from the home's token file."""
 
-    def __init__(self, home: Path) -> None:
+    def __init__(
+        self,
+        home: Path,
+        *,
+        wrap_transport: Callable[[httpx.AsyncBaseTransport], httpx.AsyncBaseTransport] | None = None,
+    ) -> None:
+        """``wrap_transport`` lets tests put a transport in front of the ASGI app (e.g. to emulate an
+        older server build); production callers leave it unset."""
         self.home = home
+        self._wrap = wrap_transport
         self._http: httpx.AsyncClient | None = None
         self._state: Any = None
 
@@ -110,7 +119,9 @@ class EmbeddedApi:
         app = create_app(settings)
         self._state = app.state.bugclone
         await self._state.ensure_ready()
-        transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 50001))
+        transport: httpx.AsyncBaseTransport = httpx.ASGITransport(app=app, client=("127.0.0.1", 50001))
+        if self._wrap is not None:
+            transport = self._wrap(transport)
         self._http = httpx.AsyncClient(transport=transport, base_url=LOOPBACK, timeout=60.0)
         return BugCloneClient(LOOPBACK, token, home=self.home, http_client=self._http)
 

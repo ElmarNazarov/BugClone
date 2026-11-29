@@ -100,13 +100,15 @@ token, a dataset value or a raw upload.
 Local models or workarounds for contracts the merged packages do not define yet:
 
 * `AnalysisOut` has no status field; a pending analysis is detected from its warnings text.
-* The merged API has no discovery or invariant routes. The SDK methods exist, so the runner calls
-  them and reports `BLOCKED: discovery API not available on this server` on HTTP 404.
-* There is no project-level approvals listing; pending approvals are followed from the ids on the
-  run, capsule and campaign.
-* The invariant review flow (`APPROVE_INVARIANT`) is not defined by the API. The runner submits
-  the suite's reviewed invariants with their declared review status and reports `BLOCKED` when the
-  server does not record an invariant as `APPROVED`.
+* An API build without the discovery routes answers HTTP 404 on `/projects/{id}/invariants`; the
+  runner then reports `BLOCKED: discovery API not available on this server` with a remediation
+  (tested by emulating such a build in front of the real API).
+* `InvariantOut` carries no approval id. The server registers every invariant version as
+  `PROPOSED` and opens an `APPROVE_INVARIANT` approval whose scope materials name
+  `<invariant_id>@v<version>`; the runner finds it through `GET /projects/{id}/approvals`
+  (`status=PENDING`, `approval_type=APPROVE_INVARIANT`), decides it with `--approve` and reads the
+  invariant back. The SDK has no `list_project_approvals` method yet, so the runner uses it when
+  present and otherwise calls the documented route through the SDK's authenticated transport.
 * Campaigns have no model-call counter; it is read from `coverage_summary["llm_calls"]` when
   present.
 * `BugCloneClient.wait_for_capsule` raises `TimeoutError` instead of a typed SDK error; the runner
@@ -116,8 +118,8 @@ Local models or workarounds for contracts the merged packages do not define yet:
 
 * The full stack benchmark has not been run in this wave; the committed baseline holds
   micro-benchmark values only.
-* Against the merged API, DiscoveryBench is `BLOCKED` (no discovery routes) and runs stay `QUEUED`
-  without an orchestrator worker (they time out and are cancelled).
+* Against a stack without an orchestrator worker, runs and campaigns stay `QUEUED` (they time out
+  and are cancelled).
 * The API snapshots the demo repositories from the paths the runner sends, so those paths must be
   readable by the API process (a stack in containers needs the demo home mounted).
 * On Windows the API's git snapshot fails with HTTP 500 when `BUGCLONE_HOME` is deeply nested
