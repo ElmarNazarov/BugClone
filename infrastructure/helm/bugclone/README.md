@@ -38,6 +38,11 @@ from the control plane. Mounting a node's Docker socket or running privileged po
 restricted baseline, and a Kubernetes-native sandbox executor is not implemented. Without a runner
 host the worker reports `BLOCKED` for every run instead of pretending to execute.
 
+`worker.concurrency` sets `BUGCLONE_ORCHESTRATOR_CONCURRENCY`. The executor id defaults to
+`worker-<pod hostname>`. The startup and liveness probes run
+`healthcheck.py worker`, which reads the worker's metrics endpoint on 127.0.0.1:9464 inside the
+pod. The default-deny network policy keeps that endpoint private.
+
 ## Values
 
 See `values.yaml` (documented inline) and `values.schema.json`. Notable settings:

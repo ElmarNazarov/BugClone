@@ -1,24 +1,31 @@
-"""Build the BugClone container images from the repository root build context.
+"""Build the BugClone container images.
 
 Usage::
 
     uv run python scripts/dev/build_images.py [--only NAME ...] [--tag dev] [--dry-run] [--root PATH]
 
-Images (build context = repository root, per-Dockerfile ``*.dockerignore`` files apply):
+Images (build context = repository root unless noted; per-Dockerfile ``*.dockerignore`` files apply):
 
-==============  ===================================================  ===========================
-name            Dockerfile                                           tag
-==============  ===================================================  ===========================
-runner          infrastructure/runner-images/runner/Dockerfile       bugclone/runner:<tag>
+==============  ======================================================  ===================================
+name            Dockerfile                                              tag
+==============  ======================================================  ===================================
+engine          packages/engine-rs/Dockerfile (context: engine-rs)      bugclone/engine:<tag>
+runner          infrastructure/runner-images/runner/Dockerfile          bugclone/runner:<tag>
 browser-runner  infrastructure/runner-images/browser-runner/Dockerfile  bugclone/browser-runner:<tag>
-api             infrastructure/docker/api.Dockerfile                 bugclone/api:<tag>
-worker          infrastructure/docker/worker.Dockerfile              bugclone/worker:<tag>
-web             infrastructure/docker/web.Dockerfile                 bugclone/web:<tag>
-mcp             infrastructure/docker/mcp.Dockerfile                 bugclone/mcp:<tag>
-==============  ===================================================  ===========================
+                (target ``runtime``)
+api             infrastructure/docker/api.Dockerfile                    bugclone/api:<tag>
+worker          infrastructure/docker/worker.Dockerfile                 bugclone/worker:<tag>
+web             infrastructure/docker/web.Dockerfile                    bugclone/web:<tag>
+mcp             infrastructure/docker/mcp.Dockerfile                    bugclone/mcp:<tag>
+media-tools     infrastructure/docker/media-tools.Dockerfile            bugclone/media-tools:<tag>
+==============  ======================================================  ===================================
 
-A Dockerfile that does not exist yet is skipped with a note (its owner has not delivered it). The
-script never pushes images.
+The stack images (runner .. mcp) are always listed: a Dockerfile that does not exist yet is skipped
+with a ``SKIP`` note (its owner has not delivered it). ``engine`` and ``media-tools`` are optional
+images: they are built when their Dockerfile exists and otherwise reported with a ``NOTE``. The
+engine image runs the Rust engine on hosts without a native build (``BUGCLONE_ENGINE_IMAGE``); the
+media-tools image runs ffmpeg/tesseract where they are not installed (``BUGCLONE_MEDIA_IMAGE``).
+The script never pushes images.
 """
 
 from __future__ import annotations
@@ -37,22 +44,34 @@ class ImageSpec:
     name: str
     dockerfile: str
     repository: str
+    context: str = "."
+    target: str | None = None
+    optional: bool = False
 
 
 IMAGES: tuple[ImageSpec, ...] = (
+    ImageSpec(
+        "engine", "packages/engine-rs/Dockerfile", "bugclone/engine", context="packages/engine-rs", optional=True
+    ),
     ImageSpec("runner", "infrastructure/runner-images/runner/Dockerfile", "bugclone/runner"),
-    ImageSpec("browser-runner", "infrastructure/runner-images/browser-runner/Dockerfile", "bugclone/browser-runner"),
+    ImageSpec(
+        "browser-runner",
+        "infrastructure/runner-images/browser-runner/Dockerfile",
+        "bugclone/browser-runner",
+        target="runtime",
+    ),
     ImageSpec("api", "infrastructure/docker/api.Dockerfile", "bugclone/api"),
     ImageSpec("worker", "infrastructure/docker/worker.Dockerfile", "bugclone/worker"),
     ImageSpec("web", "infrastructure/docker/web.Dockerfile", "bugclone/web"),
     ImageSpec("mcp", "infrastructure/docker/mcp.Dockerfile", "bugclone/mcp"),
+    ImageSpec("media-tools", "infrastructure/docker/media-tools.Dockerfile", "bugclone/media-tools", optional=True),
 )
 
 _TAG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
 
 
 def build_command(docker: str, spec: ImageSpec, root: Path, tag: str) -> list[str]:
-    return [
+    argv = [
         docker,
         "build",
         "--file",
@@ -61,8 +80,11 @@ def build_command(docker: str, spec: ImageSpec, root: Path, tag: str) -> list[st
         f"{spec.repository}:{tag}",
         "--label",
         "org.opencontainers.image.source=bugclone",
-        str(root),
     ]
+    if spec.target:
+        argv += ["--target", spec.target]
+    argv.append(str(root / spec.context) if spec.context != "." else str(root))
+    return argv
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -88,10 +110,14 @@ def main(argv: list[str] | None = None) -> int:
     docker_cmd = docker or "docker"
     built: list[str] = []
     skipped: list[str] = []
+    notes: list[str] = []
     failed: list[str] = []
     for spec in selected:
         if not (root / spec.dockerfile).is_file():
-            skipped.append(f"{spec.name} ({spec.dockerfile} not present)")
+            if spec.optional:
+                notes.append(f"optional image {spec.name} not built ({spec.dockerfile} not present)")
+            else:
+                skipped.append(f"{spec.name} ({spec.dockerfile} not present)")
             continue
         argv_ = build_command(docker_cmd, spec, root, args.tag)
         if args.dry_run:
@@ -107,6 +133,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{verb}: {', '.join(built) if built else 'nothing'}")
     for note in skipped:
         print(f"SKIP: {note}")
+    for note in notes:
+        print(f"NOTE: {note}")
     if failed:
         print(f"FAILED: {', '.join(failed)}", file=sys.stderr)
         return devlib.EXIT_FAILED

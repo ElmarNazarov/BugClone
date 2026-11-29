@@ -1,8 +1,8 @@
 blank_issues_enabled: false
-contact_links:
-  - name: Report a security vulnerability
-    url: https://github.com/bugclone/bugclone/security/advisories/new
-    about: Please report vulnerabilities privately (see SECURITY.md), never in a public issue.
-  - name: Questions and discussions
-    url: https://github.com/bugclone/bugclone/discussions
-    about: Usage questions and ideas that are not yet concrete feature requests.
+# Contact links (private security advisories, discussions) are added by the maintainers once the
+# canonical repository URL is decided; GitHub requires a real URL for each link, so none is listed
+# here yet. Until then:
+#   - security vulnerabilities: report them privately as described in SECURITY.md, never in a
+#     public issue;
+#   - usage questions and ideas: open a feature request and describe the problem it solves.
+contact_links: []

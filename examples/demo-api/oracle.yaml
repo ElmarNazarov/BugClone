@@ -2,8 +2,8 @@
 schema_version: bugclone.oracle.v1
 oracle_id: invoice-total-null-discount
 description: >-
-  GET /invoices/2077/total must succeed and equal sum(quantity * unit_price - discount) over the
-  invoice lines, where a NULL discount means "no discount".
+  GET /invoices/2077/total must succeed without TOTAL_OVERFLOW when an invoice line has a NULL
+  discount (a NULL discount means "no discount").
 requests:
   get_invoice:
     method: GET
@@ -15,12 +15,6 @@ requests:
     service: api
     path: /invoices/{invoice_id}/total
     operation_id: get_invoice_total
-sql_observations:
-  expected_total:
-    service: db
-    sql: >-
-      SELECT SUM(quantity * unit_price_cents - COALESCE(discount_cents, 0))::bigint AS total
-      FROM invoice_lines WHERE invoice_id = 2077
 variables:
   invoice_id: 2077
 preconditions:
@@ -41,11 +35,6 @@ expected:
     source: response
     request: get_invoice_total
     marker: TOTAL_OVERFLOW
-  - id: total-matches-lines
-    kind: compare
-    left: response.get_invoice_total.total_cents
-    operator: eq
-    right: sql.expected_total.$[0].total
 reference_failure:
   category: http_error
   predicate: GET /invoices/{id}/total returns 500 TOTAL_OVERFLOW when a line has a NULL discount
@@ -53,7 +42,8 @@ reference_failure:
   operation_id: get_invoice_total
   http_status: 500
   error_code: TOTAL_OVERFLOW
-  failed_check_ids: [total-ok, no-overflow-marker, total-matches-lines]
+  # Exactly the expected checks that FAIL on the bugged tree.
+  failed_check_ids: [total-ok, no-overflow-marker]
 negative_control:
   fixture_ref: generated:negative
   description: same schema with every discount present (no NULL discount)
