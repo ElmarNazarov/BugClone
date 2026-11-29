@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import anyio
+import httpx
 import pytest
 
 from bugclone_bench.backends.base import BenchBlocked
@@ -120,16 +121,83 @@ async def test_contract_unavailable_source_is_an_infrastructure_error(
     assert not grade.false_verified and grade.verdict_correct is None
 
 
-@pytest.mark.req("BD-22", "FP-29")
-async def test_contract_missing_discovery_routes_block_with_remediation(
+@pytest.mark.req("BD-22", "BD-11", "FP-29")
+async def test_contract_real_discovery_routes_approve_invariants_then_start_the_campaign(
     embedded: Callable[..., SdkBackend], discovery_suite: LoadedSuite
 ) -> None:
     backend = embedded(approve=True)
     await backend.open()
+    item = scenario_input(discovery_suite, "wh-clean--s1")
+    result = await backend.run_scenario(item)
+    # Every reviewed suite invariant went through APPROVE_INVARIANT, then the campaign was created (its
+    # START_DISCOVERY approval, when the server asks for one, is decided too). Without a worker the
+    # campaign never finishes and is cancelled at the deadline.
+    assert result.status == ResultStatus.TIMEOUT, (result.blocked_reason, result.error)
+    assert result.campaign_id
+    approved = [i for i in item.invariants if i.review_status.value == "APPROVED"]
+    assert approved and result.approvals_granted >= len(approved)
+    project_id = backend._projects["warehouse-crm"]
+    stored = {
+        record.invariant_id: record.review_status
+        async for record in backend.client.paginate(backend.client.list_invariants, project_id)
+    }
+    assert all(stored[i.invariant_id] == "APPROVED" for i in approved)
+    campaign = await backend.client.get_campaign(result.campaign_id)
+    assert campaign.status in {CampaignStatus.CANCELLED, CampaignStatus.CANCELLING}
+
+
+@pytest.mark.req("BD-22", "BD-11")
+async def test_contract_invariant_approval_is_blocked_without_the_approve_flag(
+    embedded: Callable[..., SdkBackend], discovery_suite: LoadedSuite
+) -> None:
+    backend = embedded(approve=False)
+    await backend.open()
     result = await backend.run_scenario(scenario_input(discovery_suite, "wh-clean--s1"))
     assert result.status == ResultStatus.BLOCKED
-    assert result.blocked_reason and "discovery API not available" in result.blocked_reason
-    assert result.remediation and "discovery" in result.remediation
+    assert result.blocked_reason == f"approval {ApprovalType.APPROVE_INVARIANT.value} pending"
+    assert result.remediation and "--approve" in result.remediation
+    assert result.approvals_granted == 0 and result.campaign_id is None
+
+
+@pytest.mark.req("BD-22", "FP-29")
+async def test_server_without_discovery_routes_blocks_with_remediation(
+    tmp_path: Path, demo_repo: DemoRepo, discovery_suite: LoadedSuite
+) -> None:
+    """An older API build without the discovery module: the real API answers 404 on the routes."""
+
+    def older_build(real: httpx.AsyncBaseTransport) -> httpx.AsyncBaseTransport:
+        async def handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            if "/invariants" in path or "/discovery/" in path:
+                body = {"error": {"code": "NOT_FOUND", "message": "Not Found", "details": {}}}
+                return httpx.Response(404, json=body, request=request)
+            return await real.handle_async_request(request)
+
+        return httpx.MockTransport(handler)
+
+    home = Path(tempfile.mkdtemp(prefix="bctest-"))
+    api = EmbeddedApi(home, wrap_transport=older_build)
+    client = await api.start()
+    try:
+        backend = SdkBackend(
+            client,
+            StackOptions(
+                approve=True,
+                case_timeout_s=1.0,
+                campaign_timeout_s=1.0,
+                poll_interval_s=0.05,
+                demo_repos=dict.fromkeys(APPS, demo_repo),
+                work_dir=tmp_path / "work",
+            ),
+        )
+        await backend.open()
+        result = await backend.run_scenario(scenario_input(discovery_suite, "wh-clean--s1"))
+        assert result.status == ResultStatus.BLOCKED
+        assert result.blocked_reason and "discovery API not available" in result.blocked_reason
+        assert result.remediation and "discovery" in result.remediation
+    finally:
+        await api.stop()
+        remove_tree(home)
 
 
 @pytest.mark.req("FR-48")

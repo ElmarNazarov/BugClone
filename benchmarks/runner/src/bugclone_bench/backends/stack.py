@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, TypeVar
+from urllib.parse import quote
 
 import anyio
 
@@ -46,6 +47,7 @@ from bugclone_bench.results import (
 )
 from bugclone_bench.suite import Revision
 from bugclone_domain.enums import (
+    ApprovalStatus,
     ApprovalType,
     ArtifactRole,
     CampaignStatus,
@@ -57,11 +59,13 @@ from bugclone_domain.enums import (
     Verdict,
 )
 from bugclone_domain.models.api import (
+    ApprovalOut,
     BudgetUsage,
     CampaignCreate,
     CampaignOut,
     CapsuleCreate,
     CaseCreate,
+    Page,
     ReplayRequest,
     ReportOut,
     RunCreate,
@@ -71,7 +75,7 @@ from bugclone_domain.models.api import (
 )
 from bugclone_domain.models.approvals import ApprovalDecision
 from bugclone_domain.models.case import PredicateText
-from bugclone_domain.models.discovery import DiscoverySpec
+from bugclone_domain.models.discovery import DiscoverySpec, InvariantSpec
 from bugclone_domain.models.oracle import FixtureStrategy, OracleResult, PlanProvenance, TestPlan
 from bugclone_domain.state import is_campaign_terminal, is_run_terminal
 from bugclone_sdk import BugCloneClient
@@ -99,8 +103,13 @@ APPROVE_REMEDIATION = (
     "review the pending approval in the UI/CLI, or rerun with --approve to let the benchmark operator "
     "approve the benchmark's own plans, reference datasets, exports and campaigns"
 )
+DISCOVERY_REMEDIATION = (
+    "deploy a BugClone build with the discovery routes (/projects/{id}/invariants and "
+    "/projects/{id}/discovery/campaigns)"
+)
 MAX_READ_SAMPLES = 200
 MAX_ORACLE_RESULTS = 5000
+MAX_APPROVAL_PAGES = 20
 WAITING_CAMPAIGN = frozenset({CampaignStatus.PAUSED, CampaignStatus.WAITING_APPROVAL, CampaignStatus.WAITING_INPUT})
 
 
@@ -139,6 +148,11 @@ def _verdict(value: object) -> Verdict | None:
         return Verdict(str(value))
     except ValueError:
         return None
+
+
+def _status_text(value: object) -> str:
+    """Enum or plain string status as its wire value (``InvariantOut.review_status`` is a string)."""
+    return str(getattr(value, "value", value))
 
 
 def _api_error(exc: BugCloneAPIError) -> str:
@@ -788,13 +802,15 @@ class SdkBackend:
             except NotFound as exc:
                 raise _Blocked(
                     f"discovery API not available on this server ({_api_error(exc)})",
-                    "deploy a BugClone build with the discovery routes (/projects/{id}/invariants and "
-                    "/projects/{id}/discovery/campaigns)",
+                    DISCOVERY_REMEDIATION,
                 ) from exc
             wanted = invariant.review_status.value
-            if str(created.review_status) != wanted and wanted == "APPROVED":
+            status = _status_text(created.review_status)
+            if status != wanted and wanted == "APPROVED":
+                status = await self._approve_invariant(project_id, invariant, status, counters)
+            if status != wanted and wanted == "APPROVED":
                 raise _Blocked(
-                    f"invariant {invariant.invariant_id} is {created.review_status}, not APPROVED",
+                    f"invariant {invariant.invariant_id} is {status}, not APPROVED",
                     "approve the benchmark invariants in the UI/CLI, then rerun the scenario",
                 )
         spec = DiscoverySpec(
@@ -877,6 +893,62 @@ class SdkBackend:
             replay_attempted=replay_attempted,
             replay_success=replay_success,
         )
+
+    async def _approve_invariant(
+        self, project_id: str, invariant: InvariantSpec, status: str, counters: dict[str, int]
+    ) -> str:
+        """Decide the pending ``APPROVE_INVARIANT`` approval of a reviewed suite invariant (BD-11).
+
+        The server registers every new invariant version as ``PROPOSED`` and opens an
+        ``APPROVE_INVARIANT`` approval whose scope materials name ``<invariant_id>@v<version>``. The
+        approval is found through the project approvals inbox and decided like every other
+        benchmark approval (only with ``--approve``, bound to the reviewed scope hash); the invariant is
+        then read back so the recorded status is the server's, never assumed.
+        """
+        material = f"{invariant.invariant_id}@v{invariant.version}"
+        pending = [
+            approval
+            for approval in await self._project_approvals(project_id, ApprovalType.APPROVE_INVARIANT)
+            if approval.status == ApprovalStatus.PENDING and material in approval.scope.materials
+        ]
+        if not pending:
+            return status
+        await self._approve(pending[0].id)
+        counters["approvals"] += 1
+        async for record in self.client.paginate(self.client.list_invariants, project_id):
+            if record.invariant_id == invariant.invariant_id and record.version == invariant.version:
+                return _status_text(record.review_status)
+        return status
+
+    async def _project_approvals(self, project_id: str, approval_type: ApprovalType) -> list[ApprovalOut]:
+        """``GET /projects/{id}/approvals?status=PENDING&approval_type=...`` (newest first, all pages).
+
+        Uses the SDK method when the installed SDK has one, else the SDK's authenticated transport
+        with the documented route (see README, Contract gaps).
+        """
+        lister = getattr(self.client, "list_project_approvals", None)
+        if lister is not None:
+            page = await lister(project_id, status=ApprovalStatus.PENDING, approval_type=approval_type)
+            items = page.items if hasattr(page, "items") else page
+            return [a if isinstance(a, ApprovalOut) else ApprovalOut.model_validate(a) for a in items]
+        transport = getattr(self.client, "_t", None)
+        if transport is None:
+            return []
+        out: list[ApprovalOut] = []
+        cursor: str | None = None
+        for _ in range(MAX_APPROVAL_PAGES):
+            params: dict[str, str] = {"status": ApprovalStatus.PENDING.value, "approval_type": approval_type.value}
+            if cursor:
+                params["cursor"] = cursor
+            response = await transport.request(
+                "GET", f"/api/v1/projects/{quote(project_id, safe='')}/approvals", params=params
+            )
+            page = Page[ApprovalOut].model_validate(response.json())
+            out.extend(page.items)
+            if not page.next_cursor or page.next_cursor == cursor:
+                break
+            cursor = page.next_cursor
+        return out
 
     async def _replay_finding(
         self, item: ScenarioInput, finding_id: str, source_id: str, counters: dict[str, int]
