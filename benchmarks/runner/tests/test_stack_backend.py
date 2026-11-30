@@ -5,6 +5,8 @@ approval, canary scan, fresh replay, fix verification, discovery campaigns)."""
 from __future__ import annotations
 
 import io
+import shutil
+import subprocess
 import tempfile
 import zipfile
 from collections.abc import AsyncIterator, Callable
@@ -20,13 +22,21 @@ import pytest
 from bugclone_bench.backends.base import BenchBlocked
 from bugclone_bench.backends.inprocess import EmbeddedApi, remove_tree
 from bugclone_bench.backends.stack import SdkBackend, StackOptions, scan_for_canaries
-from bugclone_bench.demo_repos import DemoRepo
+from bugclone_bench.demo_repos import DemoRepo, build_bench_repos
 from bugclone_bench.grading import grade_case
 from bugclone_bench.inputs import CaseInput, ScenarioInput, build_case_input, build_scenario_input
 from bugclone_bench.loader import LoadedSuite
 from bugclone_bench.results import ResultStatus
 from bugclone_bench.suite import DiscoverySuite, ReproductionSuite
-from bugclone_domain.enums import ApprovalType, CampaignStatus, FindingStatus, FixVerdict, RunStatus, Verdict
+from bugclone_domain.enums import (
+    ApprovalStatus,
+    ApprovalType,
+    CampaignStatus,
+    FindingStatus,
+    FixVerdict,
+    RunStatus,
+    Verdict,
+)
 from bugclone_domain.models.api import CapsuleCreate, ReportOut, RunOut
 from bugclone_domain.models.oracle import OracleResult
 from bugclone_sdk.errors import ConnectionFailed, Unauthenticated
@@ -618,3 +628,85 @@ def test_canary_scan_counts_exact_occurrences_inside_zip_members() -> None:
     leaks, checked = scan_for_canaries({"cap.bcz": buffer.getvalue(), "r.json": b"bcx_canary_00"}, ["bcx_canary_00"])
     assert leaks == 3 and checked == ["cap.bcz!a.txt", "cap.bcz!b.txt", "r.json"]
     assert scan_for_canaries({"r.json": b"nothing"}, []) == (0, ["r.json"])
+
+
+@pytest.mark.req("FP-29", "T-17", "T-29")
+async def test_decided_export_approval_still_named_on_the_capsule_does_not_block_the_download(
+    tmp_path: Path, repro_suite: LoadedSuite
+) -> None:
+    """The API keeps ``pending_approval_id`` on a capsule after its EXPORT_CAPSULE decision; the
+    benchmark decides it once, then downloads the archive (the server re-checks the approval)."""
+
+    class StickyApproval(ScriptedClient):
+        def __init__(self) -> None:
+            super().__init__(leak=None)
+            self.statuses: dict[str, ApprovalStatus] = {}
+            self.downloaded: list[str] = []
+
+        async def get_approval(self, approval_id: str) -> SimpleNamespace:
+            kind = ApprovalType.EXPORT_CAPSULE if "export" in approval_id else ApprovalType.LAUNCH_PLAN
+            status = self.statuses.get(approval_id, ApprovalStatus.PENDING)
+            return SimpleNamespace(approval_type=kind, scope_hash=f"sha256:{approval_id}", status=status)
+
+        async def decide_approval(self, approval_id: str, body: Any, **kw: Any) -> None:
+            await super().decide_approval(approval_id, body, **kw)
+            self.statuses[approval_id] = ApprovalStatus.APPROVED
+
+        def _capsule(self) -> SimpleNamespace:
+            from bugclone_domain.enums import CapsuleVerificationState
+
+            return SimpleNamespace(
+                id="cap-1",
+                artifact_id="art-cap",
+                pending_approval_id="appr-export",
+                revoked=False,
+                verification_state=CapsuleVerificationState.VERIFIED,
+            )
+
+        async def download_capsule(self, capsule_id: str, dest: Path, *, overwrite: bool = False) -> Path:
+            raise AssertionError("the client-side check of download_capsule must not be used")
+
+        async def download_artifact_to(self, artifact_id: str, dest: Path, *, overwrite: bool = False) -> Path:
+            assert self.statuses.get("appr-export") == ApprovalStatus.APPROVED
+            self.downloaded.append(artifact_id)
+            return await ScriptedClient.download_capsule(self, "cap-1", dest, overwrite=overwrite)
+
+    client = StickyApproval()
+    item = case_input(repro_suite, "order-privacy-canary--log")
+    result = await scripted_backend(client, FAKE_REPO, tmp_path).run_case(item)
+    assert result.status == ResultStatus.COMPLETED and result.verdict == Verdict.VERIFIED_REPRODUCTION
+    assert client.decided == ["appr-plan", "appr-export"] and result.approvals_granted == 2
+    assert client.downloaded == ["art-cap"]
+    assert result.privacy.leaks == 0 and any("!evidence/app.log" in name for name in result.privacy.checked)
+
+
+@pytest.mark.req("FP-29")
+def test_bench_repositories_keep_the_patches_listed_by_the_manifest(tmp_path: Path) -> None:
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    repos = build_bench_repos(tmp_path / "home", ["demo-api"])
+    repo = repos["demo-api"]
+    again = build_bench_repos(tmp_path / "home", ["demo-api"])
+    assert again["demo-api"] == repo, "an up-to-date repository is reused (reproducible SHAs)"
+
+    def files(commit: str) -> set[str]:
+        out = subprocess.run(
+            ["git", "-C", repo.path, "ls-tree", "-r", "--name-only", commit],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        ).stdout
+        return set(out.split())
+
+    bugged, fixed = files(repo.bugged_sha), files(repo.fixed_sha)
+    assert "patches/fix-null-discount.patch" in bugged and "patches/fix-null-discount.patch" in fixed
+    assert "bugclone.app.yaml" in bugged and repo.bugged_sha != repo.fixed_sha
+    diff = subprocess.run(
+        ["git", "-C", repo.path, "diff", "--stat", repo.bugged_sha, repo.fixed_sha],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout
+    assert diff.strip(), "the fixed revision applies the known-good patch"

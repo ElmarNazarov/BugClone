@@ -77,6 +77,17 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--no-fix", action="store_true", help="skip fix verification")
     run.add_argument("--demo-repos", type=Path, default=None, help="JSON from scripts/demo/setup_demo_repos.py")
     run.add_argument("--demo-home", type=Path, default=None, help="create demo repositories under this directory")
+    run.add_argument(
+        "--demo-builder",
+        choices=["bench", "script"],
+        default="bench",
+        help="bench: manifest-consistent repositories (default); script: scripts/demo/setup_demo_repos.py",
+    )
+    run.add_argument(
+        "--approve-build-egress",
+        action="store_true",
+        help="with --approve, also approve ENABLE_DEPENDENCY_EGRESS for building the demo images (build phase only)",
+    )
     run.add_argument("--seed", type=int, default=DEFAULT_SEED)
     run.add_argument("--label", default=None, help="run label (default bench-<utc>-s<seed>)")
     run.add_argument("--concurrency", type=int, default=1)
@@ -132,7 +143,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 # ------------------------------------------------------------------------------ commands
 def _make_backend(args: argparse.Namespace) -> Backend:
-    from bugclone_bench.backends.stack import SdkBackend, StackOptions
+    from bugclone_bench.backends.stack import BENCH_APPROVAL_TYPES, SdkBackend, StackOptions
+    from bugclone_domain.enums import ApprovalType
 
     options = StackOptions(
         approve=args.approve,
@@ -144,8 +156,11 @@ def _make_backend(args: argparse.Namespace) -> Backend:
         price_per_1k_tokens=args.price_per_1k_tokens,
         demo_repos_file=None,
         demo_home=args.demo_home,
+        demo_builder=args.demo_builder,
         project_prefix=f"bench-s{args.seed}",
     )
+    if args.approve_build_egress:
+        options.approval_types = BENCH_APPROVAL_TYPES | {ApprovalType.ENABLE_DEPENDENCY_EGRESS}
     if args.demo_repos is not None:
         options.demo_repos = load_demo_repos_file(args.demo_repos)
     if args.in_process:
@@ -213,6 +228,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         model_provider=args.model_provider,
         model=args.model,
         cache_state=args.cache_state,
+        notes=build_egress_notes(args),
     )
     plan = select(config)
     if not plan.cases and not plan.scenarios and not config.micro:
@@ -229,6 +245,17 @@ def cmd_run(args: argparse.Namespace) -> int:
         _err("every selected item was BLOCKED; see the report's limitations for the remediation")
         return EXIT_BLOCKED
     return code
+
+
+def build_egress_notes(args: argparse.Namespace) -> list[str]:
+    if not args.approve_build_egress:
+        return []
+    if not args.approve:
+        raise ValueError("--approve-build-egress needs --approve")
+    return [
+        "Operator flag --approve-build-egress: ENABLE_DEPENDENCY_EGRESS approvals were decided for the build "
+        "phase of the fictional demo images (pinned dependencies); runtime sandboxes stayed on internal networks."
+    ]
 
 
 def all_blocked(report: BenchReport) -> bool:
