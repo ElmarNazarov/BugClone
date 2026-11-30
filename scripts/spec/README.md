@@ -14,6 +14,31 @@ implements the automation commands of Master spec §20.6. Run them through `uv r
 All scripts accept `--json` for machine-readable output and `--root` to run against another tree.
 Exit status is `0` on success and `1` on any error.
 
+## Licence audit (NFR-30)
+
+`uv run python scripts/spec/license_audit.py [--registry-metadata] [--json F] [--markdown F] [--notices F] [--strict]`
+inventories every locked third-party package of `uv.lock`, `pnpm-lock.yaml` and
+`packages/engine-rs/Cargo.lock`, resolves the declared licence from local metadata (installed
+distributions and the uv cache, `node_modules/.pnpm/*/package.json`, the Cargo registry sources or
+`.crate` archives), classifies the SPDX expression (`permissive`, `weak-copyleft`, `strong-copyleft`,
+`unknown`) and the scope (`runtime` when reachable from non-dev dependencies of first-party
+packages, else `dev`), and checks the first-party policy of ADR 0014 (every manifest declares
+`Apache-2.0`, `LICENSE` is the Apache-2.0 text, `NOTICE` exists, no foreign
+`SPDX-License-Identifier` header in tracked sources). Exit `0` when no runtime package is
+strong-copyleft, unknown or unresolved and the first-party policy holds, `1` otherwise, `2` when a
+lockfile is missing. Platform-specific packages that are not installed on the host stay
+`unresolved` unless `--registry-metadata` allows read-only lookups in the PyPI, npm and crates.io
+JSON APIs (the only hosts the script contacts); the source of every licence is recorded.
+
+Decisions:
+
+* LGPL/EPL runtime packages are reported as `weak-copyleft-review` (ADR 0014 names only MPL-2.0 as
+  allowed unmodified) but fail the run only with `--strict`; GPL/AGPL/SSPL in runtime scope always fail.
+* `OR` takes the most permissive alternative, `AND` the most restrictive, `WITH` exceptions keep the
+  base licence; a bare `BSD`/`BSD License` classifier is recorded as `BSD-like` (permissive).
+* Per-file SPDX headers are optional (ADR 0014 "may carry"); only a header naming a licence other
+  than `Apache-2.0` is a finding.
+
 ## Data files
 
 * `specs/requirements.yaml` — canonical requirement index (`bugclone.requirements.v1`).
