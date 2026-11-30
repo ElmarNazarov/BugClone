@@ -65,6 +65,7 @@ from bugclone_domain.models.api import (
     CampaignOut,
     CapsuleCreate,
     CaseCreate,
+    InvariantOut,
     Page,
     ReplayRequest,
     ReportOut,
@@ -943,6 +944,7 @@ class SdkBackend:
             return status
         if await self._approve(pending[0].id):
             counters["approvals"] += 1
+        record: InvariantOut
         async for record in self.client.paginate(self.client.list_invariants, project_id):
             if record.invariant_id == invariant.invariant_id and record.version == invariant.version:
                 return _status_text(record.review_status)
