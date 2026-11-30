@@ -37,7 +37,7 @@ from bugclone_bench.backends.stack import SdkBackend, StackOptions
 from bugclone_bench.inputs import CaseInput, ScenarioInput
 from bugclone_bench.results import CaseResult, DiscoveryResult, FixObs, ReplayObs
 from bugclone_bench.suite import Revision
-from bugclone_domain.enums import FixVerdict, Verdict
+from bugclone_domain.enums import ApprovalType, FixVerdict, Verdict
 from bugclone_sdk import BugCloneClient
 
 ORCHESTRATOR = "bugclone_orchestrator"
@@ -75,6 +75,19 @@ def _enum(enum: type[Verdict] | type[FixVerdict], value: object) -> Any:
         return enum(str(raw))
     except ValueError:
         return None
+
+
+def outcome_detail(result: Any) -> str:
+    """``STATUS`` plus the typed error code and a short message of a replay / fix result (no values)."""
+    status = getattr(result, "status", None)
+    parts = [str(getattr(status, "value", status) or "")]
+    code = getattr(result, "error_code", None)
+    if code:
+        parts.append(str(getattr(code, "value", code)))
+    message = getattr(result, "message", None)
+    if message and parts[0] != "COMPLETED":
+        parts.append(str(message)[:300])
+    return ": ".join(p for p in parts if p)
 
 
 async def call_public(fn: Any, *args: Any, **kwargs: Any) -> Any:
@@ -213,22 +226,47 @@ class InProcessBackend:
                 f"check {log_path} and `python -m {ORCHESTRATOR} worker --help`",
             )
 
+    @property
+    def _home_dir(self) -> Path:
+        assert self._home is not None, "the backend is not open"
+        return self._home
+
+    @property
+    def _build_egress(self) -> bool:
+        """Replays rebuild the demo image; they may download its pinned dependencies only when the
+        operator opted in to build egress for the benchmark (``--approve --approve-build-egress``)."""
+        return self.options.approve and ApprovalType.ENABLE_DEPENDENCY_EGRESS in self.options.approval_types
+
     async def _replay_locally(self, capsule: Path, item: CaseInput) -> ReplayObs:
         module = importlib.import_module(ORCHESTRATOR)
         fn = getattr(module, "replay_capsule", None)
         if fn is None:
             return ReplayObs(detail="not attempted: bugclone_orchestrator.replay_capsule is missing")
+        assert self._inner is not None
+        repo = self._inner.demo_repo(item.case.app)
         try:
-            result = await call_public(fn, capsule, home=self._home, work_dir=self._home / "bench-replay")
+            bugged = self._checkout(repo.path, repo.commit(Revision.BUGGED), item.case.id)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return ReplayObs(detail=f"not attempted: bugged revision checkout failed ({exc.__class__.__name__})")
+        try:
+            result = await call_public(
+                fn,
+                capsule,
+                source=bugged,
+                home=self._home,
+                work_dir=self._home_dir / "bench-replay",
+                allow_dependency_egress=self._build_egress,
+            )
         except Exception as exc:  # public entry point of another package: report the class, never values
             return ReplayObs(attempted=True, success=False, detail=f"replay failed: {exc.__class__.__name__}")
+        finally:
+            remove_tree(bugged)
         verdict = _enum(Verdict, getattr(result, "verdict", None))
-        status = getattr(result, "status", None)
         return ReplayObs(
             attempted=True,
             verdict=verdict,
             success=verdict == Verdict.VERIFIED_REPRODUCTION,
-            detail=str(getattr(status, "value", status) or ""),
+            detail=outcome_detail(result),
         )
 
     async def _verify_fix_locally(self, capsule: Path, item: CaseInput) -> FixObs:
@@ -238,23 +276,38 @@ class InProcessBackend:
             return FixObs(detail="not attempted: bugclone_orchestrator.verify_fix_capsule is missing")
         assert self._inner is not None
         repo = self._inner.demo_repo(item.case.app)
+        checkouts: list[Path] = []
         try:
-            checkout = self._checkout(repo.path, repo.commit(Revision.FIXED), item.case.id)
+            fixed = self._checkout(repo.path, repo.commit(Revision.FIXED), item.case.id)
+            checkouts.append(fixed)
+            bugged = self._checkout(repo.path, repo.commit(Revision.BUGGED), item.case.id)
+            checkouts.append(bugged)
         except (OSError, subprocess.SubprocessError) as exc:
-            return FixObs(detail=f"not attempted: fixed revision checkout failed ({exc.__class__.__name__})")
+            for path in checkouts:
+                remove_tree(path)
+            return FixObs(detail=f"not attempted: revision checkout failed ({exc.__class__.__name__})")
         try:
-            result = await call_public(fn, capsule, source=checkout, home=self._home)
+            result = await call_public(
+                fn,
+                capsule,
+                source=fixed,
+                baseline_source=bugged,
+                home=self._home,
+                work_dir=self._home_dir / "bench-fix",
+                allow_dependency_egress=self._build_egress,
+            )
         except Exception as exc:  # public entry point of another package: report the class, never values
             return FixObs(attempted=True, success=False, detail=f"fix verification failed: {exc.__class__.__name__}")
         finally:
-            remove_tree(checkout)
-        verdict = _enum(FixVerdict, getattr(result, "fix_verdict", None))
+            for path in checkouts:
+                remove_tree(path)
+        verdict = _enum(FixVerdict, getattr(result, "verdict", None) or getattr(result, "fix_verdict", None))
         expected = item.case.truth.fix_verdict
         return FixObs(
             attempted=True,
             fix_verdict=verdict,
             success=None if expected is None or verdict is None else verdict == expected,
-            detail=str(getattr(result, "status", "") or ""),
+            detail=outcome_detail(result),
         )
 
     def _checkout(self, repo_path: str, commit: str, case_id: str) -> Path:
