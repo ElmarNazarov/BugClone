@@ -368,7 +368,6 @@ class Package:
 class AuditReport:
     schema_version: str = SCHEMA
     generated_at: str = ""
-    root: str = ""
     lockfiles: dict[str, str] = field(default_factory=dict)
     packages: list[Package] = field(default_factory=list)
     first_party: dict[str, Any] = field(default_factory=dict)
@@ -885,7 +884,7 @@ def audit(
     uv_cache: Path | None,
     registry: bool,
 ) -> AuditReport:
-    report = AuditReport(generated_at=datetime.now(UTC).isoformat(timespec="seconds"), root=root.name)
+    report = AuditReport(generated_at=datetime.now(UTC).isoformat(timespec="seconds"))
     lockfiles = {
         "pypi": root / "uv.lock",
         "npm": root / "pnpm-lock.yaml",
