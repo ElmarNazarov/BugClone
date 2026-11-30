@@ -72,7 +72,35 @@ the runtime/dev scope of `license_audit.py`. Raw scanner outputs and `cve-scan-s
 written to `DIR`. Exit `0` when every scanner ran and no runtime CRITICAL/HIGH advisory is open,
 `1` when one is, `3` (BLOCKED) when a scanner or advisory database is unreachable — a blocked scan
 is never reported as clean. The script never edits lockfiles; upgrades are proposed in the
-evidence document.
+evidence document. `--out` may be relative; it is resolved before `pip-audit` runs inside it.
+cargo-audit is pinned to `0.23.0`, the first release line that parses the CVSS 4.0 advisories in
+the RustSec database (0.21.x stops with `unsupported CVSS version: 4.0`); the blocked reason carries
+the scanner's error line.
+
+## Review scans (NFR-28, NFR-29, SDD-03/05/06/09/10/12)
+
+`uv run python scripts/spec/review_scan.py [--only language,demo-data,workflow] [--since REV] [--json]`
+collects facts for the automated review documents in `docs/evidence/`; it decides nothing and always
+exits `0` (`2` when the tree is not a git repository).
+
+* `language` — root `README.md` present; Cyrillic lines in English Markdown (everything except
+  `docs/ru/`, `docs/specifications/` and `.specify/`); Cyrillic string literals in first-party Python
+  sources; key counts of the Web UI `en`/`ru` message catalogs.
+* `demo-data` — in `examples/`, `benchmarks/cases/`, `tests/` and every `tests`, `fixtures`,
+  `testdata`, `golden` directory: e-mail domains (addresses outside reserved example domains are
+  listed; URL userinfo and SSH remotes are not addresses), credential-shaped strings (private keys,
+  cloud/VCS/chat tokens, JWTs, connection strings with an inline password), mentions of the
+  proprietary organisation named by NFR-29, and binary files that need a manual look. Matched
+  values are never printed: a finding names the file, line and kind only.
+* `workflow` — artifacts and front-matter status of every feature spec, required AGENTS.md rules,
+  decision ids and ADRs, and from `git log`: commits by Conventional Commit type, `feat`/`fix`
+  commits that touch source with and without test changes in the same commit, `fix` commits with
+  tests, and commits that changed the Master.
+
+Decisions: a commit counts as "with tests" only when the same commit changes a test path, so a
+change whose tests landed in a neighbouring `test:` commit is counted without tests — the number is
+a lower bound, and test-first order cannot be proven from history at all. Reserved e-mail domains
+are RFC 2606/6761 names (`example.*`, `.test`, `.invalid`, `.localhost`, `.local`).
 
 ## Data files
 
