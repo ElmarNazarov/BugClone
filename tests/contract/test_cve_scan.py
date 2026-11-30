@@ -200,7 +200,7 @@ def test_cargo_audit_output_is_parsed_and_rated(
     def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         calls.append(argv)
         if argv[1] == "run":
-            return subprocess.CompletedProcess(argv, 1, json.dumps(report), "cargo-audit-audit 0.21.2\n")
+            return subprocess.CompletedProcess(argv, 1, json.dumps(report), "cargo-audit-audit 0.23.0\n")
         return subprocess.CompletedProcess(argv, 0, "", "")
 
     monkeypatch.setattr(scan, "_run", fake_run)
@@ -208,7 +208,7 @@ def test_cargo_audit_output_is_parsed_and_rated(
     osv = scan.OsvClient()
     osv.get = FakeOsv({}).get  # type: ignore[method-assign]
     result = scan.scan_rust(
-        tmp_path, tmp_path, osv, "rust:1.92-slim-trixie", "0.21.2", {"cargo:serde@1.0.0": "runtime"}
+        tmp_path, tmp_path, osv, "rust:1.92-slim-trixie", "0.23.0", {"cargo:serde@1.0.0": "runtime"}
     )
     assert result.status == "OK" and result.packages_scanned == 68 and "900 advisories" in result.database
     vuln, warning = result.advisories
@@ -219,3 +219,42 @@ def test_cargo_audit_output_is_parsed_and_rated(
     assert any(c[1:3] == ["rm", "-f"] for c in calls), "the bctest container is removed"
     bad = scan.scan_rust(tmp_path, tmp_path, osv, "rust:1.92-slim-trixie", "1; rm -rf /", {})
     assert bad.status == "BLOCKED" and "invalid cargo-audit version" in bad.reason
+
+
+@pytest.mark.req("NFR-26")
+def test_unreadable_advisory_database_blocks_the_rust_scan_with_the_tool_error(
+    scan: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stderr = "cargo-audit 0.21.2\nerror: error loading advisory database: parse error: unsupported CVSS version: 4.0\n"
+
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if argv[1] == "run":
+            return subprocess.CompletedProcess(argv, 1, "", stderr)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(scan, "_run", fake_run)
+    monkeypatch.setattr(scan.shutil, "which", lambda name: f"/usr/bin/{name}")
+    result = scan.scan_rust(tmp_path, tmp_path, scan.OsvClient(), "rust:1.92-slim-trixie", "0.21.2", {})
+    assert result.status == "BLOCKED" and result.packages_scanned == 0 and not result.advisories
+    assert "unsupported CVSS version: 4.0" in result.reason
+
+
+@pytest.mark.req("NFR-26")
+def test_a_relative_output_directory_is_resolved_before_the_scanners_change_directory(
+    scan: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[Path] = []
+
+    def fake_python(root: Path, out: Path, osv: Any, version: str, scopes: dict[str, str]) -> Any:
+        seen.append(out)
+        result = scan.ScanResult("pypi", tool="pip-audit", database="OSV")
+        result.reason = "not run in this test"
+        return result
+
+    monkeypatch.setattr(scan, "scan_python", fake_python)
+    monkeypatch.setattr(scan, "scope_index", lambda root: {})
+    monkeypatch.chdir(tmp_path)
+    assert scan.main(["--root", str(tmp_path), "--out", "evidence/cve", "--only", "python"]) == 3
+    assert seen == [(tmp_path / "evidence" / "cve").resolve()] and seen[0].is_absolute()
+    summary = json.loads((tmp_path / "evidence" / "cve" / "cve-scan-summary.json").read_text(encoding="utf-8"))
+    assert summary["exit_code"] == 3 and summary["results"][0]["status"] == "BLOCKED"
