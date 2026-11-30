@@ -39,6 +39,21 @@ Decisions:
 * Per-file SPDX headers are optional (ADR 0014 "may carry"); only a header naming a licence other
   than `Apache-2.0` is a finding.
 
+## Vulnerability scan (NFR-26)
+
+`uv run python scripts/spec/cve_scan.py --out DIR [--only python,js,rust] [--markdown F]` scans the
+three lockfiles: Python with `pip-audit` (pinned, isolated `uv run --with`, OSV service) on a
+marker-free `uv export --frozen` of every package, extra and group; JavaScript with
+`pnpm audit --json`; Rust with `cargo audit --json` built and run in a throwaway
+`bctest-cargo-audit-*` container of the pinned Rust image (lockfile mounted read-only). Severities
+come from the GitHub advisory rating of the advisory or its `GHSA-*` alias in OSV, else from the
+CVSS 3.x base score of its vector, else `UNRATED`; aliases are counted once; every advisory carries
+the runtime/dev scope of `license_audit.py`. Raw scanner outputs and `cve-scan-summary.json` are
+written to `DIR`. Exit `0` when every scanner ran and no runtime CRITICAL/HIGH advisory is open,
+`1` when one is, `3` (BLOCKED) when a scanner or advisory database is unreachable — a blocked scan
+is never reported as clean. The script never edits lockfiles; upgrades are proposed in the
+evidence document.
+
 ## Data files
 
 * `specs/requirements.yaml` — canonical requirement index (`bugclone.requirements.v1`).
