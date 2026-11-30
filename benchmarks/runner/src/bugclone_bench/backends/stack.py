@@ -17,7 +17,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 from urllib.parse import quote
 
 import anyio
@@ -29,7 +29,7 @@ from bugclone_bench.backends.base import (
     case_result,
     scenario_result,
 )
-from bugclone_bench.demo_repos import DemoRepo, load_demo_repos_file, setup_demo_repos
+from bugclone_bench.demo_repos import DemoRepo, build_bench_repos, load_demo_repos_file, setup_demo_repos
 from bugclone_bench.inputs import CaseInput, ScenarioInput
 from bugclone_bench.results import (
     BudgetObs,
@@ -126,6 +126,8 @@ class StackOptions:
     demo_repos: dict[str, DemoRepo] = field(default_factory=dict)
     demo_repos_file: Path | None = None
     demo_home: Path | None = None
+    #: ``bench``: manifest-consistent repositories built by the runner; ``script``: scripts/demo/setup_demo_repos.py.
+    demo_builder: Literal["bench", "script"] = "bench"
     work_dir: Path | None = None
     project_prefix: str = "bench"
 
@@ -323,7 +325,10 @@ class SdkBackend:
                 f"no demo repositories for {', '.join(sorted(missing))}",
                 "pass --demo-repos <json> (scripts/demo/setup_demo_repos.py output) or --demo-home <dir>",
             )
-        self._repos.update(setup_demo_repos(self.options.demo_home, missing))
+        if self.options.demo_builder == "script":
+            self._repos.update(setup_demo_repos(self.options.demo_home, missing))
+        else:
+            self._repos.update(build_bench_repos(self.options.demo_home, missing))
 
     async def _project(self, app: str) -> str:
         if app not in self._projects:
@@ -354,8 +359,12 @@ class SdkBackend:
         return self._sources[key]
 
     # ------------------------------------------------------------------ approvals
-    async def _approve(self, approval_id: str) -> None:
+    async def _approve(self, approval_id: str) -> bool:
+        """Decide a pending approval the benchmark may decide. ``False`` when it was already decided."""
         approval = await self.client.get_approval(approval_id)
+        status = getattr(approval, "status", ApprovalStatus.PENDING)
+        if status != ApprovalStatus.PENDING:
+            return False
         if not self.options.approve:
             raise _Blocked(f"approval {approval.approval_type.value} pending")
         if approval.approval_type not in self.options.approval_types:
@@ -372,6 +381,7 @@ class SdkBackend:
             ),
             idempotency_key=f"bench-approve-{approval_id}",
         )
+        return True
 
     # ------------------------------------------------------------------ reproduction
     async def run_case(self, item: CaseInput) -> CaseResult:
@@ -473,8 +483,7 @@ class SdkBackend:
             provenance=PlanProvenance(planner="template"),
         )
         submitted = await client.submit_plan(case_out.id, plan, idempotency_key=item.key("plan"))
-        if submitted.plan_approval_id:
-            await self._approve(submitted.plan_approval_id)
+        if submitted.plan_approval_id and await self._approve(submitted.plan_approval_id):
             counters["approvals"] += 1
         plan_id = submitted.plan.plan_id if submitted.plan is not None else plan.plan_id
 
@@ -537,12 +546,12 @@ class SdkBackend:
             if run.status == RunStatus.WAITING_APPROVAL and run.pending_approval_id:
                 if run.pending_approval_id not in decided:
                     try:
-                        await self._approve(run.pending_approval_id)
+                        granted = await self._approve(run.pending_approval_id)
                     except _Blocked:
                         await self._cancel(run.id, f"bench-cancel-{run.id}")
                         raise
                     decided.add(run.pending_approval_id)
-                    counters["approvals"] += 1
+                    counters["approvals"] += int(granted)
             if self._clock() >= deadline:
                 return run, True
             await self._sleep(min(self.options.poll_interval_s, max(0.05, float(run.next_poll_seconds))))
@@ -653,22 +662,41 @@ class SdkBackend:
         )
         decided: set[str] = set()
         deadline = self._clock() + self.options.case_timeout_s
-        while not capsule.artifact_id:
+        while True:
             if capsule.revoked or capsule.verification_state == CapsuleVerificationState.BLOCKED:
                 raise _ExportRefused(
                     "the product refused the export (privacy gate or revocation)"
                     if capsule.verification_state == CapsuleVerificationState.BLOCKED
                     else "the capsule was revoked"
                 )
+            # ``pending_approval_id`` names the capsule's EXPORT_CAPSULE approval and stays set after the
+            # decision; ``_approve`` only decides it while it is still PENDING.
             if capsule.pending_approval_id and capsule.pending_approval_id not in decided:
-                await self._approve(capsule.pending_approval_id)
+                if await self._approve(capsule.pending_approval_id):
+                    counters["approvals"] += 1
                 decided.add(capsule.pending_approval_id)
-                counters["approvals"] += 1
+            if capsule.artifact_id:
+                return capsule.id
             if self._clock() >= deadline:
                 raise _ExportRefused(f"capsule not ready within {self.options.case_timeout_s:.0f} s")
             await self._sleep(self.options.poll_interval_s)
             capsule = await self.client.get_capsule(capsule.id)
-        return capsule.id
+
+    async def _download_capsule(self, capsule_id: str, target: Path) -> Path:
+        """Download the capsule archive; the server re-checks the export approval on the download link.
+
+        ``BugCloneClient.download_capsule`` refuses client-side whenever ``pending_approval_id`` is set,
+        which the API keeps after the approval was decided (see README, Contract gaps), so the archive
+        is fetched through ``download_artifact_to`` when the SDK offers it.
+        """
+        downloader = getattr(self.client, "download_artifact_to", None)
+        if downloader is None:
+            return await self.client.download_capsule(capsule_id, target, overwrite=True)
+        capsule = await self.client.get_capsule(capsule_id)
+        if not capsule.artifact_id:
+            raise _ExportRefused("capsule archive not ready")
+        path: Path = await downloader(capsule.artifact_id, target, overwrite=True)
+        return path
 
     async def _follow(self, run: RunOut, counters: dict[str, int]) -> RunOut:
         timing = TimingObs()
@@ -707,7 +735,7 @@ class SdkBackend:
         if item.canaries or local_checks:
             target = self._work_dir() / f"{case.id}.bcz"
             try:
-                capsule_path = await self.client.download_capsule(capsule_id, target, overwrite=True)
+                capsule_path = await self._download_capsule(capsule_id, target)
             except (ApprovalRequired, Forbidden, NotFound) as exc:
                 privacy = privacy.model_copy(update={"detail": f"capsule download refused: {_api_error(exc)}"})
         try:
@@ -837,9 +865,9 @@ class SdkBackend:
         while not is_campaign_terminal(campaign.status):
             if campaign.status == CampaignStatus.WAITING_APPROVAL and campaign.pending_approval_id:
                 if campaign.pending_approval_id not in decided:
-                    await self._approve(campaign.pending_approval_id)
+                    if await self._approve(campaign.pending_approval_id):
+                        counters["approvals"] += 1
                     decided.add(campaign.pending_approval_id)
-                    counters["approvals"] += 1
             elif campaign.status in WAITING_CAMPAIGN:
                 break
             if first_verified is None and campaign.verified_findings > 0:
@@ -913,8 +941,8 @@ class SdkBackend:
         ]
         if not pending:
             return status
-        await self._approve(pending[0].id)
-        counters["approvals"] += 1
+        if await self._approve(pending[0].id):
+            counters["approvals"] += 1
         async for record in self.client.paginate(self.client.list_invariants, project_id):
             if record.invariant_id == invariant.invariant_id and record.version == invariant.version:
                 return _status_text(record.review_status)

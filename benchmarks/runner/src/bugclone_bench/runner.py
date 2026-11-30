@@ -68,6 +68,8 @@ class RunConfig:
     model: str | None = None
     cache_state: Literal["cold", "warm", "unknown"] = "unknown"
     probe_docker: bool = True
+    #: Operator notes copied into the report's limitations (e.g. extra approval types granted).
+    notes: list[str] = field(default_factory=list)
 
     def label(self, now: datetime) -> str:
         return self.run_label or f"bench-{now.strftime('%Y%m%dT%H%M%SZ')}-s{self.seed}"
@@ -293,7 +295,8 @@ def assemble(
             scenario_results=scenario_results,
             micro=micro,
             complete=plan.complete,
-        ),
+        )
+        + list(config.notes),
     )
     if config.baseline is not None and config.baseline.is_file():
         baseline = load_baseline(config.baseline)

@@ -73,7 +73,22 @@ token, a dataset value or a raw upload.
 * **Unknown cases** (insufficient information) go through the analysis-only path and are graded
   on the analysis verdict hint; their plans are never auto-approved.
 * **Approvals** are decided only with `--approve`, only for `BENCH_APPROVAL_TYPES`, always with
-  the reviewed scope hash, and each one counts as a human review turn in the report.
+  the reviewed scope hash, and each one counts as a human review turn in the report. An approval
+  that is no longer `PENDING` is never decided again (and not counted).
+* **Build egress** (`ENABLE_DEPENDENCY_EGRESS`) is outside `BENCH_APPROVAL_TYPES`. The demo images
+  install pinned wheels/packages at build time, so a run whose offline build fails asks for it; the
+  operator opts in with `--approve --approve-build-egress` (build phase only, the runtime sandbox
+  network stays internal), and the report's limitations say so. Without the flag such a case is
+  `BLOCKED` with the pending approval type.
+* **Demo repositories** default to the runner's own builder (`--demo-builder bench`,
+  `bugclone_bench.demo_repos.build_bench_repos`): `<demo-home>/bench-repos/<app>` with commit 1 =
+  `examples/<app>` and commit 2 = every `patches/*.patch` applied, keeping `patches/` in both
+  commits because each `bugclone.app.yaml` lists its patches and the app adapter rejects a
+  snapshot whose manifest references missing files. Fixed identity and dates make the SHAs
+  reproducible. `--demo-builder script` uses `scripts/demo/setup_demo_repos.py` instead.
+* **Capsule download** goes through `download_artifact_to(capsule.artifact_id)`: the server checks
+  the EXPORT_CAPSULE approval on the download link, while `BugCloneClient.download_capsule` refuses
+  client-side whenever `pending_approval_id` is set (see Contract gaps).
 * **Rates exclude `BLOCKED`**; `ERROR` and `TIMEOUT` count as attempts without an answer (wrong for
   positives, harmless for negatives).
 * **Corpus gates measure the committed suite composition.** A partial selection makes the overall
@@ -109,6 +124,9 @@ Local models or workarounds for contracts the merged packages do not define yet:
   (`status=PENDING`, `approval_type=APPROVE_INVARIANT`), decides it with `--approve` and reads the
   invariant back. The SDK has no `list_project_approvals` method yet, so the runner uses it when
   present and otherwise calls the documented route through the SDK's authenticated transport.
+* `CapsuleOut.pending_approval_id` keeps naming the EXPORT_CAPSULE approval after it was decided,
+  and `BugCloneClient.download_capsule` raises `ApprovalRequired` whenever it is set; the runner
+  reads the approval status and downloads the artifact directly (server-side check).
 * Campaigns have no model-call counter; it is read from `coverage_summary["llm_calls"]` when
   present.
 * `BugCloneClient.wait_for_capsule` raises `TimeoutError` instead of a typed SDK error; the runner
