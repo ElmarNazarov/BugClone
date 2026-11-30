@@ -4,7 +4,7 @@ Usage::
 
     uv run python scripts/spec/cve_scan.py [--root PATH] [--out DIR] [--only python,js,rust]
         [--markdown FILE] [--rust-image rust:1.92-slim-trixie] [--pip-audit-version 2.10.1]
-        [--cargo-audit-version 0.21.2]
+        [--cargo-audit-version 0.23.0]
 
 Scanners (each one's raw output is kept in ``--out``):
 
@@ -51,7 +51,7 @@ import license_audit
 
 RUST_IMAGE = "rust:1.92-slim-trixie"
 PIP_AUDIT_VERSION = "2.10.1"
-CARGO_AUDIT_VERSION = "0.21.2"
+CARGO_AUDIT_VERSION = "0.23.0"
 OSV = "https://api.osv.dev/v1/vulns/"
 SEVERITIES = ("CRITICAL", "HIGH", "MODERATE", "LOW", "UNRATED")
 USER_AGENT = "bugclone-cve-scan/1 (+local release tooling)"
@@ -337,7 +337,9 @@ def scan_rust(root: Path, out: Path, osv: OsvClient, image: str, version: str, s
     try:
         data = json.loads(proc.stdout)
     except json.JSONDecodeError:
-        result.reason = f"cargo audit printed no JSON (exit {proc.returncode}); advisory database unreachable?"
+        errors = [line.strip() for line in proc.stderr.splitlines() if line.strip().startswith("error")]
+        detail = f": {errors[-1][:200]}" if errors else "; advisory database unreachable?"
+        result.reason = f"cargo audit printed no JSON (exit {proc.returncode}){detail}"
         return result
     raw = out / "cargo-audit.json"
     raw.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
@@ -446,7 +448,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cargo-audit-version", default=CARGO_AUDIT_VERSION)
     args = parser.parse_args(argv)
     root: Path = args.root.resolve()
-    out: Path = args.out
+    out: Path = args.out.resolve()  # pip-audit runs with cwd=out, so relative paths would break
     out.mkdir(parents=True, exist_ok=True)
     wanted = {w.strip() for w in args.only.split(",") if w.strip()}
     unknown = wanted - {"python", "js", "rust"}
