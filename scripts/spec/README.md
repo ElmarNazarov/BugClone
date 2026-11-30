@@ -8,11 +8,31 @@ implements the automation commands of Master spec §20.6. Run them through `uv r
 |---|---|---|
 | `just spec-check` | `validate.py` | SDD artifacts exist; revision manifest digest matches the Master; `specs/requirements.yaml` lists **every** ID of the Master (extracted programmatically, ranges such as `FR-10–17` expanded), IDs unique, English titles, valid scope/verification/status, sections match the Master; `specs/traceability.yaml` maps 100% of IDs to existing feature specs, repository-map code paths and test selectors; feature specs have front matter, required sections, valid IDs, well-formed tasks and no orphan requirements |
 | `just spec-trace` | `check_traceability.py` | collects IDs from `@pytest.mark.req(...)` (AST scan of every test file), Rust `// req: ID` comments and `[ID]` in TypeScript test titles; prints coverage per kind; fails on unknown/malformed IDs |
-| `just spec-release-check` | `check_traceability.py --release [--scope core\|full]` | fails when an in-scope requirement verified by tests has no test (directly or through its acceptance groups), when a requirement verified by review/benchmark/drill has no recorded evidence, when a requirement is `blocked`/`stale`, or when the Master revision is not approved |
+| `just spec-release-check` | `check_traceability.py --release [--scope core\|full]` | fails when an in-scope requirement verified by tests has no test (directly or through its acceptance groups), when a requirement verified by review/benchmark/drill has no passing evidence accepted by a maintainer, when a requirement is `blocked`/`stale`, or when the Master revision is not approved |
 | `just spec-contract-check` | `check_contract_drift.py` | regenerates JSON Schemas from `bugclone_domain` in check mode (`python -m bugclone_domain.schemas --out schemas --check`, equivalent to `bugclone-export-schemas`), reports orphan schema files, validates example documents (`examples/**/oracle.yaml`, sample capsule manifests, discovery specs, invariants, evidence bundles) with the domain model and the exported schema |
 
 All scripts accept `--json` for machine-readable output and `--root` to run against another tree.
 Exit status is `0` on success and `1` on any error.
+
+## Evidence (SDD-11)
+
+Requirements verified by benchmark, measurement, drill, review, inspection or demo carry evidence
+items in `specs/requirements.yaml`:
+
+```yaml
+    evidence:
+      - {kind: "inspection", ref: "docs/evidence/evidence-cve-scan.md", sha256: "<LF-normalised sha256>",
+         recorded: "2026-12-20", result: "fail", by: "automated agent", accepted: false, note: "..."}
+```
+
+`uv run python scripts/spec/record_evidence.py --id ID --kind KIND --ref FILE --result pass|fail|partial|blocked [--note ...] [--replace]`
+writes such an item (digest and date computed, `accepted: false`, the requirement's status
+untouched). `validate.py` checks the fields, that a repository `ref` exists and still has the
+recorded digest (an edited evidence file must be re-recorded), and rejects `accepted: true` unless
+`by` names a maintainer (`maintainer:<name>`): an automated agent never accepts its own evidence.
+`check_traceability.py` reports such requirements as `evidence_pending` until an item with
+`result: pass` is accepted by a maintainer (`evidence_accepted`); `--release` lists pending
+evidence as a gap.
 
 ## Licence audit (NFR-30)
 
