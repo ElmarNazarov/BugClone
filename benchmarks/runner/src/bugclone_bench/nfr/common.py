@@ -69,7 +69,7 @@ class LatencyStats(_Model):
 
 
 class NfrReport(_Model):
-    schema_version: Literal["bugclone.nfr-report.v1"] = NFR_REPORT_SCHEMA
+    schema_version: Literal["bugclone.nfr-report.v1"] = "bugclone.nfr-report.v1"
     requirement: str = Field(description="Master requirement ID, e.g. NFR-02")
     title: str
     run_label: str
