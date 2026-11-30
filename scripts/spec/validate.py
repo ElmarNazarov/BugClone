@@ -402,6 +402,47 @@ def check_features(
             report.error(f"{rel}/tasks.md: requirement {req_id} has no task (orphan requirement, SDD-03 analyze)")
 
 
+# ----------------------------------------------------------------------------- evidence
+
+
+def check_evidence(root: Path, requirements: dict[str, dict[str, Any]], report: Report) -> None:
+    """Recorded evidence items (SDD-11): known fields and values, existing repository files whose
+    digest still matches, and no acceptance claimed for evidence produced by an automated agent."""
+    for req_id, entry in requirements.items():
+        evidence = entry.get("evidence") or []
+        if not isinstance(evidence, list):
+            continue
+        for index, item in enumerate(evidence):
+            if not isinstance(item, dict) or not item.get("ref") or not item.get("kind"):
+                continue  # reported by check_requirements
+            where = f"requirements.yaml {req_id} evidence[{index}]"
+            unknown = set(item) - speclib.EVIDENCE_FIELDS
+            if unknown:
+                report.error(f"{where}: unknown fields {sorted(unknown)}")
+            if item["kind"] not in speclib.VERIFICATION_METHODS:
+                report.error(f"{where}: kind must be one of {list(speclib.VERIFICATION_METHODS)}")
+            result = item.get("result")
+            if result is not None and result not in speclib.EVIDENCE_RESULTS:
+                report.error(f"{where}: result must be one of {list(speclib.EVIDENCE_RESULTS)}")
+            if "accepted" in item and not isinstance(item["accepted"], bool):
+                report.error(f"{where}: accepted must be true or false")
+            by = str(item.get("by") or "")
+            if item.get("accepted") is True and (not by or by.startswith(speclib.AUTOMATED_BY)):
+                report.error(f"{where}: evidence by {by or 'nobody'!r} cannot be accepted; only a maintainer accepts")
+            ref = str(item["ref"])
+            if not speclib.is_repo_ref(ref):
+                continue
+            path = root / ref
+            if not path.is_file():
+                report.error(f"{where}: evidence file {ref} does not exist")
+                continue
+            digest = item.get("sha256")
+            if digest is None:
+                report.warn(f"{where}: {ref} has no sha256 (evidence should be immutable)")
+            elif speclib.file_digest(path) != digest:
+                report.error(f"{where}: {ref} changed after it was recorded (sha256 drift); re-record the evidence")
+
+
 # ----------------------------------------------------------------------------- driver
 
 
@@ -423,6 +464,7 @@ def validate(root: Path) -> Report:
         if (root / speclib.TRACEABILITY_FILE).is_file():
             trace = check_traceability(speclib.load_traceability(root), requirements, feature_ids, report)
         check_features(root, requirements, trace, report)
+        check_evidence(root, requirements, report)
     except speclib.DuplicateKeyError as exc:
         report.error(f"duplicate ID / key: {exc}")
     except Exception as exc:  # YAML/IO errors become a readable report entry
