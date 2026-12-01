@@ -144,3 +144,25 @@ async def test_runs_are_deterministic_for_the_same_seed_and_clock() -> None:
     first = await run(FakeBackend())
     second = await run(FakeBackend())
     assert first.model_dump_json() == second.model_dump_json()
+
+
+@pytest.mark.req("FP-29")
+async def test_environment_is_captured_before_the_suites_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Host facts and the git commit describe the code that ran, not the tree when the report is
+    written: a long run can outlive later commits in the same checkout."""
+    from bugclone_bench import runner
+
+    events: list[str] = []
+
+    class Recording(FakeBackend):
+        async def open(self) -> None:
+            events.append("open")
+            await super().open()
+
+    def capture(**kwargs: object) -> object:
+        events.append("environment")
+        return fixed_env()
+
+    monkeypatch.setattr(runner, "environment", capture)
+    await run_benchmark(config(patterns=["order-overshipment--base"]), Recording(), clock=lambda: FIXED_START)
+    assert events[:2] == ["environment", "open"]
