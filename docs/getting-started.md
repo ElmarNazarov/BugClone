@@ -19,9 +19,10 @@ trust.
 | Small demo | 4 threads | 16 GiB | 20 GB | the demo reproduction in this guide, one run at a time |
 
 Below the small profile BugClone may still start, but runs and campaigns are not expected to be
-comfortable; an 8 GiB machine cannot run the full stack in parallel. On Windows and macOS, give the
-Docker Desktop VM most of that memory (Settings → Resources). `bugclone doctor` checks Docker,
-Compose, ports and free disk space (blocked below 5 GiB, a warning below 20 GiB; see section 3), but not CPU or memory.
+comfortable, and the full stack with parallel runs is not supported on an 8 GiB machine. On Windows
+and macOS, give the Docker Desktop VM most of that memory (Settings → Resources). `bugclone doctor`
+checks Docker, Compose, ports and free disk space (blocked below 5 GiB, a warning below 20 GiB; see
+section 3), but not CPU or memory.
 
 ### Software
 
