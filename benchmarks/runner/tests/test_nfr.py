@@ -135,6 +135,26 @@ def test_latency_markdown_lists_every_endpoint_and_the_blocked_remediation() -> 
 
 
 # ------------------------------------------------------------------------------ NFR-09
+@pytest.mark.req("NFR-11", "NFR-09")
+def test_docker_output_is_decoded_as_utf8_whatever_the_console_code_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`docker build` progress is UTF-8; decoding it with the Windows code page (cp1252) crashed the
+    reader thread and lost the output. Bytes that are not UTF-8 are replaced, never fatal."""
+    from bugclone_bench.nfr import common
+
+    seen: dict[str, Any] = {}
+
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen.update(kwargs)
+        raw = b"step \xe2\x9c\x93 done \x81"
+        text = raw.decode(kwargs.get("encoding") or "cp1252", kwargs.get("errors") or "strict")
+        return subprocess.CompletedProcess(argv, 0, stdout=text, stderr="")
+
+    monkeypatch.setattr(common.subprocess, "run", fake_run)
+    proc = common.docker("build", ".")
+    assert seen["encoding"] == "utf-8" and seen["errors"] == "replace"
+    assert proc.stdout == "step \u2713 done \ufffd"
+
+
 @pytest.mark.req("NFR-02")
 def test_seeding_waits_out_the_api_rate_limit_and_still_fails_on_other_errors() -> None:
     """Seeding 100 cases with their runs sends ~200 writes from one principal, above the API's

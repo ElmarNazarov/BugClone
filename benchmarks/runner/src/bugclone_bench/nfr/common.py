@@ -118,6 +118,8 @@ def _git_dirty(repo: Path) -> bool | None:
             cwd=repo,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=30,
             check=False,
         )
@@ -196,7 +198,12 @@ def docker_available() -> str | None:
         return "docker CLI not found"
     try:
         proc = subprocess.run(
-            ["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True, timeout=30
+            ["docker", "info", "--format", "{{.ServerVersion}}"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return f"docker unavailable ({exc.__class__.__name__})"
@@ -204,7 +211,16 @@ def docker_available() -> str | None:
 
 
 def docker(*args: str, timeout: float = 120.0) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout, check=False)
+    """``docker`` with UTF-8 output (``docker build`` progress is UTF-8 whatever the console code page)."""
+    return subprocess.run(
+        ["docker", *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        check=False,
+    )
 
 
 def image_present(image: str) -> bool:
