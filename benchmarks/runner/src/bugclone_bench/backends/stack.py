@@ -65,6 +65,7 @@ from bugclone_domain.models.api import (
     CampaignOut,
     CapsuleCreate,
     CaseCreate,
+    FindingOut,
     InvariantOut,
     Page,
     ReplayRequest,
@@ -112,6 +113,8 @@ MAX_READ_SAMPLES = 200
 MAX_ORACLE_RESULTS = 5000
 MAX_APPROVAL_PAGES = 20
 WAITING_CAMPAIGN = frozenset({CampaignStatus.PAUSED, CampaignStatus.WAITING_APPROVAL, CampaignStatus.WAITING_INPUT})
+#: Finding states that a linked reproduction run may still promote to VERIFIED_DEFECT (BD-17).
+CONFIRMABLE_FINDINGS = frozenset({FindingStatus.CANDIDATE, FindingStatus.NEEDS_ORACLE_REVIEW})
 
 
 @dataclass
@@ -880,6 +883,10 @@ class SdkBackend:
             campaign = await self.client.get_campaign(campaign.id)
         if first_verified is None and campaign.verified_findings > 0:
             first_verified = self._clock() - started
+        if campaign.status not in WAITING_CAMPAIGN and await self._confirm_candidates(campaign.id, counters):
+            campaign = await self.client.get_campaign(campaign.id)
+            if first_verified is None and campaign.verified_findings > 0:
+                first_verified = self._clock() - started
         findings: list[FindingObs] = []
         async for finding in self.client.paginate(self.client.list_campaign_findings, campaign.id):
             findings.append(
@@ -922,6 +929,40 @@ class SdkBackend:
             replay_attempted=replay_attempted,
             replay_success=replay_success,
         )
+
+    async def _confirm_candidates(self, campaign_id: str, counters: dict[str, int]) -> int:
+        """Follow the reproduction run of every handed-off candidate to its verdict (BD-17).
+
+        A finding becomes ``VERIFIED_DEFECT`` only when the reproduction run of its case ends
+        ``VERIFIED_REPRODUCTION``; the API adopts that verdict when the finding is read. Without
+        ``--approve`` the launch plans of those runs stay undecided and the candidates unconfirmed.
+        The pending approvals are decided first so that the worker runs the reproductions in
+        parallel; all of them share one ``case_timeout_s`` deadline. Returns the runs followed.
+        """
+        if not self.options.approve:
+            return 0
+        runs: list[RunOut] = []
+        finding: FindingOut
+        run: RunOut
+        async for finding in self.client.paginate(self.client.list_campaign_findings, campaign_id):
+            case_id = getattr(finding, "case_id", None)
+            if finding.status not in CONFIRMABLE_FINDINGS or not case_id:
+                continue
+            latest: RunOut | None = None
+            async for run in self.client.paginate(self.client.list_runs, case_id):
+                if latest is None or run.created_at >= latest.created_at:
+                    latest = run
+            if latest is None:
+                continue
+            if latest.status == RunStatus.WAITING_APPROVAL and latest.pending_approval_id:
+                counters["approvals"] += int(await self._approve(latest.pending_approval_id))
+            runs.append(latest)
+        deadline = self._clock() + self.options.case_timeout_s
+        for run in runs:
+            run, timed_out = await self._wait_run(run, TimingObs(), counters, max(0.0, deadline - self._clock()))
+            if timed_out:
+                await self._cancel(run.id, f"bench-cancel-{run.id}")
+        return len(runs)
 
     async def _approve_invariant(
         self, project_id: str, invariant: InvariantSpec, status: str, counters: dict[str, int]
