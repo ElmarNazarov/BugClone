@@ -237,6 +237,8 @@ def scan_python(root: Path, out: Path, osv: OsvClient, version: str, scopes: dic
         result.reason = f"pip-audit produced no report (exit {proc.returncode}); OSV or PyPI unreachable?"
         return result
     data = json.loads(raw.read_text(encoding="utf-8"))
+    # pip-audit writes platform line endings; keep the evidence file byte-stable across hosts.
+    raw.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     deps = data.get("dependencies", [])
     skipped = [d["name"] for d in deps if d.get("skip_reason")]
     if skipped:
