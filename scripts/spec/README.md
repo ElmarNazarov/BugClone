@@ -77,6 +77,19 @@ cargo-audit is pinned to `0.23.0`, the first release line that parses the CVSS 4
 the RustSec database (0.21.x stops with `unsupported CVSS version: 4.0`); the blocked reason carries
 the scanner's error line.
 
+## Traceability report (SDD-02, SDD-11)
+
+```sh
+uv run python scripts/spec/check_traceability.py --release --json > trace.json   # exits 1 while gaps exist
+uv run python scripts/spec/trace_report.py trace.json --out docs/evidence/evidence-traceability-report.md
+```
+
+`trace_report.py` renders that JSON as Markdown: coverage per family, the release gate and its
+gaps, requirements without tests or acceptance links, requirements verified by evidence with the
+state of their evidence, and every recorded evidence entry, with titles from
+`specs/requirements.yaml` and the Master revision state. It computes no coverage of its own; exit
+`2` when the input is not such a report.
+
 ## Review scans (NFR-28, NFR-29, SDD-03/05/06/09/10/12)
 
 `uv run python scripts/spec/review_scan.py [--only language,demo-data,workflow] [--since REV] [--json]`
