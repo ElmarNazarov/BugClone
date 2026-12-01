@@ -135,6 +135,44 @@ def test_latency_markdown_lists_every_endpoint_and_the_blocked_remediation() -> 
 
 
 # ------------------------------------------------------------------------------ NFR-09
+@pytest.mark.req("NFR-02")
+def test_seeding_waits_out_the_api_rate_limit_and_still_fails_on_other_errors() -> None:
+    """Seeding 100 cases with their runs sends ~200 writes from one principal, above the API's
+    burst; the seeder honours ``Retry-After`` on 429 (bounded) instead of blocking the variant."""
+    import asyncio
+
+    import httpx
+
+    calls: list[str] = []
+    slept: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path.endswith("/limited") and len(calls) < 3:
+            return httpx.Response(429, headers={"Retry-After": "2"}, json={"error": {"code": "QUOTA_EXCEEDED"}})
+        if request.url.path.endswith("/broken"):
+            return httpx.Response(409, json={"error": {"code": "CONFLICT"}})
+        if request.url.path.endswith("/always"):
+            return httpx.Response(429, headers={"Retry-After": "1"}, json={"error": {"code": "QUOTA_EXCEEDED"}})
+        return httpx.Response(201, json={"id": "x-1"})
+
+    async def fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    async def scenario() -> None:
+        async with httpx.AsyncClient(base_url="http://api.test", transport=httpx.MockTransport(handler)) as client:
+            assert await api_latency._post(client, "/limited", {}, "k1", sleep=fake_sleep) == {"id": "x-1"}
+            assert slept == [2.0, 2.0] and len(calls) == 3
+            with pytest.raises(api_latency.VariantBlocked, match="HTTP 409 CONFLICT"):
+                await api_latency._post(client, "/broken", {}, "k2", sleep=fake_sleep)
+            slept.clear()
+            with pytest.raises(api_latency.VariantBlocked, match="HTTP 429 QUOTA_EXCEEDED"):
+                await api_latency._post(client, "/always", {}, "k3", sleep=fake_sleep)
+            assert len(slept) == api_latency.SEED_RETRIES
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.req("NFR-09")
 def test_dataset_generator_has_the_profile_shape_and_exactly_one_orphan() -> None:
     from bugclone_engine import reference

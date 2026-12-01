@@ -37,6 +37,7 @@ import secrets
 import subprocess
 import sys
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -74,6 +75,9 @@ ENDPOINTS: tuple[tuple[str, str], ...] = (
 )
 SERVER_START_TIMEOUT_S = 90.0
 PG_START_TIMEOUT_S = 90.0
+#: Seeding writes from one principal exceed the API's burst; 429 answers are waited out this often.
+SEED_RETRIES = 30
+SEED_MAX_WAIT_S = 10.0
 
 
 class VariantBlocked(Exception):
@@ -266,8 +270,26 @@ class PostgresContainer:
 
 
 # ------------------------------------------------------------------------------ seeding
-async def _post(client: httpx.AsyncClient, path: str, body: dict[str, Any], key: str) -> dict[str, Any]:
-    response = await client.post(f"{API}{path}", json=body, headers={"Idempotency-Key": key})
+async def _post(
+    client: httpx.AsyncClient,
+    path: str,
+    body: dict[str, Any],
+    key: str,
+    *,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> dict[str, Any]:
+    """POST one seeding write. A 429 (the API's per-principal rate limit) is retried after its
+    ``Retry-After`` with the same idempotency key, at most :data:`SEED_RETRIES` times; any other
+    error blocks the variant."""
+    for attempt in range(SEED_RETRIES + 1):
+        response = await client.post(f"{API}{path}", json=body, headers={"Idempotency-Key": key})
+        if response.status_code != 429 or attempt == SEED_RETRIES:
+            break
+        try:
+            wait = float(response.headers.get("Retry-After", "1"))
+        except ValueError:
+            wait = 1.0
+        await sleep(min(max(wait, 0.1), SEED_MAX_WAIT_S))
     if response.status_code >= 300:
         code = response.json().get("error", {}).get("code", "?") if response.content else "?"
         what = path.split("/")[1]
