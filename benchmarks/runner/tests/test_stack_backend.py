@@ -811,3 +811,51 @@ def test_bench_repositories_keep_the_patches_listed_by_the_manifest(tmp_path: Pa
         timeout=60,
     ).stdout
     assert diff.strip(), "the fixed revision applies the known-good patch"
+
+
+@pytest.mark.req("BD-22", "DT-18")
+@pytest.mark.parametrize(
+    ("campaign_status", "expected"),
+    [
+        (CampaignStatus.COMPLETED, ResultStatus.COMPLETED),
+        (CampaignStatus.BUDGET_EXHAUSTED, ResultStatus.COMPLETED),
+        (CampaignStatus.FAILED, ResultStatus.ERROR),
+        (CampaignStatus.POLICY_DENIED, ResultStatus.ERROR),
+    ],
+)
+async def test_a_campaign_that_spends_its_budget_is_a_normal_end(
+    tmp_path: Path, discovery_suite: LoadedSuite, campaign_status: CampaignStatus, expected: ResultStatus
+) -> None:
+    """A budgeted campaign that stops on its action or episode budget has answered (Master §21:
+    empty findings of one budgeted campaign prove nothing); only failures and refusals are errors."""
+
+    class Ended(ScriptedClient):
+        async def create_invariant(self, project_id: str, spec: Any, **kw: Any) -> SimpleNamespace:
+            return SimpleNamespace(review_status=spec.review_status.value)
+
+        async def create_campaign(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+            return SimpleNamespace(
+                id="camp-1",
+                status=campaign_status,
+                pending_approval_id=None,
+                verified_findings=0,
+                stop_reason="stopped: budget_actions",
+                started_at=T0,
+                finished_at=T0 + timedelta(seconds=60),
+                actions_done=100,
+                episodes_done=9,
+                coverage_summary={},
+            )
+
+        async def list_campaign_findings(self, campaign_id: str, *, cursor: str | None = None) -> Page:
+            return Page(items=[], next_cursor=None)
+
+        async def get_campaign_coverage(self, campaign_id: str) -> SimpleNamespace:
+            return SimpleNamespace(metrics=[])
+
+    result = await scripted_backend(Ended(), FAKE_REPO, tmp_path).run_scenario(
+        scenario_input(discovery_suite, "wh-clean--s1")
+    )
+    assert result.status == expected
+    assert result.campaign_status == campaign_status.value and result.stop_reason == "stopped: budget_actions"
+    assert (result.error is None) == (expected == ResultStatus.COMPLETED)

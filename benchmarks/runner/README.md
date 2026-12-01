@@ -139,6 +139,15 @@ token, a dataset value or a raw upload.
 * **NFR-09 runs through the engine client** in the configured mode (container mode on this host):
   the profile sizes, result agreement with the reference and the actionable limit error decide the
   verdict; the timings are informational and include the container start.
+* **A campaign that spends its budget has answered.** `COMPLETED` and `BUDGET_EXHAUSTED` campaigns
+  are `COMPLETED` scenario results (the campaign status and stop reason are kept); `FAILED`,
+  `CANCELLED` and `POLICY_DENIED` are `ERROR`. One budgeted campaign proves nothing about absent
+  defects (Master §21), so a budget stop is not a failure of the product.
+* **Handed-off candidates are followed to their verdict.** A finding becomes `VERIFIED_DEFECT` only
+  when the reproduction run of its case ends `VERIFIED_REPRODUCTION` (BD-17). Under `--approve` the
+  runner decides the launch plans of those runs once the campaign has ended, follows them under one
+  `--case-timeout` deadline and re-reads the findings; without `--approve` the candidates stay
+  unconfirmed and nothing is cancelled.
 * **DiscoveryBench needs a project with an approved build egress** when the demo images download
   dependencies: discovery campaigns use an approved `ENABLE_DEPENDENCY_EGRESS` of the project but
   cannot request one (see Contract gaps). A recorded DiscoveryBench run therefore selects one
