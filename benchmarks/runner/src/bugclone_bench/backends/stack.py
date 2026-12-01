@@ -113,6 +113,9 @@ MAX_READ_SAMPLES = 200
 MAX_ORACLE_RESULTS = 5000
 MAX_APPROVAL_PAGES = 20
 WAITING_CAMPAIGN = frozenset({CampaignStatus.PAUSED, CampaignStatus.WAITING_APPROVAL, CampaignStatus.WAITING_INPUT})
+#: Campaign ends that answer the scenario: a budgeted campaign that spent its budget has explored
+#: (Master §21); FAILED, CANCELLED and POLICY_DENIED did not.
+ANSWERED_CAMPAIGN = frozenset({CampaignStatus.COMPLETED, CampaignStatus.BUDGET_EXHAUSTED})
 #: Finding states that a linked reproduction run may still promote to VERIFIED_DEFECT (BD-17).
 CONFIRMABLE_FINDINGS = frozenset({FindingStatus.CANDIDATE, FindingStatus.NEEDS_ORACLE_REVIEW})
 
@@ -915,7 +918,7 @@ class SdkBackend:
                 replay_attempted += 1
                 if await self._replay_finding(item, finding.finding_id, source_id, counters):
                     replay_success += 1
-        status = ResultStatus.COMPLETED if campaign.status == CampaignStatus.COMPLETED else ResultStatus.ERROR
+        status = ResultStatus.COMPLETED if campaign.status in ANSWERED_CAMPAIGN else ResultStatus.ERROR
         if campaign.status in WAITING_CAMPAIGN:
             await self._cancel_campaign(campaign.id, item.key("cancel-waiting"))
         return self._scenario_out(
