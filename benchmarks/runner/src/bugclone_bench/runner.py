@@ -318,6 +318,22 @@ async def run_benchmark(
     started = clock()
     run_label = config.label(started)
     plan = select(config, suites)
+    # Host facts and the git commit are captured before anything runs: they describe the code that
+    # ran, even when the checkout moves on during a long run.
+    root: Path | None
+    try:
+        root = repo_root()
+    except BackendUnavailableError:
+        root = None
+    environment_info = env or environment(
+        backend=backend.name if backend is not None else "none",
+        api_url=config.api_url,
+        model_provider=config.model_provider,
+        model=config.model,
+        cache_state=config.cache_state,
+        repo=root,
+        probe_docker=config.probe_docker,
+    )
     blocked: BenchBlocked | None = None
     opened = False
     if backend is not None and (plan.cases or plan.scenarios):
@@ -342,20 +358,6 @@ async def run_benchmark(
             lambda: run_micro(config.micro, quick=config.micro_quick, engine_image=config.engine_image)
         )
     finished = clock()
-    root: Path | None
-    try:
-        root = repo_root()
-    except BackendUnavailableError:
-        root = None
-    environment_info = env or environment(
-        backend=backend.name if backend is not None else "none",
-        api_url=config.api_url,
-        model_provider=config.model_provider,
-        model=config.model,
-        cache_state=config.cache_state,
-        repo=root,
-        probe_docker=config.probe_docker,
-    )
     return assemble(
         config=config,
         plan=plan,
