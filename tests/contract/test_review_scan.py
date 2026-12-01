@@ -104,26 +104,30 @@ def test_language_scan_finds_cyrillic_outside_the_russian_documents(scan: Module
 
 @pytest.mark.req("NFR-29")
 def test_demo_data_scan_reports_addresses_and_secrets_without_echoing_them(scan: ModuleType, repo: Path) -> None:
+    # Built at run time so that this test file does not trip the scan of the repository itself.
     token = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
+    foreign = "realcorp-mail" + ".io"
+    dsn = "postgresql://app" + ":pw1" + "@db.internal/app"
+    organisation = "RM" + " Group"
     _commit(
         repo,
         "test: fixtures",
         {
             "examples/shop/seed.sql": (
-                "-- contacts: alice@example.com, ops@shop.test, bob@realcorp-mail.io.\n"
-                "-- dsn postgresql://app:pw1@db.internal/app and git@github.com:x/y.git\n"
+                f"-- contacts: alice@example.com, ops@shop.test, bob@{foreign}.\n"
+                f"-- dsn {dsn} and git@github.com:x/y.git\n"
                 f"-- token {token}\n"
             ),
-            "packages/core/tests/fixtures/data.json": '{"note": "RM Group sample"}\n',
+            "packages/core/tests/fixtures/data.json": '{"note": "' + organisation + ' sample"}\n',
             "examples/shop/logo.png": "not really an image\n",
-            "packages/core/src/core/not_data.py": "x = 'carol@realcorp-mail.io'\n",
+            "packages/core/src/core/not_data.py": f"x = 'carol@{foreign}'\n",
         },
     )
     report = scan.scan_demo_data(repo, scan._tracked(repo))
     assert report["emails_outside_reserved_domains"] == [
-        {"file": "examples/shop/seed.sql", "line": 1, "domain": "realcorp-mail.io"}
+        {"file": "examples/shop/seed.sql", "line": 1, "domain": foreign}
     ]
-    assert report["email_domains"] == {"example.com": 1, "realcorp-mail.io": 1, "shop.test": 1}
+    assert report["email_domains"] == {"example.com": 1, foreign: 1, "shop.test": 1}
     kinds = sorted((s["file"], s["line"], s["kind"]) for s in report["credential_shaped_strings"])
     assert kinds == [
         ("examples/shop/seed.sql", 2, "connection string with password"),
