@@ -4,8 +4,9 @@
 
 What runs (nothing is simulated):
 
-1. A private, short BugClone home; for PostgreSQL a pinned ``postgres:17.5-alpine`` container named
-   ``bctest-pg-<random>`` with a random password, published on an ephemeral loopback port.
+1. A private, short BugClone home; for PostgreSQL a pinned ``postgres:16.16-alpine`` container (the
+   metadata-DB image of the Compose stacks) named ``bctest-pg-<random>`` with a random password,
+   published on an ephemeral loopback port.
 2. ``python -m bugclone_api bootstrap`` (schema migration + owner token), then the real API served by
    ``python -m bugclone_api serve`` (uvicorn) on an ephemeral loopback port.
 3. Seeding through the public REST API with the owner token: one project, ``--cases`` cases with one
@@ -61,7 +62,7 @@ from bugclone_bench.nfr.common import (
 )
 
 TARGET_P95_MS = 300.0
-POSTGRES_IMAGE = "postgres:17.5-alpine"
+POSTGRES_IMAGE = "postgres:16.16-alpine"  # same image as metadata-db in infrastructure/compose
 API = "/api/v1"
 #: Endpoint mix: (name, path template). Ids are drawn from the seeded population.
 ENDPOINTS: tuple[tuple[str, str], ...] = (
