@@ -744,6 +744,33 @@ def test_record_evidence_writes_a_digest_and_never_accepts(mini: MiniRepo, run_s
     assert missing.returncode == 2
 
 
+@pytest.mark.req("SDD-02", "SDD-11")
+def test_trace_report_restates_the_release_gate_and_evidence_states(
+    mini: MiniRepo, run_script: Any, run_json: RunJson
+) -> None:
+    pending = _evidence(mini)
+    mini.edit_requirements(
+        lambda d: d["requirements"]["FR-02"].update({"verification": ["review"], "evidence": [pending]})
+    )
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1
+    source = mini.write("trace.json", json.dumps(report))
+    out = mini.root / "docs" / "evidence" / "evidence-traceability-report.md"
+    proc = run_script("scripts/spec/trace_report.py", str(source), "--root", str(mini.root), "--out", str(out))
+    assert proc.returncode == 0, proc.stderr
+    text = out.read_text(encoding="utf-8")
+    assert "| Master revision | `mini-1`, approved: `True` |" in text
+    assert "scope `core`: **failed** (1 gap(s))" in text
+    assert "* FR-02: evidence not accepted (pass by automated agent (not accepted))" in text
+    assert "| FR-02 | core | review | evidence_pending | pending: pass by automated agent | Delete a project |" in text
+    assert "| FR-02 | pass | automated agent | False | 2026-12-20 | `docs/evidence/evidence-fr02.md` |" in text
+    assert "| FR | 2 | 1 | 0 | 1 | 1 | 0 |" in text
+
+    broken = mini.write("broken.json", '{"ok": true}')
+    bad = run_script("scripts/spec/trace_report.py", str(broken), "--root", str(mini.root))
+    assert bad.returncode == 2 and "not a check_traceability.py --json report" in bad.stderr
+
+
 # ----------------------------------------------------------------------------- check_contract_drift.py
 
 
