@@ -110,7 +110,9 @@ def _demo_git(repo: Path, scratch: Path, *args: str, date: str) -> str:
         str(repo),
         *args,
     ]
-    proc = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, check=False)
+    proc = subprocess.run(
+        argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, env=env, check=False
+    )
     if proc.returncode != 0:
         raise BenchBlocked(
             f"git {args[0]} failed while building the {repo.name} benchmark repository",
@@ -200,7 +202,15 @@ def setup_demo_repos(home: Path, apps: list[str]) -> dict[str, DemoRepo]:
     for app in sorted(set(apps)):
         argv += ["--demo", app]
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=SETUP_TIMEOUT_S, check=False)
+        proc = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=SETUP_TIMEOUT_S,
+            check=False,
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         raise BenchBlocked(
             f"demo repository setup failed to start ({exc.__class__.__name__})",
