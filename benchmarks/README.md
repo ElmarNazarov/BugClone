@@ -11,7 +11,8 @@ baseline:
 | [`runner/`](runner/README.md) | `bugclone-bench` (import `bugclone_bench`): runner, metrics, gates, reports, micro-benchmarks |
 | [`schemas/`](schemas/bench-report.v1.json) | JSON Schemas of the report and the baseline (generated from the pydantic models) |
 | [`results/baseline.json`](results/baseline.json) | measured baseline for regression comparison |
-| `results/runs/` | run outputs (gitignored) |
+| [`results/`](results/README.md) `<date>-<suite>.json/.md` | committed, dated reports of recorded runs (see the results README) |
+| `results/runs/` | ad-hoc run outputs (gitignored) |
 
 Every case uses one of the four demo apps under [`examples/`](../examples) and data from their
 deterministic generators. Nothing here contains real personal data, and no number in a report is
@@ -33,10 +34,15 @@ uv run python -m bugclone_bench run --approve --demo-home ~/.bugclone
   `bugclone_bench.backends.BENCH_APPROVAL_TYPES`, always with the server's reviewed scope hash,
   and every decision is counted as a human review turn in the report. Without it each case stops
   at its first approval and is reported as `BLOCKED: approval LAUNCH_PLAN pending`.
-* `--demo-home DIR` builds the demo git repositories with
-  [`scripts/demo/setup_demo_repos.py`](../scripts/demo/setup_demo_repos.py) under `DIR/demo-repos`
-  (idempotent). Use `--demo-repos repos.json` to pass that script's JSON output instead. The API
-  snapshots these repositories, so the path must be readable by the API process.
+* `--demo-home DIR` builds the demo git repositories under `DIR/bench-repos/<app>` with the
+  runner's own builder (commit 1 = `examples/<app>`, commit 2 = its patches applied, `patches/` kept
+  in both so that the app manifests stay valid; idempotent). `--demo-builder script` uses
+  [`scripts/demo/setup_demo_repos.py`](../scripts/demo/setup_demo_repos.py) instead, and
+  `--demo-repos repos.json` passes that script's JSON output. The API snapshots these
+  repositories, so the path must be readable by the API process.
+* `--approve-build-egress` (with `--approve`) also approves `ENABLE_DEPENDENCY_EGRESS` for the
+  build phase of the demo images, which install pinned dependencies; the runtime sandbox network
+  stays internal and the report lists the flag under limitations.
 * The API URL comes from `--api-url` or `$BUGCLONE_API_URL` (default `http://127.0.0.1:7460`).
 * `--in-process` hosts the control-plane API inside the runner and starts
   `python -m bugclone_orchestrator worker` with a private home. It needs the `inprocess` extra and
@@ -71,6 +77,18 @@ Other options: `--seed` (default `20261`), `--concurrency`, `--case-timeout`, `-
 | 1 | a mandatory gate failed, a metric regressed against the baseline, or validation failed (`--require-pass`: anything but `PASS`) |
 | 2 | usage error, including a selection that matches nothing |
 | 3 | the backend is unavailable, or every selected item was `BLOCKED` |
+
+## NFR measurements
+
+```sh
+uv run python -m bugclone_bench nfr api-latency --db both            # NFR-02, real API, SQLite and PostgreSQL
+uv run python -m bugclone_bench nfr dataset-scale --engine-image bugclone/engine:dev   # NFR-09
+uv run python -m bugclone_bench nfr engine --sizes 10000,100000,1000000 # NFR-11, native in Linux
+```
+
+Each writes a `bugclone.nfr-report.v1` JSON and a Markdown report (default `results/runs/`, `--out`
+to change) with host facts, raw timings and a verdict; Docker-dependent parts are `BLOCKED` without
+Docker. Details are in the [runner README](runner/README.md#nfr-measurements-bugclone_bench-nfr-).
 
 ## Stack-free checks
 
