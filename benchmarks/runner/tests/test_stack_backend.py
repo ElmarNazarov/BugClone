@@ -619,6 +619,107 @@ async def test_discovery_campaign_flow_collects_findings_and_replays(
     assert any(c.startswith("invariant:") for c in client.calls)
 
 
+@pytest.mark.req("BD-17", "BD-22", "DT-18")
+async def test_discovery_follows_the_reproduction_runs_of_handed_off_candidates(
+    tmp_path: Path, discovery_suite: LoadedSuite
+) -> None:
+    """A candidate becomes VERIFIED_DEFECT only through its linked reproduction run (BD-17): the
+    benchmark follows that run (deciding its launch plan under ``--approve``) and re-reads the
+    finding; a candidate without a case and a run that ends NO_REPRODUCTION stay unconfirmed."""
+
+    class Handoff(ScriptedClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.confirmed = False
+
+        async def create_invariant(self, project_id: str, spec: Any, **kw: Any) -> SimpleNamespace:
+            return SimpleNamespace(review_status=spec.review_status.value)
+
+        def _campaign(self) -> SimpleNamespace:
+            return SimpleNamespace(
+                id="camp-1",
+                status=CampaignStatus.COMPLETED,
+                pending_approval_id=None,
+                verified_findings=1 if self.confirmed else 0,
+                stop_reason="completed",
+                started_at=T0,
+                finished_at=T0 + timedelta(seconds=300),
+                actions_done=40,
+                episodes_done=10,
+                coverage_summary={},
+            )
+
+        async def create_campaign(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+            return self._campaign()
+
+        async def get_campaign(self, campaign_id: str) -> SimpleNamespace:
+            return self._campaign()
+
+        def _finding(self, finding_id: str) -> SimpleNamespace:
+            status = FindingStatus.CANDIDATE
+            if finding_id == "f-1" and self.confirmed:
+                status = FindingStatus.VERIFIED_DEFECT
+            case_id = {"f-1": "case-f1", "f-2": "case-f2"}.get(finding_id)
+            return SimpleNamespace(
+                id=finding_id,
+                status=status,
+                invariant_id="allocation-lte-order-v1",
+                duplicate_of=None,
+                confidence="strict" if status == FindingStatus.VERIFIED_DEFECT else "candidate",
+                case_id=case_id,
+                capsule_id="cap-f1" if status == FindingStatus.VERIFIED_DEFECT else None,
+            )
+
+        async def list_campaign_findings(self, campaign_id: str, *, cursor: str | None = None) -> Page:
+            return Page(items=[self._finding(f) for f in ("f-1", "f-2", "f-3")], next_cursor=None)
+
+        async def get_finding(self, finding_id: str) -> SimpleNamespace:
+            return self._finding(finding_id)
+
+        async def list_runs(self, case_id: str, *, limit: int | None = None, cursor: str | None = None) -> Page:
+            self.calls.append(f"list_runs:{case_id}")
+            run_id = {"case-f1": "run-h1", "case-f2": "run-h2"}[case_id]
+            pending = {"case-f1": "appr-h1", "case-f2": "appr-h2"}[case_id]
+            run = self._runs.get(run_id) or self._run(run_id, "reproduce", RunStatus.WAITING_APPROVAL, None)
+            if run.status == RunStatus.WAITING_APPROVAL:
+                run = self._run(run_id, "reproduce", RunStatus.WAITING_APPROVAL, None, pending_approval_id=pending)
+            return Page(items=[run], next_cursor=None)
+
+        async def get_run(self, run_id: str) -> RunOut:
+            if run_id == "run-h1":
+                self.confirmed = True
+                return self._run(run_id, "reproduce", RunStatus.COMPLETED, Verdict.VERIFIED_REPRODUCTION)
+            if run_id == "run-h2":
+                return self._run(run_id, "reproduce", RunStatus.COMPLETED, Verdict.NO_REPRODUCTION)
+            return await super().get_run(run_id)
+
+        async def get_campaign_coverage(self, campaign_id: str) -> SimpleNamespace:
+            return SimpleNamespace(metrics=[])
+
+    client = Handoff()
+    result = await scripted_backend(client, FAKE_REPO, tmp_path).run_scenario(
+        scenario_input(discovery_suite, "wh-allocation--model-based-s1")
+    )
+    assert result.status == ResultStatus.COMPLETED, result.error
+    assert {"list_runs:case-f1", "list_runs:case-f2"} <= set(client.calls)
+    assert client.decided[:2] == ["appr-h1", "appr-h2"], "the handoff launch plans are decided under --approve"
+    assert [f.status for f in result.findings] == [
+        FindingStatus.VERIFIED_DEFECT,
+        FindingStatus.CANDIDATE,
+        FindingStatus.CANDIDATE,
+    ]
+    assert result.time_to_first_verified_s is not None
+    assert result.replay_attempted == 1 and result.replay_success == 1
+
+    unapproved = Handoff()
+    blocked = await scripted_backend(unapproved, FAKE_REPO, tmp_path, approve=False).run_scenario(
+        scenario_input(discovery_suite, "wh-allocation--model-based-s1")
+    )
+    assert blocked.status == ResultStatus.COMPLETED and unapproved.decided == []
+    assert [f.status for f in blocked.findings] == [FindingStatus.CANDIDATE] * 3
+    assert unapproved.cancelled == [] and not any(c.startswith("list_runs") for c in unapproved.calls)
+
+
 @pytest.mark.req("NFR-24")
 def test_canary_scan_counts_exact_occurrences_inside_zip_members() -> None:
     buffer = io.BytesIO()
