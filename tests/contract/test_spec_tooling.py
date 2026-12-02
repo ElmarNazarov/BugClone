@@ -392,6 +392,14 @@ def test_unapproved_master_is_a_warning(mini: MiniRepo, run_json: RunJson) -> No
     assert _has(report["warnings"], "not approved")
 
 
+@pytest.mark.req("SDD-01")
+def test_revision_manifest_must_be_a_json_object(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.write_json("docs/specifications/revision-manifest.json", ["not", "an", "object"])
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "revision-manifest.json", "must be a JSON object")
+
+
 @pytest.mark.req("SDD-08", "NFR-28")
 def test_requirement_titles_must_be_english(mini: MiniRepo, run_json: RunJson) -> None:
     mini.edit_requirements(lambda d: d["requirements"]["FR-01"].update({"title": "Создать проект"}))
