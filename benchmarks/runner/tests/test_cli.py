@@ -55,6 +55,8 @@ def test_run_usage_errors(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["run", "--case", "no-such-case-*"]) == EXIT_USAGE
     assert "nothing selected" in capsys.readouterr().err
     assert main(["run", "--in-process", "--api-url", "http://127.0.0.1:1"]) == EXIT_USAGE
+    assert main(["run", "--approve-build-egress", "--case", "order-overshipment--base"]) == EXIT_USAGE
+    assert "--approve-build-egress needs --approve" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         main(["run", "--micro", "nope"])
 
@@ -162,3 +164,18 @@ def test_in_process_run_without_the_orchestrator_exits_blocked(
     blocked = report.reproduction.cases[0]
     assert blocked.blocked_reason and "bugclone_orchestrator" in blocked.blocked_reason
     assert blocked.remediation
+
+
+@pytest.mark.req("FP-29")
+def test_the_build_egress_note_states_permission_not_that_approvals_happened() -> None:
+    """The flag lets the operator's benchmark approve build egress when a run asks for it; the report
+    must not claim that approvals were decided (a run that never asked decided none)."""
+    import argparse
+
+    from bugclone_bench.cli import build_egress_notes
+
+    assert build_egress_notes(argparse.Namespace(approve_build_egress=False, approve=True)) == []
+    (note,) = build_egress_notes(argparse.Namespace(approve_build_egress=True, approve=True))
+    assert "were decided" not in note
+    assert "allowed to approve ENABLE_DEPENDENCY_EGRESS" in note and "when a run or campaign requested it" in note
+    assert "runtime sandboxes stayed on internal networks" in note

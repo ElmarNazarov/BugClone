@@ -17,7 +17,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
+from urllib.parse import quote
 
 import anyio
 
@@ -28,7 +29,7 @@ from bugclone_bench.backends.base import (
     case_result,
     scenario_result,
 )
-from bugclone_bench.demo_repos import DemoRepo, load_demo_repos_file, setup_demo_repos
+from bugclone_bench.demo_repos import DemoRepo, build_bench_repos, load_demo_repos_file, setup_demo_repos
 from bugclone_bench.inputs import CaseInput, ScenarioInput
 from bugclone_bench.results import (
     BudgetObs,
@@ -46,6 +47,7 @@ from bugclone_bench.results import (
 )
 from bugclone_bench.suite import Revision
 from bugclone_domain.enums import (
+    ApprovalStatus,
     ApprovalType,
     ArtifactRole,
     CampaignStatus,
@@ -57,11 +59,15 @@ from bugclone_domain.enums import (
     Verdict,
 )
 from bugclone_domain.models.api import (
+    ApprovalOut,
     BudgetUsage,
     CampaignCreate,
     CampaignOut,
     CapsuleCreate,
     CaseCreate,
+    FindingOut,
+    InvariantOut,
+    Page,
     ReplayRequest,
     ReportOut,
     RunCreate,
@@ -71,7 +77,7 @@ from bugclone_domain.models.api import (
 )
 from bugclone_domain.models.approvals import ApprovalDecision
 from bugclone_domain.models.case import PredicateText
-from bugclone_domain.models.discovery import DiscoverySpec
+from bugclone_domain.models.discovery import DiscoverySpec, InvariantSpec
 from bugclone_domain.models.oracle import FixtureStrategy, OracleResult, PlanProvenance, TestPlan
 from bugclone_domain.state import is_campaign_terminal, is_run_terminal
 from bugclone_sdk import BugCloneClient
@@ -99,9 +105,19 @@ APPROVE_REMEDIATION = (
     "review the pending approval in the UI/CLI, or rerun with --approve to let the benchmark operator "
     "approve the benchmark's own plans, reference datasets, exports and campaigns"
 )
+DISCOVERY_REMEDIATION = (
+    "deploy a BugClone build with the discovery routes (/projects/{id}/invariants and "
+    "/projects/{id}/discovery/campaigns)"
+)
 MAX_READ_SAMPLES = 200
 MAX_ORACLE_RESULTS = 5000
+MAX_APPROVAL_PAGES = 20
 WAITING_CAMPAIGN = frozenset({CampaignStatus.PAUSED, CampaignStatus.WAITING_APPROVAL, CampaignStatus.WAITING_INPUT})
+#: Campaign ends that answer the scenario: a budgeted campaign that spent its budget has explored
+#: (Master §21); FAILED, CANCELLED and POLICY_DENIED did not.
+ANSWERED_CAMPAIGN = frozenset({CampaignStatus.COMPLETED, CampaignStatus.BUDGET_EXHAUSTED})
+#: Finding states that a linked reproduction run may still promote to VERIFIED_DEFECT (BD-17).
+CONFIRMABLE_FINDINGS = frozenset({FindingStatus.CANDIDATE, FindingStatus.NEEDS_ORACLE_REVIEW})
 
 
 @dataclass
@@ -117,6 +133,8 @@ class StackOptions:
     demo_repos: dict[str, DemoRepo] = field(default_factory=dict)
     demo_repos_file: Path | None = None
     demo_home: Path | None = None
+    #: ``bench``: manifest-consistent repositories built by the runner; ``script``: scripts/demo/setup_demo_repos.py.
+    demo_builder: Literal["bench", "script"] = "bench"
     work_dir: Path | None = None
     project_prefix: str = "bench"
 
@@ -139,6 +157,11 @@ def _verdict(value: object) -> Verdict | None:
         return Verdict(str(value))
     except ValueError:
         return None
+
+
+def _status_text(value: object) -> str:
+    """Enum or plain string status as its wire value (``InvariantOut.review_status`` is a string)."""
+    return str(getattr(value, "value", value))
 
 
 def _api_error(exc: BugCloneAPIError) -> str:
@@ -309,7 +332,10 @@ class SdkBackend:
                 f"no demo repositories for {', '.join(sorted(missing))}",
                 "pass --demo-repos <json> (scripts/demo/setup_demo_repos.py output) or --demo-home <dir>",
             )
-        self._repos.update(setup_demo_repos(self.options.demo_home, missing))
+        if self.options.demo_builder == "script":
+            self._repos.update(setup_demo_repos(self.options.demo_home, missing))
+        else:
+            self._repos.update(build_bench_repos(self.options.demo_home, missing))
 
     async def _project(self, app: str) -> str:
         if app not in self._projects:
@@ -340,8 +366,12 @@ class SdkBackend:
         return self._sources[key]
 
     # ------------------------------------------------------------------ approvals
-    async def _approve(self, approval_id: str) -> None:
+    async def _approve(self, approval_id: str) -> bool:
+        """Decide a pending approval the benchmark may decide. ``False`` when it was already decided."""
         approval = await self.client.get_approval(approval_id)
+        status = getattr(approval, "status", ApprovalStatus.PENDING)
+        if status != ApprovalStatus.PENDING:
+            return False
         if not self.options.approve:
             raise _Blocked(f"approval {approval.approval_type.value} pending")
         if approval.approval_type not in self.options.approval_types:
@@ -358,6 +388,7 @@ class SdkBackend:
             ),
             idempotency_key=f"bench-approve-{approval_id}",
         )
+        return True
 
     # ------------------------------------------------------------------ reproduction
     async def run_case(self, item: CaseInput) -> CaseResult:
@@ -459,8 +490,7 @@ class SdkBackend:
             provenance=PlanProvenance(planner="template"),
         )
         submitted = await client.submit_plan(case_out.id, plan, idempotency_key=item.key("plan"))
-        if submitted.plan_approval_id:
-            await self._approve(submitted.plan_approval_id)
+        if submitted.plan_approval_id and await self._approve(submitted.plan_approval_id):
             counters["approvals"] += 1
         plan_id = submitted.plan.plan_id if submitted.plan is not None else plan.plan_id
 
@@ -523,12 +553,12 @@ class SdkBackend:
             if run.status == RunStatus.WAITING_APPROVAL and run.pending_approval_id:
                 if run.pending_approval_id not in decided:
                     try:
-                        await self._approve(run.pending_approval_id)
+                        granted = await self._approve(run.pending_approval_id)
                     except _Blocked:
                         await self._cancel(run.id, f"bench-cancel-{run.id}")
                         raise
                     decided.add(run.pending_approval_id)
-                    counters["approvals"] += 1
+                    counters["approvals"] += int(granted)
             if self._clock() >= deadline:
                 return run, True
             await self._sleep(min(self.options.poll_interval_s, max(0.05, float(run.next_poll_seconds))))
@@ -639,22 +669,41 @@ class SdkBackend:
         )
         decided: set[str] = set()
         deadline = self._clock() + self.options.case_timeout_s
-        while not capsule.artifact_id:
+        while True:
             if capsule.revoked or capsule.verification_state == CapsuleVerificationState.BLOCKED:
                 raise _ExportRefused(
                     "the product refused the export (privacy gate or revocation)"
                     if capsule.verification_state == CapsuleVerificationState.BLOCKED
                     else "the capsule was revoked"
                 )
+            # ``pending_approval_id`` names the capsule's EXPORT_CAPSULE approval and stays set after the
+            # decision; ``_approve`` only decides it while it is still PENDING.
             if capsule.pending_approval_id and capsule.pending_approval_id not in decided:
-                await self._approve(capsule.pending_approval_id)
+                if await self._approve(capsule.pending_approval_id):
+                    counters["approvals"] += 1
                 decided.add(capsule.pending_approval_id)
-                counters["approvals"] += 1
+            if capsule.artifact_id:
+                return capsule.id
             if self._clock() >= deadline:
                 raise _ExportRefused(f"capsule not ready within {self.options.case_timeout_s:.0f} s")
             await self._sleep(self.options.poll_interval_s)
             capsule = await self.client.get_capsule(capsule.id)
-        return capsule.id
+
+    async def _download_capsule(self, capsule_id: str, target: Path) -> Path:
+        """Download the capsule archive; the server re-checks the export approval on the download link.
+
+        ``BugCloneClient.download_capsule`` refuses client-side whenever ``pending_approval_id`` is set,
+        which the API keeps after the approval was decided (see README, Contract gaps), so the archive
+        is fetched through ``download_artifact_to`` when the SDK offers it.
+        """
+        downloader = getattr(self.client, "download_artifact_to", None)
+        if downloader is None:
+            return await self.client.download_capsule(capsule_id, target, overwrite=True)
+        capsule = await self.client.get_capsule(capsule_id)
+        if not capsule.artifact_id:
+            raise _ExportRefused("capsule archive not ready")
+        path: Path = await downloader(capsule.artifact_id, target, overwrite=True)
+        return path
 
     async def _follow(self, run: RunOut, counters: dict[str, int]) -> RunOut:
         timing = TimingObs()
@@ -693,7 +742,7 @@ class SdkBackend:
         if item.canaries or local_checks:
             target = self._work_dir() / f"{case.id}.bcz"
             try:
-                capsule_path = await self.client.download_capsule(capsule_id, target, overwrite=True)
+                capsule_path = await self._download_capsule(capsule_id, target)
             except (ApprovalRequired, Forbidden, NotFound) as exc:
                 privacy = privacy.model_copy(update={"detail": f"capsule download refused: {_api_error(exc)}"})
         try:
@@ -788,13 +837,15 @@ class SdkBackend:
             except NotFound as exc:
                 raise _Blocked(
                     f"discovery API not available on this server ({_api_error(exc)})",
-                    "deploy a BugClone build with the discovery routes (/projects/{id}/invariants and "
-                    "/projects/{id}/discovery/campaigns)",
+                    DISCOVERY_REMEDIATION,
                 ) from exc
             wanted = invariant.review_status.value
-            if str(created.review_status) != wanted and wanted == "APPROVED":
+            status = _status_text(created.review_status)
+            if status != wanted and wanted == "APPROVED":
+                status = await self._approve_invariant(project_id, invariant, status, counters)
+            if status != wanted and wanted == "APPROVED":
                 raise _Blocked(
-                    f"invariant {invariant.invariant_id} is {created.review_status}, not APPROVED",
+                    f"invariant {invariant.invariant_id} is {status}, not APPROVED",
                     "approve the benchmark invariants in the UI/CLI, then rerun the scenario",
                 )
         spec = DiscoverySpec(
@@ -821,9 +872,9 @@ class SdkBackend:
         while not is_campaign_terminal(campaign.status):
             if campaign.status == CampaignStatus.WAITING_APPROVAL and campaign.pending_approval_id:
                 if campaign.pending_approval_id not in decided:
-                    await self._approve(campaign.pending_approval_id)
+                    if await self._approve(campaign.pending_approval_id):
+                        counters["approvals"] += 1
                     decided.add(campaign.pending_approval_id)
-                    counters["approvals"] += 1
             elif campaign.status in WAITING_CAMPAIGN:
                 break
             if first_verified is None and campaign.verified_findings > 0:
@@ -835,6 +886,10 @@ class SdkBackend:
             campaign = await self.client.get_campaign(campaign.id)
         if first_verified is None and campaign.verified_findings > 0:
             first_verified = self._clock() - started
+        if campaign.status not in WAITING_CAMPAIGN and await self._confirm_candidates(campaign.id, counters):
+            campaign = await self.client.get_campaign(campaign.id)
+            if first_verified is None and campaign.verified_findings > 0:
+                first_verified = self._clock() - started
         findings: list[FindingObs] = []
         async for finding in self.client.paginate(self.client.list_campaign_findings, campaign.id):
             findings.append(
@@ -863,7 +918,7 @@ class SdkBackend:
                 replay_attempted += 1
                 if await self._replay_finding(item, finding.finding_id, source_id, counters):
                     replay_success += 1
-        status = ResultStatus.COMPLETED if campaign.status == CampaignStatus.COMPLETED else ResultStatus.ERROR
+        status = ResultStatus.COMPLETED if campaign.status in ANSWERED_CAMPAIGN else ResultStatus.ERROR
         if campaign.status in WAITING_CAMPAIGN:
             await self._cancel_campaign(campaign.id, item.key("cancel-waiting"))
         return self._scenario_out(
@@ -877,6 +932,97 @@ class SdkBackend:
             replay_attempted=replay_attempted,
             replay_success=replay_success,
         )
+
+    async def _confirm_candidates(self, campaign_id: str, counters: dict[str, int]) -> int:
+        """Follow the reproduction run of every handed-off candidate to its verdict (BD-17).
+
+        A finding becomes ``VERIFIED_DEFECT`` only when the reproduction run of its case ends
+        ``VERIFIED_REPRODUCTION``; the API adopts that verdict when the finding is read. Without
+        ``--approve`` the launch plans of those runs stay undecided and the candidates unconfirmed.
+        The pending approvals are decided first so that the worker runs the reproductions in
+        parallel; all of them share one ``case_timeout_s`` deadline. Returns the runs followed.
+        """
+        if not self.options.approve:
+            return 0
+        runs: list[RunOut] = []
+        finding: FindingOut
+        run: RunOut
+        async for finding in self.client.paginate(self.client.list_campaign_findings, campaign_id):
+            case_id = getattr(finding, "case_id", None)
+            if finding.status not in CONFIRMABLE_FINDINGS or not case_id:
+                continue
+            latest: RunOut | None = None
+            async for run in self.client.paginate(self.client.list_runs, case_id):
+                if latest is None or run.created_at >= latest.created_at:
+                    latest = run
+            if latest is None:
+                continue
+            if latest.status == RunStatus.WAITING_APPROVAL and latest.pending_approval_id:
+                counters["approvals"] += int(await self._approve(latest.pending_approval_id))
+            runs.append(latest)
+        deadline = self._clock() + self.options.case_timeout_s
+        for run in runs:
+            run, timed_out = await self._wait_run(run, TimingObs(), counters, max(0.0, deadline - self._clock()))
+            if timed_out:
+                await self._cancel(run.id, f"bench-cancel-{run.id}")
+        return len(runs)
+
+    async def _approve_invariant(
+        self, project_id: str, invariant: InvariantSpec, status: str, counters: dict[str, int]
+    ) -> str:
+        """Decide the pending ``APPROVE_INVARIANT`` approval of a reviewed suite invariant (BD-11).
+
+        The server registers every new invariant version as ``PROPOSED`` and opens an
+        ``APPROVE_INVARIANT`` approval whose scope materials name ``<invariant_id>@v<version>``. The
+        approval is found through the project approvals inbox and decided like every other
+        benchmark approval (only with ``--approve``, bound to the reviewed scope hash); the invariant is
+        then read back so the recorded status is the server's, never assumed.
+        """
+        material = f"{invariant.invariant_id}@v{invariant.version}"
+        pending = [
+            approval
+            for approval in await self._project_approvals(project_id, ApprovalType.APPROVE_INVARIANT)
+            if approval.status == ApprovalStatus.PENDING and material in approval.scope.materials
+        ]
+        if not pending:
+            return status
+        if await self._approve(pending[0].id):
+            counters["approvals"] += 1
+        record: InvariantOut
+        async for record in self.client.paginate(self.client.list_invariants, project_id):
+            if record.invariant_id == invariant.invariant_id and record.version == invariant.version:
+                return _status_text(record.review_status)
+        return status
+
+    async def _project_approvals(self, project_id: str, approval_type: ApprovalType) -> list[ApprovalOut]:
+        """``GET /projects/{id}/approvals?status=PENDING&approval_type=...`` (newest first, all pages).
+
+        Uses the SDK method when the installed SDK has one, else the SDK's authenticated transport
+        with the documented route (see README, Contract gaps).
+        """
+        lister = getattr(self.client, "list_project_approvals", None)
+        if lister is not None:
+            page = await lister(project_id, status=ApprovalStatus.PENDING, approval_type=approval_type)
+            items = page.items if hasattr(page, "items") else page
+            return [a if isinstance(a, ApprovalOut) else ApprovalOut.model_validate(a) for a in items]
+        transport = getattr(self.client, "_t", None)
+        if transport is None:
+            return []
+        out: list[ApprovalOut] = []
+        cursor: str | None = None
+        for _ in range(MAX_APPROVAL_PAGES):
+            params: dict[str, str] = {"status": ApprovalStatus.PENDING.value, "approval_type": approval_type.value}
+            if cursor:
+                params["cursor"] = cursor
+            response = await transport.request(
+                "GET", f"/api/v1/projects/{quote(project_id, safe='')}/approvals", params=params
+            )
+            page = Page[ApprovalOut].model_validate(response.json())
+            out.extend(page.items)
+            if not page.next_cursor or page.next_cursor == cursor:
+                break
+            cursor = page.next_cursor
+        return out
 
     async def _replay_finding(
         self, item: ScenarioInput, finding_id: str, source_id: str, counters: dict[str, int]

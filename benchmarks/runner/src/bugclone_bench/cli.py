@@ -1,8 +1,10 @@
 """``bugclone-bench`` / ``python -m bugclone_bench``: run, list and report benchmark suites.
 
 Subcommands: ``run``, ``list``, ``report`` (INTERFACES §5) plus ``validate``, ``micro``,
-``baseline`` and ``schema`` helpers. Exit codes: 0 success; 1 a release gate failed, a regression
-was found or validation failed; 2 usage error; 3 the backend or inputs are unavailable (BLOCKED).
+``baseline``, ``schema`` helpers and ``nfr`` (NFR-02 / NFR-09 / NFR-11 measurements). Exit codes:
+0 success (an NFR verdict PASS or PARTIAL); 1 a release gate failed, a regression was found,
+validation failed or an NFR verdict is FAIL; 2 usage error; 3 the backend or inputs are
+unavailable (BLOCKED).
 """
 
 from __future__ import annotations
@@ -77,6 +79,17 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--no-fix", action="store_true", help="skip fix verification")
     run.add_argument("--demo-repos", type=Path, default=None, help="JSON from scripts/demo/setup_demo_repos.py")
     run.add_argument("--demo-home", type=Path, default=None, help="create demo repositories under this directory")
+    run.add_argument(
+        "--demo-builder",
+        choices=["bench", "script"],
+        default="bench",
+        help="bench: manifest-consistent repositories (default); script: scripts/demo/setup_demo_repos.py",
+    )
+    run.add_argument(
+        "--approve-build-egress",
+        action="store_true",
+        help="with --approve, also approve ENABLE_DEPENDENCY_EGRESS for building the demo images (build phase only)",
+    )
     run.add_argument("--seed", type=int, default=DEFAULT_SEED)
     run.add_argument("--label", default=None, help="run label (default bench-<utc>-s<seed>)")
     run.add_argument("--concurrency", type=int, default=1)
@@ -127,12 +140,69 @@ def build_parser() -> argparse.ArgumentParser:
     sch = sub.add_parser("schema", help="print or check the committed report JSON schema")
     sch.add_argument("--check", action="store_true", help="exit 1 if the committed schema is stale")
     sch.add_argument("--write", action="store_true", help="rewrite the committed schema file")
+
+    nfr = sub.add_parser("nfr", help="measure a quantitative NFR (api-latency, dataset-scale, engine)")
+    nfr_sub = nfr.add_subparsers(dest="nfr_command", required=True)
+    lat = nfr_sub.add_parser("api-latency", help="NFR-02: API read latency at N concurrent clients")
+    lat.add_argument("--db", choices=["sqlite", "postgres", "both"], default="both")
+    lat.add_argument("--clients", type=_positive, default=10)
+    lat.add_argument("--cases", type=_positive, default=100)
+    lat.add_argument("--requests", type=_positive, default=300, help="measured requests per client")
+    lat.add_argument("--warmup", type=_non_negative, default=20, help="unmeasured requests per client")
+    lat.add_argument("--rate", type=float, default=10.0, help="requests per second per client (0 = closed loop)")
+    lat.add_argument("--seed", type=int, default=20261)
+    scale = nfr_sub.add_parser("dataset-scale", help="NFR-09: small / medium reference datasets through the engine")
+    scale.add_argument("--profiles", type=_profiles, default=["small", "medium"])
+    scale.add_argument("--engine-image", default=None, help="sets BUGCLONE_ENGINE_IMAGE for this run")
+    scale.add_argument("--no-reference", action="store_true", help="skip the pure-Python cross-check")
+    eng = nfr_sub.add_parser("engine", help="NFR-11: Rust vs Python reference speedup (native, in Linux)")
+    eng.add_argument("--sizes", type=_sizes, default=[10_000, 100_000, 1_000_000])
+    eng.add_argument("--repeat", type=_positive, default=3)
+    eng.add_argument("--engine-image", default="bugclone/engine:dev")
+    for p in (lat, scale, eng):
+        p.add_argument("--out", type=Path, default=None, help="default benchmarks/results/runs")
+        p.add_argument("--label", default=None)
     return parser
+
+
+def _positive(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be >= 1")
+    return number
+
+
+def _non_negative(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError("must be >= 0")
+    return number
+
+
+def _profiles(value: str) -> list[str]:
+    from bugclone_bench.nfr.dataset_scale import PROFILES
+
+    names = [v.strip() for v in value.split(",") if v.strip()]
+    unknown = [n for n in names if n not in PROFILES]
+    if unknown or not names:
+        raise argparse.ArgumentTypeError(f"profiles are a comma list of: {', '.join(PROFILES)}")
+    return names
+
+
+def _sizes(value: str) -> list[int]:
+    try:
+        sizes = [int(v) for v in value.split(",") if v.strip()]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("sizes are a comma list of integers") from exc
+    if not sizes or any(s < 10 for s in sizes):
+        raise argparse.ArgumentTypeError("every size must be >= 10 rows")
+    return sizes
 
 
 # ------------------------------------------------------------------------------ commands
 def _make_backend(args: argparse.Namespace) -> Backend:
-    from bugclone_bench.backends.stack import SdkBackend, StackOptions
+    from bugclone_bench.backends.stack import BENCH_APPROVAL_TYPES, SdkBackend, StackOptions
+    from bugclone_domain.enums import ApprovalType
 
     options = StackOptions(
         approve=args.approve,
@@ -144,8 +214,11 @@ def _make_backend(args: argparse.Namespace) -> Backend:
         price_per_1k_tokens=args.price_per_1k_tokens,
         demo_repos_file=None,
         demo_home=args.demo_home,
+        demo_builder=args.demo_builder,
         project_prefix=f"bench-s{args.seed}",
     )
+    if args.approve_build_egress:
+        options.approval_types = BENCH_APPROVAL_TYPES | {ApprovalType.ENABLE_DEPENDENCY_EGRESS}
     if args.demo_repos is not None:
         options.demo_repos = load_demo_repos_file(args.demo_repos)
     if args.in_process:
@@ -213,6 +286,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         model_provider=args.model_provider,
         model=args.model,
         cache_state=args.cache_state,
+        notes=build_egress_notes(args),
     )
     plan = select(config)
     if not plan.cases and not plan.scenarios and not config.micro:
@@ -229,6 +303,18 @@ def cmd_run(args: argparse.Namespace) -> int:
         _err("every selected item was BLOCKED; see the report's limitations for the remediation")
         return EXIT_BLOCKED
     return code
+
+
+def build_egress_notes(args: argparse.Namespace) -> list[str]:
+    if not args.approve_build_egress:
+        return []
+    if not args.approve:
+        raise ValueError("--approve-build-egress needs --approve")
+    return [
+        "Operator flag --approve-build-egress: the benchmark was allowed to approve ENABLE_DEPENDENCY_EGRESS for "
+        "the build phase of the fictional demo images (pinned dependencies) when a run or campaign requested it; "
+        "runtime sandboxes stayed on internal networks."
+    ]
 
 
 def all_blocked(report: BenchReport) -> bool:
@@ -398,6 +484,57 @@ def cmd_schema(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+NFR_EXIT = {"PASS": EXIT_OK, "PARTIAL": EXIT_OK, "FAIL": EXIT_FAILED, "BLOCKED": EXIT_BLOCKED}
+
+
+def cmd_nfr(args: argparse.Namespace) -> int:
+    import os
+    import shlex
+
+    from bugclone_bench.nfr.common import write_nfr_report
+
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    command = "python -m bugclone_bench " + " ".join(shlex.quote(a) for a in sys.argv[1:])
+    if args.nfr_command == "api-latency":
+        from bugclone_bench.nfr import api_latency
+
+        databases = ["sqlite", "postgres"] if args.db == "both" else [args.db]
+        config = api_latency.LoadConfig(
+            clients=args.clients,
+            cases=args.cases,
+            requests_per_client=args.requests,
+            warmup_per_client=args.warmup,
+            rate_per_client=args.rate,
+            seed=args.seed,
+        )
+        label = args.label or f"{stamp}-nfr02-api-latency"
+        report = anyio.run(lambda: api_latency.measure(databases, config, run_label=label, command=command))
+        markdown = api_latency.render_markdown(report)
+    elif args.nfr_command == "dataset-scale":
+        from bugclone_bench.nfr import dataset_scale
+
+        if args.engine_image:
+            os.environ[dataset_scale.ENV_IMAGE] = args.engine_image
+        label = args.label or f"{stamp}-nfr09-dataset-scale"
+        report = dataset_scale.run_sync(
+            args.profiles, run_label=label, command=command, check_reference=not args.no_reference
+        )
+        markdown = dataset_scale.render_markdown(report)
+    else:
+        from bugclone_bench.nfr import engine_speedup
+
+        label = args.label or f"{stamp}-nfr11-engine-speedup"
+        report = engine_speedup.measure(
+            tuple(args.sizes), args.repeat, run_label=label, command=command, engine_image=args.engine_image
+        )
+        markdown = engine_speedup.render_markdown(report)
+    json_path, md_path = write_nfr_report(report, _out_dir(args.out), markdown, stem=label)
+    _print(f"report: {json_path}")
+    _print(f"markdown: {md_path}")
+    _print(f"verdict: {report.verdict} ({report.verdict_reason})")
+    return NFR_EXIT[report.verdict]
+
+
 COMMANDS = {
     "run": cmd_run,
     "list": cmd_list,
@@ -406,6 +543,7 @@ COMMANDS = {
     "micro": cmd_micro,
     "baseline": cmd_baseline,
     "schema": cmd_schema,
+    "nfr": cmd_nfr,
 }
 
 

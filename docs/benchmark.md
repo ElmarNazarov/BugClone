@@ -5,23 +5,63 @@ customer data or third-party websites. There are two suites: **BugCloneBench** f
 (Master §14.2–14.3) and **BugCloneDiscoveryBench** for autonomous discovery (§21.10). Scoring code
 is public; a locked holdout split is used only for release evaluation.
 
+## Layout
+
+Everything lives under [`benchmarks/`](../benchmarks/README.md):
+
+| Path | Content |
+|---|---|
+| `benchmarks/suites/bugclone-bench/` | `suite.yaml` (86 reproduction cases over the four demo apps), parameterized `oracles/` and public `evidence/` |
+| `benchmarks/suites/discovery-bench/` | `suite.yaml` (47 discovery scenarios) and the reviewed `invariants/` |
+| `benchmarks/runner/` | the runner package `bugclone-bench` (import `bugclone_bench`): suites, backends, metrics, gates, reports, micro-benchmarks and the NFR measurements |
+| `benchmarks/schemas/` | JSON Schemas of the report and the baseline |
+| `benchmarks/results/` | committed reports (`<date>-<suite>.json` and `.md`) and `baseline.json`; ad-hoc runs go to the gitignored `results/runs/` |
+
+The demo applications themselves are under [`examples/`](../examples); the runner builds their
+git repositories (bugged and fixed revision) under `--demo-home`.
+
 ## Running
 
+The entry point is `python -m bugclone_bench` (`just benchmark` and the `bugclone-bench` console
+script are equivalent; use the module form where console-script launchers are blocked):
+
 ```sh
-just benchmark                       # uv run bugclone-bench run
-uv run bugclone-bench run --help     # suite, case filter, seeds, output directory
+uv run python -m bugclone_bench list --split holdout                      # what would run
+uv run python -m bugclone_bench validate                                  # suites and generated datasets
+uv run python -m bugclone_bench run --approve --demo-home ~/.bugclone    # against a running stack
+uv run python -m bugclone_bench run --in-process --approve --demo-home ~/.bugclone/bench
+uv run python -m bugclone_bench micro                                     # stack-free micro-benchmarks
+uv run python -m bugclone_bench nfr api-latency --db both                 # NFR-02
+uv run python -m bugclone_bench nfr dataset-scale --engine-image bugclone/engine:dev   # NFR-09
+uv run python -m bugclone_bench nfr engine --sizes 10000,100000,1000000  # NFR-11
+uv run python -m bugclone_bench run --help                                # every option
 ```
 
-The runner needs Docker and the BugClone images (`uv run python scripts/dev/build_images.py`).
-Results are written as JSON and Markdown per case and as an aggregate report, including the tool
-version, model provider and model (or `mock`), hardware description and cache state. Cold setup
-time is reported separately from run time.
+* `run` drives the product through its public API (a stack from `just up`, or `--in-process`: an
+  embedded API on SQLite plus a `python -m bugclone_orchestrator worker` with a private home). It
+  needs Docker and the BugClone images (`uv run python scripts/dev/build_images.py`).
+* `--approve` lets the runner decide its own launch plans, reference-data use, capsule exports,
+  campaigns and invariant reviews, always with the reviewed scope hash; each decision counts as a
+  human review turn. `--approve-build-egress` additionally approves `ENABLE_DEPENDENCY_EGRESS` for
+  the build phase of the demo images (the runtime sandbox network stays internal).
+* `--suite`, `--split`, `--case`, `--app` and `--limit` select a subset; a subset can never make the
+  overall status `PASS`.
+* The report (JSON validating against `benchmarks/schemas/bench-report.v1.json`, plus Markdown)
+  records the tool and suite versions, seed, model provider and model (or `mock`), host facts and
+  cache state, every per-case outcome and every gate. Cold setup time is reported separately from
+  run time.
+
+The NFR measurements write `bugclone.nfr-report.v1` reports with host facts, raw timings and an
+explicit verdict (`PASS`, `FAIL`, `PARTIAL` or `BLOCKED`); a missing tool (for example Docker) is
+`BLOCKED`, never a pass. Recorded runs and their interpretation are in
+[`docs/evidence/evidence-benchmarks.md`](evidence/evidence-benchmarks.md).
 
 ## BugCloneBench (reproduction)
 
-Each case under `benchmarks/cases/<id>/` contains a bugged and a known-good revision (or patches),
-the Docker setup, fictional fixtures, the expected oracle, public evidence, the labelled failure
-signature, a negative control and the dataset licence.
+Each case in `benchmarks/suites/bugclone-bench/suite.yaml` names a demo app and its bugged and
+known-good revision, the public evidence, the expected oracle and verdict, the labelled failure
+signature, bounds on the minimal dataset, the expected fix verdict and the privacy canaries. The
+fictional fixtures come from the demo apps' deterministic generators.
 
 The starting set has at least 30 scenarios: at least 20 positive (reproducible) and at least 10
 negative or unknown, with a locked, balanced holdout of at least 10. Categories:

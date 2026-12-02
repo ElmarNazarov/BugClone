@@ -59,7 +59,16 @@ def _run(argv: list[str], *, cwd: Path | None = None, timeout: float = 10.0) -> 
     if shutil.which(argv[0]) is None:
         return None
     try:
-        proc = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
+        proc = subprocess.run(
+            argv,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:

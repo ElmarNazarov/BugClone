@@ -392,6 +392,14 @@ def test_unapproved_master_is_a_warning(mini: MiniRepo, run_json: RunJson) -> No
     assert _has(report["warnings"], "not approved")
 
 
+@pytest.mark.req("SDD-01")
+def test_revision_manifest_must_be_a_json_object(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.write_json("docs/specifications/revision-manifest.json", ["not", "an", "object"])
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "revision-manifest.json", "must be a JSON object")
+
+
 @pytest.mark.req("SDD-08", "NFR-28")
 def test_requirement_titles_must_be_english(mini: MiniRepo, run_json: RunJson) -> None:
     mini.edit_requirements(lambda d: d["requirements"]["FR-01"].update({"title": "Создать проект"}))
@@ -636,6 +644,139 @@ def test_release_gate_reports_missing_non_test_evidence(mini: MiniRepo, run_json
     code, report = run_json(TRACE, "--root", str(mini.root), "--release")
     assert code == 1
     assert _has(report["release_gaps"], "FR-02: evidence missing")
+
+
+def _evidence(mini: MiniRepo, **overrides: Any) -> dict[str, Any]:
+    mini.write("docs/evidence/evidence-fr02.md", "# Review of FR-02\n\nAutomated agent review.\n")
+    item: dict[str, Any] = {
+        "kind": "review",
+        "ref": "docs/evidence/evidence-fr02.md",
+        "sha256": _digest("# Review of FR-02\n\nAutomated agent review.\n"),
+        "recorded": "2026-12-20",
+        "result": "pass",
+        "by": "automated agent",
+        "accepted": False,
+    }
+    item.update(overrides)
+    return item
+
+
+@pytest.mark.req("SDD-11")
+def test_evidence_files_must_exist_and_keep_their_digest(mini: MiniRepo, run_json: RunJson) -> None:
+    item = _evidence(mini)
+    mini.edit_requirements(lambda d: d["requirements"]["FR-02"].update({"evidence": [item]}))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 0, report["errors"]
+
+    mini.write("docs/evidence/evidence-fr02.md", "# Review of FR-02\n\nEdited afterwards.\n")
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1 and _has(report["errors"], "FR-02 evidence[0]", "sha256 drift")
+
+    (mini.root / "docs/evidence/evidence-fr02.md").unlink()
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1 and _has(report["errors"], "FR-02 evidence[0]", "does not exist")
+
+
+@pytest.mark.req("SDD-11")
+def test_evidence_fields_are_validated_and_agents_cannot_accept(mini: MiniRepo, run_json: RunJson) -> None:
+    bad = _evidence(mini, accepted=True, result="great", kind="vibes", reviewer="me")
+    mini.edit_requirements(lambda d: d["requirements"]["FR-02"].update({"evidence": [bad]}))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "FR-02 evidence[0]", "cannot be accepted")
+    assert _has(report["errors"], "FR-02 evidence[0]", "result must be one of")
+    assert _has(report["errors"], "FR-02 evidence[0]", "kind must be one of")
+    assert _has(report["errors"], "FR-02 evidence[0]", "unknown fields")
+
+
+@pytest.mark.req("SDD-11")
+def test_release_gate_needs_passing_evidence_accepted_by_a_maintainer(mini: MiniRepo, run_json: RunJson) -> None:
+    pending = _evidence(mini)
+    mini.edit_requirements(
+        lambda d: d["requirements"]["FR-02"].update({"verification": ["review"], "evidence": [pending]})
+    )
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1
+    assert _has(report["release_gaps"], "FR-02: evidence not accepted", "pass by automated agent (not accepted)")
+    assert report["requirements"]["FR-02"]["coverage"] == "evidence_pending"
+
+    failed = _evidence(mini, result="fail", by="maintainer:alex", accepted=True)
+    mini.edit_requirements(lambda d: d["requirements"]["FR-02"].update({"evidence": [failed]}))
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1 and _has(report["release_gaps"], "FR-02: evidence not accepted", "fail by maintainer:alex")
+
+    accepted = _evidence(mini, by="maintainer:alex", accepted=True)
+    mini.edit_requirements(lambda d: d["requirements"]["FR-02"].update({"evidence": [pending, accepted]}))
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert not _has(report["release_gaps"], "FR-02"), report["release_gaps"]
+    assert report["requirements"]["FR-02"]["coverage"] == "evidence_accepted"
+
+
+@pytest.mark.req("SDD-11")
+def test_record_evidence_writes_a_digest_and_never_accepts(mini: MiniRepo, run_script: Any, run_json: RunJson) -> None:
+    mini.write("docs/evidence/evidence-fr02.md", "# Review\n")
+    before = mini.read("specs/requirements.yaml")
+    proc = run_script(
+        "scripts/spec/record_evidence.py", "--root", str(mini.root), "--id", "FR-02", "--kind", "review",
+        "--ref", "docs/evidence/evidence-fr02.md", "--result", "partial", "--note", "pending maintainer acceptance",
+        "--recorded", "2026-12-20",
+    )  # fmt: skip
+    assert proc.returncode == 0, proc.stderr
+    (item,) = mini.load_yaml("specs/requirements.yaml")["requirements"]["FR-02"]["evidence"]
+    assert item == {
+        "kind": "review",
+        "ref": "docs/evidence/evidence-fr02.md",
+        "sha256": _digest("# Review\n"),
+        "recorded": "2026-12-20",
+        "result": "partial",
+        "by": "automated agent",
+        "accepted": False,
+        "note": "pending maintainer acceptance",
+    }
+    after = mini.read("specs/requirements.yaml")
+    assert len(after.splitlines()) == len(before.splitlines()) + 1, "only the FR-02 evidence field changes"
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 0, report["errors"]
+
+    proc = run_script(
+        "scripts/spec/record_evidence.py", "--root", str(mini.root), "--id", "FR-02", "--kind", "review",
+        "--ref", "docs/evidence/evidence-fr02.md", "--result", "pass", "--replace",
+    )  # fmt: skip
+    assert proc.returncode == 0, proc.stderr
+    items = mini.load_yaml("specs/requirements.yaml")["requirements"]["FR-02"]["evidence"]
+    assert [i["result"] for i in items] == ["pass"], "--replace keeps one item per ref"
+    missing = run_script(
+        "scripts/spec/record_evidence.py", "--root", str(mini.root), "--id", "FR-02", "--kind", "review",
+        "--ref", "docs/evidence/nope.md", "--result", "pass",
+    )  # fmt: skip
+    assert missing.returncode == 2
+
+
+@pytest.mark.req("SDD-02", "SDD-11")
+def test_trace_report_restates_the_release_gate_and_evidence_states(
+    mini: MiniRepo, run_script: Any, run_json: RunJson
+) -> None:
+    pending = _evidence(mini)
+    mini.edit_requirements(
+        lambda d: d["requirements"]["FR-02"].update({"verification": ["review"], "evidence": [pending]})
+    )
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1
+    source = mini.write("trace.json", json.dumps(report))
+    out = mini.root / "docs" / "evidence" / "evidence-traceability-report.md"
+    proc = run_script("scripts/spec/trace_report.py", str(source), "--root", str(mini.root), "--out", str(out))
+    assert proc.returncode == 0, proc.stderr
+    text = out.read_text(encoding="utf-8")
+    assert "| Master revision | `mini-1`, approved: `True` |" in text
+    assert "scope `core`: **failed** (1 gap(s))" in text
+    assert "* FR-02: evidence not accepted (pass by automated agent (not accepted))" in text
+    assert "| FR-02 | core | review | evidence_pending | pending: pass by automated agent | Delete a project |" in text
+    assert "| FR-02 | pass | automated agent | False | 2026-12-20 | `docs/evidence/evidence-fr02.md` |" in text
+    assert "| FR | 2 | 1 | 0 | 1 | 1 | 0 |" in text
+
+    broken = mini.write("broken.json", '{"ok": true}')
+    bad = run_script("scripts/spec/trace_report.py", str(broken), "--root", str(mini.root))
+    assert bad.returncode == 2 and "not a check_traceability.py --json report" in bad.stderr
 
 
 # ----------------------------------------------------------------------------- check_contract_drift.py
