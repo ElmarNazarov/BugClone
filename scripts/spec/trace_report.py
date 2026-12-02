@@ -60,9 +60,8 @@ def render(report: dict[str, Any], requirements: dict[str, Any], manifest: dict[
         "",
         "## Coverage by family",
         "",
-        "| Family | Total | Covered by tests | Covered via acceptance groups | Open (no tests, or evidence missing) | "
-        "Evidence recorded | "
-        "Evidence accepted |",
+        "| Family | Total | Covered by tests | Covered via acceptance groups | "
+        "Not covered by tests (evidence-only or uncovered) | Evidence recorded | Evidence accepted |",
         "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for kind in speclib.KINDS:
