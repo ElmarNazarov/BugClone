@@ -411,7 +411,7 @@ def extract_keyframes(
         time_ms = round(times[index] * 1000) if index < len(times) else None
         width = height = None
         try:
-            with Image.open(file) as frame_image:
+            with Image.open(file, formats=["PNG"]) as frame_image:
                 width, height = frame_image.size
         except (OSError, ValueError):
             width = height = None
