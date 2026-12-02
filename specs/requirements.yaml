@@ -1950,7 +1950,8 @@ requirements:
     verification: [test, inspection]
     status: specified
     stages: [29]
-    evidence: []
+    evidence:
+      - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "f6d387ddbe51ee893bebf0b807907ecdb115f7f5f471cda1abcc481765154a01", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "every ID maps to a feature spec (validate.py); 12 requirements have neither tests nor acceptance links"}
   SDD-03:
     title: "specify/clarify/plan/checklist/tasks/analyze completed before production implementation"
     section: "20.6"
@@ -2027,7 +2028,8 @@ requirements:
     verification: [inspection]
     status: specified
     stages: [29]
-    evidence: []
+    evidence:
+      - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "f6d387ddbe51ee893bebf0b807907ecdb115f7f5f471cda1abcc481765154a01", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "0 requirements accepted with evidence; core release gate failed with 19 gaps; Master not approved"}
   SDD-12:
     title: "Bug fixes and maintenance are spec-driven with regression tests"
     section: "20.6"
