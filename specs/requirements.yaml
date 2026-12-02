@@ -481,7 +481,8 @@ requirements:
     verification: [review, measurement]
     status: specified
     stages: [15]
-    evidence: []
+    evidence:
+      - {kind: "review", ref: "docs/evidence/evidence-review-nfr-01.md", sha256: "6dfad64d575c2a230062ae7fd3fb65eebfe276e293c085a8583573a47a9e8e55", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "docs state both profiles; doctor checks no CPU or memory; 4-thread/16 GiB profile not run"}
   NFR-02:
     title: "API metadata read latency p95 <= 300 ms at 10 concurrent clients and 100 cases"
     section: "13.1"
@@ -489,7 +490,8 @@ requirements:
     verification: [benchmark]
     status: specified
     stages: [11, 15]
-    evidence: []
+    evidence:
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "1b939b05d2987176f61fb5b68293b0707c26619cc80e09b7b3378f93ecb17fd6", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "SQLite p95 193 ms (worst endpoint 277 ms), PostgreSQL 16.16 p95 59 ms; 10 clients, 100 cases, 0 errors; loaded host"}
   NFR-03:
     title: "95% of queued runs receive a persisted job handle within 2 s"
     section: "13.1"
@@ -497,7 +499,8 @@ requirements:
     verification: [benchmark, test]
     status: specified
     stages: [11, 15]
-    evidence: []
+    evidence:
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "1b939b05d2987176f61fb5b68293b0707c26619cc80e09b7b3378f93ecb17fd6", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "21/21 queued runs got a job handle within 2 s (max 0.029 s) on the 22-case BugCloneBench subset"}
   NFR-04:
     title: "SSE progress propagation p95 <= 2 s; reconnect without missing available sequences"
     section: "13.1"
@@ -545,7 +548,8 @@ requirements:
     verification: [benchmark]
     status: specified
     stages: [6, 7, 15]
-    evidence: []
+    evidence:
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "1b939b05d2987176f61fb5b68293b0707c26619cc80e09b7b3378f93ecb17fd6", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "small 50k/10 and medium 1M/100 profiles complete in container mode, results agree, over-limit request refused"}
   NFR-10:
     title: "Capsule non-source payload cap of 250 MiB by default"
     section: "13.1"
@@ -561,7 +565,8 @@ requirements:
     verification: [benchmark]
     status: specified
     stages: [6, 7, 15]
-    evidence: []
+    evidence:
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "1b939b05d2987176f61fb5b68293b0707c26619cc80e09b7b3378f93ecb17fd6", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "native Linux container: >= 2.26x at 1M rows for all operations; reduce.next_candidate 1.72x at 10k rows"}
   NFR-12:
     title: "Resume after worker interruption within 2 min without losing accepted candidates"
     section: "13.1"
@@ -665,7 +670,8 @@ requirements:
     verification: [test, benchmark]
     status: specified
     stages: [3, 7, 8, 10, 15]
-    evidence: []
+    evidence:
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "1b939b05d2987176f61fb5b68293b0707c26619cc80e09b7b3378f93ecb17fd6", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "0 leaks; only 1 of 3 canary cases produced a capsule (invoice timed out, warehouse failed)"}
   NFR-25:
     title: "Role/scope isolation, token revocation/expiry, private storage, <= 5 min signed downloads and remote TLS"
     section: "13.3"
@@ -681,7 +687,8 @@ requirements:
     verification: [inspection]
     status: specified
     stages: [1, 14, 15, 17]
-    evidence: []
+    evidence:
+      - {kind: "inspection", ref: "docs/evidence/evidence-cve-scan.md", sha256: "619c94975671e3bfa58907e76beaaf8c073a527d1323352902e1a4cb2a5481c2", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "pillow 12.3.0 runtime: 5 critical and 24 high advisories, fixed in 13.0.0 (upgrade proposed); npm 3 moderate dev-only; cargo 0"}
   NFR-27:
     title: "Accessible UI (keyboard, focus, labels, status, contrast) targeting WCAG 2.2 AA, tested with axe"
     section: "13.3"
@@ -697,7 +704,8 @@ requirements:
     verification: [review]
     status: specified
     stages: [12, 15, 17]
-    evidence: []
+    evidence:
+      - {kind: "review", ref: "docs/evidence/evidence-review-nfr-28.md", sha256: "9dca3de22a8c56e1edfc602a3be28b9446c526167daeae6c7c27d18f68fc91a2", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "English docs and catalogs complete (1008 keys en/ru); root README.md missing"}
   NFR-29:
     title: "Public demo uses fictional data only; no proprietary information or credentials"
     section: "13.3"
@@ -705,7 +713,8 @@ requirements:
     verification: [review]
     status: specified
     stages: [15]
-    evidence: []
+    evidence:
+      - {kind: "review", ref: "docs/evidence/evidence-review-nfr-29.md", sha256: "560efca57746d2704b4c04687c601e1f8ca503ae12279b325df020aacb70b662", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "no proprietary names, binaries or real credentials; 19 test e-mails outside reserved domains (recommendation)"}
   NFR-30:
     title: "Apache-2.0 licensing, SPDX tags, NOTICE and dependency/license audit; synthetic demo data"
     section: "13.3"
@@ -713,7 +722,8 @@ requirements:
     verification: [inspection, review]
     status: specified
     stages: [0, 1, 10, 15, 17]
-    evidence: []
+    evidence:
+      - {kind: "inspection", ref: "docs/evidence/evidence-license-audit.md", sha256: "f2a91a85b4dcf86548ab558b48dad643ad7626dcc44cbf82013001caf02914a7", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "all first-party manifests Apache-2.0; runtime LGPL (psycopg, sharp-libvips) and MPL-2.0 (certifi) need review; NOTICE proposed; 0 SPDX headers"}
   # ---- T: acceptance test groups
   T-01:
     title: "Cross-project access (guessed ID, download, SSE, MCP) returns 404/403 without disclosure"
@@ -1340,7 +1350,8 @@ requirements:
     verification: [benchmark]
     status: specified
     stages: [28, 29]
-    evidence: []
+    evidence:
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "1b939b05d2987176f61fb5b68293b0707c26619cc80e09b7b3378f93ecb17fd6", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "22 of 86 locked cases; 0 false VERIFIED; VRR 4/11 below 0.70; product findings listed"}
   FP-30:
     title: "Final release with signed immutable artifacts and independent fresh installs"
     section: "19.3"
@@ -1565,7 +1576,8 @@ requirements:
     verification: [benchmark, test]
     status: specified
     stages: [28, 29]
-    evidence: []
+    evidence:
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "1b939b05d2987176f61fb5b68293b0707c26619cc80e09b7b3378f93ecb17fd6", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "holdout not run; unknown case NEEDS_INPUT as declared; full benchmark pending"}
   FT-26:
     title: "Responsive keyboard/accessibility, English/Russian UI, onboarding and blocked errors"
     section: "19.7"
@@ -1758,7 +1770,8 @@ requirements:
     verification: [benchmark]
     status: specified
     stages: [27, 29]
-    evidence: []
+    evidence:
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "1b939b05d2987176f61fb5b68293b0707c26619cc80e09b7b3378f93ecb17fd6", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "10 + 4 of 47 locked scenarios; 0 strict false positives; recall 0 (handoff verification incomplete)"}
   BD-23:
     title: "Cross-profile discovery conformance with explicit unsupported results"
     section: "21.4"
@@ -1919,7 +1932,8 @@ requirements:
     verification: [benchmark, test]
     status: specified
     stages: [27, 29]
-    evidence: []
+    evidence:
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "1b939b05d2987176f61fb5b68293b0707c26619cc80e09b7b3378f93ecb17fd6", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "0 strict false VERIFIED over 7 and 2 measured negative scenarios on a subset of the locked suite"}
   # ---- SDD: SDD quality gates
   SDD-01:
     title: "Approved Master and Constitution with revision/hash, conflict rule and scope from stage 0"
@@ -1944,7 +1958,8 @@ requirements:
     verification: [review]
     status: specified
     stages: [29]
-    evidence: []
+    evidence:
+      - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "1207b6f1a71cda66389ae7515c82af07fb0214bcc157e364f6e3107b25004ed0", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "no analyze record; 104 of 156 checklist items unchecked; 110 of 121 tasks planned"}
   SDD-04:
     title: "Contracts-first API/MCP/SDK/schema changes with generation and drift checks"
     section: "20.6"
@@ -1960,7 +1975,8 @@ requirements:
     verification: [review]
     status: specified
     stages: [29]
-    evidence: []
+    evidence:
+      - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "1207b6f1a71cda66389ae7515c82af07fb0214bcc157e364f6e3107b25004ed0", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "63 of 245 behaviour commits carry tests in the same commit; 1627 tests carry IDs"}
   SDD-06:
     title: "AGENTS.md forbids silent requirement changes and fabricated tests"
     section: "20.6"
@@ -1968,7 +1984,8 @@ requirements:
     verification: [inspection]
     status: specified
     stages: [29]
-    evidence: []
+    evidence:
+      - {kind: "inspection", ref: "docs/evidence/evidence-review-sdd.md", sha256: "1207b6f1a71cda66389ae7515c82af07fb0214bcc157e364f6e3107b25004ed0", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "AGENTS.md carries all six rules"}
   SDD-07:
     title: "PR template requires requirement IDs, spec links, tests, contract diff, security notes and evidence"
     section: "20.6"
@@ -1992,7 +2009,8 @@ requirements:
     verification: [review]
     status: specified
     stages: [29]
-    evidence: []
+    evidence:
+      - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "1207b6f1a71cda66389ae7515c82af07fb0214bcc157e364f6e3107b25004ed0", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "Master changed in one commit; revision 2.2-draft not approved; 20 decisions, 14 ADRs"}
   SDD-10:
     title: "Independent code/spec review and convergence report with evidence for every claimed function"
     section: "20.6"
@@ -2000,7 +2018,8 @@ requirements:
     verification: [review]
     status: specified
     stages: [29]
-    evidence: []
+    evidence:
+      - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "1207b6f1a71cda66389ae7515c82af07fb0214bcc157e364f6e3107b25004ed0", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "no independent review or convergence report"}
   SDD-11:
     title: "Stage 29 traceability shows 100% of mandatory requirements accepted with evidence"
     section: "20.6"
@@ -2016,4 +2035,5 @@ requirements:
     verification: [review]
     status: specified
     stages: [29]
-    evidence: []
+    evidence:
+      - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "1207b6f1a71cda66389ae7515c82af07fb0214bcc157e364f6e3107b25004ed0", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "13 of 51 fix commits carry tests"}
