@@ -311,8 +311,9 @@ def build_egress_notes(args: argparse.Namespace) -> list[str]:
     if not args.approve:
         raise ValueError("--approve-build-egress needs --approve")
     return [
-        "Operator flag --approve-build-egress: ENABLE_DEPENDENCY_EGRESS approvals were decided for the build "
-        "phase of the fictional demo images (pinned dependencies); runtime sandboxes stayed on internal networks."
+        "Operator flag --approve-build-egress: the benchmark was allowed to approve ENABLE_DEPENDENCY_EGRESS for "
+        "the build phase of the fictional demo images (pinned dependencies) when a run or campaign requested it; "
+        "runtime sandboxes stayed on internal networks."
     ]
 
 
