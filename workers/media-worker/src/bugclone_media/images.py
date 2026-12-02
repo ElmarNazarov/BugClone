@@ -41,7 +41,9 @@ def open_image(path: Path, *, limits: UploadLimits | None = None) -> Iterator[Im
     with warnings.catch_warnings():
         warnings.simplefilter("error", Image.DecompressionBombWarning)
         try:
-            image = Image.open(path)
+            # Only the allowed decoders may parse the header: other Pillow plugins (EPS, PDF, MIC, FPX...)
+            # never see untrusted bytes (NFR-26).
+            image = Image.open(path, formats=sorted(ALLOWED_FORMATS))
         except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
             raise MediaRejectedError("image_too_large", "image dimensions exceed the decoder safety limit") from exc
         except UnidentifiedImageError as exc:

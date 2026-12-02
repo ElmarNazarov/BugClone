@@ -101,6 +101,22 @@ def test_truncated_and_corrupt_images_rejected(tmp_path: Path, synth: SimpleName
     assert not report.ok and report.code == "corrupt_image"
 
 
+@pytest.mark.req("NFR-26", "TH-06")
+def test_only_allowed_decoders_parse_untrusted_images(tmp_path: Path) -> None:
+    from PIL import Image
+
+    from bugclone_media.errors import MediaRejectedError
+    from bugclone_media.images import open_image
+
+    icon = tmp_path / "icon.ico"
+    Image.new("RGB", (16, 16), (10, 20, 30)).save(icon, format="ICO")
+    with Image.open(icon) as probe:  # Pillow itself can decode it ...
+        assert probe.format == "ICO"
+    with pytest.raises(MediaRejectedError) as excinfo, open_image(icon):  # ... but the media worker never lets it
+        pass
+    assert excinfo.value.reason_code == "corrupt_image"
+
+
 @pytest.mark.req("NFR-08", "TH-06")
 def test_image_megapixel_limit_checked_before_decode(tmp_path: Path, synth: SimpleNamespace) -> None:
     path = synth.write(tmp_path, "big.png", synth.png(2000, 1100))
