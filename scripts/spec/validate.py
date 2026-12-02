@@ -111,10 +111,14 @@ def check_manifest(root: Path, master: speclib.MasterIndex, report: Report) -> d
     if not path.is_file():
         return {}
     try:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
+        loaded = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         report.error(f"{speclib.REVISION_MANIFEST}: invalid JSON ({exc.msg} at line {exc.lineno})")
         return {}
+    if not isinstance(loaded, dict):
+        report.error(f"{speclib.REVISION_MANIFEST}: must be a JSON object")
+        return {}
+    manifest: dict[str, Any] = loaded
     for key in ("document", "revision", "commit", "sha256", "approved"):
         if key not in manifest:
             report.error(f"{speclib.REVISION_MANIFEST}: missing key {key!r}")
