@@ -1,0 +1,52 @@
+# Evidence
+
+This folder holds the evidence records behind requirement IDs whose acceptance is a measurement, a
+scan or a review rather than (only) an automated test: what was run, when, on which host, by whom or
+what, and the raw numbers. Raw machine outputs live in [`data/`](data/); the documents interpret
+them.
+
+## Dates
+
+Report dates follow the commit that first added each document to the current history.
+The regenerated traceability report uses its replacement commit. The registry uses the commit
+that recorded each entry. Times and offsets come from the original reports. The original clock
+showed 2026-12-20 across multiple commits, so the calendar day of execution remains uncertain.
+The licence inventory, CVE summary and wave 4 test results use the report date in their timestamp
+fields. Original files are available in Git at `758fc36` under their original names. The historical
+review scan records a specific Git object and retains that object's own date. For benchmark JSON,
+see [report dates](../../benchmarks/results/README.md#report-dates).
+
+## Rules
+
+* **Facts, not verdicts.** A document records the command, the host, the raw counts and how every
+  finding was handled. Nothing here marks a requirement accepted.
+* **Automated agent reviews are not maintainer approvals.** Every document produced by an
+  automated agent says so in its header ("automated agent review, pending maintainer acceptance").
+  A maintainer accepts evidence by reviewing the document and setting `accepted: true` with their
+  own name in `by:` of the matching entry in [`specs/requirements.yaml`](../../specs/requirements.yaml);
+  `scripts/spec/validate.py` rejects an acceptance recorded under `by: automated agent`.
+* **Immutable references.** Each `evidence:` entry carries the SHA-256 of the referenced file at
+  recording time (`scripts/spec/record_evidence.py`). `validate.py` fails when a referenced file
+  changed afterwards, so a document is corrected by recording a new one, never by editing an
+  accepted one.
+* **Honest results.** `result` is `pass`, `fail`, `partial` or `blocked`. A scan whose database or
+  tool was unreachable is `blocked`, never clean; a measurement below its threshold is `fail` with
+  the number.
+* **Synthetic data only.** Evidence never contains secrets, tokens, raw uploads, raw dataset values
+  or local user paths; scanners print the kind and location of a match, not its value.
+
+## Records
+
+| Document | IDs | Kind |
+|---|---|---|
+| [evidence-license-audit.md](evidence-license-audit.md) | NFR-30 | dependency licence audit (`scripts/spec/license_audit.py`) |
+| [third-party-licenses.md](third-party-licenses.md) | NFR-30 | generated runtime dependency licence table (NOTICE proposal) |
+| [evidence-cve-scan.md](evidence-cve-scan.md) | NFR-26 | dependency vulnerability scan (`scripts/spec/cve_scan.py`) |
+| [evidence-benchmarks.md](evidence-benchmarks.md) | NFR-02, NFR-03, NFR-09, NFR-11, NFR-24, FP-29, FT-25, BD-22, DT-18 | benchmark and NFR measurement runs (`python -m bugclone_bench`), reports in `benchmarks/results/` |
+| [evidence-review-nfr-01.md](evidence-review-nfr-01.md) | NFR-01 | automated agent review and resource sampling: host profiles in the docs and `doctor` |
+| [evidence-review-nfr-28.md](evidence-review-nfr-28.md) | NFR-28 | automated agent review: English-first product, translatable UI, Russian docs |
+| [evidence-review-nfr-29.md](evidence-review-nfr-29.md) | NFR-29 | automated agent review: demo data and fixtures free of real data and credentials |
+| [evidence-review-sdd.md](evidence-review-sdd.md) | SDD-03, SDD-05, SDD-06, SDD-09, SDD-10, SDD-12 | automated agent review of the spec-driven workflow |
+| [evidence-traceability-report.md](evidence-traceability-report.md) | SDD-02, SDD-11 | requirement coverage and state report (`scripts/spec/check_traceability.py --json`) |
+
+Benchmark reports themselves are committed under [`benchmarks/results/`](../../benchmarks/results/).
