@@ -212,6 +212,19 @@ Requests to other owners that would remove a workaround above (none is applied h
 * **Demo scripts** (`scripts/demo/setup_demo_repos.py`): keep `patches/` in both commits, so that
   `--demo-builder script` produces manifest-consistent repositories.
 
+Product findings of the recorded runs that limit what the benchmark can measure (details in
+`docs/evidence/evidence-benchmarks.md`):
+
+* **Orchestrator**: reproduction runs never call the runner's `issue_actor_tokens` after a fixture
+  load, so every request of an app with synthetic accounts (warehouse-crm) fails
+  `actor_credentials_missing` and the run ends `FAILED`.
+* **Orchestrator / engine**: the discovery handoff plans give no trigger the negative-control
+  generator can invert ("no negative-control dataset satisfies the inverted trigger"), so a
+  reproduced violation ends `CANDIDATE` and no finding becomes `VERIFIED_DEFECT`.
+* **Discovery**: a campaign naming an unreviewed AI-proposed invariant is refused instead of
+  running with findings held at `NEEDS_ORACLE_REVIEW` (DT-07); the suite's ambiguous scenarios
+  expect the latter. A decision is needed before either side changes.
+
 ## Known limitations
 
 * The complete suites have not been run end to end. Recorded runs (subsets, listed with what was
@@ -223,7 +236,10 @@ Requests to other owners that would remove a workaround above (none is applied h
   pre-build its image.
 * The orchestrator retries a baseline that hit infrastructure failures under the same logical
   invocation; the retry then fails with "a different oracle result was already recorded for this
-  logical invocation" (seen under host load). The runner reports such runs as they end (`FAILED`).
+  logical invocation". The runner reports such runs as they end (`FAILED`).
+* The in-process worker needs `BUGCLONE_ENGINE_IMAGE` (or `BUGCLONE_ENGINE_BIN`) in the
+  environment of the run on hosts without a native engine; without it, reduction and negative
+  controls are skipped and verified cases end `CANDIDATE`.
 * Against a stack without an orchestrator worker, runs and campaigns stay `QUEUED` (they time out
   and are cancelled).
 * The API snapshots the demo repositories from the paths the runner sends, so those paths must be
