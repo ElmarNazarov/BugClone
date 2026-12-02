@@ -1,0 +1,194 @@
+{
+  "schema_version": "bugclone.nfr-report.v1",
+  "requirement": "NFR-11",
+  "title": "Rust engine speedup over the Python reference (10k / 100k / 1M rows)",
+  "run_label": "2026-12-02-nfr-11-engine",
+  "started_at": "2026-12-02T01:37:48.262879Z",
+  "finished_at": "2026-12-02T01:41:08.918590Z",
+  "executed_by": "automated agent (bugclone_bench nfr); not a maintainer review",
+  "command": "python -m bugclone_bench nfr engine --sizes 10000,100000,1000000 --engine-image bugclone/engine:dev --out 'C:\\bcb\\res' --label 2026-12-02-nfr-11-engine",
+  "host": {
+    "os": "Windows 11 (build 10.0.26300)",
+    "platform": "Windows-11",
+    "machine": "AMD64",
+    "cpu_model": "Intel(R) Core(TM) Ultra 7 265KF",
+    "logical_cpus": 20,
+    "memory_bytes": 68407529472,
+    "python": "3.12.9",
+    "docker_server": "29.7.2",
+    "git_commit": "1a4fd10994e0e74292408b1314f30f516dde7245",
+    "git_dirty": true,
+    "tool_version": "0.9.0",
+    "bench_version": "0.9.0"
+  },
+  "method": [
+    "Throwaway image from python:3.12.12-slim-bookworm + the release binary of bugclone/engine:dev + host pydantic/PyYAML versions; repository sources mounted read-only; --network none, read-only root, no capabilities.",
+    "`python -m bugclone_engine.bench --sizes 10000,100000,1000000 --repeat 3 --memory` (median of the repeats; synthetic FK graph of categories/customers/orders/order items).",
+    "speedup = python_s / rust_process_s; target >= 2x on large graph operations (Master NFR-11)."
+  ],
+  "parameters": {
+    "sizes": [
+      10000,
+      100000,
+      1000000
+    ],
+    "repeat": 3,
+    "engine_image": "bugclone/engine:dev",
+    "base_image": "python:3.12.12-slim-bookworm",
+    "container_platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+    "container_python": "3.12.12",
+    "engine_version": "0.9.0"
+  },
+  "results": {
+    "bench": {
+      "nfr": "NFR-11",
+      "target_speedup": 2.0,
+      "python": "3.12.12",
+      "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+      "method": "median wall time. rust_process_s: `bugclone-engine once` on the pre-encoded request (NFR-11 metric); rust_roundtrip_s: EngineClient call incl. client JSON encode/decode and pipe transfer; python_s: reference on parsed dicts computing the same answer",
+      "results": [
+        {
+          "rows": 10000,
+          "operation": "graph.validate",
+          "repeat": 3,
+          "rust_process_s": 0.012224,
+          "rust_roundtrip_s": 0.012001,
+          "python_s": 0.033152,
+          "speedup": 2.712,
+          "speedup_roundtrip": 2.763,
+          "meets_target": true,
+          "agree": true,
+          "python_peak_bytes": 3522240,
+          "rust_peak_rss_bytes": 14475264
+        },
+        {
+          "rows": 10000,
+          "operation": "graph.closure",
+          "repeat": 3,
+          "rust_process_s": 0.011908,
+          "rust_roundtrip_s": 0.01421,
+          "python_s": 0.024921,
+          "speedup": 2.093,
+          "speedup_roundtrip": 1.754,
+          "meets_target": true,
+          "agree": true,
+          "python_peak_bytes": 4804168,
+          "rust_peak_rss_bytes": 14585856
+        },
+        {
+          "rows": 10000,
+          "operation": "reduce.next_candidate",
+          "repeat": 3,
+          "rust_process_s": 0.031571,
+          "rust_roundtrip_s": 0.037793,
+          "python_s": 0.054284,
+          "speedup": 1.719,
+          "speedup_roundtrip": 1.436,
+          "meets_target": false,
+          "agree": true,
+          "python_peak_bytes": 10061953,
+          "rust_peak_rss_bytes": 25526272
+        },
+        {
+          "rows": 100000,
+          "operation": "graph.validate",
+          "repeat": 3,
+          "rust_process_s": 0.130016,
+          "rust_roundtrip_s": 0.138538,
+          "python_s": 0.336998,
+          "speedup": 2.592,
+          "speedup_roundtrip": 2.433,
+          "meets_target": true,
+          "agree": true,
+          "python_peak_bytes": 33677840,
+          "rust_peak_rss_bytes": 107630592
+        },
+        {
+          "rows": 100000,
+          "operation": "graph.closure",
+          "repeat": 3,
+          "rust_process_s": 0.134833,
+          "rust_roundtrip_s": 0.155919,
+          "python_s": 0.309605,
+          "speedup": 2.296,
+          "speedup_roundtrip": 1.986,
+          "meets_target": true,
+          "agree": true,
+          "python_peak_bytes": 50995664,
+          "rust_peak_rss_bytes": 107823104
+        },
+        {
+          "rows": 100000,
+          "operation": "reduce.next_candidate",
+          "repeat": 3,
+          "rust_process_s": 0.288211,
+          "rust_roundtrip_s": 0.423771,
+          "python_s": 0.905302,
+          "speedup": 3.141,
+          "speedup_roundtrip": 2.136,
+          "meets_target": true,
+          "agree": true,
+          "python_peak_bytes": 100497835,
+          "rust_peak_rss_bytes": 228151296
+        },
+        {
+          "rows": 1000000,
+          "operation": "graph.validate",
+          "repeat": 3,
+          "rust_process_s": 1.50585,
+          "rust_roundtrip_s": 1.822921,
+          "python_s": 3.797931,
+          "speedup": 2.522,
+          "speedup_roundtrip": 2.083,
+          "meets_target": true,
+          "agree": true,
+          "python_peak_bytes": 331688616,
+          "rust_peak_rss_bytes": 1044291584
+        },
+        {
+          "rows": 1000000,
+          "operation": "graph.closure",
+          "repeat": 3,
+          "rust_process_s": 1.450232,
+          "rust_roundtrip_s": 1.73028,
+          "python_s": 3.27465,
+          "speedup": 2.258,
+          "speedup_roundtrip": 1.893,
+          "meets_target": true,
+          "agree": true,
+          "python_peak_bytes": 512391648,
+          "rust_peak_rss_bytes": 1043439616
+        },
+        {
+          "rows": 1000000,
+          "operation": "reduce.next_candidate",
+          "repeat": 3,
+          "rust_process_s": 2.771861,
+          "rust_roundtrip_s": 4.731021,
+          "python_s": 7.63555,
+          "speedup": 2.755,
+          "speedup_roundtrip": 1.614,
+          "meets_target": true,
+          "agree": true,
+          "python_peak_bytes": 1012367843,
+          "rust_peak_rss_bytes": 2109251584
+        }
+      ],
+      "engine_version": "0.9.0",
+      "summary": {
+        "operations_meeting_target": 8,
+        "total": 9,
+        "all_agree": true,
+        "meets_target_at_largest_size": true
+      },
+      "status": "OK"
+    }
+  },
+  "verdict": "PASS",
+  "verdict_reason": "every operation at 1,000,000 rows reaches >= 2x; all results agree",
+  "notes": [
+    "Python and Rust both run natively inside one Linux container (Docker Desktop VM), so neither side pays a container start per call; the Python side works on already-parsed dictionaries.",
+    "rust_process_s is the whole `bugclone-engine once` process on the pre-encoded request (start, read, parse, graph work, output) and is the NFR-11 metric; rust_roundtrip_s goes through EngineClient.",
+    "Below the 2x target (reported, not hidden): reduce.next_candidate at 10,000 rows: 1.72x."
+  ]
+}

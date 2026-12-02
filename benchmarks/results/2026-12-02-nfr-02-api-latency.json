@@ -1,0 +1,223 @@
+{
+  "schema_version": "bugclone.nfr-report.v1",
+  "requirement": "NFR-02",
+  "title": "API latency for status/list/read-metadata endpoints",
+  "run_label": "2026-12-02-nfr-02-api-latency",
+  "started_at": "2026-12-02T01:34:22.225090Z",
+  "finished_at": "2026-12-02T01:35:57.564888Z",
+  "executed_by": "automated agent (bugclone_bench nfr); not a maintainer review",
+  "command": "python -m bugclone_bench nfr api-latency --db both --out 'C:\\bcb\\res' --label 2026-12-02-nfr-02-api-latency",
+  "host": {
+    "os": "Windows 11 (build 10.0.26300)",
+    "platform": "Windows-11",
+    "machine": "AMD64",
+    "cpu_model": "Intel(R) Core(TM) Ultra 7 265KF",
+    "logical_cpus": 20,
+    "memory_bytes": 68407529472,
+    "python": "3.12.9",
+    "docker_server": "29.7.2",
+    "git_commit": "1a4fd10994e0e74292408b1314f30f516dde7245",
+    "git_dirty": false,
+    "tool_version": "0.9.0",
+    "bench_version": "0.9.0"
+  },
+  "method": [
+    "Real API (`python -m bugclone_api serve`, uvicorn) on an ephemeral loopback port, fresh home per variant; PostgreSQL in a throwaway `bctest-pg-*` container (pinned image) or SQLite.",
+    "Seeded through the REST API: 1 project, 100 cases, one queued reproduce run per case (no worker, runs stay QUEUED), one service principal per client.",
+    "10 concurrent clients, 20 warm-up + 300 measured GETs each, paced at 10.0 req/s per client (keep-alive connections); endpoint mix rotates over the table below with seeded ids.",
+    "Latency = send to full body read (time.perf_counter); percentiles are linearly interpolated; any non-2xx answer is an error.",
+    "Target (Master NFR-02): p95 <= 300 ms overall and per endpoint, no errors."
+  ],
+  "parameters": {
+    "clients": 10,
+    "cases": 100,
+    "requests_per_client": 300,
+    "warmup_per_client": 20,
+    "rate_per_client": 10.0,
+    "seed": 20261,
+    "endpoints": [
+      "GET /runs/{id} (run status)",
+      "GET /cases/{id} (case metadata)",
+      "GET /projects/{id}/cases (list)",
+      "GET /cases/{id}/runs (list)",
+      "GET /projects/{id} (project metadata)"
+    ],
+    "databases": [
+      "sqlite",
+      "postgres"
+    ]
+  },
+  "results": {
+    "variants": [
+      {
+        "database": "sqlite",
+        "database_server": "SQLite (aiosqlite) file in the BugClone home",
+        "seed_s": 5.812,
+        "population": {
+          "projects": 1,
+          "cases": 100,
+          "runs": 100,
+          "client_principals": 10
+        },
+        "status": "PASS",
+        "reason": "overall p95 193.369 ms, worst endpoint p95 276.605 ms <= 300 ms",
+        "overall": {
+          "count": 3000,
+          "errors": 0,
+          "min_ms": 8.728,
+          "p50_ms": 49.192,
+          "p95_ms": 193.369,
+          "p99_ms": 291.859,
+          "max_ms": 450.389,
+          "mean_ms": 69.201
+        },
+        "endpoints": {
+          "GET /cases/{id} (case metadata)": {
+            "count": 600,
+            "errors": 0,
+            "min_ms": 9.688,
+            "p50_ms": 44.291,
+            "p95_ms": 100.219,
+            "p99_ms": 139.099,
+            "max_ms": 332.862,
+            "mean_ms": 50.478
+          },
+          "GET /cases/{id}/runs (list)": {
+            "count": 600,
+            "errors": 0,
+            "min_ms": 8.762,
+            "p50_ms": 49.096,
+            "p95_ms": 113.657,
+            "p99_ms": 153.369,
+            "max_ms": 355.416,
+            "mean_ms": 56.523
+          },
+          "GET /projects/{id} (project metadata)": {
+            "count": 600,
+            "errors": 0,
+            "min_ms": 8.728,
+            "p50_ms": 34.425,
+            "p95_ms": 76.521,
+            "p99_ms": 117.721,
+            "max_ms": 293.004,
+            "mean_ms": 38.913
+          },
+          "GET /projects/{id}/cases (list)": {
+            "count": 600,
+            "errors": 0,
+            "min_ms": 20.615,
+            "p50_ms": 144.098,
+            "p95_ms": 276.605,
+            "p99_ms": 350.47,
+            "max_ms": 450.389,
+            "mean_ms": 146.42
+          },
+          "GET /runs/{id} (run status)": {
+            "count": 600,
+            "errors": 0,
+            "min_ms": 9.112,
+            "p50_ms": 46.449,
+            "p95_ms": 106.2,
+            "p99_ms": 161.631,
+            "max_ms": 346.89,
+            "mean_ms": 53.669
+          }
+        },
+        "status_codes": {
+          "200": 3000
+        },
+        "wall_s": 33.44,
+        "throughput_rps": 89.71
+      },
+      {
+        "database": "postgres",
+        "database_server": "postgres (PostgreSQL) 16.16",
+        "database_image": "postgres:16.16-alpine",
+        "seed_s": 5.388,
+        "population": {
+          "projects": 1,
+          "cases": 100,
+          "runs": 100,
+          "client_principals": 10
+        },
+        "status": "PASS",
+        "reason": "overall p95 59.441 ms, worst endpoint p95 73.773 ms <= 300 ms",
+        "overall": {
+          "count": 3000,
+          "errors": 0,
+          "min_ms": 11.198,
+          "p50_ms": 31.114,
+          "p95_ms": 59.441,
+          "p99_ms": 75.274,
+          "max_ms": 106.098,
+          "mean_ms": 34.335
+        },
+        "endpoints": {
+          "GET /cases/{id} (case metadata)": {
+            "count": 600,
+            "errors": 0,
+            "min_ms": 14.088,
+            "p50_ms": 28.062,
+            "p95_ms": 46.323,
+            "p99_ms": 57.716,
+            "max_ms": 106.098,
+            "mean_ms": 29.73
+          },
+          "GET /cases/{id}/runs (list)": {
+            "count": 600,
+            "errors": 0,
+            "min_ms": 16.056,
+            "p50_ms": 30.893,
+            "p95_ms": 49.209,
+            "p99_ms": 59.766,
+            "max_ms": 73.995,
+            "mean_ms": 32.516
+          },
+          "GET /projects/{id} (project metadata)": {
+            "count": 600,
+            "errors": 0,
+            "min_ms": 11.198,
+            "p50_ms": 26.455,
+            "p95_ms": 42.94,
+            "p99_ms": 51.511,
+            "max_ms": 71.338,
+            "mean_ms": 27.535
+          },
+          "GET /projects/{id}/cases (list)": {
+            "count": 600,
+            "errors": 0,
+            "min_ms": 29.678,
+            "p50_ms": 49.236,
+            "p95_ms": 73.773,
+            "p99_ms": 85.729,
+            "max_ms": 104.714,
+            "mean_ms": 51.544
+          },
+          "GET /runs/{id} (run status)": {
+            "count": 600,
+            "errors": 0,
+            "min_ms": 13.547,
+            "p50_ms": 28.184,
+            "p95_ms": 46.412,
+            "p99_ms": 58.208,
+            "max_ms": 105.593,
+            "mean_ms": 30.349
+          }
+        },
+        "status_codes": {
+          "200": 3000
+        },
+        "wall_s": 33.511,
+        "throughput_rps": 89.52
+      }
+    ]
+  },
+  "verdict": "PASS",
+  "verdict_reason": "every database variant met p95 <= 300 ms without errors",
+  "notes": [
+    "The load generator runs on the same host as the API and the database, so the numbers include contention with the client; a separate client host would only lower them.",
+    "Uploads, model calls and builds are excluded by NFR-02 and are not part of the mix.",
+    "The API's per-principal rate limit (default 20 req/s, burst 120) stays enabled; each client is its own principal and stays below it.",
+    "k6/Locust are not used: this asyncio generator is versioned with the product and produces the same concurrent-client profile (D1 tool choice, see benchmarks/runner/README.md Decisions)."
+  ]
+}
