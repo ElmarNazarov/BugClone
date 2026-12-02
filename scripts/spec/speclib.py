@@ -86,6 +86,24 @@ VERIFICATION_METHODS: tuple[str, ...] = (
 #: Release scopes: ``core`` = stages 0-17 (§1-18), ``full`` = stages 18-29 (§19-21).
 SCOPES: tuple[str, ...] = ("core", "full")
 
+#: Fields of a recorded evidence item (``requirements.yaml`` ``evidence`` lists, SDD-11).
+EVIDENCE_FIELDS: frozenset[str] = frozenset({"kind", "ref", "sha256", "recorded", "result", "by", "accepted", "note"})
+#: Outcome of the run, measurement or review the evidence documents.
+EVIDENCE_RESULTS: tuple[str, ...] = ("pass", "fail", "partial", "blocked")
+#: Prefix of ``by`` for evidence produced by an automated agent; such evidence is never accepted.
+AUTOMATED_BY = "automated agent"
+
+
+def is_repo_ref(ref: str) -> bool:
+    """True for a repository-relative file reference (not a URL, digest or absolute path)."""
+    return "://" not in ref and not ref.startswith(("sha256:", "/")) and ":" not in ref.split("/", 1)[0]
+
+
+def evidence_accepted(item: dict[str, Any]) -> bool:
+    """Evidence counts for a release only when it passed and a maintainer accepted it."""
+    by = str(item.get("by") or "")
+    return item.get("result") == "pass" and item.get("accepted") is True and not by.startswith(AUTOMATED_BY)
+
 
 def id_kind(req_id: str) -> str:
     """Return the prefix of ``req_id`` (``"FR"`` for ``"FR-01"``)."""

@@ -8,11 +8,112 @@ implements the automation commands of Master spec §20.6. Run them through `uv r
 |---|---|---|
 | `just spec-check` | `validate.py` | SDD artifacts exist; revision manifest digest matches the Master; `specs/requirements.yaml` lists **every** ID of the Master (extracted programmatically, ranges such as `FR-10–17` expanded), IDs unique, English titles, valid scope/verification/status, sections match the Master; `specs/traceability.yaml` maps 100% of IDs to existing feature specs, repository-map code paths and test selectors; feature specs have front matter, required sections, valid IDs, well-formed tasks and no orphan requirements |
 | `just spec-trace` | `check_traceability.py` | collects IDs from `@pytest.mark.req(...)` (AST scan of every test file), Rust `// req: ID` comments and `[ID]` in TypeScript test titles; prints coverage per kind; fails on unknown/malformed IDs |
-| `just spec-release-check` | `check_traceability.py --release [--scope core\|full]` | fails when an in-scope requirement verified by tests has no test (directly or through its acceptance groups), when a requirement verified by review/benchmark/drill has no recorded evidence, when a requirement is `blocked`/`stale`, or when the Master revision is not approved |
+| `just spec-release-check` | `check_traceability.py --release [--scope core\|full]` | fails when an in-scope requirement verified by tests has no test (directly or through its acceptance groups), when a requirement verified by review/benchmark/drill has no passing evidence accepted by a maintainer, when a requirement is `blocked`/`stale`, or when the Master revision is not approved |
 | `just spec-contract-check` | `check_contract_drift.py` | regenerates JSON Schemas from `bugclone_domain` in check mode (`python -m bugclone_domain.schemas --out schemas --check`, equivalent to `bugclone-export-schemas`), reports orphan schema files, validates example documents (`examples/**/oracle.yaml`, sample capsule manifests, discovery specs, invariants, evidence bundles) with the domain model and the exported schema |
 
 All scripts accept `--json` for machine-readable output and `--root` to run against another tree.
 Exit status is `0` on success and `1` on any error.
+
+## Evidence (SDD-11)
+
+Requirements verified by benchmark, measurement, drill, review, inspection or demo carry evidence
+items in `specs/requirements.yaml`:
+
+```yaml
+    evidence:
+      - {kind: "inspection", ref: "docs/evidence/evidence-cve-scan.md", sha256: "<LF-normalised sha256>",
+         recorded: "2026-12-20", result: "fail", by: "automated agent", accepted: false, note: "..."}
+```
+
+`uv run python scripts/spec/record_evidence.py --id ID --kind KIND --ref FILE --result pass|fail|partial|blocked [--note ...] [--replace]`
+writes such an item (digest and date computed, `accepted: false`, the requirement's status
+untouched). `validate.py` checks the fields, that a repository `ref` exists and still has the
+recorded digest (an edited evidence file must be re-recorded), and rejects `accepted: true` unless
+`by` names a maintainer (`maintainer:<name>`): an automated agent never accepts its own evidence.
+`check_traceability.py` reports such requirements as `evidence_pending` until an item with
+`result: pass` is accepted by a maintainer (`evidence_accepted`); `--release` lists pending
+evidence as a gap.
+
+## Licence audit (NFR-30)
+
+`uv run python scripts/spec/license_audit.py [--registry-metadata] [--json F] [--markdown F] [--notices F] [--strict]`
+inventories every locked third-party package of `uv.lock`, `pnpm-lock.yaml` and
+`packages/engine-rs/Cargo.lock`, resolves the declared licence from local metadata (installed
+distributions and the uv cache, `node_modules/.pnpm/*/package.json`, the Cargo registry sources or
+`.crate` archives), classifies the SPDX expression (`permissive`, `weak-copyleft`, `strong-copyleft`,
+`unknown`) and the scope (`runtime` when reachable from non-dev dependencies of first-party
+packages, else `dev`), and checks the first-party policy of ADR 0014 (every manifest declares
+`Apache-2.0`, `LICENSE` is the Apache-2.0 text, `NOTICE` exists, no foreign
+`SPDX-License-Identifier` header in tracked sources). Exit `0` when no runtime package is
+strong-copyleft, unknown or unresolved and the first-party policy holds, `1` otherwise, `2` when a
+lockfile is missing. Platform-specific packages that are not installed on the host stay
+`unresolved` unless `--registry-metadata` allows read-only lookups in the PyPI, npm and crates.io
+JSON APIs (the only hosts the script contacts); the source of every licence is recorded.
+
+Decisions:
+
+* LGPL/EPL runtime packages are reported as `weak-copyleft-review` (ADR 0014 names only MPL-2.0 as
+  allowed unmodified) but fail the run only with `--strict`; GPL/AGPL/SSPL in runtime scope always fail.
+* `OR` takes the most permissive alternative, `AND` the most restrictive, `WITH` exceptions keep the
+  base licence; a bare `BSD`/`BSD License` classifier is recorded as `BSD-like` (permissive).
+* Per-file SPDX headers are optional (ADR 0014 "may carry"); only a header naming a licence other
+  than `Apache-2.0` is a finding.
+
+## Vulnerability scan (NFR-26)
+
+`uv run python scripts/spec/cve_scan.py --out DIR [--only python,js,rust] [--markdown F]` scans the
+three lockfiles: Python with `pip-audit` (pinned, isolated `uv run --with`, OSV service) on a
+marker-free `uv export --frozen` of every package, extra and group; JavaScript with
+`pnpm audit --json`; Rust with `cargo audit --json` built and run in a throwaway
+`bctest-cargo-audit-*` container of the pinned Rust image (lockfile mounted read-only). Severities
+come from the GitHub advisory rating of the advisory or its `GHSA-*` alias in OSV, else from the
+CVSS 3.x base score of its vector, else `UNRATED`; aliases are counted once; every advisory carries
+the runtime/dev scope of `license_audit.py`. Raw scanner outputs and `cve-scan-summary.json` are
+written to `DIR`. Exit `0` when every scanner ran and no runtime CRITICAL/HIGH advisory is open,
+`1` when one is, `3` (BLOCKED) when a scanner or advisory database is unreachable — a blocked scan
+is never reported as clean. The script never edits lockfiles; upgrades are proposed in the
+evidence document. `--out` may be relative; it is resolved before `pip-audit` runs inside it.
+cargo-audit is pinned to `0.23.0`, the first release line that parses the CVSS 4.0 advisories in
+the RustSec database (0.21.x stops with `unsupported CVSS version: 4.0`); the blocked reason carries
+the scanner's error line.
+
+## Traceability report (SDD-02, SDD-11)
+
+```sh
+uv run python scripts/spec/check_traceability.py --release --json > trace.json   # exits 1 while gaps exist
+uv run python scripts/spec/trace_report.py trace.json --out docs/evidence/evidence-traceability-report.md
+```
+
+`trace_report.py` renders that JSON as Markdown: coverage per family, the release gate and its
+gaps, requirements without tests or acceptance links, requirements verified by evidence with the
+state of their evidence, and every recorded evidence entry, with titles from
+`specs/requirements.yaml` and the Master revision state. It computes no coverage of its own; exit
+`2` when the input is not such a report.
+
+## Review scans (NFR-28, NFR-29, SDD-03/05/06/09/10/12)
+
+`uv run python scripts/spec/review_scan.py [--only language,demo-data,workflow] [--since REV] [--json]`
+collects facts for the automated review documents in `docs/evidence/`; it decides nothing and always
+exits `0` (`2` when the tree is not a git repository).
+
+* `language` — root `README.md` present; Cyrillic lines in English Markdown (everything except
+  `docs/ru/`, `docs/specifications/` and `.specify/`); Cyrillic string literals in first-party Python
+  sources; key counts of the Web UI `en`/`ru` message catalogs.
+* `demo-data` — in `examples/`, `benchmarks/cases/`, `tests/` and every `tests`, `fixtures`,
+  `testdata`, `golden` directory: e-mail domains (addresses outside reserved example domains are
+  listed; URL userinfo and SSH remotes are not addresses), credential-shaped strings (private keys,
+  cloud/VCS/chat tokens, JWTs, connection strings with an inline password), mentions of the
+  proprietary organisation named by NFR-29, and binary files that need a manual look. Matched
+  values are never printed: a finding names the file, line and kind only.
+* `workflow` — artifacts and front-matter status of every feature spec, required AGENTS.md rules,
+  decision ids and ADRs, and from `git log`: commits by Conventional Commit type, `feat`/`fix`
+  commits that touch source with and without test changes in the same commit, `fix` commits with
+  tests, and commits that changed the Master.
+
+Decisions: a commit counts as "with tests" only when the same commit changes a test path, so a
+change whose tests landed in a neighbouring `test:` commit is counted without tests — the number is
+a lower bound, and test-first order cannot be proven from history at all. Reserved e-mail domains
+are RFC 2606/6761 names (`example.*`, `.test`, `.invalid`, `.localhost`, `.local`).
 
 ## Data files
 

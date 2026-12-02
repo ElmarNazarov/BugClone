@@ -20,6 +20,53 @@ All images are pinned (`bugclone/{api,worker,web,mcp}:<version>`, third-party im
 tag); never deploy `latest`. Build images from source with
 `uv run python scripts/dev/build_images.py --tag <version>`.
 
+## The local Compose stack
+
+`infrastructure/compose/compose.local.yaml` is the single-user stack that `bugclone up` and
+`just up` start. Every published port binds to 127.0.0.1:
+
+| Service | Image | Role |
+|---|---|---|
+| `metadata-db` | `postgres:16.16-alpine` | metadata database (volume-backed) |
+| `migrate` | `bugclone/api:<version>` | one-shot `python -m bugclone_api bootstrap`: migrations, signing key, bootstrap token in the `bugclone-home` volume (never printed) |
+| `api` | `bugclone/api:<version>` | control-plane API on 127.0.0.1:7460 (`/healthz`) |
+| `worker` | `bugclone/worker:<version>` | orchestrator worker; the only service with the Docker socket (local trusted profile) |
+| `web` | `bugclone/web:<version>` | Web UI on 127.0.0.1:7461 |
+| `mcp` | `bugclone/mcp:<version>` | MCP server on 127.0.0.1:7462 (`/mcp`) |
+
+```sh
+just build-images      # or: uv run python scripts/dev/build_images.py --tag <version>
+just up                # compose up -d --wait, then a revocable personal CLI token in $BUGCLONE_HOME/token
+just down              # stop; `just down --volumes` also deletes the data
+```
+
+`up --wait` returns once `api`, `worker`, `web` and `mcp` report healthy. The bootstrap token is
+accepted only from loopback clients of the API, so `just up` mints a separate personal operator
+token for the CLI, SDK and demo. A project name (`docker compose -p <name>`) gives a second stack on
+the same host its own database, home volume and network; set `BUGCLONE_API_PORT`,
+`BUGCLONE_WEB_PORT` and `BUGCLONE_MCP_PORT` to move its ports. `compose.observability.yaml` adds the
+OpenTelemetry Collector, Prometheus and Grafana (see [Observability](#observability)).
+
+### Media tools image
+
+Video keyframes and OCR need `ffmpeg`/`ffprobe` and `tesseract`. The worker image installs them; on
+hosts or images without them, the media worker runs each call in a short-lived container of a
+pinned media tools image instead:
+
+```sh
+docker build -f infrastructure/docker/media-tools.Dockerfile -t bugclone/media-tools:dev .
+# or: uv run python -m bugclone_media image-build --tag bugclone/media-tools:dev
+export BUGCLONE_MEDIA_IMAGE=bugclone/media-tools:dev
+```
+
+The Compose stack passes `BUGCLONE_MEDIA_IMAGE` (default `bugclone/media-tools:dev`) to the
+worker. Resolution per tool is native binary first (`BUGCLONE_FFMPEG_BIN`, `BUGCLONE_FFPROBE_BIN`,
+`BUGCLONE_TESSERACT_BIN`, then `PATH`), then the container when `BUGCLONE_MEDIA_IMAGE` names a pinned
+image (a tag other than `latest`, or a digest) that exists locally; otherwise the media step is
+`BLOCKED` with a remediation. `BUGCLONE_MEDIA_TOOLS=auto|native|container` forces a mode. The
+containers run without network, read-only, with all capabilities dropped and bounded memory, CPU
+and PIDs, and see only a staged read-only copy of the one input file.
+
 ## Team mode with Docker Compose
 
 1. Copy `infrastructure/compose/team.env.example` to a location outside the repository (for
@@ -150,7 +197,32 @@ workers. Artifacts are content-addressed, so a store restored from an older snap
 missing objects instead of serving wrong data. Schema migrations are forward-only; take a backup
 before every upgrade.
 
-Example for the Compose stack:
+### Backup and restore commands
+
+The API package provides a consistent backup of a whole BugClone home and a verified restore:
+
+```sh
+python -m bugclone_api backup --home DIR --out FILE [--exclude-restricted]
+python -m bugclone_api restore --from FILE --home NEW_DIR [--database-url URL]
+```
+
+* `backup` writes one tar archive (`bugclone.backup.v1`) and never overwrites an existing file. It
+  contains the metadata database (the SQLite online backup API, or `pg_dump --format=custom` from
+  `PATH`, otherwise from the pinned `BUGCLONE_PG_TOOLS_IMAGE` through Docker), the filesystem
+  artifact store, `signing.key` and `keys/`, and a `MANIFEST.json` with the SHA-256 and size of every
+  member. The plaintext owner token is never included. `--exclude-restricted` leaves out restricted
+  and secret-reference objects and the quarantine; such a backup restores those artifacts without
+  bytes.
+* `restore` accepts only an empty or missing home and an empty database. It verifies every member
+  hash while extracting, refuses unlisted, unsafe or missing members, checks the schema revision and
+  verifies every audit hash chain. Run `python -m bugclone_api bootstrap --home NEW_DIR` afterwards
+  to issue a new owner token.
+* Backups contain restricted artifacts and private keys: store them like the home itself (they are
+  written with mode 0600 on POSIX). There is no built-in schedule; run `backup` from cron or a
+  scheduler, and the RPO equals that interval (NFR-19 asks for 24 h).
+
+For the Compose stack, run the commands inside the API container against the `bugclone-home`
+volume, or take a database dump directly:
 
 ```sh
 docker compose -f infrastructure/compose/compose.local.yaml exec -T metadata-db \

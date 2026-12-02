@@ -68,6 +68,8 @@ class RunConfig:
     model: str | None = None
     cache_state: Literal["cold", "warm", "unknown"] = "unknown"
     probe_docker: bool = True
+    #: Operator notes copied into the report's limitations (e.g. extra approval types granted).
+    notes: list[str] = field(default_factory=list)
 
     def label(self, now: datetime) -> str:
         return self.run_label or f"bench-{now.strftime('%Y%m%dT%H%M%SZ')}-s{self.seed}"
@@ -293,7 +295,8 @@ def assemble(
             scenario_results=scenario_results,
             micro=micro,
             complete=plan.complete,
-        ),
+        )
+        + list(config.notes),
     )
     if config.baseline is not None and config.baseline.is_file():
         baseline = load_baseline(config.baseline)
@@ -315,6 +318,22 @@ async def run_benchmark(
     started = clock()
     run_label = config.label(started)
     plan = select(config, suites)
+    # Host facts and the git commit are captured before anything runs: they describe the code that
+    # ran, even when the checkout moves on during a long run.
+    root: Path | None
+    try:
+        root = repo_root()
+    except BackendUnavailableError:
+        root = None
+    environment_info = env or environment(
+        backend=backend.name if backend is not None else "none",
+        api_url=config.api_url,
+        model_provider=config.model_provider,
+        model=config.model,
+        cache_state=config.cache_state,
+        repo=root,
+        probe_docker=config.probe_docker,
+    )
     blocked: BenchBlocked | None = None
     opened = False
     if backend is not None and (plan.cases or plan.scenarios):
@@ -339,20 +358,6 @@ async def run_benchmark(
             lambda: run_micro(config.micro, quick=config.micro_quick, engine_image=config.engine_image)
         )
     finished = clock()
-    root: Path | None
-    try:
-        root = repo_root()
-    except BackendUnavailableError:
-        root = None
-    environment_info = env or environment(
-        backend=backend.name if backend is not None else "none",
-        api_url=config.api_url,
-        model_provider=config.model_provider,
-        model=config.model,
-        cache_state=config.cache_state,
-        repo=root,
-        probe_docker=config.probe_docker,
-    )
     return assemble(
         config=config,
         plan=plan,

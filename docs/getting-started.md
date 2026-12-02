@@ -11,14 +11,29 @@ trust.
 
 ## 1. Requirements
 
+### Host profile (NFR-01)
+
+| Profile | CPU | Memory | Free disk | Use |
+|---|---|---|---|---|
+| Recommended | 8 threads | 32 GiB | 100 GB | the full local stack with parallel runs, discovery campaigns and the browser runner |
+| Small demo | 4 threads | 16 GiB | 20 GB | the demo reproduction in this guide, one run at a time |
+
+Below the small profile BugClone may still start, but runs and campaigns are not expected to be
+comfortable, and the full stack with parallel runs is not supported on an 8 GiB machine. On Windows
+and macOS, give the Docker Desktop VM most of that memory (Settings → Resources). `bugclone doctor`
+checks Docker, Compose, ports and free disk space (blocked below 5 GiB, a warning below 20 GiB; see
+section 3), but not CPU or memory.
+
+### Software
+
 | Component | Version | Notes |
 |---|---|---|
-| Docker | Docker Desktop 4.30+ (Windows, macOS) or Docker Engine 24+ with Compose v2.24+ (Linux) | Linux containers. 8 GB of memory for Docker is a comfortable minimum. |
+| Docker | Docker Desktop 4.30+ (Windows, macOS) or Docker Engine 24+ with Compose v2.24+ (Linux) | Linux containers, memory as in the host profile above. |
 | Python | 3.12 | Managed by `uv`; you do not need a system Python. |
 | uv | 0.11 or newer | Python package and environment manager. |
 | Node.js and pnpm | Node 24 LTS or newer, pnpm 10 | Only needed to build the Web UI and the browser runner from source. |
 | Git | 2.40 or newer | Source revisions are read with `git archive`; nothing in the repository is executed on the host. |
-| Disk | 20 GB free | Images, the content-addressed artifact store and sandbox volumes. |
+| Disk | see the host profile | Images, the content-addressed artifact store and sandbox volumes. |
 
 Optional: `just` (task runner used in the examples) and a Rust toolchain (only to build the
 constraint engine from source; release images contain it).
@@ -37,7 +52,7 @@ If your organization enforces Windows Application Control and Python fails with
 
 ### macOS
 
-1. Install Docker Desktop (Apple silicon or Intel). Allocate at least 8 GB of memory.
+1. Install Docker Desktop (Apple silicon or Intel). Allocate memory as in the host profile above.
 2. `brew install uv git` and, optionally, `brew install node just` followed by `corepack enable`.
 
 ### Linux
@@ -50,10 +65,12 @@ If your organization enforces Windows Application Control and Python fails with
 ## 2. Install BugClone
 
 Version 0.9.0 is a release candidate built from source. Released versions publish pinned packages
-and images; the release notes contain the exact install command for each version.
+and images; the release notes contain the exact install command for each version. The project has
+no public repository address yet: clone from the location your maintainer gives you (shown below as
+`<repository-url>`), or start from an unpacked source archive.
 
 ```sh
-git clone https://github.com/bugclone/bugclone.git
+git clone <repository-url> bugclone
 cd bugclone
 uv sync --all-packages                        # Python workspace, including the bugclone CLI
 pnpm install                                  # TypeScript workspace (Web UI, browser runner, SDK)

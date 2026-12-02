@@ -21,7 +21,7 @@ from bugclone_bench.loader import LoadedSuite
 from bugclone_bench.results import ResultStatus
 from bugclone_bench.runner import RunConfig, run_benchmark
 from bugclone_bench.suite import ReproductionSuite
-from bugclone_domain.enums import FixVerdict, Verdict
+from bugclone_domain.enums import ApprovalType, FixVerdict, Verdict
 
 from .conftest import FIXED_START, fixed_env
 
@@ -79,13 +79,15 @@ def fake_orchestrator(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     calls: dict[str, Any] = {}
     module = types.ModuleType(inprocess.ORCHESTRATOR)
 
-    def replay_capsule(path: Path, **kw: Any) -> SimpleNamespace:
-        calls["replay"] = (Path(path), kw)
+    def replay_capsule(path: Path, *, source: Path, **kw: Any) -> SimpleNamespace:
+        calls["replay"] = (Path(path), kw, source, (source / "app.py").read_text(encoding="utf-8"))
         return SimpleNamespace(verdict="VERIFIED_REPRODUCTION", status=SimpleNamespace(value="COMPLETED"))
 
-    async def verify_fix_capsule(path: Path, *, source: Path, **kw: Any) -> SimpleNamespace:
+    async def verify_fix_capsule(path: Path, *, source: Path, baseline_source: Path, **kw: Any) -> SimpleNamespace:
         calls["fix"] = (Path(path), source, (source / "app.py").read_text(encoding="utf-8"))
-        return SimpleNamespace(fix_verdict=FixVerdict.VERIFIED_ON_PATCH, status="COMPLETED")
+        calls["fix_baseline"] = (baseline_source, (baseline_source / "app.py").read_text(encoding="utf-8"))
+        calls["fix_kw"] = kw
+        return SimpleNamespace(verdict=FixVerdict.VERIFIED_ON_PATCH, status="COMPLETED")
 
     module.replay_capsule = replay_capsule  # type: ignore[attr-defined]
     module.verify_fix_capsule = verify_fix_capsule  # type: ignore[attr-defined]
@@ -109,18 +111,45 @@ async def test_local_replay_and_fix_hooks_use_the_public_orchestrator_functions(
 
     replay = await backend._replay_locally(capsule, item)
     assert replay.attempted and replay.success and replay.verdict == Verdict.VERIFIED_REPRODUCTION
-    assert fake_orchestrator["replay"][0] == capsule and fake_orchestrator["replay"][1]["home"] == backend._home
+    path, kw, replay_source, replay_content = fake_orchestrator["replay"]
+    assert path == capsule and kw["home"] == backend._home
+    assert replay_content == "STATE = 'bugged'\n", "the replay rebuilds the bugged revision"
+    assert kw["allow_dependency_egress"] is False, "no build egress unless the operator opted in"
+    assert not replay_source.exists(), "the temporary checkout is removed"
 
     fix = await backend._verify_fix_locally(capsule, item)
     assert fix.attempted and fix.success and fix.fix_verdict == FixVerdict.VERIFIED_ON_PATCH
     path, source, content = fake_orchestrator["fix"]
     assert path == capsule and content == "STATE = 'fixed'\n", "the fixed revision is checked out"
-    assert not source.exists(), "the temporary checkout is removed"
+    baseline, baseline_content = fake_orchestrator["fix_baseline"]
+    assert baseline_content == "STATE = 'bugged'\n", "the bugged baseline is checked out next to it"
+    assert not source.exists() and not baseline.exists(), "the temporary checkouts are removed"
+
+
+@pytest.mark.req("T-17", "T-18")
+async def test_local_replay_may_download_build_dependencies_only_with_the_build_egress_opt_in(
+    tmp_path: Path, fake_orchestrator: dict[str, Any], demo_repo: DemoRepo, repro_suite: LoadedSuite
+) -> None:
+    assert isinstance(repro_suite.suite, ReproductionSuite)
+    case = next(c for c in repro_suite.suite.expand() if c.id == "order-overshipment--base")
+    item = build_case_input(case, suite_id="s", suite_dir=repro_suite.directory, run_label="r", seed=1)
+    options = StackOptions(demo_repos={case.app: demo_repo}, approve=True)
+    options.approval_types = options.approval_types | {ApprovalType.ENABLE_DEPENDENCY_EGRESS}
+    backend = InProcessBackend(options, home=tmp_path / "h")
+    backend._home = tmp_path / "h"
+    backend._home.mkdir()
+    backend._inner = SdkBackend(client=None, options=backend.options)  # type: ignore[arg-type]
+    capsule = tmp_path / "c.bcz"
+    capsule.write_bytes(b"PK\x03\x04")
+    await backend._replay_locally(capsule, item)
+    await backend._verify_fix_locally(capsule, item)
+    assert fake_orchestrator["replay"][1]["allow_dependency_egress"] is True
+    assert fake_orchestrator["fix_kw"]["allow_dependency_egress"] is True
 
 
 @pytest.mark.req("T-17")
 async def test_local_replay_failure_is_reported_by_class_only(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repro_suite: LoadedSuite
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repro_suite: LoadedSuite, demo_repo: DemoRepo
 ) -> None:
     module = types.ModuleType(inprocess.ORCHESTRATOR)
 
@@ -132,8 +161,9 @@ async def test_local_replay_failure_is_reported_by_class_only(
     assert isinstance(repro_suite.suite, ReproductionSuite)
     case = next(c for c in repro_suite.suite.expand() if c.id == "order-overshipment--base")
     item = build_case_input(case, suite_id="s", suite_dir=repro_suite.directory, run_label="r", seed=1)
-    backend = InProcessBackend(home=tmp_path)
+    backend = InProcessBackend(StackOptions(demo_repos={case.app: demo_repo}), home=tmp_path)
     backend._home = tmp_path
+    backend._inner = SdkBackend(client=None, options=backend.options)  # type: ignore[arg-type]
     replay = await backend._replay_locally(tmp_path / "c.bcz", item)
     assert replay.attempted and replay.success is False
     assert replay.detail == "replay failed: RuntimeError"

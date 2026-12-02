@@ -17,8 +17,9 @@ Usage::
     uv run python scripts/spec/check_traceability.py --release --scope full
 
 Exit status: 1 when tests reference unknown/malformed IDs, or (with ``--release``) when an in-scope
-requirement verified by tests has no test, an in-scope requirement verified otherwise has no recorded
-evidence, a requirement is blocked or stale, or the Master revision is not approved.
+requirement verified by tests has no test, an in-scope requirement verified otherwise has no passing
+evidence accepted by a maintainer (evidence recorded by an automated agent stays "pending"), a
+requirement is blocked or stale, or the Master revision is not approved.
 """
 
 from __future__ import annotations
@@ -232,8 +233,10 @@ def build_report(root: Path, *, release: bool, scope: str, excludes: tuple[str, 
         outside = [node for node in direct if selectors and not _selector_matches(node, selectors)]
         if "test" in verification:
             state = "covered" if direct else ("covered_via_acceptance" if via else "uncovered")
+        elif any(isinstance(item, dict) and speclib.evidence_accepted(item) for item in evidence):
+            state = "evidence_accepted"
         else:
-            state = "evidence_recorded" if evidence else "evidence_missing"
+            state = "evidence_pending" if evidence else "evidence_missing"
         per_id[req_id] = {
             "scope": entry.get("scope"),
             "status": entry.get("status"),
@@ -242,6 +245,7 @@ def build_report(root: Path, *, release: bool, scope: str, excludes: tuple[str, 
             "via_acceptance": via,
             "outside_selectors": outside,
             "coverage": state,
+            "evidence": [item.get("ref") for item in evidence if isinstance(item, dict)],
         }
         kind = speclib.id_kind(req_id)
         bucket = by_kind.setdefault(kind, {"total": 0, "tested": 0, "via_acceptance": 0, "uncovered": 0})
@@ -256,6 +260,14 @@ def build_report(root: Path, *, release: bool, scope: str, excludes: tuple[str, 
         if release and in_scope:
             if state in ("uncovered", "evidence_missing"):
                 gaps.append(f"{req_id}: {state.replace('_', ' ')} ({', '.join(verification)})")
+            elif state == "evidence_pending":
+                results = ", ".join(
+                    f"{item.get('result', 'no result')} by {item.get('by', 'unknown')}"
+                    + ("" if item.get("accepted") else " (not accepted)")
+                    for item in evidence
+                    if isinstance(item, dict)
+                )
+                gaps.append(f"{req_id}: evidence not accepted ({results})")
             if entry.get("status") in ("blocked", "stale"):
                 gaps.append(f"{req_id}: status {entry.get('status')}")
     for req_id, info in per_id.items():

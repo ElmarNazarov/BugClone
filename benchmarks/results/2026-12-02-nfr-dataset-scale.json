@@ -1,0 +1,147 @@
+{
+  "schema_version": "bugclone.nfr-report.v1",
+  "requirement": "NFR-09",
+  "title": "Dataset scale (small and medium reference profiles) through the Rust engine",
+  "run_label": "2026-12-02-nfr-dataset-scale",
+  "started_at": "2026-12-02T01:09:58.392712Z",
+  "finished_at": "2026-12-02T01:10:46.468971Z",
+  "executed_by": "automated agent (bugclone_bench nfr); not a maintainer review",
+  "command": "python -m bugclone_bench nfr dataset-scale --engine-image bugclone/engine:dev --out 'C:\\bcb\\res' --label 2026-12-02-nfr-dataset-scale",
+  "host": {
+    "os": "Windows 11 (build 10.0.26300)",
+    "platform": "Windows-11",
+    "machine": "AMD64",
+    "cpu_model": "Intel(R) Core(TM) Ultra 7 265KF",
+    "logical_cpus": 20,
+    "memory_bytes": 68407529472,
+    "python": "3.12.9",
+    "docker_server": "29.7.2",
+    "git_commit": "82d46a739cab1be4479c70a704e212a0c8ab8ef8",
+    "git_dirty": false,
+    "tool_version": "0.9.0",
+    "bench_version": "0.9.0"
+  },
+  "method": [
+    "Deterministic synthetic FK tree (fan-out 4), integer PKs, one planted orphan row; small = 50,000 rows / 10 tables, medium = 1,000,000 rows / 100 tables (Master NFR-09).",
+    "Engine runner: container (`EngineClient`, one long-lived `bugclone-engine serve`; in container mode the JSON goes through the `docker run -i` pipe, no network, read-only, 4 GiB memory limit).",
+    "Timed per call, end to end (client encode, transfer, engine work, response decode): graph.validate of the whole fixture, graph.closure of 10 deepest rows, the first reduce.next_candidate step for 1 root.",
+    "The pure-Python reference (`bugclone_engine.reference`) recomputes the same answers; results must agree.",
+    "Limit probe: candidate.generate with max_rows = 2,000,000 must be refused with a typed error."
+  ],
+  "parameters": {
+    "profiles": [
+      "small",
+      "medium"
+    ],
+    "fanout": 4,
+    "engine_runner": "container"
+  },
+  "results": {
+    "profiles": [
+      {
+        "profile": "small",
+        "tables": 10,
+        "rows": 50000,
+        "fixture_build_s": 0.037,
+        "fixture_json_bytes": 4312482,
+        "engine_version": "0.9.0",
+        "limit_probe": {
+          "refused": true,
+          "code": "INVALID_INPUT",
+          "message": "max_rows: must be between 1 and 1000000",
+          "field": "max_rows"
+        },
+        "operations": {
+          "graph.validate": {
+            "seconds": 0.304,
+            "valid": false,
+            "violations": 1
+          },
+          "graph.closure": {
+            "seconds": 0.361,
+            "row_count": 30
+          },
+          "reduce.next_candidate": {
+            "seconds": 0.555,
+            "best_rows": 50000,
+            "candidate_removed": 49997,
+            "best_hash": "sha256:bb9ce6bdbf419dfd14577960b42b04ecd53a859c1752ae0777b128abd99b8b7c",
+            "candidate_hash": "sha256:ef9922e6182c72d60684de0e40a8db65116222cf62c604f9526566715ab51aa7"
+          }
+        },
+        "reference": {
+          "graph.validate": {
+            "python_s": 0.252,
+            "agree": true
+          },
+          "graph.closure": {
+            "python_s": 0.233,
+            "agree": true
+          },
+          "reduce.next_candidate": {
+            "python_s": 0.362,
+            "agree": true
+          }
+        },
+        "errors": [],
+        "status": "PASS",
+        "reason": "all operations completed (slowest 0.555 s), results agree, over-limit request refused"
+      },
+      {
+        "profile": "medium",
+        "tables": 100,
+        "rows": 1000000,
+        "fixture_build_s": 0.759,
+        "fixture_json_bytes": 87459723,
+        "engine_version": "0.9.0",
+        "limit_probe": {
+          "refused": true,
+          "code": "INVALID_INPUT",
+          "message": "max_rows: must be between 1 and 1000000",
+          "field": "max_rows"
+        },
+        "operations": {
+          "graph.validate": {
+            "seconds": 7.103,
+            "valid": false,
+            "violations": 1
+          },
+          "graph.closure": {
+            "seconds": 7.415,
+            "row_count": 50
+          },
+          "reduce.next_candidate": {
+            "seconds": 12.371,
+            "best_rows": 1000000,
+            "candidate_removed": 999995,
+            "best_hash": "sha256:96c17a2710ebdfbcf6c31d6813142a41a638c32ead21d7c820f0c63aefd5509b",
+            "candidate_hash": "sha256:d5a2983008685804b93bae09c41c12ce3b890eea703d4f30d26754bb41895375"
+          }
+        },
+        "reference": {
+          "graph.validate": {
+            "python_s": 5.431,
+            "agree": true
+          },
+          "graph.closure": {
+            "python_s": 3.748,
+            "agree": true
+          },
+          "reduce.next_candidate": {
+            "python_s": 7.396,
+            "agree": true
+          }
+        },
+        "errors": [],
+        "status": "PASS",
+        "reason": "all operations completed (slowest 12.371 s), results agree, over-limit request refused"
+      }
+    ]
+  },
+  "verdict": "PASS",
+  "verdict_reason": "every profile completed with agreeing results and a refused over-limit request",
+  "notes": [
+    "Timings include the host-to-container pipe; the native engine on Linux is faster (see the NFR-11 report).",
+    "The planted orphan makes graph.validate report exactly one violation; a valid fixture of the same size would cost the same."
+  ]
+}

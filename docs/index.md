@@ -22,6 +22,7 @@ runs in fresh sandboxes with a negative control (see [Concepts](concepts.md#verd
 | Share or replay a Bug Capsule | [Capsule format](capsule-format.md) |
 | Explore an application without a bug report | [Autonomous discovery](discovery.md) |
 | Measure BugClone on curated cases | [Benchmark](benchmark.md) |
+| See what was measured, scanned and reviewed, with raw numbers | [Evidence](evidence/README.md) |
 | Fix a failing installation or run | [Troubleshooting](troubleshooting.md) |
 
 ## Three modes, one product
@@ -46,6 +47,9 @@ All interfaces share one REST API (`/api/v1`) and one permission model:
   and the [implementation guide](architecture/implementation-guide.md).
 * [Requirement decisions and contract gaps](specifications/decisions.md).
 * [Architecture decision records](adr/README.md).
+* [Evidence records](evidence/README.md): benchmark and NFR measurements, dependency licence and
+  vulnerability scans, automated agent reviews and the traceability report (none of them is a
+  maintainer acceptance).
 * [Contributing](../CONTRIBUTING.md), [Security policy](../SECURITY.md),
   [Code of conduct](../CODE_OF_CONDUCT.md), [Changelog](../CHANGELOG.md).
 

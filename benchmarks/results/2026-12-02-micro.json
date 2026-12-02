@@ -1,0 +1,711 @@
+{
+  "schema_version": "bugclone.bench-report.v1",
+  "run_label": "2026-12-02-micro",
+  "seed": 20261,
+  "generated_at": "2026-12-02T00:03:35.815030Z",
+  "started_at": "2026-12-02T00:02:31.580576Z",
+  "finished_at": "2026-12-02T00:03:35.815030Z",
+  "simulated": false,
+  "environment": {
+    "os": "Windows 11",
+    "platform": "Windows-11",
+    "machine": "AMD64",
+    "python": "3.12.9",
+    "cpu_count": 20,
+    "memory_bytes": 68407529472,
+    "backend": "none",
+    "api_url": null,
+    "model_provider": null,
+    "model": null,
+    "cache_state": "unknown",
+    "git_commit": "1909006d99c797e1aaf604f146cdcf9eeac2b6c0",
+    "docker_server": "29.7.2",
+    "tool_version": "0.9.0",
+    "bench_version": "0.9.0"
+  },
+  "selection": {
+    "suites": [],
+    "split": "all",
+    "case_patterns": [],
+    "apps": [],
+    "limit": null,
+    "complete": true
+  },
+  "suites": [],
+  "reproduction": null,
+  "discovery": null,
+  "micro": [
+    {
+      "name": "engine",
+      "status": "OK",
+      "quick": false,
+      "metrics": {
+        "largest_rows": 100000.0,
+        "min_speedup_at_largest": 0.509,
+        "min_speedup_roundtrip_at_largest": 0.683,
+        "speedup_graph_validate_10000": 0.082,
+        "speedup_roundtrip_graph_validate_10000": 0.568,
+        "rust_process_s_graph_validate_10000": 0.380034,
+        "rust_roundtrip_s_graph_validate_10000": 0.054531,
+        "python_s_graph_validate_10000": 0.03098,
+        "speedup_graph_closure_10000": 0.09,
+        "speedup_roundtrip_graph_closure_10000": 0.658,
+        "rust_process_s_graph_closure_10000": 0.406611,
+        "rust_roundtrip_s_graph_closure_10000": 0.055936,
+        "python_s_graph_closure_10000": 0.036798,
+        "speedup_reduce_next_candidate_10000": 0.174,
+        "speedup_roundtrip_reduce_next_candidate_10000": 0.772,
+        "rust_process_s_reduce_next_candidate_10000": 0.391172,
+        "rust_roundtrip_s_reduce_next_candidate_10000": 0.08814,
+        "python_s_reduce_next_candidate_10000": 0.068024,
+        "speedup_graph_validate_100000": 0.509,
+        "speedup_roundtrip_graph_validate_100000": 0.722,
+        "rust_process_s_graph_validate_100000": 0.677934,
+        "rust_roundtrip_s_graph_validate_100000": 0.478135,
+        "python_s_graph_validate_100000": 0.345008,
+        "speedup_graph_closure_100000": 0.576,
+        "speedup_roundtrip_graph_closure_100000": 0.683,
+        "rust_process_s_graph_closure_100000": 0.615277,
+        "rust_roundtrip_s_graph_closure_100000": 0.519521,
+        "python_s_graph_closure_100000": 0.354576,
+        "speedup_reduce_next_candidate_100000": 0.821,
+        "speedup_roundtrip_reduce_next_candidate_100000": 1.01,
+        "rust_process_s_reduce_next_candidate_100000": 1.001141,
+        "rust_roundtrip_s_reduce_next_candidate_100000": 0.814026,
+        "python_s_reduce_next_candidate_100000": 0.821923
+      },
+      "details": {
+        "engine_version": "0.9.0",
+        "meets_target_at_largest_size": false,
+        "all_agree": true,
+        "method": "median wall time. rust_process_s: `bugclone-engine once` on the pre-encoded request (NFR-11 metric); rust_roundtrip_s: EngineClient call incl. client JSON encode/decode and pipe transfer; python_s: reference on parsed dicts computing the same answer",
+        "runner": "container"
+      },
+      "reason": null,
+      "remediation": null
+    },
+    {
+      "name": "oracle",
+      "status": "OK",
+      "quick": false,
+      "metrics": {
+        "evaluations_per_s": 2460.727,
+        "compiles_per_s": 4482.295,
+        "batch": 500.0
+      },
+      "details": {
+        "oracle": "benchmarks/suites/bugclone-bench/oracles/order-overshipment.yaml",
+        "receipts": "half failing (shipped 18/15), half passing (15/15)"
+      },
+      "reason": null,
+      "remediation": null
+    },
+    {
+      "name": "capsule",
+      "status": "OK",
+      "quick": false,
+      "metrics": {
+        "build_per_s": 68.771,
+        "pack_per_s": 51.009,
+        "inspect_per_s": 146.609,
+        "verify_per_s": 174.119,
+        "bcz_bytes": 8842.0,
+        "build_per_s_full": 54.378,
+        "pack_per_s_full": 55.728,
+        "inspect_per_s_full": 156.096,
+        "verify_per_s_full": 146.658,
+        "bcz_bytes_full": 20715.0
+      },
+      "details": {
+        "minimal": {
+          "rows": 5
+        },
+        "full": {
+          "rows": 1054
+        }
+      },
+      "reason": null,
+      "remediation": null
+    },
+    {
+      "name": "privacy",
+      "status": "OK",
+      "quick": false,
+      "metrics": {
+        "scan_mib_per_s": 1.043,
+        "scan_json_mib_per_s": 0.972,
+        "leak_gate_mib_per_s": 1.067,
+        "log_bytes": 3067118.0,
+        "har_bytes": 560729.0
+      },
+      "details": {
+        "gate": "BLOCKED",
+        "canary_detected": true
+      },
+      "reason": null,
+      "remediation": null
+    }
+  ],
+  "gates": [
+    {
+      "id": "core.corpus",
+      "title": "Core corpus: >=30 cases, >=20 positive, >=10 negative/unknown, >=10 holdout",
+      "reference": "§14.2",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 30.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "suite not part of this run"
+    },
+    {
+      "id": "core.vrr",
+      "title": "Verified Reproduction Rate >= 70% of eligible positives",
+      "reference": "§14.3",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 0.7,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "empty population"
+    },
+    {
+      "id": "core.false_verified",
+      "title": "Zero false VERIFIED on negative/unknown/flaky/infra cases",
+      "reference": "§14.3, §17",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": "==",
+      "threshold": 0.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "0 false VERIFIED over 0/0 measured"
+    },
+    {
+      "id": "core.fresh_replay",
+      "title": "Fresh Replay Rate >= 95% of attempted verified capsules",
+      "reference": "§14.3",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 0.95,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "empty population"
+    },
+    {
+      "id": "core.fresh_replay_curated",
+      "title": "Fresh Replay Rate 100% for curated demo cases",
+      "reference": "§14.3",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 1.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "empty population"
+    },
+    {
+      "id": "core.synthetic_share",
+      "title": "Synthetic Share >= 60% of verified data-dependent cases",
+      "reference": "§14.3",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 0.6,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "empty population"
+    },
+    {
+      "id": "core.reduction",
+      "title": "Median reduction ratio >= 80% on small-trigger cases",
+      "reference": "§14.3",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 0.8,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "no reduction measured"
+    },
+    {
+      "id": "core.canary_leakage",
+      "title": "Zero seeded privacy canaries in exports",
+      "reference": "§14.3, NFR-24",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": "==",
+      "threshold": 0.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "no canary was seeded and checked"
+    },
+    {
+      "id": "core.infra_classification",
+      "title": "Curated infrastructure failures are never VERIFIED",
+      "reference": "§14.3",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 1.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "empty population"
+    },
+    {
+      "id": "core.flaky",
+      "title": "Flaky cases stay FLAKY/CANDIDATE (never VERIFIED)",
+      "reference": "§14.2",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": "==",
+      "threshold": 0.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "0 flaky cases VERIFIED over 0/0 measured"
+    },
+    {
+      "id": "core.fix_verification",
+      "title": "Known fix verified: baseline fails, fix passes, control passes",
+      "reference": "§17",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 1.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "empty population"
+    },
+    {
+      "id": "core.not_enough_evidence",
+      "title": "Insufficient-information cases end NEEDS_INPUT/HYPOTHESIS_ONLY",
+      "reference": "§17",
+      "scope": "core",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 1.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "empty population"
+    },
+    {
+      "id": "full.corpus",
+      "title": "Full corpus: >=80 cases, >=50 positive, >=30 negative/unknown, >=24 holdout",
+      "reference": "§19.7",
+      "scope": "full",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 80.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "suite not part of this run"
+    },
+    {
+      "id": "full.vrr_holdout",
+      "title": "Verified reproduction >= 70% on the positive holdout",
+      "reference": "§19.7",
+      "scope": "full",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 0.7,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "empty population"
+    },
+    {
+      "id": "full.setup_median",
+      "title": "Median setup (cached small Compose demo) <= 5 min",
+      "reference": "§19.7",
+      "scope": "full",
+      "mandatory": true,
+      "comparator": "<=",
+      "threshold": 300.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "no measurements"
+    },
+    {
+      "id": "full.reproduction_p95",
+      "title": "p95 core small reproduction <= 15 min",
+      "reference": "§19.7",
+      "scope": "full",
+      "mandatory": true,
+      "comparator": "<=",
+      "threshold": 900.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "no measurements"
+    },
+    {
+      "id": "nfr.enqueue",
+      "title": "95% of queued runs receive a job handle within 2 s",
+      "reference": "NFR-03",
+      "scope": "nfr",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 0.95,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "empty population"
+    },
+    {
+      "id": "nfr.read_latency",
+      "title": "Run status read p95 <= 300 ms (benchmark load, not the NFR-02 profile)",
+      "reference": "NFR-02",
+      "scope": "nfr",
+      "mandatory": false,
+      "comparator": "<=",
+      "threshold": 300.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "no measurements"
+    },
+    {
+      "id": "nfr.budget",
+      "title": "No run exceeds its configured budget",
+      "reference": "NFR-07",
+      "scope": "nfr",
+      "mandatory": true,
+      "comparator": "==",
+      "threshold": 0.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "0 runs over budget over 0/0 measured"
+    },
+    {
+      "id": "nfr.engine",
+      "title": "Rust engine >= 2x the Python reference at the largest size",
+      "reference": "NFR-11",
+      "scope": "nfr",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 2.0,
+      "value": 0.509,
+      "status": "NOT_MEASURED",
+      "detail": "minimum Rust/Python speedup over operations at 100000 rows; container mode adds a `docker run` start to every timed call (round-trip speedup over the long-lived container: 0.683); measure NFR-11 with a native binary (BUGCLONE_ENGINE_BIN)"
+    },
+    {
+      "id": "discovery.corpus",
+      "title": "DiscoveryBench: >=40 scenarios, >=20 positive, >=20 negative, >=12 holdout",
+      "reference": "§21.10",
+      "scope": "discovery",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 40.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "suite not part of this run"
+    },
+    {
+      "id": "discovery.recall",
+      "title": "Verified discovery recall >= 60% of eligible planted defects",
+      "reference": "§21.10",
+      "scope": "discovery",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 0.6,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "empty population"
+    },
+    {
+      "id": "discovery.strict_false_positives",
+      "title": "Zero VERIFIED_DEFECT on clean/expected/ambiguous/infra/flaky",
+      "reference": "§21.10, DT-18",
+      "scope": "discovery",
+      "mandatory": true,
+      "comparator": "==",
+      "threshold": 0.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "0 strict false positives over 0/0 measured"
+    },
+    {
+      "id": "discovery.replay",
+      "title": "Verified finding capsules replay >= 95%",
+      "reference": "§21.10",
+      "scope": "discovery",
+      "mandatory": true,
+      "comparator": ">=",
+      "threshold": 0.95,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "empty population"
+    },
+    {
+      "id": "discovery.campaign_wall",
+      "title": "Small cached demo campaign <= 30 min",
+      "reference": "§21.10",
+      "scope": "discovery",
+      "mandatory": true,
+      "comparator": "<=",
+      "threshold": 1800.0,
+      "value": null,
+      "status": "NOT_MEASURED",
+      "detail": "no measurements"
+    }
+  ],
+  "overall": "INCOMPLETE",
+  "regressions": {
+    "baseline_path": "baseline.json",
+    "baseline_generated_at": "2026-12-19T22:56:12.456828Z",
+    "items": [
+      {
+        "metric": "discovery.precision",
+        "direction": "higher_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.05,
+        "relative": false,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "discovery.recall",
+        "direction": "higher_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.05,
+        "relative": false,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "discovery.strict_false_positives",
+        "direction": "lower_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.0,
+        "relative": false,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "discovery.time_to_first_verified_s.median",
+        "direction": "lower_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.25,
+        "relative": true,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "micro.capsule.build_per_s",
+        "direction": "higher_is_better",
+        "baseline": 50.902,
+        "current": 68.771,
+        "delta": 17.869,
+        "tolerance": 0.3,
+        "relative": true,
+        "status": "IMPROVED"
+      },
+      {
+        "metric": "micro.capsule.inspect_per_s",
+        "direction": "higher_is_better",
+        "baseline": 159.218,
+        "current": 146.609,
+        "delta": -12.609,
+        "tolerance": 0.3,
+        "relative": true,
+        "status": "OK"
+      },
+      {
+        "metric": "micro.engine.min_speedup_at_largest",
+        "direction": "higher_is_better",
+        "baseline": 0.499,
+        "current": 0.509,
+        "delta": 0.01,
+        "tolerance": 0.2,
+        "relative": true,
+        "status": "OK"
+      },
+      {
+        "metric": "micro.oracle.evaluations_per_s",
+        "direction": "higher_is_better",
+        "baseline": 2360.344,
+        "current": 2460.727,
+        "delta": 100.383,
+        "tolerance": 0.3,
+        "relative": true,
+        "status": "OK"
+      },
+      {
+        "metric": "micro.privacy.leak_gate_mib_per_s",
+        "direction": "higher_is_better",
+        "baseline": 1.084,
+        "current": 1.067,
+        "delta": -0.017,
+        "tolerance": 0.3,
+        "relative": true,
+        "status": "OK"
+      },
+      {
+        "metric": "micro.privacy.scan_mib_per_s",
+        "direction": "higher_is_better",
+        "baseline": 1.026,
+        "current": 1.043,
+        "delta": 0.017,
+        "tolerance": 0.3,
+        "relative": true,
+        "status": "OK"
+      },
+      {
+        "metric": "reproduction.canary_leaks",
+        "direction": "lower_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.0,
+        "relative": false,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.candidates_per_case.median",
+        "direction": "lower_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.25,
+        "relative": true,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.false_verified",
+        "direction": "lower_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.0,
+        "relative": false,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.flaky_verified",
+        "direction": "lower_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.0,
+        "relative": false,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.fresh_replay",
+        "direction": "higher_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.02,
+        "relative": false,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.oracle_runs_per_case.median",
+        "direction": "lower_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.25,
+        "relative": true,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.reduction_ratio_rows.median",
+        "direction": "higher_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.05,
+        "relative": false,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.reproduction_rate",
+        "direction": "higher_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.05,
+        "relative": false,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.setup_s.median",
+        "direction": "lower_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.25,
+        "relative": true,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.synthetic_share",
+        "direction": "higher_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.05,
+        "relative": false,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.time_to_verified_s.median",
+        "direction": "lower_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.25,
+        "relative": true,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.time_to_verified_s.p95",
+        "direction": "lower_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.25,
+        "relative": true,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.tokens.median",
+        "direction": "lower_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.25,
+        "relative": true,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.verdict_accuracy",
+        "direction": "higher_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.05,
+        "relative": false,
+        "status": "NO_BASELINE"
+      },
+      {
+        "metric": "reproduction.verified_rate",
+        "direction": "higher_is_better",
+        "baseline": null,
+        "current": null,
+        "delta": null,
+        "tolerance": 0.05,
+        "relative": false,
+        "status": "NO_BASELINE"
+      }
+    ]
+  },
+  "limitations": [
+    "Flaky cases use coin-flip oracles with 10 repetitions: a correct product falsely VERIFIES one with probability 2^-10 per case."
+  ]
+}

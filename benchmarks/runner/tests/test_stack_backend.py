@@ -5,6 +5,8 @@ approval, canary scan, fresh replay, fix verification, discovery campaigns)."""
 from __future__ import annotations
 
 import io
+import shutil
+import subprocess
 import tempfile
 import zipfile
 from collections.abc import AsyncIterator, Callable
@@ -14,18 +16,27 @@ from types import SimpleNamespace
 from typing import Any
 
 import anyio
+import httpx
 import pytest
 
 from bugclone_bench.backends.base import BenchBlocked
 from bugclone_bench.backends.inprocess import EmbeddedApi, remove_tree
 from bugclone_bench.backends.stack import SdkBackend, StackOptions, scan_for_canaries
-from bugclone_bench.demo_repos import DemoRepo
+from bugclone_bench.demo_repos import DemoRepo, build_bench_repos
 from bugclone_bench.grading import grade_case
 from bugclone_bench.inputs import CaseInput, ScenarioInput, build_case_input, build_scenario_input
 from bugclone_bench.loader import LoadedSuite
 from bugclone_bench.results import ResultStatus
 from bugclone_bench.suite import DiscoverySuite, ReproductionSuite
-from bugclone_domain.enums import ApprovalType, CampaignStatus, FindingStatus, FixVerdict, RunStatus, Verdict
+from bugclone_domain.enums import (
+    ApprovalStatus,
+    ApprovalType,
+    CampaignStatus,
+    FindingStatus,
+    FixVerdict,
+    RunStatus,
+    Verdict,
+)
 from bugclone_domain.models.api import CapsuleCreate, ReportOut, RunOut
 from bugclone_domain.models.oracle import OracleResult
 from bugclone_sdk.errors import ConnectionFailed, Unauthenticated
@@ -120,16 +131,83 @@ async def test_contract_unavailable_source_is_an_infrastructure_error(
     assert not grade.false_verified and grade.verdict_correct is None
 
 
-@pytest.mark.req("BD-22", "FP-29")
-async def test_contract_missing_discovery_routes_block_with_remediation(
+@pytest.mark.req("BD-22", "BD-11", "FP-29")
+async def test_contract_real_discovery_routes_approve_invariants_then_start_the_campaign(
     embedded: Callable[..., SdkBackend], discovery_suite: LoadedSuite
 ) -> None:
     backend = embedded(approve=True)
     await backend.open()
+    item = scenario_input(discovery_suite, "wh-clean--s1")
+    result = await backend.run_scenario(item)
+    # Every reviewed suite invariant went through APPROVE_INVARIANT, then the campaign was created (its
+    # START_DISCOVERY approval, when the server asks for one, is decided too). Without a worker the
+    # campaign never finishes and is cancelled at the deadline.
+    assert result.status == ResultStatus.TIMEOUT, (result.blocked_reason, result.error)
+    assert result.campaign_id
+    approved = [i for i in item.invariants if i.review_status.value == "APPROVED"]
+    assert approved and result.approvals_granted >= len(approved)
+    project_id = backend._projects["warehouse-crm"]
+    stored = {
+        record.invariant_id: record.review_status
+        async for record in backend.client.paginate(backend.client.list_invariants, project_id)
+    }
+    assert all(stored[i.invariant_id] == "APPROVED" for i in approved)
+    campaign = await backend.client.get_campaign(result.campaign_id)
+    assert campaign.status in {CampaignStatus.CANCELLED, CampaignStatus.CANCELLING}
+
+
+@pytest.mark.req("BD-22", "BD-11")
+async def test_contract_invariant_approval_is_blocked_without_the_approve_flag(
+    embedded: Callable[..., SdkBackend], discovery_suite: LoadedSuite
+) -> None:
+    backend = embedded(approve=False)
+    await backend.open()
     result = await backend.run_scenario(scenario_input(discovery_suite, "wh-clean--s1"))
     assert result.status == ResultStatus.BLOCKED
-    assert result.blocked_reason and "discovery API not available" in result.blocked_reason
-    assert result.remediation and "discovery" in result.remediation
+    assert result.blocked_reason == f"approval {ApprovalType.APPROVE_INVARIANT.value} pending"
+    assert result.remediation and "--approve" in result.remediation
+    assert result.approvals_granted == 0 and result.campaign_id is None
+
+
+@pytest.mark.req("BD-22", "FP-29")
+async def test_server_without_discovery_routes_blocks_with_remediation(
+    tmp_path: Path, demo_repo: DemoRepo, discovery_suite: LoadedSuite
+) -> None:
+    """An older API build without the discovery module: the real API answers 404 on the routes."""
+
+    def older_build(real: httpx.AsyncBaseTransport) -> httpx.AsyncBaseTransport:
+        async def handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            if "/invariants" in path or "/discovery/" in path:
+                body = {"error": {"code": "NOT_FOUND", "message": "Not Found", "details": {}}}
+                return httpx.Response(404, json=body, request=request)
+            return await real.handle_async_request(request)
+
+        return httpx.MockTransport(handler)
+
+    home = Path(tempfile.mkdtemp(prefix="bctest-"))
+    api = EmbeddedApi(home, wrap_transport=older_build)
+    client = await api.start()
+    try:
+        backend = SdkBackend(
+            client,
+            StackOptions(
+                approve=True,
+                case_timeout_s=1.0,
+                campaign_timeout_s=1.0,
+                poll_interval_s=0.05,
+                demo_repos=dict.fromkeys(APPS, demo_repo),
+                work_dir=tmp_path / "work",
+            ),
+        )
+        await backend.open()
+        result = await backend.run_scenario(scenario_input(discovery_suite, "wh-clean--s1"))
+        assert result.status == ResultStatus.BLOCKED
+        assert result.blocked_reason and "discovery API not available" in result.blocked_reason
+        assert result.remediation and "discovery" in result.remediation
+    finally:
+        await api.stop()
+        remove_tree(home)
 
 
 @pytest.mark.req("FR-48")
@@ -541,6 +619,107 @@ async def test_discovery_campaign_flow_collects_findings_and_replays(
     assert any(c.startswith("invariant:") for c in client.calls)
 
 
+@pytest.mark.req("BD-17", "BD-22", "DT-18")
+async def test_discovery_follows_the_reproduction_runs_of_handed_off_candidates(
+    tmp_path: Path, discovery_suite: LoadedSuite
+) -> None:
+    """A candidate becomes VERIFIED_DEFECT only through its linked reproduction run (BD-17): the
+    benchmark follows that run (deciding its launch plan under ``--approve``) and re-reads the
+    finding; a candidate without a case and a run that ends NO_REPRODUCTION stay unconfirmed."""
+
+    class Handoff(ScriptedClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.confirmed = False
+
+        async def create_invariant(self, project_id: str, spec: Any, **kw: Any) -> SimpleNamespace:
+            return SimpleNamespace(review_status=spec.review_status.value)
+
+        def _campaign(self) -> SimpleNamespace:
+            return SimpleNamespace(
+                id="camp-1",
+                status=CampaignStatus.COMPLETED,
+                pending_approval_id=None,
+                verified_findings=1 if self.confirmed else 0,
+                stop_reason="completed",
+                started_at=T0,
+                finished_at=T0 + timedelta(seconds=300),
+                actions_done=40,
+                episodes_done=10,
+                coverage_summary={},
+            )
+
+        async def create_campaign(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+            return self._campaign()
+
+        async def get_campaign(self, campaign_id: str) -> SimpleNamespace:
+            return self._campaign()
+
+        def _finding(self, finding_id: str) -> SimpleNamespace:
+            status = FindingStatus.CANDIDATE
+            if finding_id == "f-1" and self.confirmed:
+                status = FindingStatus.VERIFIED_DEFECT
+            case_id = {"f-1": "case-f1", "f-2": "case-f2"}.get(finding_id)
+            return SimpleNamespace(
+                id=finding_id,
+                status=status,
+                invariant_id="allocation-lte-order-v1",
+                duplicate_of=None,
+                confidence="strict" if status == FindingStatus.VERIFIED_DEFECT else "candidate",
+                case_id=case_id,
+                capsule_id="cap-f1" if status == FindingStatus.VERIFIED_DEFECT else None,
+            )
+
+        async def list_campaign_findings(self, campaign_id: str, *, cursor: str | None = None) -> Page:
+            return Page(items=[self._finding(f) for f in ("f-1", "f-2", "f-3")], next_cursor=None)
+
+        async def get_finding(self, finding_id: str) -> SimpleNamespace:
+            return self._finding(finding_id)
+
+        async def list_runs(self, case_id: str, *, limit: int | None = None, cursor: str | None = None) -> Page:
+            self.calls.append(f"list_runs:{case_id}")
+            run_id = {"case-f1": "run-h1", "case-f2": "run-h2"}[case_id]
+            pending = {"case-f1": "appr-h1", "case-f2": "appr-h2"}[case_id]
+            run = self._runs.get(run_id) or self._run(run_id, "reproduce", RunStatus.WAITING_APPROVAL, None)
+            if run.status == RunStatus.WAITING_APPROVAL:
+                run = self._run(run_id, "reproduce", RunStatus.WAITING_APPROVAL, None, pending_approval_id=pending)
+            return Page(items=[run], next_cursor=None)
+
+        async def get_run(self, run_id: str) -> RunOut:
+            if run_id == "run-h1":
+                self.confirmed = True
+                return self._run(run_id, "reproduce", RunStatus.COMPLETED, Verdict.VERIFIED_REPRODUCTION)
+            if run_id == "run-h2":
+                return self._run(run_id, "reproduce", RunStatus.COMPLETED, Verdict.NO_REPRODUCTION)
+            return await super().get_run(run_id)
+
+        async def get_campaign_coverage(self, campaign_id: str) -> SimpleNamespace:
+            return SimpleNamespace(metrics=[])
+
+    client = Handoff()
+    result = await scripted_backend(client, FAKE_REPO, tmp_path).run_scenario(
+        scenario_input(discovery_suite, "wh-allocation--model-based-s1")
+    )
+    assert result.status == ResultStatus.COMPLETED, result.error
+    assert {"list_runs:case-f1", "list_runs:case-f2"} <= set(client.calls)
+    assert client.decided[:2] == ["appr-h1", "appr-h2"], "the handoff launch plans are decided under --approve"
+    assert [f.status for f in result.findings] == [
+        FindingStatus.VERIFIED_DEFECT,
+        FindingStatus.CANDIDATE,
+        FindingStatus.CANDIDATE,
+    ]
+    assert result.time_to_first_verified_s is not None
+    assert result.replay_attempted == 1 and result.replay_success == 1
+
+    unapproved = Handoff()
+    blocked = await scripted_backend(unapproved, FAKE_REPO, tmp_path, approve=False).run_scenario(
+        scenario_input(discovery_suite, "wh-allocation--model-based-s1")
+    )
+    assert blocked.status == ResultStatus.COMPLETED and unapproved.decided == []
+    assert [f.status for f in blocked.findings] == [FindingStatus.CANDIDATE] * 3
+    assert unapproved.cancelled == [] and not any(c.startswith("list_runs") for c in unapproved.calls)
+
+
 @pytest.mark.req("NFR-24")
 def test_canary_scan_counts_exact_occurrences_inside_zip_members() -> None:
     buffer = io.BytesIO()
@@ -550,3 +729,133 @@ def test_canary_scan_counts_exact_occurrences_inside_zip_members() -> None:
     leaks, checked = scan_for_canaries({"cap.bcz": buffer.getvalue(), "r.json": b"bcx_canary_00"}, ["bcx_canary_00"])
     assert leaks == 3 and checked == ["cap.bcz!a.txt", "cap.bcz!b.txt", "r.json"]
     assert scan_for_canaries({"r.json": b"nothing"}, []) == (0, ["r.json"])
+
+
+@pytest.mark.req("FP-29", "T-17", "T-29")
+async def test_decided_export_approval_still_named_on_the_capsule_does_not_block_the_download(
+    tmp_path: Path, repro_suite: LoadedSuite
+) -> None:
+    """The API keeps ``pending_approval_id`` on a capsule after its EXPORT_CAPSULE decision; the
+    benchmark decides it once, then downloads the archive (the server re-checks the approval)."""
+
+    class StickyApproval(ScriptedClient):
+        def __init__(self) -> None:
+            super().__init__(leak=None)
+            self.statuses: dict[str, ApprovalStatus] = {}
+            self.downloaded: list[str] = []
+
+        async def get_approval(self, approval_id: str) -> SimpleNamespace:
+            kind = ApprovalType.EXPORT_CAPSULE if "export" in approval_id else ApprovalType.LAUNCH_PLAN
+            status = self.statuses.get(approval_id, ApprovalStatus.PENDING)
+            return SimpleNamespace(approval_type=kind, scope_hash=f"sha256:{approval_id}", status=status)
+
+        async def decide_approval(self, approval_id: str, body: Any, **kw: Any) -> None:
+            await super().decide_approval(approval_id, body, **kw)
+            self.statuses[approval_id] = ApprovalStatus.APPROVED
+
+        def _capsule(self) -> SimpleNamespace:
+            from bugclone_domain.enums import CapsuleVerificationState
+
+            return SimpleNamespace(
+                id="cap-1",
+                artifact_id="art-cap",
+                pending_approval_id="appr-export",
+                revoked=False,
+                verification_state=CapsuleVerificationState.VERIFIED,
+            )
+
+        async def download_capsule(self, capsule_id: str, dest: Path, *, overwrite: bool = False) -> Path:
+            raise AssertionError("the client-side check of download_capsule must not be used")
+
+        async def download_artifact_to(self, artifact_id: str, dest: Path, *, overwrite: bool = False) -> Path:
+            assert self.statuses.get("appr-export") == ApprovalStatus.APPROVED
+            self.downloaded.append(artifact_id)
+            return await ScriptedClient.download_capsule(self, "cap-1", dest, overwrite=overwrite)
+
+    client = StickyApproval()
+    item = case_input(repro_suite, "order-privacy-canary--log")
+    result = await scripted_backend(client, FAKE_REPO, tmp_path).run_case(item)
+    assert result.status == ResultStatus.COMPLETED and result.verdict == Verdict.VERIFIED_REPRODUCTION
+    assert client.decided == ["appr-plan", "appr-export"] and result.approvals_granted == 2
+    assert client.downloaded == ["art-cap"]
+    assert result.privacy.leaks == 0 and any("!evidence/app.log" in name for name in result.privacy.checked)
+
+
+@pytest.mark.req("FP-29")
+def test_bench_repositories_keep_the_patches_listed_by_the_manifest(tmp_path: Path) -> None:
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    repos = build_bench_repos(tmp_path / "home", ["demo-api"])
+    repo = repos["demo-api"]
+    again = build_bench_repos(tmp_path / "home", ["demo-api"])
+    assert again["demo-api"] == repo, "an up-to-date repository is reused (reproducible SHAs)"
+
+    def files(commit: str) -> set[str]:
+        out = subprocess.run(
+            ["git", "-C", repo.path, "ls-tree", "-r", "--name-only", commit],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        ).stdout
+        return set(out.split())
+
+    bugged, fixed = files(repo.bugged_sha), files(repo.fixed_sha)
+    assert "patches/fix-null-discount.patch" in bugged and "patches/fix-null-discount.patch" in fixed
+    assert "bugclone.app.yaml" in bugged and repo.bugged_sha != repo.fixed_sha
+    diff = subprocess.run(
+        ["git", "-C", repo.path, "diff", "--stat", repo.bugged_sha, repo.fixed_sha],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout
+    assert diff.strip(), "the fixed revision applies the known-good patch"
+
+
+@pytest.mark.req("BD-22", "DT-18")
+@pytest.mark.parametrize(
+    ("campaign_status", "expected"),
+    [
+        (CampaignStatus.COMPLETED, ResultStatus.COMPLETED),
+        (CampaignStatus.BUDGET_EXHAUSTED, ResultStatus.COMPLETED),
+        (CampaignStatus.FAILED, ResultStatus.ERROR),
+        (CampaignStatus.POLICY_DENIED, ResultStatus.ERROR),
+    ],
+)
+async def test_a_campaign_that_spends_its_budget_is_a_normal_end(
+    tmp_path: Path, discovery_suite: LoadedSuite, campaign_status: CampaignStatus, expected: ResultStatus
+) -> None:
+    """A budgeted campaign that stops on its action or episode budget has answered (Master §21:
+    empty findings of one budgeted campaign prove nothing); only failures and refusals are errors."""
+
+    class Ended(ScriptedClient):
+        async def create_invariant(self, project_id: str, spec: Any, **kw: Any) -> SimpleNamespace:
+            return SimpleNamespace(review_status=spec.review_status.value)
+
+        async def create_campaign(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+            return SimpleNamespace(
+                id="camp-1",
+                status=campaign_status,
+                pending_approval_id=None,
+                verified_findings=0,
+                stop_reason="stopped: budget_actions",
+                started_at=T0,
+                finished_at=T0 + timedelta(seconds=60),
+                actions_done=100,
+                episodes_done=9,
+                coverage_summary={},
+            )
+
+        async def list_campaign_findings(self, campaign_id: str, *, cursor: str | None = None) -> Page:
+            return Page(items=[], next_cursor=None)
+
+        async def get_campaign_coverage(self, campaign_id: str) -> SimpleNamespace:
+            return SimpleNamespace(metrics=[])
+
+    result = await scripted_backend(Ended(), FAKE_REPO, tmp_path).run_scenario(
+        scenario_input(discovery_suite, "wh-clean--s1")
+    )
+    assert result.status == expected
+    assert result.campaign_status == campaign_status.value and result.stop_reason == "stopped: budget_actions"
+    assert (result.error is None) == (expected == ResultStatus.COMPLETED)
