@@ -10,14 +10,14 @@
 export type SupportLevel = "supported" | "experimental" | "unsupported" | "blocked";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "HypothesisState".
- */
-export type HypothesisState = "HYPOTHESIS" | "SUPPORTED" | "REFUTED" | "UNKNOWN";
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "ConfidenceClass".
  */
 export type ConfidenceClass = "CONFIRMED" | "LIKELY" | "UNCERTAIN";
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "HypothesisState".
+ */
+export type HypothesisState = "HYPOTHESIS" | "SUPPORTED" | "REFUTED" | "UNKNOWN";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "FactKind".
@@ -156,16 +156,6 @@ export type CampaignStatus =
 export type CapsuleVariant = "SOURCE_INCLUDED" | "SOURCE_REFERENCE";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "CapsuleVerificationState".
- */
-export type CapsuleVerificationState = "VERIFIED" | "QUALIFIED" | "BLOCKED" | "PENDING";
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "CaseCategory".
- */
-export type CaseCategory = "ui" | "api" | "data" | "ui_api_data" | "visual" | "event" | "native";
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "DataMode".
  */
 export type DataMode = "synthetic_only" | "approved_reference_reduction";
@@ -174,6 +164,11 @@ export type DataMode = "synthetic_only" | "approved_reference_reduction";
  * via the `definition` "RunProfile".
  */
 export type RunProfile = "local_trusted" | "hardened" | "cluster";
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "SourceKind".
+ */
+export type SourceKind = "git_revision" | "workspace_snapshot" | "github" | "gitlab";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "Verdict".
@@ -188,6 +183,16 @@ export type Verdict =
   | "FLAKY"
   | "INCONCLUSIVE"
   | "NOT_EVALUATED";
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CapsuleVerificationState".
+ */
+export type CapsuleVerificationState = "VERIFIED" | "QUALIFIED" | "BLOCKED" | "PENDING";
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CaseCategory".
+ */
+export type CaseCategory = "ui" | "api" | "data" | "ui_api_data" | "visual" | "event" | "native";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "CaseState".
@@ -380,11 +385,6 @@ export type Stage =
   | "fix_compare"
   | "explore"
   | "triage";
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "SourceKind".
- */
-export type SourceKind = "git_revision" | "workspace_snapshot" | "github" | "gitlab";
 
 /**
  * Index of every REST DTO exported from bugclone_domain.models.api.
@@ -407,12 +407,15 @@ export interface ApiDtos {
   CandidateOut: CandidateOut;
   CapabilitiesOut: CapabilitiesOut;
   CapsuleCreate: CapsuleCreate;
+  CapsuleManifestOut: CapsuleManifestOut;
   CapsuleOut: CapsuleOut;
   CaseArtifactOut: CaseArtifactOut;
   CaseAttach: CaseAttach;
   CaseCreate: CaseCreate;
   CaseOut: CaseOut;
   CasePatch: CasePatch;
+  ConflictResolutionCreate: ConflictResolutionCreate;
+  ConflictResolutionOut: ConflictResolutionOut;
   CoverageOut: CoverageOut;
   DatasetOut: DatasetOut;
   DeletionManifest: DeletionManifest;
@@ -430,17 +433,23 @@ export interface ApiDtos {
   FixProposalOut: FixProposalOut;
   GithubIssueImport: GithubIssueImport;
   GithubIssuePublish: GithubIssuePublish;
+  GroundingRequest: GroundingRequest;
+  GroundingResultOut: GroundingResultOut;
   HealthOut: HealthOut;
   IntegrationConfig: IntegrationConfig;
   IntegrationOut: IntegrationOut;
+  IntegrationPublishRequest: IntegrationPublishRequest;
   IntegrationTestOut: IntegrationTestOut;
   InvariantCreate: InvariantCreate;
   InvariantOut: InvariantOut;
+  ManualCorrectionCreate: ManualCorrectionCreate;
   MaskedArtifactViewOut: MaskedArtifactViewOut;
   MaskedFieldOut: MaskedFieldOut;
   MeOut: MeOut;
   MemberOut: MemberOut;
   MemberSet: MemberSet;
+  OverlayOut: OverlayOut;
+  OverlayRequest: OverlayRequest;
   Page: Page;
   PlanSubmit: PlanSubmit;
   PrincipalOut: PrincipalOut;
@@ -462,12 +471,15 @@ export interface ApiDtos {
   RunRetry: RunRetry;
   ScheduleCreate: ScheduleCreate;
   ScheduleOut: ScheduleOut;
+  SigningKeyOut: SigningKeyOut;
   SourceCreate: SourceCreate;
   SourceOut: SourceOut;
   TokenCreate: TokenCreate;
   TokenOut: TokenOut;
   VerifyFixRequest: VerifyFixRequest;
+  VisualCompareRequest: VisualCompareRequest;
   VisualComparisonOut: VisualComparisonOut;
+  VisualTimelineOut: VisualTimelineOut;
   WebhookAck: WebhookAck;
   WorkerOut: WorkerOut;
   WorkerPoolOut: WorkerPoolOut;
@@ -570,6 +582,10 @@ export interface CapabilityReport {
 export interface AnalysisOut {
   case_id: string;
   code_refs?: CodeReference[];
+  /**
+   * Evidence conflicts of the case (FT-06; added in 0.11)
+   */
+  conflicts?: EvidenceConflict[];
   hypotheses?: Hypothesis[];
   missing_inputs?: MissingInput[];
   observations?: Observation[];
@@ -595,6 +611,184 @@ export interface CodeReference {
   path: string;
   symbol?: string | null;
   verified?: boolean;
+}
+/**
+ * Two evidence modalities disagree (FT-06; added in 0.11, mirrors ``bugclone_analysis.EvidenceConflict``).
+ *
+ * The analysis never decides which side is right: ``blocking`` = planning cannot proceed until a human
+ * resolves the conflict (``resolution``); ``confidence_impact`` states how the conflict lowers confidence
+ * (``all_hypotheses`` for a strong conflict, ``contested_evidence`` - only hypotheses resting on the
+ * sides - for a weak one, ``none`` once resolved). When the producer leaves it unset it is derived from
+ * ``resolved`` and ``severity`` with exactly that rule.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "EvidenceConflict".
+ */
+export interface EvidenceConflict {
+  /**
+   * Planning is withheld until a human resolves it
+   */
+  blocking?: boolean;
+  confidence_impact?: ("none" | "contested_evidence" | "all_hypotheses") | null;
+  diff?: ExpectedActualDiff;
+  fingerprint: string;
+  id: string;
+  kind: "status_mismatch" | "failure_not_captured" | "no_error_logged" | "value_mismatch";
+  /**
+   * Question for the reporter
+   */
+  question?: string | null;
+  resolution?: ConflictResolution | null;
+  resolved?: boolean;
+  severity: "strong" | "weak";
+  /**
+   * The conflicting evidence references
+   */
+  sides?: ConflictSide[];
+  /**
+   * What the sides disagree on: http_status or a field of the expectation
+   */
+  subject: string;
+  summary: string;
+}
+/**
+ * ``expected``: the case expectation (and ``reference_values`` read from reference screenshots);
+ * ``sides``: what each modality shows; ``differences``: disagreeing values between modalities.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ExpectedActualDiff".
+ */
+export interface ExpectedActualDiff {
+  comparisons?: string[];
+  differences?: FieldDifference[];
+  expected?: string | null;
+  reference_values?: {
+    [k: string]: number[] | undefined;
+  };
+  sides?: DiffSide[];
+  visual_differences?: VisualDiffRef[];
+}
+/**
+ * Disagreeing values of one field between two modalities.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "FieldDifference".
+ */
+export interface FieldDifference {
+  delta?: number | null;
+  field: string;
+  left: "visual" | "machine" | "reported";
+  left_values: number[];
+  right: "visual" | "machine" | "reported";
+  right_values: number[];
+}
+/**
+ * What one modality says: values of the expectation's fields, failure statuses, and the expectation
+ * evaluated on those values (``violated`` = this evidence shows the bug).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "DiffSide".
+ */
+export interface DiffSide {
+  checks?: PredicateCheck[];
+  modality: "visual" | "machine" | "reported";
+  statuses?: number[];
+  values?: {
+    [k: string]: number[] | undefined;
+  };
+}
+/**
+ * The case expectation evaluated on one modality's values.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PredicateCheck".
+ */
+export interface PredicateCheck {
+  comparison: string;
+  detail?: string;
+  outcome: "violated" | "holds" | "unknown";
+}
+/**
+ * A pixel/text difference between a reference and an actual screenshot (visual laboratory).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "VisualDiffRef".
+ */
+export interface VisualDiffRef {
+  diff_ratio?: number | null;
+  expected_artifact_id?: string | null;
+  locator?: Locator | null;
+  observation_id: string;
+  source_artifact_id?: string | null;
+  text_differences?: {
+    [k: string]: unknown | undefined;
+  }[];
+}
+/**
+ * Exact pointer into an evidence artifact (FR-08): page, time range, frame, event, line, bbox, path.
+ *
+ * ``bbox`` is ``(x0, y0, x1, y1)``: the left, top, right and bottom edges of the region as fractions
+ * of the image (or page) width and height, origin at the top-left corner, so a well-formed region has
+ * ``x0 <= x1`` and ``y0 <= y1``; ``(0, 0, 1, 1)`` is the whole image.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "Locator".
+ */
+export interface Locator {
+  artifact_id: string;
+  /**
+   * (x0, y0, x1, y1): left, top, right and bottom edges normalized to [0..1], origin top-left
+   */
+  bbox?: [number, number, number, number] | null;
+  end_ms?: number | null;
+  event_id?: string | null;
+  frame_index?: number | null;
+  jsonpath?: string | null;
+  kind?: "page" | "timestamp" | "frame" | "event" | "line" | "bbox" | "jsonpath" | "whole";
+  line?: number | null;
+  page?: number | null;
+  start_ms?: number | null;
+}
+/**
+ * A human decision on a conflict, as recorded with the case evidence (a ``REPORTED`` observation).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ConflictResolution".
+ */
+export interface ConflictResolution {
+  /**
+   * Principal id of the human
+   */
+  author?: string | null;
+  conflict_id?: string | null;
+  created_at?: string | null;
+  note?: string;
+  /**
+   * The REPORTED resolution observation
+   */
+  observation_id?: string | null;
+  trusted?: ("visual" | "machine" | "reported" | "both") | null;
+}
+/**
+ * One piece of evidence taking part in a conflict, with its exact source (FR-08).
+ *
+ * ``claim`` is the short sanitized statement of the conflicting value; ``values``/``statuses`` are the
+ * numbers it carries.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ConflictSide".
+ */
+export interface ConflictSide {
+  claim: string;
+  confidence: ConfidenceClass;
+  excerpt?: string;
+  extractor?: string | null;
+  locator?: Locator | null;
+  modality: "visual" | "machine" | "reported";
+  observation_id: string;
+  source_artifact_id?: string | null;
+  statuses?: number[];
+  values?: number[];
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -642,31 +836,6 @@ export interface Observation {
   locator?: Locator | null;
   source_artifact_id?: string | null;
   text_sanitized: string;
-}
-/**
- * Exact pointer into an evidence artifact (FR-08): page, time range, frame, event, line, bbox, path.
- *
- * ``bbox`` is ``(x0, y0, x1, y1)``: the left, top, right and bottom edges of the region as fractions
- * of the image (or page) width and height, origin at the top-left corner, so a well-formed region has
- * ``x0 <= x1`` and ``y0 <= y1``; ``(0, 0, 1, 1)`` is the whole image.
- *
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "Locator".
- */
-export interface Locator {
-  artifact_id: string;
-  /**
-   * (x0, y0, x1, y1): left, top, right and bottom edges normalized to [0..1], origin top-left
-   */
-  bbox?: [number, number, number, number] | null;
-  end_ms?: number | null;
-  event_id?: string | null;
-  frame_index?: number | null;
-  jsonpath?: string | null;
-  kind?: "page" | "timestamp" | "frame" | "event" | "line" | "bbox" | "jsonpath" | "whole";
-  line?: number | null;
-  page?: number | null;
-  start_ms?: number | null;
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -1374,7 +1543,15 @@ export interface CampaignOut {
   findings_count?: number;
   finished_at?: string | null;
   id: string;
+  /**
+   * Model calls the campaign made; null = not counted (added in 0.11)
+   */
+  llm_calls?: number | null;
   pending_approval_id?: string | null;
+  /**
+   * Type of pending_approval_id while WAITING_APPROVAL (added in 0.11)
+   */
+  pending_approval_type?: ApprovalType | null;
   project_id: string;
   spec: DiscoverySpec;
   spec_hash: string;
@@ -1414,6 +1591,347 @@ export interface CapsuleCreate {
   idempotency_key: string;
   include_source?: boolean;
   variant?: CapsuleVariant;
+}
+/**
+ * ``GET /capsules/{capsule_id}/manifest``: the stored manifest and its hash (added in 0.11).
+ *
+ * ``manifest_hash`` is ``CapsuleManifest.manifest_hash()`` (sha256 of the canonical manifest without its
+ * signature); clients recompute it to detect tampering.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CapsuleManifestOut".
+ */
+export interface CapsuleManifestOut {
+  manifest: CapsuleManifest;
+  manifest_hash: string;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CapsuleManifest".
+ */
+export interface CapsuleManifest {
+  capsule_id: string;
+  capsule_variant: CapsuleVariant;
+  case_id: string;
+  created_at: string;
+  data_mode?: DataMode;
+  entrypoints?: {
+    [k: string]: string | undefined;
+  };
+  /**
+   * Packaged experiment summaries (added in 0.11)
+   */
+  experiments?: ExperimentSummary[];
+  files: CapsuleFile[];
+  fixture_hash?: string | null;
+  limitations?: string[];
+  /**
+   * Capsule path of the negative-control oracle, listed in files (added in 0.11)
+   */
+  negative_control_oracle_path?: string | null;
+  oracle_sha256: string;
+  oracle_version?: string;
+  /**
+   * bugclone.portability.v1 document, also stored as app/portability.json (added in 0.11)
+   */
+  portability?: CapsulePortability | null;
+  privacy: CapsulePrivacy;
+  reference_signature_id?: string | null;
+  run_id: string;
+  runtime: CapsuleRuntime;
+  schema_version?: "bugclone.capsule.v1";
+  seed?: number | null;
+  signature?: CapsuleSignature | null;
+  source: CapsuleSource;
+  tool_version: string;
+  verdict: Verdict;
+  verification: CapsuleVerification;
+}
+/**
+ * An experiment packaged with the capsule (added in 0.11). The full ``ExperimentResult`` JSON is the
+ * capsule file ``result_path``; a fault-injection experiment adds its ``bugclone.fault-events.v1`` log at
+ * ``fault_events_path``. Both must be listed in ``CapsuleManifest.files``. ``strict_verdict`` is the
+ * verification gate's verdict for the experiment; the capsule verdict is decided separately.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ExperimentSummary".
+ */
+export interface ExperimentSummary {
+  confidence_interval?: [number, number] | null;
+  experiment_id: string;
+  fault_events_path?: string | null;
+  fault_profile_fingerprint?: string | null;
+  kind:
+    | "flaky_repeat"
+    | "fault_injection"
+    | "cross_browser"
+    | "event_order"
+    | "fix_compare"
+    | "differential"
+    | "version_variant";
+  match_count?: number;
+  profile_fingerprint: string;
+  result_path?: string | null;
+  sample_count?: number;
+  strict_verdict: string;
+  variants?: ExperimentVariantResult[];
+}
+/**
+ * One arm of a comparative experiment (added in 0.11): a browser engine (``cross_browser``), a source
+ * revision (``differential``) or a dependency/runtime variant (``version_variant``), plus the
+ * ``baseline`` arm. ``strict_verdict`` comes only from the verification gate
+ * (``bugclone_oracle.aggregate_verification``) for this arm; the counts are the statistical view next to
+ * it. A bug may be specific to one arm (FP-07): arms are judged separately, never pooled.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ExperimentVariantResult".
+ */
+export interface ExperimentVariantResult {
+  blocked_reasons?: string[];
+  confidence_interval?: [number, number] | null;
+  kind?: "baseline" | "browser" | "revision" | "variant";
+  match_count?: number;
+  /**
+   * baseline, a browser, a revision or a variant
+   */
+  name: string;
+  negative_control?: "PASS" | "FAIL" | "NOT_RUN";
+  /**
+   * Exact browser/runtime profile of the arm
+   */
+  profile_fingerprint?: string | null;
+  /**
+   * Revision ref or variant spec of this arm
+   */
+  ref?: string | null;
+  run_ids?: string[];
+  sample_count?: number;
+  /**
+   * Verdict value of the gate for this arm
+   */
+  strict_verdict?: string;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CapsuleFile".
+ */
+export interface CapsuleFile {
+  bytes: number;
+  /**
+   * Executed only by the BugClone replay safe runner
+   */
+  executable?: boolean;
+  path: string;
+  role?:
+    | "manifest_doc"
+    | "app_spec"
+    | "launch_template"
+    | "source_lock"
+    | "source_archive"
+    | "schema"
+    | "fixture"
+    | "negative_fixture"
+    | "dataset_spec"
+    | "oracle"
+    | "test"
+    | "evidence"
+    | "report"
+    | "readme"
+    | "limitations"
+    | "other";
+  sha256: string;
+}
+/**
+ * ``bugclone.portability.v1`` (FP-28, FT-24): what a replay on another host checks before it executes
+ * anything. Field-for-field the document ``bugclone_capsule`` writes to ``app/portability.json``.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CapsulePortability".
+ */
+export interface CapsulePortability {
+  /**
+   * @minItems 1
+   */
+  adapters: [PortabilityAdapterRef, ...PortabilityAdapterRef[]];
+  dependency_graph: PortabilityDependencyGraph;
+  device_prerequisites?: PortabilityDevicePrerequisite[];
+  event_scripts?: PortabilityEventScript[];
+  fixture_sets?: PortabilityFixtureSet[];
+  host_requirements?: string[];
+  images?: PortabilityImageRef[];
+  requires_model_provider?: false;
+  run_profile: RunProfile;
+  runner_image?: string | null;
+  schema_version?: "bugclone.portability.v1";
+  source: PortabilitySourcePin;
+  /**
+   * @minItems 1
+   */
+  support_profile_ids: [string, ...string[]];
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PortabilityAdapterRef".
+ */
+export interface PortabilityAdapterRef {
+  kind: "app" | "datastore" | "dependency" | "device";
+  name: string;
+  version: string;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PortabilityDependencyGraph".
+ */
+export interface PortabilityDependencyGraph {
+  lockfiles?: PortabilityFileDigest[];
+  services?: PortabilityServiceNode[];
+  start_order?: string[];
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PortabilityFileDigest".
+ */
+export interface PortabilityFileDigest {
+  /**
+   * Capsule path, or source path for lockfiles
+   */
+  path: string;
+  /**
+   * Lower-case hex; filled by the builder for capsule files
+   */
+  sha256?: string | null;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PortabilityServiceNode".
+ */
+export interface PortabilityServiceNode {
+  depends_on?: string[];
+  name: string;
+  role: string;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PortabilityDevicePrerequisite".
+ */
+export interface PortabilityDevicePrerequisite {
+  automation_driver: string;
+  /**
+   * Executables the host must provide
+   */
+  host_tools?: string[];
+  image_ref?: string | null;
+  os_version: string;
+  platform: "android" | "ios" | "electron";
+  profile_id: string;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PortabilityEventScript".
+ */
+export interface PortabilityEventScript {
+  file: PortabilityFileDigest;
+  id: string;
+  protocol?: string;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PortabilityFixtureSet".
+ */
+export interface PortabilityFixtureSet {
+  adapter_version?: string | null;
+  /**
+   * Service name of the datastore
+   */
+  datastore: string;
+  /**
+   * Canonical engine name, e.g. postgresql, mongodb, redis
+   */
+  engine: string;
+  /**
+   * @minItems 1
+   */
+  files: [PortabilityFileDigest, ...PortabilityFileDigest[]];
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PortabilityImageRef".
+ */
+export interface PortabilityImageRef {
+  build_context?: string | null;
+  /**
+   * sha256:<hex> when the reference is digest-pinned
+   */
+  digest?: string | null;
+  dockerfile?: string | null;
+  origin: "digest" | "tag" | "build";
+  /**
+   * Image reference as declared
+   */
+  ref?: string | null;
+  service: string;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PortabilitySourcePin".
+ */
+export interface PortabilitySourcePin {
+  commit?: string | null;
+  kind: string;
+  requires_authorized_checkout?: boolean;
+  snapshot_sha256?: string | null;
+  subdir?: string | null;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CapsulePrivacy".
+ */
+export interface CapsulePrivacy {
+  findings_count?: number;
+  gate?: ExportGate;
+  scope?: string;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CapsuleRuntime".
+ */
+export interface CapsuleRuntime {
+  adapter?: string | null;
+  adapter_version?: string | null;
+  images?: string[];
+  profile?: RunProfile;
+  runner_image?: string | null;
+  support_profile_ids?: string[];
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CapsuleSignature".
+ */
+export interface CapsuleSignature {
+  algorithm?: "ed25519";
+  key_id: string;
+  value: string;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CapsuleSource".
+ */
+export interface CapsuleSource {
+  commit?: string | null;
+  kind: SourceKind;
+  repo_uri_redacted?: string | null;
+  requires_authorized_checkout?: boolean;
+  snapshot_sha256?: string | null;
+  source_included?: boolean;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CapsuleVerification".
+ */
+export interface CapsuleVerification {
+  matched_replays?: number;
+  negative_control?: "PASS" | "FAIL" | "NOT_RUN";
+  total_replays?: number;
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -1535,6 +2053,42 @@ export interface CasePatch {
   observed?: PredicateText | null;
   source_id?: string | null;
   title?: string | null;
+}
+/**
+ * ``POST /cases/{case_id}/conflicts/{conflict_id}/resolution`` (FT-06; added in 0.11).
+ *
+ * A human states which modality to trust (``both``: the discrepancy itself is the defect). The decision
+ * is recorded as a ``REPORTED`` observation; it never sets a verdict. The author is the caller.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ConflictResolutionCreate".
+ */
+export interface ConflictResolutionCreate {
+  idempotency_key: string;
+  note?: string;
+  trusted: "visual" | "machine" | "reported" | "both";
+}
+/**
+ * The recorded resolution. ``id`` is the id of the ``REPORTED`` resolution observation.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ConflictResolutionOut".
+ */
+export interface ConflictResolutionOut {
+  /**
+   * Principal id of the human who resolved the conflict
+   */
+  author: string;
+  case_id: string;
+  conflict_id: string;
+  created_at: string;
+  /**
+   * EvidenceConflict.fingerprint
+   */
+  fingerprint?: string | null;
+  id: string;
+  note?: string;
+  trusted: "visual" | "machine" | "reported" | "both";
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -1675,18 +2229,181 @@ export interface ErrorEnvelope {
   error: ErrorBody;
 }
 /**
+ * ``POST /cases/{case_id}/experiments`` (FP-07, FP-14, FP-15, BD-12, BD-13).
+ *
+ * Added in 0.11 (all optional; rules apply only to the new fields):
+ *
+ * * ``fault`` - the typed :class:`~bugclone_domain.models.faults.FaultProfile` of a ``fault_injection``
+ *   experiment. ``fault_profile`` (free-form) stays accepted: when ``fault`` is absent the API validates
+ *   ``fault_profile`` against ``FaultProfile`` and rejects a non-conforming one with 422. Setting both is
+ *   an error.
+ * * ``kind="version_variant"`` with ``variants`` - each entry ``<service>=<image>`` (pinned by tag or
+ *   digest, never ``latest``) is one arm that replaces that service's image; the approved launch
+ *   manifest is the baseline arm. Variant images go through the launch approval like any image.
+ * * ``baseline_ref`` / ``variant_ref`` - pinned revisions (``source:<id>``, ``commit:<sha>``,
+ *   ``snapshot:sha256:<hex>``) a ``differential`` experiment compares with identical fixtures and
+ *   profile (BD-13); ``baseline_ref`` may also pin the baseline of ``version_variant``. Without
+ *   ``baseline_ref`` the case's current revision is the baseline. A ``differential`` experiment without
+ *   ``variant_ref`` has nothing to compare and ends ``BLOCKED``.
+ *
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "ExperimentCreate".
  */
 export interface ExperimentCreate {
   attempts?: number;
+  /**
+   * Pinned baseline revision (added in 0.11)
+   */
+  baseline_ref?: string | null;
   browsers?: ("chromium" | "firefox" | "webkit")[];
+  /**
+   * Typed FP-14 fault profile (added in 0.11)
+   */
+  fault?: FaultProfile | null;
   fault_profile?: {
     [k: string]: unknown | undefined;
   };
   idempotency_key: string;
-  kind: "flaky_repeat" | "fault_injection" | "cross_browser" | "event_order" | "differential";
+  kind:
+    | "flaky_repeat"
+    | "fault_injection"
+    | "cross_browser"
+    | "event_order"
+    | "differential"
+    | "version_variant";
   seeds?: number[];
+  /**
+   * Pinned revision to compare (added in 0.11)
+   */
+  variant_ref?: string | null;
+  /**
+   * version_variant arms, at most 8: '<service>=<pinned image>' (added in 0.11)
+   */
+  variants?: string[];
+}
+/**
+ * The approved fault scenarios for one sandbox service (FP-14). See the module docstring.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "FaultProfile".
+ */
+export interface FaultProfile {
+  direction?: "inbound" | "outbound";
+  /**
+   * Recorded FaultEvents per attempt (bound)
+   */
+  max_events?: number;
+  /**
+   * Service port; null = its internal_port
+   */
+  port?: number | null;
+  /**
+   * tcp: only delay and failure (reset/timeout), without method/path filters
+   */
+  protocol?: "http" | "tcp";
+  /**
+   * 1..16 scenarios, applied in order
+   */
+  scenarios: (
+    DelayScenario | FailureScenario | RetryScenario | DuplicateScenario | ReorderScenario
+  )[];
+  seed?: number;
+  /**
+   * Sandbox service behind the fault proxy
+   */
+  target_service: string;
+}
+/**
+ * Delay matching traffic by ``delay_ms`` plus a seeded uniform jitter in ``[0, jitter_ms]``.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "DelayScenario".
+ */
+export interface DelayScenario {
+  delay_ms: number;
+  jitter_ms?: number;
+  kind?: "delay";
+  /**
+   * Empty = every method (HTTP only)
+   */
+  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
+  /**
+   * HTTP only
+   */
+  path_prefix?: string | null;
+}
+/**
+ * Fail a seeded fraction ``rate`` of matching requests: connection reset, HTTP 503 or a timeout
+ * (the proxy holds the request until the caller gives up, bounded by the sandbox TTL).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "FailureScenario".
+ */
+export interface FailureScenario {
+  kind?: "failure";
+  /**
+   * Empty = every method (HTTP only)
+   */
+  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
+  mode: "reset" | "http_503" | "timeout";
+  /**
+   * HTTP only
+   */
+  path_prefix?: string | null;
+  rate: number;
+}
+/**
+ * Fail the first ``fail_first_n`` matching requests of each method + path with ``mode``, then let them
+ * through: exercises the caller's retry policy deterministically (HTTP only).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "RetryScenario".
+ */
+export interface RetryScenario {
+  fail_first_n: number;
+  kind?: "retry";
+  /**
+   * Empty = every method
+   */
+  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
+  mode?: "reset" | "http_503" | "timeout";
+  path_prefix?: string | null;
+}
+/**
+ * Deliver a seeded fraction ``rate`` of matching requests twice (HTTP only).
+ *
+ * Only the listed methods are duplicated; the default is the idempotent ``GET``/``PUT``/``DELETE``.
+ * Listing ``POST`` or ``PATCH`` is an explicit statement that the protocol allows redelivery (for
+ * example an at-least-once event webhook) and is part of what the approval reviews.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "DuplicateScenario".
+ */
+export interface DuplicateScenario {
+  kind?: "duplicate";
+  /**
+   * Methods that may be redelivered (at least one)
+   */
+  only_methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
+  path_prefix?: string | null;
+  rate: number;
+}
+/**
+ * Collect up to ``window`` concurrent matching requests (waiting at most ``hold_ms``) and forward them
+ * in a seeded permutation (HTTP only). Sequential traffic is never reordered.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ReorderScenario".
+ */
+export interface ReorderScenario {
+  hold_ms?: number;
+  kind?: "reorder";
+  /**
+   * Empty = every method
+   */
+  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
+  path_prefix?: string | null;
+  window: number;
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -1710,6 +2427,10 @@ export interface ExperimentOut {
   status: RunStatus;
 }
 /**
+ * Result of an experiment (§19.4). Added in 0.11 (serialized only when set): ``variants`` - per-arm
+ * results of comparative kinds; ``fault_events_artifact_id`` - the ``bugclone.fault-events.v1`` JSON
+ * artifact of a fault-injection experiment.
+ *
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "ExperimentResult".
  */
@@ -1722,13 +2443,18 @@ export interface ExperimentResult {
     [k: string]: unknown | undefined;
   };
   experiment_id: string;
+  /**
+   * bugclone.fault-events.v1 artifact (added in 0.11)
+   */
+  fault_events_artifact_id?: string | null;
   kind:
     | "flaky_repeat"
     | "fault_injection"
     | "cross_browser"
     | "event_order"
     | "fix_compare"
-    | "differential";
+    | "differential"
+    | "version_variant";
   match_count?: number;
   parameters?: {
     [k: string]: unknown | undefined;
@@ -1737,6 +2463,10 @@ export interface ExperimentResult {
   run_ids?: string[];
   sample_count?: number;
   strict_verdict: string;
+  /**
+   * Per-arm results (added in 0.11)
+   */
+  variants?: ExperimentVariantResult[];
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -1775,6 +2505,10 @@ export interface FindingOut {
   invariant_version?: number | null;
   last_seen_at?: string | null;
   occurrence_count: number;
+  /**
+   * Latest reproduction run of case_id started for this finding (added in 0.11)
+   */
+  reproduction_run_id?: string | null;
   severity?: string | null;
   status: FindingStatus;
 }
@@ -1800,7 +2534,15 @@ export interface FindingReproduceOut {
   approval_id?: string | null;
   case_id?: string | null;
   deduplicated?: boolean;
+  /**
+   * The finding after the hand-off (added in 0.11)
+   */
+  finding?: FindingOut | null;
   finding_id: string;
+  /**
+   * Test plan of the reproduction run (added in 0.11)
+   */
+  plan_id?: string | null;
   run_id?: string | null;
   /**
    * QUEUED | WAITING_APPROVAL | DEDUPLICATED
@@ -1870,6 +2612,93 @@ export interface GithubIssuePublish {
   run_id: string;
 }
 /**
+ * ``POST /cases/{case_id}/visual-timeline/ground``: locate an expected text and/or a DOM selector.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "GroundingRequest".
+ */
+export interface GroundingRequest {
+  frame_id?: string | null;
+  selector?: string | null;
+  text?: string | null;
+}
+/**
+ * Grounding result for the case. ``recorded``: the result was appended to the timeline's groundings.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "GroundingResultOut".
+ */
+export interface GroundingResultOut {
+  case_id: string;
+  matches?: GroundingMatch[];
+  query: GroundingQuery;
+  reason?: string | null;
+  recorded?: boolean;
+  status: "FOUND" | "AMBIGUOUS" | "NOT_FOUND" | "BLOCKED";
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "GroundingMatch".
+ */
+export interface GroundingMatch {
+  /**
+   * @minItems 4
+   * @maxItems 4
+   */
+  bbox: [number, number, number, number];
+  element?: DomElement | null;
+  evidence: EvidenceLink;
+  frame_id: string;
+  matched_text: string;
+  observation_ids: string[];
+  score: number;
+}
+/**
+ * One element of a DOM snapshot. ``line`` is the 1-based line of its start tag.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "DomElement".
+ */
+export interface DomElement {
+  depth?: number;
+  element_id?: string | null;
+  index: number;
+  label?: string | null;
+  line: number;
+  own_text?: boolean;
+  path: string;
+  role?: string | null;
+  selector: string;
+  tag: string;
+  testid?: string | null;
+  text_sanitized?: string;
+}
+/**
+ * Where an observation comes from: the artifact and an exact locator into it (FR-08).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "EvidenceLink".
+ */
+export interface EvidenceLink {
+  artifact_id: string;
+  locator: Locator;
+  /**
+   * ArtifactRole value of the source artifact
+   */
+  role: string;
+}
+/**
+ * Expected text and/or a DOM selector to locate; ``frame_id`` restricts the search to one frame.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "GroundingQuery".
+ */
+export interface GroundingQuery {
+  frame_id?: string | null;
+  selector?: string | null;
+  text?: string | null;
+}
+/**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "HealthOut".
  */
@@ -1909,6 +2738,67 @@ export interface IntegrationOut {
   settings?: {
     [k: string]: unknown | undefined;
   };
+}
+/**
+ * ``POST /projects/{project_id}/integrations/{provider}/publish`` (FP-21, FP-22; moved to the domain in 0.11).
+ *
+ * Publishes the sanitized report of ``run_id`` to one target. The wire form is unchanged.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "IntegrationPublishRequest".
+ */
+export interface IntegrationPublishRequest {
+  capsule_id?: string | null;
+  idempotency_key: string;
+  run_id: string;
+  target: IssueCommentTarget | CheckRunTarget | ChatMessageTarget;
+}
+/**
+ * One BugClone comment (created or updated in place) on an issue / ticket.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "IssueCommentTarget".
+ */
+export interface IssueCommentTarget {
+  /**
+   * GitHub owner/repo or GitLab project path
+   */
+  container?: string | null;
+  /**
+   * Issue number (GitHub), IID (GitLab), key (Jira) or identifier (Linear)
+   */
+  item: string;
+  kind?: "issue_comment";
+  provider: "github" | "gitlab" | "jira" | "linear";
+}
+/**
+ * A GitHub check run on a commit.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CheckRunTarget".
+ */
+export interface CheckRunTarget {
+  conclusion?: "success" | "failure" | "neutral" | "action_required" | "skipped";
+  details_url?: string | null;
+  head_sha: string;
+  kind?: "check_run";
+  name?: string;
+  provider?: "github";
+  repo: string;
+}
+/**
+ * A Slack message (channel id for ``chat.postMessage``; none means the incoming webhook).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ChatMessageTarget".
+ */
+export interface ChatMessageTarget {
+  /**
+   * Channel id for chat.postMessage; None = incoming webhook
+   */
+  channel?: string | null;
+  kind?: "chat_message";
+  provider?: "slack";
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -2148,6 +3038,10 @@ export interface BoolPred {
  * via the `definition` "InvariantOut".
  */
 export interface InvariantOut {
+  /**
+   * APPROVE_INVARIANT approval of this version, if one was opened (added in 0.11)
+   */
+  approval_id?: string | null;
   approved_by?: string | null;
   created_at: string;
   created_by: string;
@@ -2157,6 +3051,23 @@ export interface InvariantOut {
   review_status: string;
   spec: InvariantSpec;
   version: number;
+}
+/**
+ * ``POST /cases/{case_id}/visual-timeline/corrections`` (FP-09 manual correction).
+ *
+ * ``replace_text`` needs ``text``; ``set_bbox`` needs ``bbox`` (normalized ``(x0, y0, x1, y1)``); the
+ * author is the caller. The API answers with the updated timeline.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ManualCorrectionCreate".
+ */
+export interface ManualCorrectionCreate {
+  action: "confirm" | "reject" | "replace_text" | "set_bbox";
+  bbox?: [number, number, number, number] | null;
+  idempotency_key?: string | null;
+  observation_id: string;
+  reason?: string;
+  text?: string | null;
 }
 /**
  * ``GET /artifacts/{id}/masked-view``: a JSON dataset/evidence artifact as the caller's role may see it.
@@ -2197,6 +3108,12 @@ export interface MaskedFieldOut {
  * Effective rights are the intersection of the principal's roles and the token's scopes; the UI uses
  * this only to hide controls, the server enforces independently.
  *
+ * Roles shape: ``system_roles`` is a list of deployment-wide role names (``operator``, ...);
+ * ``project_roles`` maps a project id to the principal's :class:`~bugclone_domain.enums.Role` there
+ * (``{"prj_1": "developer"}``). A scope value this client does not know (a newer server) is moved to
+ * ``unknown_scopes`` instead of failing the whole response (added in 0.11); clients treat unknown
+ * scopes as granting nothing.
+ *
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "MeOut".
  */
@@ -2226,6 +3143,10 @@ export interface MeOut {
    * Scopes of the presented token
    */
   token_scopes?: Scope[];
+  /**
+   * Token scopes this client version does not know (added in 0.11)
+   */
+  unknown_scopes?: string[];
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -2246,6 +3167,120 @@ export interface MemberSet {
   additional_scopes?: Scope[];
   principal_id: string;
   role: Role;
+}
+/**
+ * Rendered overlays (``Overlay.artifact_id`` serves each PNG) and the differences they show.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "OverlayOut".
+ */
+export interface OverlayOut {
+  case_id: string;
+  differences?: VisualDifference[];
+  notes?: string[];
+  overlays?: Overlay[];
+}
+/**
+ * Expected (reference) vs actual frame: pixel regions and OCR text differences.
+ *
+ * ``comparable`` is false for frames of different dimensions (frames are never resized).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "VisualDifference".
+ */
+export interface VisualDifference {
+  actual: EvidenceLink;
+  actual_frame_id: string;
+  comparable: boolean;
+  compared_pixels?: number | null;
+  /**
+   * Stored diff PNG artifact
+   */
+  diff_artifact_id?: string | null;
+  /**
+   * Worker-local diff PNG; API: file name only
+   */
+  diff_image_path?: string | null;
+  diff_ratio?: number | null;
+  differing_pixels?: number | null;
+  expected: EvidenceLink;
+  expected_frame_id: string;
+  id: string;
+  identical?: boolean | null;
+  masks?: [number, number, number, number][];
+  reason?: string | null;
+  regions?: [number, number, number, number][];
+  text_differences?: TextDifference[];
+  threshold?: number;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "TextDifference".
+ */
+export interface TextDifference {
+  actual?: string | null;
+  actual_bbox?: [number, number, number, number] | null;
+  expected?: string | null;
+  expected_bbox?: [number, number, number, number] | null;
+  kind: "changed" | "missing" | "extra";
+}
+/**
+ * A PNG copy of a frame with outlined boxes (see ``legend``) and shaded masks.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "Overlay".
+ */
+export interface Overlay {
+  /**
+   * Stored overlay PNG artifact
+   */
+  artifact_id?: string | null;
+  boxes: number;
+  frame_id: string;
+  legend?: {
+    [k: string]: string | undefined;
+  };
+  /**
+   * Worker-local overlay PNG; API responses carry only its file name
+   */
+  path: string;
+}
+/**
+ * ``POST /cases/{case_id}/visual-timeline/overlays``: render overlays of frames (empty = every frame of
+ * the timeline) with masks, optionally after a new expected/actual comparison.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "OverlayRequest".
+ */
+export interface OverlayRequest {
+  compare?: VisualCompareRequest | null;
+  /**
+   * @maxItems 50
+   */
+  frame_ids?: string[];
+  idempotency_key?: string | null;
+  /**
+   * @maxItems 32
+   */
+  masks?: [number, number, number, number][];
+}
+/**
+ * Expected (reference) frame vs actual frame, with dynamic-region masks (normalized boxes).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "VisualCompareRequest".
+ */
+export interface VisualCompareRequest {
+  actual_frame_id: string;
+  expected_frame_id: string;
+  /**
+   * @maxItems 32
+   */
+  masks?: [number, number, number, number][];
+  /**
+   * Per-channel difference tolerated as equal
+   */
+  threshold?: number;
 }
 /**
  * Cursor pagination envelope (limit default 20, max 100). `items` holds the DTO named by the endpoint; pass `next_cursor` as `cursor` to fetch the next page; null means the last page. Cursors are opaque.
@@ -2750,6 +3785,25 @@ export interface ScheduleOut {
   spec: DiscoverySpec;
 }
 /**
+ * ``GET /capsules/signing-key``: the public half of the deployment's capsule signing key (added in 0.11).
+ *
+ * ``fingerprint_sha256`` is the lower-case hex sha256 of the raw 32-byte Ed25519 public key and
+ * ``key_id`` is ``"sha256:" + fingerprint_sha256`` - the value of ``CapsuleSignature.key_id``. The
+ * private key never leaves the orchestrator's home.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "SigningKeyOut".
+ */
+export interface SigningKeyOut {
+  algorithm?: "ed25519";
+  fingerprint_sha256: string;
+  key_id: string;
+  /**
+   * SubjectPublicKeyInfo PEM
+   */
+  public_key_pem: string;
+}
+/**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "SourceCreate".
  */
@@ -2843,6 +3897,164 @@ export interface VisualComparisonOut {
   viewport?: [number, number] | null;
 }
 /**
+ * ``GET /cases/{case_id}/visual-timeline`` (FP-09; added in 0.11).
+ *
+ * ``NOT_BUILT``: the case has no visual evidence yet or no build was requested; ``PENDING``: a build is
+ * queued or running; ``READY``: ``timeline`` holds the document; ``FAILED``: ``reason`` says why. In
+ * ``timeline`` the worker-local ``*_path`` fields carry only file names; images are served through the
+ * ``*artifact_id`` fields.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "VisualTimelineOut".
+ */
+export interface VisualTimelineOut {
+  case_id: string;
+  reason?: string | null;
+  status: "NOT_BUILT" | "PENDING" | "READY" | "FAILED";
+  timeline?: VisualTimeline | null;
+  /**
+   * Stored bugclone.visual-timeline.v1 JSON
+   */
+  timeline_artifact_id?: string | null;
+  updated_at?: string | null;
+}
+/**
+ * The visual laboratory document of one case (``bugclone.visual-timeline.v1``).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "VisualTimeline".
+ */
+export interface VisualTimeline {
+  capabilities?: CapabilityReport[];
+  case_id: string;
+  corrections?: ManualCorrection[];
+  differences?: VisualDifference[];
+  dom_artifact_id?: string | null;
+  dom_elements?: DomElement[];
+  dom_matches?: DomMatch[];
+  frames?: TimelineFrame[];
+  groundings?: GroundingResult[];
+  notes?: string[];
+  observations?: VisualObservation[];
+  overlays?: Overlay[];
+  schema_version?: "bugclone.visual-timeline.v1";
+  truncated?: boolean;
+}
+/**
+ * A human review of one observation (FP-09 manual correction). ``author`` is a principal id.
+ *
+ * ``confirm`` -> ``CONFIRMED``; ``reject`` -> excluded from grounding, DOM correlation and exported
+ * facts; ``replace_text`` (needs ``text``) -> sanitized new text; ``set_bbox`` (needs ``bbox``) -> new box.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ManualCorrection".
+ */
+export interface ManualCorrection {
+  action: "confirm" | "reject" | "replace_text" | "set_bbox";
+  author: string;
+  bbox?: [number, number, number, number] | null;
+  observation_id: string;
+  reason?: string;
+  text?: string | null;
+}
+/**
+ * An OCR line correlated with a DOM-snapshot element.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "DomMatch".
+ */
+export interface DomMatch {
+  element: DomElement;
+  evidence: EvidenceLink;
+  match: "exact" | "contains" | "tokens";
+  observation_id: string;
+  score: number;
+}
+/**
+ * One image on the case timeline: a reference screenshot (expected), a screenshot or a video keyframe.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "TimelineFrame".
+ */
+export interface TimelineFrame {
+  /**
+   * Source artifact (the screenshot, or the video of a keyframe)
+   */
+  artifact_id: string;
+  evidence: EvidenceLink;
+  frame_index?: number | null;
+  height: number;
+  id: string;
+  /**
+   * Stored frame image (screenshots: the source artifact; keyframes: a derived PNG artifact)
+   */
+  image_artifact_id?: string | null;
+  /**
+   * Worker-local image file; API responses carry only its file name
+   */
+  image_path: string;
+  kind: "reference" | "screenshot" | "keyframe";
+  label?: string | null;
+  /**
+   * OK | BLOCKED | FAILED | TIMEOUT | SKIPPED
+   */
+  ocr_status?: string | null;
+  time_ms?: number | null;
+  width: number;
+}
+/**
+ * ``FOUND`` | ``AMBIGUOUS`` (several equally good regions or selector elements) | ``NOT_FOUND`` |
+ * ``BLOCKED`` (no frame could be OCR-ed: the tool is missing; ``reason`` says why).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "GroundingResult".
+ */
+export interface GroundingResult {
+  matches?: GroundingMatch[];
+  query: GroundingQuery;
+  reason?: string | null;
+  status: "FOUND" | "AMBIGUOUS" | "NOT_FOUND" | "BLOCKED";
+}
+/**
+ * An observation on a frame. ``status`` tracks manual review (FP-09 manual correction).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "VisualObservation".
+ */
+export interface VisualObservation {
+  bbox?: [number, number, number, number] | null;
+  confidence?: number | null;
+  confidence_class?: ConfidenceClass;
+  data?: {
+    [k: string]: unknown | undefined;
+  };
+  evidence: EvidenceLink;
+  frame_id: string;
+  id: string;
+  kind: "ocr_text" | "dom_element";
+  status?: "auto" | "confirmed" | "rejected" | "corrected";
+  text_sanitized: string;
+  /**
+   * per-word boxes (empty after a correction)
+   */
+  word_boxes?: OcrWord[];
+}
+/**
+ * One recognised word with its normalized ``(x0, y0, x1, y1)`` box (used for region grounding).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "OcrWord".
+ */
+export interface OcrWord {
+  /**
+   * @minItems 4
+   * @maxItems 4
+   */
+  bbox: [number, number, number, number];
+  confidence: number;
+  text: string;
+}
+/**
  * ``POST /integrations/{provider}/webhooks`` acknowledgement (FP-22, FT-17).
  *
  * The signature is verified before anything else. ``duplicate``: the delivery id was seen before and
@@ -2888,115 +4100,4 @@ export interface WorkerPoolOut {
   pool_id: string;
   queue_depth?: number;
   workers: WorkerOut[];
-}
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "CapsuleManifest".
- */
-export interface CapsuleManifest {
-  capsule_id: string;
-  capsule_variant: CapsuleVariant;
-  case_id: string;
-  created_at: string;
-  data_mode?: DataMode;
-  entrypoints?: {
-    [k: string]: string | undefined;
-  };
-  files: CapsuleFile[];
-  fixture_hash?: string | null;
-  limitations?: string[];
-  oracle_sha256: string;
-  oracle_version?: string;
-  privacy: CapsulePrivacy;
-  reference_signature_id?: string | null;
-  run_id: string;
-  runtime: CapsuleRuntime;
-  schema_version?: "bugclone.capsule.v1";
-  seed?: number | null;
-  signature?: CapsuleSignature | null;
-  source: CapsuleSource;
-  tool_version: string;
-  verdict: Verdict;
-  verification: CapsuleVerification;
-}
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "CapsuleFile".
- */
-export interface CapsuleFile {
-  bytes: number;
-  /**
-   * Executed only by the BugClone replay safe runner
-   */
-  executable?: boolean;
-  path: string;
-  role?:
-    | "manifest_doc"
-    | "app_spec"
-    | "launch_template"
-    | "source_lock"
-    | "source_archive"
-    | "schema"
-    | "fixture"
-    | "negative_fixture"
-    | "dataset_spec"
-    | "oracle"
-    | "test"
-    | "evidence"
-    | "report"
-    | "readme"
-    | "limitations"
-    | "other";
-  sha256: string;
-}
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "CapsulePrivacy".
- */
-export interface CapsulePrivacy {
-  findings_count?: number;
-  gate?: ExportGate;
-  scope?: string;
-}
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "CapsuleRuntime".
- */
-export interface CapsuleRuntime {
-  adapter?: string | null;
-  adapter_version?: string | null;
-  images?: string[];
-  profile?: RunProfile;
-  runner_image?: string | null;
-  support_profile_ids?: string[];
-}
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "CapsuleSignature".
- */
-export interface CapsuleSignature {
-  algorithm?: "ed25519";
-  key_id: string;
-  value: string;
-}
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "CapsuleSource".
- */
-export interface CapsuleSource {
-  commit?: string | null;
-  kind: SourceKind;
-  repo_uri_redacted?: string | null;
-  requires_authorized_checkout?: boolean;
-  snapshot_sha256?: string | null;
-  source_included?: boolean;
-}
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "CapsuleVerification".
- */
-export interface CapsuleVerification {
-  matched_replays?: number;
-  negative_control?: "PASS" | "FAIL" | "NOT_RUN";
-  total_replays?: number;
 }
