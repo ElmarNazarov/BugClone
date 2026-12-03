@@ -82,7 +82,7 @@ async function open(page: Page, baseURL: string, screen: Screen): Promise<MockAp
 test.describe("axe accessibility gate (NFR-27, FP-31, T-26)", () => {
   for (const scheme of ["light", "dark"] as const) {
     for (const screen of SCREENS) {
-      test(`NFR-27: ${screen.name} has no WCAG A/AA violations (${scheme})`, async ({ page, baseURL }) => {
+      test(`[NFR-27] [FP-31] [T-26] ${screen.name} has no WCAG A/AA violations (${scheme})`, async ({ page, baseURL }) => {
         await page.emulateMedia({ colorScheme: scheme });
         await open(page, baseURL!, screen);
         expect(await scan(page)).toEqual([]);
@@ -90,7 +90,7 @@ test.describe("axe accessibility gate (NFR-27, FP-31, T-26)", () => {
     }
   }
 
-  test("NFR-27: the main screens have no violations in Russian on a phone-sized viewport", async ({ page, baseURL }) => {
+  test("[NFR-27] [FP-31] the main screens have no violations in Russian on a phone-sized viewport", async ({ page, baseURL }) => {
     await page.context().addCookies([{ name: "bc_locale", value: "ru", url: baseURL! }]);
     await page.setViewportSize({ width: 390, height: 844 });
     const mock = new MockApi({ runActive: true });
@@ -111,7 +111,7 @@ test.describe("axe accessibility gate (NFR-27, FP-31, T-26)", () => {
     }
   });
 
-  test("FT-26: a BLOCKED media tool is shown with its exact reason and remediation", async ({ page, baseURL }) => {
+  test("[FT-26] a BLOCKED media tool is shown with its exact reason and remediation", async ({ page, baseURL }) => {
     await open(page, baseURL!, { name: "visual lab", path: `/cases/${CASE_ID}`, scenario: { caseExists: true }, tab: "Visual lab", ready: async () => undefined });
     await expect(page.getByText("Media tool unavailable: media-tools:ffmpeg")).toBeVisible();
     await expect(page.getByText("ffmpeg is not installed in the media image")).toBeVisible();

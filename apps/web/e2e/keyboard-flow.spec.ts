@@ -10,7 +10,7 @@ import { CAPSULE_BYTES, CAPSULE_ID, CASE_ID, MockApi, PLAN_APPROVAL_ID, PROJECT_
 import { expectVisibleFocus, tabTo } from "./keyboard";
 
 test.describe("keyboard-first main workflow (T-26, FT-26, NFR-27)", () => {
-  test("T-26: create a case, approve its plan, cancel the run and download the capsule with the keyboard only", async ({ page, baseURL }) => {
+  test("[T-26] [NFR-27] create a case, approve its plan, cancel the run and download the capsule with the keyboard only", async ({ page, baseURL }) => {
     const mock = new MockApi();
     await mock.install(page, baseURL!);
 
@@ -105,7 +105,7 @@ test.describe("keyboard-first main workflow (T-26, FT-26, NFR-27)", () => {
     expect(mock.unhandled, "requests without a mock").toEqual([]);
   });
 
-  test("FP-31: the language switch is reachable by keyboard and persists across reloads", async ({ page, baseURL }) => {
+  test("[FP-31] the language switch is reachable by keyboard and persists across reloads", async ({ page, baseURL }) => {
     const mock = new MockApi({ caseExists: true });
     await mock.install(page, baseURL!);
     await page.goto(`/projects/${PROJECT_ID}`);
