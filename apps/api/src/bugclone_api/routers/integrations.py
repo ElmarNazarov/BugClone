@@ -4,11 +4,10 @@ tests, GitHub issue import, approval-gated publishing and signed inbound webhook
 from __future__ import annotations
 
 import hashlib
-from typing import Annotated, Any
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import Field
 from sqlalchemy import select
 
 from bugclone_api.auth import Ctx, client_host, get_ctx, get_state
@@ -28,17 +27,15 @@ from bugclone_domain.models.api import (
     GithubIssuePublish,
     IntegrationConfig,
     IntegrationOut,
+    IntegrationPublishRequest,
     IntegrationTestOut,
     Page,
     PublicationOut,
     WebhookAck,
 )
-from bugclone_domain.models.common import StrictModel
+from bugclone_domain.models.integrations import IssueCommentTarget
 from bugclone_integrations import (
-    ChatMessageTarget,
-    CheckRunTarget,
     IntegrationPolicyError,
-    IssueCommentTarget,
     SecretResolutionError,
     WebhookDispatcher,
     WebhookVerificationError,
@@ -47,21 +44,6 @@ from bugclone_integrations import (
 )
 
 router = APIRouter(tags=["integrations"])
-
-PublishableTarget = Annotated[IssueCommentTarget | CheckRunTarget | ChatMessageTarget, Field(discriminator="kind")]
-
-
-class IntegrationPublishRequest(StrictModel):
-    """``POST /projects/{id}/integrations/{provider}/publish`` (contract gap: no shared DTO).
-
-    Publishes the sanitized report of a terminal run as one comment / check run / chat message. Pull
-    requests are only created from fix proposals (``POST /fix-proposals/{id}/pull-request``).
-    """
-
-    run_id: str
-    target: PublishableTarget
-    capsule_id: str | None = None
-    idempotency_key: str = Field(min_length=1, max_length=200)
 
 
 def publication_out(row: IntegrationPublication) -> PublicationOut:

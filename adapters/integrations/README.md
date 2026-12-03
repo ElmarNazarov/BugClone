@@ -198,8 +198,11 @@ live-verified (see Limitations).
 `bugclone_integrations.models`, `.publisher`, `.webhooks` and `.settings`):
 
 - Evidence and import models: `EvidenceLink`, `ExternalIssue`, `CaseDraft`, `ImportProvenance`, `SourceHint`.
-- Publishing models: `ReportDocument`, `PublishPayload`, `PublishPreview`, `PublishReceipt`, the publish targets,
-  `PullRequestProposal` and `FileChange`.
+- Publishing models: `ReportDocument`, `PublishPayload`, `PublishPreview`, `PublishReceipt`, `PullRequestTarget`,
+  `PullRequestProposal` and `FileChange`. Since contracts 0.11 `IssueCommentTarget`, `CheckRunTarget` and
+  `ChatMessageTarget` (and the `GITHUB_REPO_RE`, `GITLAB_PATH_RE`, `JIRA_KEY_RE`, `LINEAR_ID_RE` patterns) live
+  in `bugclone_domain.models.integrations` with the same wire form and validation; `publisher` re-exports them,
+  and the API request body is the domain `IntegrationPublishRequest`.
 - Delivery and webhook models: `DeliveryResult`, `FetchedAttachment`, `NormalizedWebhookEvent`, `WebhookOutcome`.
 - Provider settings models: `GitHubSettings`, `GitLabSettings`, `JiraSettings`, `LinearSettings`,
   `SlackSettings`, `SentrySettings`, `TraceBackendSettings`, `OtlpFileSettings`.

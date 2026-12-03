@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from bugclone_domain.models.visual import OcrWord as OcrWord  # moved to the domain in contracts 0.11
+
 ToolStatus = Literal["OK", "BLOCKED", "FAILED", "TIMEOUT"]
 
 
@@ -42,14 +44,6 @@ class KeyframeResult(BaseModel):
     remediation: str | None = None
     tool_version: str | None = None
     tool_mode: str | None = Field(default=None, description="native binary or the media tools container")
-
-
-class OcrWord(BaseModel):
-    """One recognised word with its normalized ``(x0, y0, x1, y1)`` box (used for region grounding)."""
-
-    text: str
-    bbox: tuple[float, float, float, float]
-    confidence: float
 
 
 class OcrLine(BaseModel):
