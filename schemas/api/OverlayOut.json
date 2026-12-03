@@ -1,0 +1,535 @@
+{
+  "$defs": {
+    "EvidenceLink": {
+      "description": "Where an observation comes from: the artifact and an exact locator into it (FR-08).",
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "locator": {
+          "$ref": "#/$defs/Locator"
+        },
+        "role": {
+          "description": "ArtifactRole value of the source artifact",
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "role",
+        "locator"
+      ],
+      "title": "EvidenceLink",
+      "type": "object"
+    },
+    "Locator": {
+      "additionalProperties": false,
+      "description": "Exact pointer into an evidence artifact (FR-08): page, time range, frame, event, line, bbox, path.\n\n``bbox`` is ``(x0, y0, x1, y1)``: the left, top, right and bottom edges of the region as fractions\nof the image (or page) width and height, origin at the top-left corner, so a well-formed region has\n``x0 <= x1`` and ``y0 <= y1``; ``(0, 0, 1, 1)`` is the whole image.",
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "(x0, y0, x1, y1): left, top, right and bottom edges normalized to [0..1], origin top-left",
+          "title": "Bbox"
+        },
+        "end_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Ms"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
+        },
+        "frame_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Index"
+        },
+        "jsonpath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jsonpath"
+        },
+        "kind": {
+          "default": "whole",
+          "enum": [
+            "page",
+            "timestamp",
+            "frame",
+            "event",
+            "line",
+            "bbox",
+            "jsonpath",
+            "whole"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "start_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Ms"
+        }
+      },
+      "required": [
+        "artifact_id"
+      ],
+      "title": "Locator",
+      "type": "object"
+    },
+    "Overlay": {
+      "description": "A PNG copy of a frame with outlined boxes (see ``legend``) and shaded masks.",
+      "properties": {
+        "artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stored overlay PNG artifact",
+          "title": "Artifact Id"
+        },
+        "boxes": {
+          "title": "Boxes",
+          "type": "integer"
+        },
+        "frame_id": {
+          "title": "Frame Id",
+          "type": "string"
+        },
+        "legend": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Legend",
+          "type": "object"
+        },
+        "path": {
+          "description": "Worker-local overlay PNG; API responses carry only its file name",
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "frame_id",
+        "path",
+        "boxes"
+      ],
+      "title": "Overlay",
+      "type": "object"
+    },
+    "TextDifference": {
+      "properties": {
+        "actual": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actual"
+        },
+        "actual_bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actual Bbox"
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected"
+        },
+        "expected_bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Bbox"
+        },
+        "kind": {
+          "enum": [
+            "changed",
+            "missing",
+            "extra"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TextDifference",
+      "type": "object"
+    },
+    "VisualDifference": {
+      "description": "Expected (reference) vs actual frame: pixel regions and OCR text differences.\n\n``comparable`` is false for frames of different dimensions (frames are never resized).",
+      "properties": {
+        "actual": {
+          "$ref": "#/$defs/EvidenceLink"
+        },
+        "actual_frame_id": {
+          "title": "Actual Frame Id",
+          "type": "string"
+        },
+        "comparable": {
+          "title": "Comparable",
+          "type": "boolean"
+        },
+        "compared_pixels": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Compared Pixels"
+        },
+        "diff_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stored diff PNG artifact",
+          "title": "Diff Artifact Id"
+        },
+        "diff_image_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Worker-local diff PNG; API: file name only",
+          "title": "Diff Image Path"
+        },
+        "diff_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diff Ratio"
+        },
+        "differing_pixels": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Differing Pixels"
+        },
+        "expected": {
+          "$ref": "#/$defs/EvidenceLink"
+        },
+        "expected_frame_id": {
+          "title": "Expected Frame Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "identical": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Identical"
+        },
+        "masks": {
+          "items": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Masks",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "regions": {
+          "items": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "text_differences": {
+          "items": {
+            "$ref": "#/$defs/TextDifference"
+          },
+          "title": "Text Differences",
+          "type": "array"
+        },
+        "threshold": {
+          "default": 0,
+          "title": "Threshold",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "expected_frame_id",
+        "actual_frame_id",
+        "expected",
+        "actual",
+        "comparable"
+      ],
+      "title": "VisualDifference",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/OverlayOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Rendered overlays (``Overlay.artifact_id`` serves each PNG) and the differences they show.",
+  "properties": {
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "differences": {
+      "items": {
+        "$ref": "#/$defs/VisualDifference"
+      },
+      "title": "Differences",
+      "type": "array"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "overlays": {
+      "items": {
+        "$ref": "#/$defs/Overlay"
+      },
+      "title": "Overlays",
+      "type": "array"
+    }
+  },
+  "required": [
+    "case_id"
+  ],
+  "title": "OverlayOut",
+  "type": "object"
+}

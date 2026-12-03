@@ -43,7 +43,7 @@
   },
   "$id": "https://bugclone.dev/schemas/MeOut",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "``GET /me``: the calling principal plus everything that decides what it may do (FR-01, FP-25).\n\nEffective rights are the intersection of the principal's roles and the token's scopes; the UI uses\nthis only to hide controls, the server enforces independently.",
+  "description": "``GET /me``: the calling principal plus everything that decides what it may do (FR-01, FP-25).\n\nEffective rights are the intersection of the principal's roles and the token's scopes; the UI uses\nthis only to hide controls, the server enforces independently.\n\nRoles shape: ``system_roles`` is a list of deployment-wide role names (``operator``, ...);\n``project_roles`` maps a project id to the principal's :class:`~bugclone_domain.enums.Role` there\n(``{\"prj_1\": \"developer\"}``). A scope value this client does not know (a newer server) is moved to\n``unknown_scopes`` instead of failing the whole response (added in 0.11); clients treat unknown\nscopes as granting nothing.",
   "properties": {
     "auth_method": {
       "default": "token",
@@ -118,6 +118,14 @@
         "$ref": "#/$defs/Scope"
       },
       "title": "Token Scopes",
+      "type": "array"
+    },
+    "unknown_scopes": {
+      "description": "Token scopes this client version does not know (added in 0.11)",
+      "items": {
+        "type": "string"
+      },
+      "title": "Unknown Scopes",
       "type": "array"
     }
   },

@@ -1,0 +1,194 @@
+{
+  "$defs": {
+    "FaultEvent": {
+      "additionalProperties": false,
+      "description": "One decision of the fault proxy (evidence; no headers, bodies or credentials).",
+      "properties": {
+        "action": {
+          "enum": [
+            "delayed",
+            "failed",
+            "reset",
+            "timed_out",
+            "duplicated",
+            "reordered",
+            "passed"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "at_ms": {
+          "description": "Milliseconds since the attempt started",
+          "minimum": 0,
+          "title": "At Ms",
+          "type": "integer"
+        },
+        "attempt": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Experiment attempt the event belongs to",
+          "title": "Attempt"
+        },
+        "bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "TCP payload bytes affected (protocol=tcp)",
+          "title": "Bytes"
+        },
+        "delay_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delay Ms"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "enum": [
+                "GET",
+                "HEAD",
+                "OPTIONS",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Request path without query or fragment",
+          "title": "Path"
+        },
+        "scenario": {
+          "enum": [
+            "delay",
+            "failure",
+            "retry",
+            "duplicate",
+            "reorder"
+          ],
+          "title": "Scenario",
+          "type": "string"
+        },
+        "scenario_index": {
+          "description": "Index into FaultProfile.scenarios",
+          "exclusiveMaximum": 16,
+          "minimum": 0,
+          "title": "Scenario Index",
+          "type": "integer"
+        },
+        "seq": {
+          "description": "0-based order of the decision within the attempt",
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "maximum": 599,
+              "minimum": 100,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Status returned to the caller, if any",
+          "title": "Status"
+        }
+      },
+      "required": [
+        "seq",
+        "at_ms",
+        "scenario",
+        "scenario_index",
+        "action"
+      ],
+      "title": "FaultEvent",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/FaultEventLog",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The fault events of one experiment (``bugclone.fault-events.v1``), stored as a JSON artifact and,\nfor packaged experiments, as a capsule evidence file.",
+  "properties": {
+    "dropped": {
+      "default": 0,
+      "description": "Events beyond FaultProfile.max_events (not recorded)",
+      "minimum": 0,
+      "title": "Dropped",
+      "type": "integer"
+    },
+    "events": {
+      "items": {
+        "$ref": "#/$defs/FaultEvent"
+      },
+      "title": "Events",
+      "type": "array"
+    },
+    "profile_fingerprint": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Profile Fingerprint",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "bugclone.fault-events.v1",
+      "default": "bugclone.fault-events.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "truncated": {
+      "default": false,
+      "title": "Truncated",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "profile_fingerprint"
+  ],
+  "title": "FaultEventLog",
+  "type": "object"
+}

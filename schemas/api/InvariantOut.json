@@ -1832,6 +1832,19 @@
   "$id": "https://bugclone.dev/schemas/InvariantOut",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "approval_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "APPROVE_INVARIANT approval of this version, if one was opened (added in 0.11)",
+      "title": "Approval Id"
+    },
     "approved_by": {
       "anyOf": [
         {

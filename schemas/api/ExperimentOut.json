@@ -50,6 +50,7 @@
     },
     "ExperimentResult": {
       "additionalProperties": false,
+      "description": "Result of an experiment (§19.4). Added in 0.11 (serialized only when set): ``variants`` - per-arm\nresults of comparative kinds; ``fault_events_artifact_id`` - the ``bugclone.fault-events.v1`` JSON\nartifact of a fault-injection experiment.",
       "properties": {
         "attempts": {
           "items": {
@@ -100,6 +101,19 @@
           "title": "Experiment Id",
           "type": "string"
         },
+        "fault_events_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "bugclone.fault-events.v1 artifact (added in 0.11)",
+          "title": "Fault Events Artifact Id"
+        },
         "kind": {
           "enum": [
             "flaky_repeat",
@@ -107,7 +121,8 @@
             "cross_browser",
             "event_order",
             "fix_compare",
-            "differential"
+            "differential",
+            "version_variant"
           ],
           "title": "Kind",
           "type": "string"
@@ -141,6 +156,14 @@
         "strict_verdict": {
           "title": "Strict Verdict",
           "type": "string"
+        },
+        "variants": {
+          "description": "Per-arm results (added in 0.11)",
+          "items": {
+            "$ref": "#/$defs/ExperimentVariantResult"
+          },
+          "title": "Variants",
+          "type": "array"
         }
       },
       "required": [
@@ -151,6 +174,126 @@
         "strict_verdict"
       ],
       "title": "ExperimentResult",
+      "type": "object"
+    },
+    "ExperimentVariantResult": {
+      "additionalProperties": false,
+      "description": "One arm of a comparative experiment (added in 0.11): a browser engine (``cross_browser``), a source\nrevision (``differential``) or a dependency/runtime variant (``version_variant``), plus the\n``baseline`` arm. ``strict_verdict`` comes only from the verification gate\n(``bugclone_oracle.aggregate_verification``) for this arm; the counts are the statistical view next to\nit. A bug may be specific to one arm (FP-07): arms are judged separately, never pooled.",
+      "properties": {
+        "blocked_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Blocked Reasons",
+          "type": "array"
+        },
+        "confidence_interval": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence Interval"
+        },
+        "kind": {
+          "default": "baseline",
+          "enum": [
+            "baseline",
+            "browser",
+            "revision",
+            "variant"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "match_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Match Count",
+          "type": "integer"
+        },
+        "name": {
+          "description": "baseline, a browser, a revision or a variant",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "negative_control": {
+          "default": "NOT_RUN",
+          "enum": [
+            "PASS",
+            "FAIL",
+            "NOT_RUN"
+          ],
+          "title": "Negative Control",
+          "type": "string"
+        },
+        "profile_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exact browser/runtime profile of the arm",
+          "title": "Profile Fingerprint"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Revision ref or variant spec of this arm",
+          "title": "Ref"
+        },
+        "run_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Run Ids",
+          "type": "array"
+        },
+        "sample_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Sample Count",
+          "type": "integer"
+        },
+        "strict_verdict": {
+          "default": "NOT_EVALUATED",
+          "description": "Verdict value of the gate for this arm",
+          "title": "Strict Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "ExperimentVariantResult",
       "type": "object"
     },
     "RunStatus": {

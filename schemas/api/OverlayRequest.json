@@ -1,0 +1,125 @@
+{
+  "$defs": {
+    "VisualCompareRequest": {
+      "additionalProperties": false,
+      "description": "Expected (reference) frame vs actual frame, with dynamic-region masks (normalized boxes).",
+      "properties": {
+        "actual_frame_id": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Actual Frame Id",
+          "type": "string"
+        },
+        "expected_frame_id": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Expected Frame Id",
+          "type": "string"
+        },
+        "masks": {
+          "items": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 32,
+          "title": "Masks",
+          "type": "array"
+        },
+        "threshold": {
+          "default": 0,
+          "description": "Per-channel difference tolerated as equal",
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Threshold",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "expected_frame_id",
+        "actual_frame_id"
+      ],
+      "title": "VisualCompareRequest",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/OverlayRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``POST /cases/{case_id}/visual-timeline/overlays``: render overlays of frames (empty = every frame of\nthe timeline) with masks, optionally after a new expected/actual comparison.",
+  "properties": {
+    "compare": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VisualCompareRequest"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "frame_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Frame Ids",
+      "type": "array"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "masks": {
+      "items": {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "maxItems": 32,
+      "title": "Masks",
+      "type": "array"
+    }
+  },
+  "title": "OverlayRequest",
+  "type": "object"
+}

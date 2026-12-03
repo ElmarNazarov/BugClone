@@ -1,0 +1,440 @@
+{
+  "$defs": {
+    "DomElement": {
+      "description": "One element of a DOM snapshot. ``line`` is the 1-based line of its start tag.",
+      "properties": {
+        "depth": {
+          "default": 0,
+          "title": "Depth",
+          "type": "integer"
+        },
+        "element_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Element Id"
+        },
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "own_text": {
+          "default": false,
+          "title": "Own Text",
+          "type": "boolean"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "selector": {
+          "title": "Selector",
+          "type": "string"
+        },
+        "tag": {
+          "title": "Tag",
+          "type": "string"
+        },
+        "testid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Testid"
+        },
+        "text_sanitized": {
+          "default": "",
+          "title": "Text Sanitized",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "tag",
+        "selector",
+        "path",
+        "line"
+      ],
+      "title": "DomElement",
+      "type": "object"
+    },
+    "EvidenceLink": {
+      "description": "Where an observation comes from: the artifact and an exact locator into it (FR-08).",
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "locator": {
+          "$ref": "#/$defs/Locator"
+        },
+        "role": {
+          "description": "ArtifactRole value of the source artifact",
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "role",
+        "locator"
+      ],
+      "title": "EvidenceLink",
+      "type": "object"
+    },
+    "GroundingMatch": {
+      "properties": {
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "element": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DomElement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceLink"
+        },
+        "frame_id": {
+          "title": "Frame Id",
+          "type": "string"
+        },
+        "matched_text": {
+          "title": "Matched Text",
+          "type": "string"
+        },
+        "observation_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Observation Ids",
+          "type": "array"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "frame_id",
+        "bbox",
+        "score",
+        "matched_text",
+        "observation_ids",
+        "evidence"
+      ],
+      "title": "GroundingMatch",
+      "type": "object"
+    },
+    "GroundingQuery": {
+      "description": "Expected text and/or a DOM selector to locate; ``frame_id`` restricts the search to one frame.",
+      "properties": {
+        "frame_id": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Id"
+        },
+        "selector": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selector"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "title": "GroundingQuery",
+      "type": "object"
+    },
+    "Locator": {
+      "additionalProperties": false,
+      "description": "Exact pointer into an evidence artifact (FR-08): page, time range, frame, event, line, bbox, path.\n\n``bbox`` is ``(x0, y0, x1, y1)``: the left, top, right and bottom edges of the region as fractions\nof the image (or page) width and height, origin at the top-left corner, so a well-formed region has\n``x0 <= x1`` and ``y0 <= y1``; ``(0, 0, 1, 1)`` is the whole image.",
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "(x0, y0, x1, y1): left, top, right and bottom edges normalized to [0..1], origin top-left",
+          "title": "Bbox"
+        },
+        "end_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Ms"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
+        },
+        "frame_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Index"
+        },
+        "jsonpath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jsonpath"
+        },
+        "kind": {
+          "default": "whole",
+          "enum": [
+            "page",
+            "timestamp",
+            "frame",
+            "event",
+            "line",
+            "bbox",
+            "jsonpath",
+            "whole"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "start_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Ms"
+        }
+      },
+      "required": [
+        "artifact_id"
+      ],
+      "title": "Locator",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/GroundingResultOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Grounding result for the case. ``recorded``: the result was appended to the timeline's groundings.",
+  "properties": {
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "matches": {
+      "items": {
+        "$ref": "#/$defs/GroundingMatch"
+      },
+      "title": "Matches",
+      "type": "array"
+    },
+    "query": {
+      "$ref": "#/$defs/GroundingQuery"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "recorded": {
+      "default": false,
+      "title": "Recorded",
+      "type": "boolean"
+    },
+    "status": {
+      "enum": [
+        "FOUND",
+        "AMBIGUOUS",
+        "NOT_FOUND",
+        "BLOCKED"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "query",
+    "status",
+    "case_id"
+  ],
+  "title": "GroundingResultOut",
+  "type": "object"
+}

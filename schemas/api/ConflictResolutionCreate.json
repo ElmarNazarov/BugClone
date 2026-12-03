@@ -1,0 +1,36 @@
+{
+  "$id": "https://bugclone.dev/schemas/ConflictResolutionCreate",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``POST /cases/{case_id}/conflicts/{conflict_id}/resolution`` (FT-06; added in 0.11).\n\nA human states which modality to trust (``both``: the discrepancy itself is the defect). The decision\nis recorded as a ``REPORTED`` observation; it never sets a verdict. The author is the caller.",
+  "properties": {
+    "idempotency_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "note": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Note",
+      "type": "string"
+    },
+    "trusted": {
+      "enum": [
+        "visual",
+        "machine",
+        "reported",
+        "both"
+      ],
+      "title": "Trusted",
+      "type": "string"
+    }
+  },
+  "required": [
+    "trusted",
+    "idempotency_key"
+  ],
+  "title": "ConflictResolutionCreate",
+  "type": "object"
+}

@@ -1,0 +1,1375 @@
+{
+  "$defs": {
+    "CapabilityReport": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "title": "Component",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/SupportLevel"
+        },
+        "remediation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remediation"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "component",
+        "level"
+      ],
+      "title": "CapabilityReport",
+      "type": "object"
+    },
+    "ConfidenceClass": {
+      "enum": [
+        "CONFIRMED",
+        "LIKELY",
+        "UNCERTAIN"
+      ],
+      "title": "ConfidenceClass",
+      "type": "string"
+    },
+    "DomElement": {
+      "description": "One element of a DOM snapshot. ``line`` is the 1-based line of its start tag.",
+      "properties": {
+        "depth": {
+          "default": 0,
+          "title": "Depth",
+          "type": "integer"
+        },
+        "element_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Element Id"
+        },
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "own_text": {
+          "default": false,
+          "title": "Own Text",
+          "type": "boolean"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "selector": {
+          "title": "Selector",
+          "type": "string"
+        },
+        "tag": {
+          "title": "Tag",
+          "type": "string"
+        },
+        "testid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Testid"
+        },
+        "text_sanitized": {
+          "default": "",
+          "title": "Text Sanitized",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "tag",
+        "selector",
+        "path",
+        "line"
+      ],
+      "title": "DomElement",
+      "type": "object"
+    },
+    "DomMatch": {
+      "description": "An OCR line correlated with a DOM-snapshot element.",
+      "properties": {
+        "element": {
+          "$ref": "#/$defs/DomElement"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceLink"
+        },
+        "match": {
+          "enum": [
+            "exact",
+            "contains",
+            "tokens"
+          ],
+          "title": "Match",
+          "type": "string"
+        },
+        "observation_id": {
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "observation_id",
+        "element",
+        "evidence",
+        "score",
+        "match"
+      ],
+      "title": "DomMatch",
+      "type": "object"
+    },
+    "EvidenceLink": {
+      "description": "Where an observation comes from: the artifact and an exact locator into it (FR-08).",
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "locator": {
+          "$ref": "#/$defs/Locator"
+        },
+        "role": {
+          "description": "ArtifactRole value of the source artifact",
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "role",
+        "locator"
+      ],
+      "title": "EvidenceLink",
+      "type": "object"
+    },
+    "GroundingMatch": {
+      "properties": {
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "element": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DomElement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceLink"
+        },
+        "frame_id": {
+          "title": "Frame Id",
+          "type": "string"
+        },
+        "matched_text": {
+          "title": "Matched Text",
+          "type": "string"
+        },
+        "observation_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Observation Ids",
+          "type": "array"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "frame_id",
+        "bbox",
+        "score",
+        "matched_text",
+        "observation_ids",
+        "evidence"
+      ],
+      "title": "GroundingMatch",
+      "type": "object"
+    },
+    "GroundingQuery": {
+      "description": "Expected text and/or a DOM selector to locate; ``frame_id`` restricts the search to one frame.",
+      "properties": {
+        "frame_id": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Id"
+        },
+        "selector": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selector"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "title": "GroundingQuery",
+      "type": "object"
+    },
+    "GroundingResult": {
+      "description": "``FOUND`` | ``AMBIGUOUS`` (several equally good regions or selector elements) | ``NOT_FOUND`` |\n``BLOCKED`` (no frame could be OCR-ed: the tool is missing; ``reason`` says why).",
+      "properties": {
+        "matches": {
+          "items": {
+            "$ref": "#/$defs/GroundingMatch"
+          },
+          "title": "Matches",
+          "type": "array"
+        },
+        "query": {
+          "$ref": "#/$defs/GroundingQuery"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "status": {
+          "enum": [
+            "FOUND",
+            "AMBIGUOUS",
+            "NOT_FOUND",
+            "BLOCKED"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query",
+        "status"
+      ],
+      "title": "GroundingResult",
+      "type": "object"
+    },
+    "Locator": {
+      "additionalProperties": false,
+      "description": "Exact pointer into an evidence artifact (FR-08): page, time range, frame, event, line, bbox, path.\n\n``bbox`` is ``(x0, y0, x1, y1)``: the left, top, right and bottom edges of the region as fractions\nof the image (or page) width and height, origin at the top-left corner, so a well-formed region has\n``x0 <= x1`` and ``y0 <= y1``; ``(0, 0, 1, 1)`` is the whole image.",
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "(x0, y0, x1, y1): left, top, right and bottom edges normalized to [0..1], origin top-left",
+          "title": "Bbox"
+        },
+        "end_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Ms"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
+        },
+        "frame_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Index"
+        },
+        "jsonpath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jsonpath"
+        },
+        "kind": {
+          "default": "whole",
+          "enum": [
+            "page",
+            "timestamp",
+            "frame",
+            "event",
+            "line",
+            "bbox",
+            "jsonpath",
+            "whole"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "start_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Ms"
+        }
+      },
+      "required": [
+        "artifact_id"
+      ],
+      "title": "Locator",
+      "type": "object"
+    },
+    "ManualCorrection": {
+      "description": "A human review of one observation (FP-09 manual correction). ``author`` is a principal id.\n\n``confirm`` -> ``CONFIRMED``; ``reject`` -> excluded from grounding, DOM correlation and exported\nfacts; ``replace_text`` (needs ``text``) -> sanitized new text; ``set_bbox`` (needs ``bbox``) -> new box.",
+      "properties": {
+        "action": {
+          "enum": [
+            "confirm",
+            "reject",
+            "replace_text",
+            "set_bbox"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "author": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Author",
+          "type": "string"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bbox"
+        },
+        "observation_id": {
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Reason",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "required": [
+        "observation_id",
+        "action",
+        "author"
+      ],
+      "title": "ManualCorrection",
+      "type": "object"
+    },
+    "OcrWord": {
+      "description": "One recognised word with its normalized ``(x0, y0, x1, y1)`` box (used for region grounding).",
+      "properties": {
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "confidence": {
+          "title": "Confidence",
+          "type": "number"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "bbox",
+        "confidence"
+      ],
+      "title": "OcrWord",
+      "type": "object"
+    },
+    "Overlay": {
+      "description": "A PNG copy of a frame with outlined boxes (see ``legend``) and shaded masks.",
+      "properties": {
+        "artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stored overlay PNG artifact",
+          "title": "Artifact Id"
+        },
+        "boxes": {
+          "title": "Boxes",
+          "type": "integer"
+        },
+        "frame_id": {
+          "title": "Frame Id",
+          "type": "string"
+        },
+        "legend": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Legend",
+          "type": "object"
+        },
+        "path": {
+          "description": "Worker-local overlay PNG; API responses carry only its file name",
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "frame_id",
+        "path",
+        "boxes"
+      ],
+      "title": "Overlay",
+      "type": "object"
+    },
+    "SupportLevel": {
+      "enum": [
+        "supported",
+        "experimental",
+        "unsupported",
+        "blocked"
+      ],
+      "title": "SupportLevel",
+      "type": "string"
+    },
+    "TextDifference": {
+      "properties": {
+        "actual": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actual"
+        },
+        "actual_bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actual Bbox"
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected"
+        },
+        "expected_bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Bbox"
+        },
+        "kind": {
+          "enum": [
+            "changed",
+            "missing",
+            "extra"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TextDifference",
+      "type": "object"
+    },
+    "TimelineFrame": {
+      "description": "One image on the case timeline: a reference screenshot (expected), a screenshot or a video keyframe.",
+      "properties": {
+        "artifact_id": {
+          "description": "Source artifact (the screenshot, or the video of a keyframe)",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceLink"
+        },
+        "frame_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Index"
+        },
+        "height": {
+          "title": "Height",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "image_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stored frame image (screenshots: the source artifact; keyframes: a derived PNG artifact)",
+          "title": "Image Artifact Id"
+        },
+        "image_path": {
+          "description": "Worker-local image file; API responses carry only its file name",
+          "title": "Image Path",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "reference",
+            "screenshot",
+            "keyframe"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "ocr_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "OK | BLOCKED | FAILED | TIMEOUT | SKIPPED",
+          "title": "Ocr Status"
+        },
+        "time_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time Ms"
+        },
+        "width": {
+          "title": "Width",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "artifact_id",
+        "kind",
+        "width",
+        "height",
+        "image_path",
+        "evidence"
+      ],
+      "title": "TimelineFrame",
+      "type": "object"
+    },
+    "VisualDifference": {
+      "description": "Expected (reference) vs actual frame: pixel regions and OCR text differences.\n\n``comparable`` is false for frames of different dimensions (frames are never resized).",
+      "properties": {
+        "actual": {
+          "$ref": "#/$defs/EvidenceLink"
+        },
+        "actual_frame_id": {
+          "title": "Actual Frame Id",
+          "type": "string"
+        },
+        "comparable": {
+          "title": "Comparable",
+          "type": "boolean"
+        },
+        "compared_pixels": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Compared Pixels"
+        },
+        "diff_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stored diff PNG artifact",
+          "title": "Diff Artifact Id"
+        },
+        "diff_image_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Worker-local diff PNG; API: file name only",
+          "title": "Diff Image Path"
+        },
+        "diff_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diff Ratio"
+        },
+        "differing_pixels": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Differing Pixels"
+        },
+        "expected": {
+          "$ref": "#/$defs/EvidenceLink"
+        },
+        "expected_frame_id": {
+          "title": "Expected Frame Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "identical": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Identical"
+        },
+        "masks": {
+          "items": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Masks",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "regions": {
+          "items": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "text_differences": {
+          "items": {
+            "$ref": "#/$defs/TextDifference"
+          },
+          "title": "Text Differences",
+          "type": "array"
+        },
+        "threshold": {
+          "default": 0,
+          "title": "Threshold",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "expected_frame_id",
+        "actual_frame_id",
+        "expected",
+        "actual",
+        "comparable"
+      ],
+      "title": "VisualDifference",
+      "type": "object"
+    },
+    "VisualObservation": {
+      "description": "An observation on a frame. ``status`` tracks manual review (FP-09 manual correction).",
+      "properties": {
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bbox"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "confidence_class": {
+          "$ref": "#/$defs/ConfidenceClass",
+          "default": "UNCERTAIN"
+        },
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceLink"
+        },
+        "frame_id": {
+          "title": "Frame Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "ocr_text",
+            "dom_element"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "status": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "confirmed",
+            "rejected",
+            "corrected"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "text_sanitized": {
+          "maxLength": 4000,
+          "title": "Text Sanitized",
+          "type": "string"
+        },
+        "word_boxes": {
+          "description": "per-word boxes (empty after a correction)",
+          "items": {
+            "$ref": "#/$defs/OcrWord"
+          },
+          "title": "Word Boxes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "frame_id",
+        "kind",
+        "text_sanitized",
+        "evidence"
+      ],
+      "title": "VisualObservation",
+      "type": "object"
+    },
+    "VisualTimeline": {
+      "description": "The visual laboratory document of one case (``bugclone.visual-timeline.v1``).",
+      "properties": {
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/CapabilityReport"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "corrections": {
+          "items": {
+            "$ref": "#/$defs/ManualCorrection"
+          },
+          "title": "Corrections",
+          "type": "array"
+        },
+        "differences": {
+          "items": {
+            "$ref": "#/$defs/VisualDifference"
+          },
+          "title": "Differences",
+          "type": "array"
+        },
+        "dom_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dom Artifact Id"
+        },
+        "dom_elements": {
+          "items": {
+            "$ref": "#/$defs/DomElement"
+          },
+          "title": "Dom Elements",
+          "type": "array"
+        },
+        "dom_matches": {
+          "items": {
+            "$ref": "#/$defs/DomMatch"
+          },
+          "title": "Dom Matches",
+          "type": "array"
+        },
+        "frames": {
+          "items": {
+            "$ref": "#/$defs/TimelineFrame"
+          },
+          "title": "Frames",
+          "type": "array"
+        },
+        "groundings": {
+          "items": {
+            "$ref": "#/$defs/GroundingResult"
+          },
+          "title": "Groundings",
+          "type": "array"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/VisualObservation"
+          },
+          "title": "Observations",
+          "type": "array"
+        },
+        "overlays": {
+          "items": {
+            "$ref": "#/$defs/Overlay"
+          },
+          "title": "Overlays",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "bugclone.visual-timeline.v1",
+          "default": "bugclone.visual-timeline.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "case_id"
+      ],
+      "title": "VisualTimeline",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/VisualTimelineOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``GET /cases/{case_id}/visual-timeline`` (FP-09; added in 0.11).\n\n``NOT_BUILT``: the case has no visual evidence yet or no build was requested; ``PENDING``: a build is\nqueued or running; ``READY``: ``timeline`` holds the document; ``FAILED``: ``reason`` says why. In\n``timeline`` the worker-local ``*_path`` fields carry only file names; images are served through the\n``*artifact_id`` fields.",
+  "properties": {
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "status": {
+      "enum": [
+        "NOT_BUILT",
+        "PENDING",
+        "READY",
+        "FAILED"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "timeline": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VisualTimeline"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "timeline_artifact_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Stored bugclone.visual-timeline.v1 JSON",
+      "title": "Timeline Artifact Id"
+    },
+    "updated_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Updated At"
+    }
+  },
+  "required": [
+    "case_id",
+    "status"
+  ],
+  "title": "VisualTimelineOut",
+  "type": "object"
+}

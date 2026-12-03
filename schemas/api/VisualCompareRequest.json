@@ -1,0 +1,58 @@
+{
+  "$id": "https://bugclone.dev/schemas/VisualCompareRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Expected (reference) frame vs actual frame, with dynamic-region masks (normalized boxes).",
+  "properties": {
+    "actual_frame_id": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Actual Frame Id",
+      "type": "string"
+    },
+    "expected_frame_id": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Expected Frame Id",
+      "type": "string"
+    },
+    "masks": {
+      "items": {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "maxItems": 32,
+      "title": "Masks",
+      "type": "array"
+    },
+    "threshold": {
+      "default": 0,
+      "description": "Per-channel difference tolerated as equal",
+      "maximum": 255,
+      "minimum": 0,
+      "title": "Threshold",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "expected_frame_id",
+    "actual_frame_id"
+  ],
+  "title": "VisualCompareRequest",
+  "type": "object"
+}

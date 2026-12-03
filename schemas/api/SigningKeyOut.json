@@ -1,0 +1,35 @@
+{
+  "$id": "https://bugclone.dev/schemas/SigningKeyOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "``GET /capsules/signing-key``: the public half of the deployment's capsule signing key (added in 0.11).\n\n``fingerprint_sha256`` is the lower-case hex sha256 of the raw 32-byte Ed25519 public key and\n``key_id`` is ``\"sha256:\" + fingerprint_sha256`` - the value of ``CapsuleSignature.key_id``. The\nprivate key never leaves the orchestrator's home.",
+  "properties": {
+    "algorithm": {
+      "const": "ed25519",
+      "default": "ed25519",
+      "title": "Algorithm",
+      "type": "string"
+    },
+    "fingerprint_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Fingerprint Sha256",
+      "type": "string"
+    },
+    "key_id": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Key Id",
+      "type": "string"
+    },
+    "public_key_pem": {
+      "description": "SubjectPublicKeyInfo PEM",
+      "title": "Public Key Pem",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key_id",
+    "public_key_pem",
+    "fingerprint_sha256"
+  ],
+  "title": "SigningKeyOut",
+  "type": "object"
+}
