@@ -5,10 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from bugclone_domain.enums import ConfidenceClass, FactKind, HypothesisState
-from bugclone_domain.models.common import Locator, StrictModel, omit_none
+from bugclone_domain.models.common import LenientModel, Locator, StrictModel, omit_empty, omit_none
 from bugclone_domain.version import EVIDENCE_BUNDLE_SCHEMA
 
 
@@ -56,7 +56,138 @@ class CodeReference(StrictModel):
     verified: bool = False
 
 
+# ------------------------------------------------------------------------------ evidence conflicts (FT-06)
+#: Evidence modality: OCR of screenshots/keyframes, machine records (HAR, logs, traces...), the reporter's text.
+ConflictModality = Literal["visual", "machine", "reported"]
+ConflictKind = Literal["status_mismatch", "failure_not_captured", "no_error_logged", "value_mismatch"]
+#: Which modality a human trusts when resolving a conflict; ``both`` = the discrepancy itself is the bug.
+ConflictTrust = Literal["visual", "machine", "reported", "both"]
+ConfidenceImpact = Literal["none", "contested_evidence", "all_hypotheses"]
+
+
+class ConflictSide(LenientModel):
+    """One piece of evidence taking part in a conflict, with its exact source (FR-08).
+
+    ``claim`` is the short sanitized statement of the conflicting value; ``values``/``statuses`` are the
+    numbers it carries.
+    """
+
+    modality: ConflictModality
+    observation_id: str
+    source_artifact_id: str | None = None
+    locator: Locator | None = None
+    extractor: str | None = None
+    confidence: ConfidenceClass
+    claim: str = Field(max_length=300)
+    values: list[float] = Field(default_factory=list)
+    statuses: list[int] = Field(default_factory=list)
+    excerpt: str = Field(default="", max_length=300)
+
+
+class PredicateCheck(LenientModel):
+    """The case expectation evaluated on one modality's values."""
+
+    comparison: str
+    outcome: Literal["violated", "holds", "unknown"]
+    detail: str = ""
+
+
+class DiffSide(LenientModel):
+    """What one modality says: values of the expectation's fields, failure statuses, and the expectation
+    evaluated on those values (``violated`` = this evidence shows the bug)."""
+
+    modality: ConflictModality
+    values: dict[str, list[float]] = Field(default_factory=dict)
+    statuses: list[int] = Field(default_factory=list)
+    checks: list[PredicateCheck] = Field(default_factory=list)
+
+
+class FieldDifference(LenientModel):
+    """Disagreeing values of one field between two modalities."""
+
+    field: str
+    left: ConflictModality
+    left_values: list[float]
+    right: ConflictModality
+    right_values: list[float]
+    delta: float | None = None
+
+
+class VisualDiffRef(LenientModel):
+    """A pixel/text difference between a reference and an actual screenshot (visual laboratory)."""
+
+    observation_id: str
+    source_artifact_id: str | None = None
+    locator: Locator | None = None
+    expected_artifact_id: str | None = None
+    diff_ratio: float | None = None
+    text_differences: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ExpectedActualDiff(LenientModel):
+    """``expected``: the case expectation (and ``reference_values`` read from reference screenshots);
+    ``sides``: what each modality shows; ``differences``: disagreeing values between modalities."""
+
+    expected: str | None = None
+    comparisons: list[str] = Field(default_factory=list)
+    reference_values: dict[str, list[float]] = Field(default_factory=dict)
+    sides: list[DiffSide] = Field(default_factory=list)
+    differences: list[FieldDifference] = Field(default_factory=list)
+    visual_differences: list[VisualDiffRef] = Field(default_factory=list)
+
+
+class ConflictResolution(LenientModel):
+    """A human decision on a conflict, as recorded with the case evidence (a ``REPORTED`` observation)."""
+
+    observation_id: str | None = Field(default=None, description="The REPORTED resolution observation")
+    trusted: ConflictTrust | None = None
+    author: str | None = Field(default=None, max_length=200, description="Principal id of the human")
+    note: str = Field(default="", max_length=2000)
+    conflict_id: str | None = None
+    created_at: datetime | None = None
+
+
+class EvidenceConflict(LenientModel):
+    """Two evidence modalities disagree (FT-06; added in 0.11, mirrors ``bugclone_analysis.EvidenceConflict``).
+
+    The analysis never decides which side is right: ``blocking`` = planning cannot proceed until a human
+    resolves the conflict (``resolution``); ``confidence_impact`` states how the conflict lowers confidence
+    (``all_hypotheses`` for a strong conflict, ``contested_evidence`` - only hypotheses resting on the
+    sides - for a weak one, ``none`` once resolved). When the producer leaves it unset it is derived from
+    ``resolved`` and ``severity`` with exactly that rule.
+    """
+
+    id: str
+    fingerprint: str
+    subject: str = Field(description="What the sides disagree on: http_status or a field of the expectation")
+    kind: ConflictKind
+    severity: Literal["strong", "weak"]
+    blocking: bool = Field(default=False, description="Planning is withheld until a human resolves it")
+    resolved: bool = False
+    resolution: ConflictResolution | None = None
+    summary: str = Field(max_length=1000)
+    question: str | None = Field(default=None, max_length=1000, description="Question for the reporter")
+    sides: list[ConflictSide] = Field(default_factory=list, description="The conflicting evidence references")
+    diff: ExpectedActualDiff = Field(default_factory=ExpectedActualDiff)
+    confidence_impact: ConfidenceImpact | None = None
+
+    @model_validator(mode="after")
+    def _derive_confidence_impact(self) -> EvidenceConflict:
+        if self.confidence_impact is None:
+            if self.resolved:
+                self.confidence_impact = "none"
+            else:
+                self.confidence_impact = "all_hypotheses" if self.severity == "strong" else "contested_evidence"
+        return self
+
+    def observation_ids(self) -> list[str]:
+        return [s.observation_id for s in self.sides]
+
+
 class AnalysisResult(StrictModel):
+    """Analysis of a case. ``conflicts`` (added in 0.11, serialized only when non-empty) lists the evidence
+    conflicts the analysis also records as ``CONFLICT`` observations (FT-06)."""
+
     case_id: str
     observations: list[Observation] = Field(default_factory=list)
     hypotheses: list[Hypothesis] = Field(default_factory=list)
@@ -65,6 +196,9 @@ class AnalysisResult(StrictModel):
     proposed_plan_id: str | None = None
     verdict_hint: Literal["NEEDS_INPUT", "HYPOTHESIS_ONLY", "PLAN_READY"] = "NEEDS_INPUT"
     warnings: list[str] = Field(default_factory=list)
+    conflicts: list[EvidenceConflict] = Field(
+        default_factory=list, description="Evidence conflicts (FT-06; added in 0.11)", exclude_if=omit_empty
+    )
 
 
 class CaptureEvent(StrictModel):

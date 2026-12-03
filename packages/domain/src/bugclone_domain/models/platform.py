@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from bugclone_domain.enums import SupportLevel
-from bugclone_domain.models.common import StrictModel
+from bugclone_domain.models.common import StrictModel, omit_empty, omit_none
 from bugclone_domain.version import ADAPTER_PROTOCOL
 
 AdapterKind = Literal[
@@ -192,11 +192,54 @@ class AttemptSummary(StrictModel):
     parameters: dict[str, Any] = Field(default_factory=dict)
 
 
+#: Experiment kinds (FP-07, FP-14, FP-15, BD-13). ``version_variant`` was added in 0.11.
+ExperimentKind = Literal[
+    "flaky_repeat",
+    "fault_injection",
+    "cross_browser",
+    "event_order",
+    "fix_compare",
+    "differential",
+    "version_variant",
+]
+
+
+class ExperimentVariantResult(StrictModel):
+    """One arm of a comparative experiment (added in 0.11): a browser engine (``cross_browser``), a source
+    revision (``differential``) or a dependency/runtime variant (``version_variant``), plus the
+    ``baseline`` arm. ``strict_verdict`` comes only from the verification gate
+    (``bugclone_oracle.aggregate_verification``) for this arm; the counts are the statistical view next to
+    it. A bug may be specific to one arm (FP-07): arms are judged separately, never pooled.
+    """
+
+    name: str = Field(min_length=1, max_length=200, description="baseline, a browser, a revision or a variant")
+    kind: Literal["baseline", "browser", "revision", "variant"] = "baseline"
+    ref: str | None = Field(default=None, max_length=300, description="Revision ref or variant spec of this arm")
+    run_ids: list[str] = Field(default_factory=list)
+    match_count: int = Field(default=0, ge=0)
+    sample_count: int = Field(default=0, ge=0)
+    strict_verdict: str = Field(default="NOT_EVALUATED", description="Verdict value of the gate for this arm")
+    negative_control: Literal["PASS", "FAIL", "NOT_RUN"] = "NOT_RUN"
+    confidence_interval: tuple[float, float] | None = None
+    profile_fingerprint: str | None = Field(default=None, description="Exact browser/runtime profile of the arm")
+    blocked_reasons: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _counts(self) -> ExperimentVariantResult:
+        if self.match_count > self.sample_count:
+            raise ValueError("match_count cannot exceed sample_count")
+        return self
+
+
 class ExperimentResult(StrictModel):
+    """Result of an experiment (§19.4). Added in 0.11 (serialized only when set): ``variants`` - per-arm
+    results of comparative kinds; ``fault_events_artifact_id`` - the ``bugclone.fault-events.v1`` JSON
+    artifact of a fault-injection experiment."""
+
     experiment_id: str
     case_id: str
     run_ids: list[str] = Field(default_factory=list)
-    kind: Literal["flaky_repeat", "fault_injection", "cross_browser", "event_order", "fix_compare", "differential"]
+    kind: ExperimentKind
     profile_fingerprint: str
     strict_verdict: str
     attempts: list[AttemptSummary] = Field(default_factory=list)
@@ -206,3 +249,9 @@ class ExperimentResult(StrictModel):
     parameters: dict[str, Any] = Field(default_factory=dict)
     blocked_reasons: list[str] = Field(default_factory=list)
     cost: dict[str, Any] = Field(default_factory=dict)
+    variants: list[ExperimentVariantResult] = Field(
+        default_factory=list, description="Per-arm results (added in 0.11)", exclude_if=omit_empty
+    )
+    fault_events_artifact_id: str | None = Field(
+        default=None, description="bugclone.fault-events.v1 artifact (added in 0.11)", exclude_if=omit_none
+    )

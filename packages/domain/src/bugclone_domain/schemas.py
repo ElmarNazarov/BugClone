@@ -21,12 +21,13 @@ from bugclone_domain.models import api as api_models
 from bugclone_domain.models.app import AppSpec, LaunchManifest
 from bugclone_domain.models.approvals import ApprovalDecision
 from bugclone_domain.models.browser import UiPlan, UiResult
-from bugclone_domain.models.capsule import CapsuleManifest
+from bugclone_domain.models.capsule import CapsuleManifest, CapsulePortability
 from bugclone_domain.models.case import CaseSpec
 from bugclone_domain.models.dataset import DatasetSchema, Fixture, ScopedPredicate
 from bugclone_domain.models.discovery import ActionSpec, DiscoverySpec, FindingSpec, InvariantSpec
 from bugclone_domain.models.engine import EngineRequest, EngineResponse
 from bugclone_domain.models.evidence import EvidenceBundle
+from bugclone_domain.models.faults import FaultEventLog
 from bugclone_domain.models.oracle import ExecutionReceipt, OracleResult, OracleSpec, TestPlan
 from bugclone_domain.models.platform import (
     AdapterManifest,
@@ -37,6 +38,7 @@ from bugclone_domain.models.platform import (
     FixtureSet,
     StoreSpec,
 )
+from bugclone_domain.models.visual import VisualTimeline
 
 SCHEMAS: dict[str, type[BaseModel]] = {
     "case.v1.json": CaseSpec,
@@ -67,6 +69,10 @@ SCHEMAS: dict[str, type[BaseModel]] = {
     "executable-plan.v1.json": ExecutablePlan,
     "ui-plan.v1.json": UiPlan,
     "ui-result.v1.json": UiResult,
+    # added in contracts 0.11
+    "visual-timeline.v1.json": VisualTimeline,
+    "capsule-portability.v1.json": CapsulePortability,
+    "fault-events.v1.json": FaultEventLog,
 }
 
 #: Exported type: a pydantic model, a parametrized generic model (``Page[Any]``) or a string enum.

@@ -123,10 +123,20 @@ _CAMPAIGN_FORWARD: dict[CampaignStatus, frozenset[CampaignStatus]] = {
     CampaignStatus.VALIDATING: frozenset(
         {CampaignStatus.WAITING_APPROVAL, CampaignStatus.QUEUED, CampaignStatus.WAITING_INPUT}
     ),
-    CampaignStatus.WAITING_APPROVAL: frozenset({CampaignStatus.QUEUED}),
+    # WAITING_APPROVAL: the start approval (from VALIDATING), or - added in 0.11 - an approval a running
+    # campaign needs before it can continue (e.g. ENABLE_DEPENDENCY_EGRESS for an image build, from QUEUED
+    # or PROVISIONING). Approved -> QUEUED or straight back to PROVISIONING; withdrawn -> CANCELLED;
+    # denied/expired -> POLICY_DENIED (universal).
+    CampaignStatus.WAITING_APPROVAL: frozenset(
+        {CampaignStatus.QUEUED, CampaignStatus.PROVISIONING, CampaignStatus.CANCELLED}
+    ),
     CampaignStatus.WAITING_INPUT: frozenset({CampaignStatus.VALIDATING, CampaignStatus.QUEUED}),
-    CampaignStatus.QUEUED: frozenset({CampaignStatus.PROVISIONING, CampaignStatus.PAUSED}),
-    CampaignStatus.PROVISIONING: frozenset({CampaignStatus.EXPLORING, CampaignStatus.PAUSED}),
+    CampaignStatus.QUEUED: frozenset(
+        {CampaignStatus.PROVISIONING, CampaignStatus.PAUSED, CampaignStatus.WAITING_APPROVAL}
+    ),
+    CampaignStatus.PROVISIONING: frozenset(
+        {CampaignStatus.EXPLORING, CampaignStatus.PAUSED, CampaignStatus.WAITING_APPROVAL}
+    ),
     CampaignStatus.EXPLORING: frozenset(
         {CampaignStatus.TRIAGING, CampaignStatus.PAUSED, CampaignStatus.PROVISIONING, CampaignStatus.COMPLETED}
     ),
