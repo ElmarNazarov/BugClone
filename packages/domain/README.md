@@ -8,8 +8,9 @@ Shared, versioned contracts for every BugClone component:
   the browser-runner file contract (`models.browser`: UiPlan, BrowserProfile, UiResult
   `bugclone.ui-result.v1`), the dataset IR and predicate DSL, the Rust engine JSONL protocol, the
   capsule manifest, approvals, evidence, discovery, platform (adapters, stores, events and event
-  bindings, devices), upload validation (`models.media`), the model-provider contract, project policy
-  and the REST API DTOs.
+  bindings, devices), upload validation (`models.media`), the model-provider contract, project policy,
+  FP-14 fault profiles (`models.faults`), the visual laboratory (`models.visual`), outbound publish
+  targets (`models.integrations`) and the REST API DTOs.
 * `compile.compile_executable_plan`: deterministic OracleSpec → ExecutablePlan compiler.
 * `state`: run and discovery-campaign state machines (terminal immutability).
 * `protocols`: signature-level interfaces (ArtifactStore, InternalArtifactStore, Runner,
@@ -29,7 +30,11 @@ uv run python -m pytest -q packages/domain tests/contract
 ```
 
 After a schema change, also regenerate the TypeScript SDK types
-(`pnpm --filter @bugclone/sdk generate:types`).
+(`pnpm --filter @bugclone/sdk generate:types`) and the web types (`pnpm --filter @bugclone/web gen:types`).
+
+The contract set is versioned by `version.CONTRACTS_VERSION` (currently `0.11`); the decisions below
+say what each version added. `docs/architecture/wave4-contracts.md` documents the 0.11 additions per
+route and consumer.
 
 ## Decisions
 
@@ -108,8 +113,70 @@ After a schema change, also regenerate the TypeScript SDK types
 13. **`RunResume`** (`reason`, at most 500 characters, strict) is the body of `POST /runs/{id}/resume`
     for runs in `WAITING_INPUT`; the API answers with the existing `RunOut` and only queues
     `run.resume`.
+14. **Wave-4 (0.11) keeps every hash.** New fields on hashed or strictly read documents
+    (`CapsuleManifest.portability` / `negative_control_oracle_path` / `experiments`,
+    `LaunchManifest.fault_proxies`, `AuthSpec.accounts` / `token_table`, `AnalysisResult.conflicts`,
+    `ExperimentResult.variants` / `fault_events_artifact_id`) use `exclude_if` (Decision 1). The tests
+    pin the hashes of a 0.10 capsule manifest, experiment result and analysis result computed with the
+    0.10 models. Response-only DTO additions serialize normally (Decision 11).
+15. **Moved models keep their wire form.** The visual-laboratory models (`bugclone_media.visual`,
+    `OcrWord`, `DomElement`) and the publish targets (`IssueCommentTarget`, `CheckRunTarget`,
+    `ChatMessageTarget`) moved into the domain with the same fields, defaults and validation; the media
+    worker and `bugclone_integrations` re-export them. The visual models are `LenientModel`s (the media
+    worker used plain `BaseModel`, which also ignores unknown keys). `CheckRunTarget.details_url` is
+    checked by `is_plain_http_url`, which accepts exactly what `safe_http_url(v) == v` without `?`/`#`
+    accepted. Added during the move: `TimelineFrame.image_artifact_id`, `Overlay.artifact_id` and
+    `VisualDifference.diff_artifact_id` (stored PNGs the REST API serves).
+16. **Fault profiles (FP-14) are declarations, not proxy configuration.** `FaultProfile` names one
+    sandbox service, the leg (`direction`: `outbound` = response leg, default; `inbound` = before the
+    service sees the request), 1-16 scenarios (`delay`, `failure`, `retry`, `duplicate`, `reorder`) and a
+    seed. Duplicate delivery defaults to the idempotent `GET`/`PUT`/`DELETE`; listing `POST`/`PATCH` is an
+    explicit statement that redelivery is allowed and is part of what the approval reviews. `tcp`
+    profiles allow only delay and reset/timeout failures. `bugclone_dependencies.faults.FaultProfile`
+    (`bugclone.fault-profile.v1`) stays the proxy's runtime configuration compiled from it; to avoid
+    confusion the domain profile is published only inside other schemas, not as `fault-profile.v1.json`.
+    List bounds of `scenarios`, `only_methods` and `ExperimentCreate.variants` are enforced by
+    validators instead of `minItems`/`maxItems`, so the generated TypeScript stays a plain array.
+17. **`ExperimentCreate` keeps `fault_profile`.** The typed `fault` is preferred; when it is absent the
+    API validates the free-form `fault_profile` against `FaultProfile`. New cross-field rules apply only
+    to the new fields (`fault`, `variants`, `baseline_ref`, `variant_ref`), so every 0.10 request is still
+    accepted. `version_variant` arms are `<service>=<image>` pinned by tag or digest (never `latest`);
+    revision refs are pinned (`source:<id>`, `commit:<sha>`, `snapshot:sha256:<hex>`), never a branch.
+18. **Actor auth is `AppSpec.auth`.** The task proposal of a separate actor-auth declaration is served by
+    the existing `AuthSpec` (0.9) plus `accounts` (must be a subset of `synthetic_accounts` when both are
+    set) and `token_table`. No note is parsed.
+19. **Evidence conflicts mirror `bugclone_analysis`.** `EvidenceConflict` and its parts use the same field
+    names as the analysis package (`sides`, `blocking`, `source_artifact_id`, `claim`); `resolution` is a
+    typed `ConflictResolution` (the analysis stores `observation_id`, `trusted`, `author`, `note`), and
+    `confidence_impact` is derived from `resolved`/`severity` when the producer leaves it unset (strong:
+    all hypotheses, weak: contested evidence, resolved: none) - the rule `analyze._lower_confidence`
+    applies.
+20. **Campaign approvals during a run.** `WAITING_APPROVAL` may now be entered from `QUEUED` and
+    `PROVISIONING` (for example an `ENABLE_DEPENDENCY_EGRESS` approval for an image build) and left to
+    `QUEUED`, `PROVISIONING` (the task's "RUNNING": the domain has no `RUNNING` campaign status) or
+    `CANCELLED`; `POLICY_DENIED` stays reachable from every non-terminal status. `CampaignOut` gains
+    `pending_approval_type` and `llm_calls`.
+21. **`MeOut` decodes unknown scopes leniently.** Scope strings this client does not know move to
+    `unknown_scopes` before validation, so a newer server never breaks `GET /me` for an older client;
+    unknown scopes grant nothing.
 
 ## Contract gaps
+
+Wave-4 (0.11) adoption, owned by the wave-4 builders (see `docs/architecture/wave4-contracts.md`):
+
+- `apps/api`: serve the new routes with the 0.11 DTOs (`CapsuleManifestOut`, `SigningKeyOut`,
+  `FindingReproduceOut.plan_id/finding`, visual-lab and conflict-resolution DTOs), set
+  `InvariantOut.approval_id`, `FindingOut.reproduction_run_id`, `CampaignOut.pending_approval_type/llm_calls`,
+  validate `ExperimentCreate.fault_profile` against `FaultProfile` when `fault` is absent.
+- `workers/orchestrator`, `workers/runner-launcher`, `packages/adapter-sdk`: read `AppSpec.auth`
+  (with `accounts`/`token_table`) instead of `bugclone.app.yaml` or notes; compile `fault_proxies`; fill
+  `ExperimentResult.variants`, the capsule `portability`/`experiments`/`negative_control_oracle_path`.
+- `packages/sdk-python`, `apps/cli`, `mcp/server`: drop local copies of `IntegrationPublishRequest` and the
+  reproduce hand-off in favour of the domain DTOs.
+- `adapters/dependencies`: compile the domain `FaultProfile` into its `bugclone.fault-profile.v1` proxy
+  configuration and write `FaultEventLog` evidence.
+- `packages/capsule`: `PortabilityDocument` and `CapsulePortability` have the same fields; the builder can
+  switch to the domain model.
 
 Consumers still need to adopt these 0.9 additions (the shared contract is ready; they are listed
 again in the wave-2 report):
@@ -144,5 +211,7 @@ again in the wave-2 report):
 - `exclude_if` omission applies to serialization only. The JSON schemas still list the new
   properties with their defaults, which is the intended additive contract.
 - `FindingReproduceOut.status` is not an enum yet (Decision 9).
+- The domain cannot check that a variant image or a revision ref exists; the API resolves them against
+  the project's sources and image policy.
 - `UiObservation.value` is not length-bounded by the domain; the runner bounds and masks it
   (`max_text_chars`, passwords reported as `[masked]`).

@@ -15,11 +15,16 @@ from typing import Any, Literal
 from pydantic import Field, field_validator, model_validator
 
 from bugclone_domain.enums import RunProfile, SandboxState
+from bugclone_domain.models.common import SERVICE_NAME_PATTERN as SERVICE_NAME_PATTERN
 from bugclone_domain.models.common import StrictModel, omit_empty, omit_none
+from bugclone_domain.models.faults import FaultProfile
 from bugclone_domain.version import APP_SCHEMA, LAUNCH_SCHEMA
 
-SERVICE_NAME_PATTERN = r"^[a-z][a-z0-9-]{0,30}$"
 ENV_KEY_PATTERN = r"^[A-Z][A-Z0-9_]{0,63}$"
+#: Synthetic account / actor ids (same rule as ``ActorProfile.actor_id`` and the runner's token map).
+ACCOUNT_ID_PATTERN = r"^[a-z][a-z0-9_\-]{0,31}$"
+#: ``table`` or ``schema.table`` (unquoted SQL identifiers).
+TABLE_NAME_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]{0,62}(?:\.[A-Za-z_][A-Za-z0-9_]{0,62})?$"
 
 
 class ServiceRole(StrEnum):
@@ -148,16 +153,46 @@ class AuthSpec(StrictModel):
     ``bearer``: the launcher runs ``issue_command`` at seed time and sends the minted token of the
     request's ``actor`` in ``header`` (``Authorization: Bearer <token>``). ``none``: requests are sent
     without credentials.
+
+    This is the typed *actor auth declaration* the orchestrator and the runner mint tokens from (no
+    AppSpec note is parsed). Added in 0.11 (serialized only when set): ``accounts`` - the synthetic
+    accounts the issue command mints tokens for (empty = every ``AppSpec.synthetic_accounts`` entry); the
+    launcher requires a token for each of them in the command's output and drops any other account;
+    ``token_table`` - the table the issue command writes token rows to. Its rows are seed-time secrets:
+    dataset introspection, reduction, fixtures and capsules exclude the table.
     """
 
     scheme: Literal["none", "bearer"] = "none"
     header: str = Field(default="Authorization", pattern=r"^[A-Za-z][A-Za-z0-9\-]{0,63}$")
     issue_command: TokenIssueCommand | None = None
+    accounts: list[str] = Field(
+        default_factory=list,
+        description="Synthetic accounts that get minted tokens; empty = all synthetic accounts (added in 0.11)",
+        exclude_if=omit_empty,
+    )
+    token_table: str | None = Field(
+        default=None,
+        pattern=TABLE_NAME_PATTERN,
+        description="Table the issue command writes token rows to; excluded from datasets and capsules (0.11)",
+        exclude_if=omit_none,
+    )
+
+    @field_validator("accounts")
+    @classmethod
+    def _account_ids(cls, v: list[str]) -> list[str]:
+        for account in v:
+            if not re.fullmatch(ACCOUNT_ID_PATTERN, account):
+                raise ValueError(f"invalid synthetic account id: {account!r}")
+        if len(set(v)) != len(v):
+            raise ValueError("accounts must not repeat")
+        return v
 
     @model_validator(mode="after")
     def _bearer_needs_issuer(self) -> AuthSpec:
         if self.scheme == "bearer" and self.issue_command is None:
             raise ValueError("auth.scheme=bearer requires auth.issue_command (tokens are minted at seed time)")
+        if self.scheme == "none" and (self.accounts or self.token_table is not None):
+            raise ValueError("auth.accounts and auth.token_table need auth.scheme=bearer")
         return self
 
 
@@ -246,6 +281,10 @@ class AppSpec(StrictModel):
     @model_validator(mode="after")
     def _auth_and_shared_env(self) -> AppSpec:
         _check_auth_and_shared_env(self.services, self.auth, self.shared_env)
+        if self.auth is not None and self.auth.accounts and self.synthetic_accounts:
+            unknown = sorted(set(self.auth.accounts) - set(self.synthetic_accounts))
+            if unknown:
+                raise ValueError(f"auth.accounts names accounts that are not synthetic_accounts: {unknown}")
         return self
 
 
@@ -280,10 +319,25 @@ class LaunchManifest(StrictModel):
     shared_env: list[SharedEnvKey] = Field(
         default_factory=list, description="Copied from AppSpec.shared_env (added in 0.9)", exclude_if=omit_empty
     )
+    fault_proxies: list[FaultProfile] = Field(
+        default_factory=list,
+        description=(
+            "Approved FP-14 fault proxies the runner places in front of these services at provision time "
+            "(at most one per service; added in 0.11)"
+        ),
+        exclude_if=omit_empty,
+    )
 
     @model_validator(mode="after")
     def _auth_and_shared_env(self) -> LaunchManifest:
         _check_auth_and_shared_env(self.services, self.auth, self.shared_env)
+        names = {s.name for s in self.services}
+        targets = [p.target_service for p in self.fault_proxies]
+        unknown = sorted(set(targets) - names)
+        if unknown:
+            raise ValueError(f"fault_proxies target unknown services: {unknown}")
+        if len(set(targets)) != len(targets):
+            raise ValueError("fault_proxies may hold one profile per target service")
         return self
 
 

@@ -3,7 +3,7 @@
 The FastAPI app uses exactly these models, so the generated OpenAPI document, the Python SDK,
 the TypeScript SDK, the CLI, the MCP server and the Web UI all share one contract.
 Response models are lenient (ignore unknown fields) so additive minor changes stay compatible;
-request models are strict.
+request models are strict. ``docs/architecture/wave4-contracts.md`` lists what contracts 0.11 added.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import re
 from datetime import datetime
 from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from bugclone_domain.enums import (
     ApprovalStatus,
@@ -45,14 +45,33 @@ from bugclone_domain.enums import (
     Verdict,
 )
 from bugclone_domain.models.approvals import ApprovalScope
+from bugclone_domain.models.capsule import CapsuleManifest
 from bugclone_domain.models.case import PredicateText
-from bugclone_domain.models.common import Budgets, LenientModel, StrictModel
+from bugclone_domain.models.common import SERVICE_NAME_PATTERN, Budgets, LenientModel, StrictModel
 from bugclone_domain.models.dataset import DatasetReport
 from bugclone_domain.models.discovery import CoverageReport, DiscoverySpec, InvariantSpec
-from bugclone_domain.models.evidence import CodeReference, Hypothesis, MissingInput, Observation
+from bugclone_domain.models.evidence import (
+    CodeReference,
+    ConflictTrust,
+    EvidenceConflict,
+    Hypothesis,
+    MissingInput,
+    Observation,
+)
+from bugclone_domain.models.faults import FaultProfile
+from bugclone_domain.models.integrations import PublishableTarget
 from bugclone_domain.models.oracle import OracleResult, TestPlan, VerificationSummary
 from bugclone_domain.models.platform import AdapterManifest, CapabilityReport, ExperimentResult
 from bugclone_domain.models.policy import ProjectPolicy
+from bugclone_domain.models.visual import (
+    CorrectionAction,
+    GroundingResult,
+    NormalizedBox,
+    Overlay,
+    VisualDifference,
+    VisualTimeline,
+    normalized_box,
+)
 
 T = TypeVar("T")
 
@@ -91,6 +110,12 @@ class MeOut(PrincipalOut):
 
     Effective rights are the intersection of the principal's roles and the token's scopes; the UI uses
     this only to hide controls, the server enforces independently.
+
+    Roles shape: ``system_roles`` is a list of deployment-wide role names (``operator``, ...);
+    ``project_roles`` maps a project id to the principal's :class:`~bugclone_domain.enums.Role` there
+    (``{"prj_1": "developer"}``). A scope value this client does not know (a newer server) is moved to
+    ``unknown_scopes`` instead of failing the whole response (added in 0.11); clients treat unknown
+    scopes as granting nothing.
     """
 
     system_roles: list[str] = Field(default_factory=list, description="Deployment-wide roles, e.g. operator")
@@ -101,6 +126,27 @@ class MeOut(PrincipalOut):
     )
     is_bootstrap_admin: bool = False
     auth_method: Literal["token", "oidc", "system"] = "token"
+    unknown_scopes: list[str] = Field(
+        default_factory=list, description="Token scopes this client version does not know (added in 0.11)"
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_unknown_scopes(cls, data: Any) -> Any:
+        if not isinstance(data, dict) or not isinstance(data.get("token_scopes"), list):
+            return data
+        known = {scope.value for scope in Scope}
+        scopes: list[Any] = data["token_scopes"]
+        unknown = [v for v in scopes if isinstance(v, str) and v not in known]
+        if not unknown:
+            return data
+        previous = data.get("unknown_scopes")
+        carried = [v for v in previous if isinstance(v, str)] if isinstance(previous, list) else []
+        return {
+            **data,
+            "token_scopes": [v for v in scopes if not (isinstance(v, str) and v not in known)],
+            "unknown_scopes": list(dict.fromkeys([*carried, *unknown])),
+        }
 
 
 class TokenCreate(StrictModel):
@@ -299,6 +345,34 @@ class AnalysisOut(LenientModel):
     status: Literal["PENDING", "RUNNING", "DONE", "FAILED"] | None = Field(
         default=None, description="State of the latest analysis request; null when none was requested"
     )
+    conflicts: list[EvidenceConflict] = Field(
+        default_factory=list, description="Evidence conflicts of the case (FT-06; added in 0.11)"
+    )
+
+
+class ConflictResolutionCreate(StrictModel):
+    """``POST /cases/{case_id}/conflicts/{conflict_id}/resolution`` (FT-06; added in 0.11).
+
+    A human states which modality to trust (``both``: the discrepancy itself is the defect). The decision
+    is recorded as a ``REPORTED`` observation; it never sets a verdict. The author is the caller.
+    """
+
+    trusted: ConflictTrust
+    note: str = Field(default="", max_length=2000)
+    idempotency_key: str = Field(min_length=1, max_length=200)
+
+
+class ConflictResolutionOut(LenientModel):
+    """The recorded resolution. ``id`` is the id of the ``REPORTED`` resolution observation."""
+
+    id: str
+    case_id: str
+    conflict_id: str
+    fingerprint: str | None = Field(default=None, description="EvidenceConflict.fingerprint")
+    trusted: ConflictTrust
+    note: str = ""
+    author: str = Field(description="Principal id of the human who resolved the conflict")
+    created_at: datetime
 
 
 class PlanSubmit(StrictModel):
@@ -472,6 +546,37 @@ class CapsuleOut(LenientModel):
     revoked: bool = False
 
 
+class CapsuleManifestOut(LenientModel):
+    """``GET /capsules/{capsule_id}/manifest``: the stored manifest and its hash (added in 0.11).
+
+    ``manifest_hash`` is ``CapsuleManifest.manifest_hash()`` (sha256 of the canonical manifest without its
+    signature); clients recompute it to detect tampering.
+    """
+
+    manifest_hash: str
+    manifest: CapsuleManifest
+
+
+class SigningKeyOut(LenientModel):
+    """``GET /capsules/signing-key``: the public half of the deployment's capsule signing key (added in 0.11).
+
+    ``fingerprint_sha256`` is the lower-case hex sha256 of the raw 32-byte Ed25519 public key and
+    ``key_id`` is ``"sha256:" + fingerprint_sha256`` - the value of ``CapsuleSignature.key_id``. The
+    private key never leaves the orchestrator's home.
+    """
+
+    key_id: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    algorithm: Literal["ed25519"] = "ed25519"
+    public_key_pem: str = Field(description="SubjectPublicKeyInfo PEM")
+    fingerprint_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _key_id_matches(self) -> SigningKeyOut:
+        if self.key_id != f"sha256:{self.fingerprint_sha256}":
+            raise ValueError("key_id must be 'sha256:' + fingerprint_sha256")
+        return self
+
+
 class ReplayRequest(StrictModel):
     profile: RunProfile = RunProfile.LOCAL_TRUSTED
     source_id: str | None = Field(default=None, description="Required for SOURCE_REFERENCE capsules")
@@ -556,6 +661,18 @@ class IntegrationTestOut(LenientModel):
     scopes: list[str] = Field(default_factory=list)
 
 
+class IntegrationPublishRequest(StrictModel):
+    """``POST /projects/{project_id}/integrations/{provider}/publish`` (FP-21, FP-22; moved to the domain in 0.11).
+
+    Publishes the sanitized report of ``run_id`` to one target. The wire form is unchanged.
+    """
+
+    run_id: str
+    target: PublishableTarget
+    capsule_id: str | None = None
+    idempotency_key: str = Field(min_length=1, max_length=200)
+
+
 class WebhookAck(LenientModel):
     """``POST /integrations/{provider}/webhooks`` acknowledgement (FP-22, FT-17).
 
@@ -603,13 +720,97 @@ class AdapterValidationOut(AdapterOut):
 
 
 # ------------------------------------------------------------------------------ experiments / fixes / visual
+#: A pinned source revision: a registered source, a commit or a snapshot hash (never a moving branch).
+REVISION_REF_PATTERN = r"^(?:source:[A-Za-z0-9_\-]{1,100}|commit:[0-9a-f]{7,64}|snapshot:sha256:[0-9a-f]{64})$"
+MAX_VARIANTS = 8
+
+
+def _check_variant(value: str) -> str:
+    """``<service>=<image>`` with the image pinned by digest (``@sha256:``) or an explicit tag other than
+    ``latest``."""
+    service, sep, image = value.partition("=")
+    if not sep or not re.fullmatch(SERVICE_NAME_PATTERN, service):
+        raise ValueError(f"variant must be '<service>=<image>': {value!r}")
+    if not image or len(image) > 300 or any(c.isspace() for c in image) or image.startswith("-"):
+        raise ValueError(f"variant image is not a valid image reference: {value!r}")
+    if "@" in image:
+        if not re.fullmatch(r"[^@]+@sha256:[0-9a-f]{64}", image):
+            raise ValueError(f"variant digest must be @sha256:<64 hex>: {value!r}")
+        return value
+    last = image.rsplit("/", 1)[-1]
+    if ":" not in last:
+        raise ValueError(f"variant image must be pinned by tag or digest: {value!r}")
+    if last.rsplit(":", 1)[1] in ("", "latest"):
+        raise ValueError(f"variant image must not use the latest tag: {value!r}")
+    return value
+
+
 class ExperimentCreate(StrictModel):
-    kind: Literal["flaky_repeat", "fault_injection", "cross_browser", "event_order", "differential"]
+    """``POST /cases/{case_id}/experiments`` (FP-07, FP-14, FP-15, BD-12, BD-13).
+
+    Added in 0.11 (all optional; rules apply only to the new fields):
+
+    * ``fault`` - the typed :class:`~bugclone_domain.models.faults.FaultProfile` of a ``fault_injection``
+      experiment. ``fault_profile`` (free-form) stays accepted: when ``fault`` is absent the API validates
+      ``fault_profile`` against ``FaultProfile`` and rejects a non-conforming one with 422. Setting both is
+      an error.
+    * ``kind="version_variant"`` with ``variants`` - each entry ``<service>=<image>`` (pinned by tag or
+      digest, never ``latest``) is one arm that replaces that service's image; the approved launch
+      manifest is the baseline arm. Variant images go through the launch approval like any image.
+    * ``baseline_ref`` / ``variant_ref`` - pinned revisions (``source:<id>``, ``commit:<sha>``,
+      ``snapshot:sha256:<hex>``) a ``differential`` experiment compares with identical fixtures and
+      profile (BD-13); ``baseline_ref`` may also pin the baseline of ``version_variant``. Without
+      ``baseline_ref`` the case's current revision is the baseline. A ``differential`` experiment without
+      ``variant_ref`` has nothing to compare and ends ``BLOCKED``.
+    """
+
+    kind: Literal["flaky_repeat", "fault_injection", "cross_browser", "event_order", "differential", "version_variant"]
     attempts: int = Field(default=5, ge=1, le=100)
     seeds: list[int] = Field(default_factory=list)
     browsers: list[Literal["chromium", "firefox", "webkit"]] = Field(default_factory=list)
     fault_profile: dict[str, Any] = Field(default_factory=dict)
     idempotency_key: str = Field(min_length=1, max_length=200)
+    fault: FaultProfile | None = Field(default=None, description="Typed FP-14 fault profile (added in 0.11)")
+    baseline_ref: str | None = Field(
+        default=None, pattern=REVISION_REF_PATTERN, description="Pinned baseline revision (added in 0.11)"
+    )
+    variant_ref: str | None = Field(
+        default=None, pattern=REVISION_REF_PATTERN, description="Pinned revision to compare (added in 0.11)"
+    )
+    variants: list[str] = Field(
+        default_factory=list,
+        description=f"version_variant arms, at most {MAX_VARIANTS}: '<service>=<pinned image>' (added in 0.11)",
+    )
+
+    @field_validator("variants")
+    @classmethod
+    def _variants(cls, value: list[str]) -> list[str]:
+        if len(value) > MAX_VARIANTS:
+            raise ValueError(f"at most {MAX_VARIANTS} variants")
+        for item in value:
+            _check_variant(item)
+        if len(set(value)) != len(value):
+            raise ValueError("variants must not repeat")
+        return value
+
+    @model_validator(mode="after")
+    def _new_fields(self) -> ExperimentCreate:
+        if self.fault is not None:
+            if self.kind != "fault_injection":
+                raise ValueError("fault is only valid for fault_injection experiments")
+            if self.fault_profile:
+                raise ValueError("give either fault or fault_profile, not both")
+        if self.variants and self.kind != "version_variant":
+            raise ValueError("variants are only valid for version_variant experiments")
+        if self.kind == "version_variant" and not self.variants:
+            raise ValueError("version_variant experiments need at least one variant")
+        if self.variant_ref is not None and self.kind != "differential":
+            raise ValueError("variant_ref is only valid for differential experiments")
+        if self.baseline_ref is not None and self.kind not in ("differential", "version_variant"):
+            raise ValueError("baseline_ref is only valid for differential and version_variant experiments")
+        if self.baseline_ref is not None and self.baseline_ref == self.variant_ref:
+            raise ValueError("baseline_ref and variant_ref must differ")
+        return self
 
 
 class ExperimentOut(LenientModel):
@@ -702,6 +903,115 @@ class VisualComparisonOut(LenientModel):
     regions: list[dict[str, Any]] = Field(default_factory=list)
     dom_differences: list[str] = Field(default_factory=list)
     conclusion: Literal["DIFFERENT", "SAME", "INCONCLUSIVE"] = "INCONCLUSIVE"
+    notes: list[str] = Field(default_factory=list)
+
+
+# ------------------------------------------------------------------------------ visual laboratory (FP-09; 0.11)
+class VisualTimelineOut(LenientModel):
+    """``GET /cases/{case_id}/visual-timeline`` (FP-09; added in 0.11).
+
+    ``NOT_BUILT``: the case has no visual evidence yet or no build was requested; ``PENDING``: a build is
+    queued or running; ``READY``: ``timeline`` holds the document; ``FAILED``: ``reason`` says why. In
+    ``timeline`` the worker-local ``*_path`` fields carry only file names; images are served through the
+    ``*artifact_id`` fields.
+    """
+
+    case_id: str
+    status: Literal["NOT_BUILT", "PENDING", "READY", "FAILED"]
+    timeline: VisualTimeline | None = None
+    timeline_artifact_id: str | None = Field(default=None, description="Stored bugclone.visual-timeline.v1 JSON")
+    reason: str | None = None
+    updated_at: datetime | None = None
+
+
+class GroundingRequest(StrictModel):
+    """``POST /cases/{case_id}/visual-timeline/ground``: locate an expected text and/or a DOM selector."""
+
+    text: str | None = Field(default=None, min_length=1, max_length=500)
+    selector: str | None = Field(default=None, min_length=1, max_length=300)
+    frame_id: str | None = Field(default=None, min_length=1, max_length=300)
+
+    @model_validator(mode="after")
+    def _something_to_find(self) -> GroundingRequest:
+        if self.text is None and self.selector is None:
+            raise ValueError("give text and/or selector")
+        return self
+
+
+class GroundingResultOut(GroundingResult):
+    """Grounding result for the case. ``recorded``: the result was appended to the timeline's groundings."""
+
+    case_id: str
+    recorded: bool = False
+
+
+class ManualCorrectionCreate(StrictModel):
+    """``POST /cases/{case_id}/visual-timeline/corrections`` (FP-09 manual correction).
+
+    ``replace_text`` needs ``text``; ``set_bbox`` needs ``bbox`` (normalized ``(x0, y0, x1, y1)``); the
+    author is the caller. The API answers with the updated timeline.
+    """
+
+    observation_id: str = Field(min_length=1, max_length=300)
+    action: CorrectionAction
+    text: str | None = Field(default=None, min_length=1, max_length=4000)
+    bbox: NormalizedBox | None = None
+    reason: str = Field(default="", max_length=500)
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @field_validator("bbox")
+    @classmethod
+    def _normalized(cls, value: NormalizedBox | None) -> NormalizedBox | None:
+        return normalized_box(value) if value is not None else None
+
+    @model_validator(mode="after")
+    def _action_payload(self) -> ManualCorrectionCreate:
+        if self.action == "replace_text" and self.text is None:
+            raise ValueError("replace_text needs text")
+        if self.action == "set_bbox" and self.bbox is None:
+            raise ValueError("set_bbox needs bbox")
+        if self.action != "replace_text" and self.text is not None:
+            raise ValueError("text is only valid for replace_text")
+        if self.action != "set_bbox" and self.bbox is not None:
+            raise ValueError("bbox is only valid for set_bbox")
+        return self
+
+
+class VisualCompareRequest(StrictModel):
+    """Expected (reference) frame vs actual frame, with dynamic-region masks (normalized boxes)."""
+
+    expected_frame_id: str = Field(min_length=1, max_length=300)
+    actual_frame_id: str = Field(min_length=1, max_length=300)
+    masks: list[NormalizedBox] = Field(default_factory=list, max_length=32)
+    threshold: int = Field(default=0, ge=0, le=255, description="Per-channel difference tolerated as equal")
+
+    @field_validator("masks")
+    @classmethod
+    def _normalized(cls, value: list[NormalizedBox]) -> list[NormalizedBox]:
+        return [normalized_box(box) for box in value]
+
+
+class OverlayRequest(StrictModel):
+    """``POST /cases/{case_id}/visual-timeline/overlays``: render overlays of frames (empty = every frame of
+    the timeline) with masks, optionally after a new expected/actual comparison."""
+
+    frame_ids: list[str] = Field(default_factory=list, max_length=50)
+    masks: list[NormalizedBox] = Field(default_factory=list, max_length=32)
+    compare: VisualCompareRequest | None = None
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @field_validator("masks")
+    @classmethod
+    def _normalized(cls, value: list[NormalizedBox]) -> list[NormalizedBox]:
+        return [normalized_box(box) for box in value]
+
+
+class OverlayOut(LenientModel):
+    """Rendered overlays (``Overlay.artifact_id`` serves each PNG) and the differences they show."""
+
+    case_id: str
+    overlays: list[Overlay] = Field(default_factory=list)
+    differences: list[VisualDifference] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
 
 
@@ -812,6 +1122,12 @@ class CampaignOut(LenientModel):
     stop_reason: str | None = None
     pending_approval_id: str | None = None
     coverage_summary: dict[str, Any] = Field(default_factory=dict)
+    pending_approval_type: ApprovalType | None = Field(
+        default=None, description="Type of pending_approval_id while WAITING_APPROVAL (added in 0.11)"
+    )
+    llm_calls: int | None = Field(
+        default=None, ge=0, description="Model calls the campaign made; null = not counted (added in 0.11)"
+    )
 
 
 class FindingOut(LenientModel):
@@ -833,6 +1149,9 @@ class FindingOut(LenientModel):
     actions: list[dict[str, Any]] = Field(default_factory=list)
     first_seen_at: datetime | None = None
     last_seen_at: datetime | None = None
+    reproduction_run_id: str | None = Field(
+        default=None, description="Latest reproduction run of case_id started for this finding (added in 0.11)"
+    )
 
 
 class FindingReview(StrictModel):
@@ -860,6 +1179,8 @@ class FindingReproduceOut(LenientModel):
     approval_id: str | None = None
     status: str = Field(default="QUEUED", description="QUEUED | WAITING_APPROVAL | DEDUPLICATED")
     deduplicated: bool = False
+    plan_id: str | None = Field(default=None, description="Test plan of the reproduction run (added in 0.11)")
+    finding: FindingOut | None = Field(default=None, description="The finding after the hand-off (added in 0.11)")
 
 
 class CoverageOut(CoverageReport):
@@ -880,6 +1201,9 @@ class InvariantOut(LenientModel):
     created_by: str
     created_at: datetime
     approved_by: str | None = None
+    approval_id: str | None = Field(
+        default=None, description="APPROVE_INVARIANT approval of this version, if one was opened (added in 0.11)"
+    )
 
 
 class ScheduleCreate(StrictModel):

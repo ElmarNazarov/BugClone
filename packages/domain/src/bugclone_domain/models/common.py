@@ -8,6 +8,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+#: Sandbox service names (compose service, network alias): lower-case, starts with a letter, max 31 chars.
+SERVICE_NAME_PATTERN = r"^[a-z][a-z0-9-]{0,30}$"
+
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
