@@ -16,10 +16,19 @@ dependencies = [
 [project.scripts]
 bugclone = "bugclone_cli.main:main"
 
+[dependency-groups]
+# The real-API tests run the actual REST app in process (create_app + SQLite + uvicorn).
+dev = [
+  "bugclone-api",
+  "uvicorn[standard]>=0.32",
+  "pillow>=13.0,<14",
+]
+
 [tool.uv.sources]
 bugclone-domain = { workspace = true }
 bugclone-sdk = { workspace = true }
 bugclone-capsule = { workspace = true }
+bugclone-api = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.25"]
