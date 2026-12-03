@@ -55,6 +55,105 @@
       "title": "CapsuleFile",
       "type": "object"
     },
+    "CapsulePortability": {
+      "additionalProperties": false,
+      "description": "``bugclone.portability.v1`` (FP-28, FT-24): what a replay on another host checks before it executes\nanything. Field-for-field the document ``bugclone_capsule`` writes to ``app/portability.json``.",
+      "properties": {
+        "adapters": {
+          "items": {
+            "$ref": "#/$defs/PortabilityAdapterRef"
+          },
+          "minItems": 1,
+          "title": "Adapters",
+          "type": "array"
+        },
+        "dependency_graph": {
+          "$ref": "#/$defs/PortabilityDependencyGraph"
+        },
+        "device_prerequisites": {
+          "items": {
+            "$ref": "#/$defs/PortabilityDevicePrerequisite"
+          },
+          "title": "Device Prerequisites",
+          "type": "array"
+        },
+        "event_scripts": {
+          "items": {
+            "$ref": "#/$defs/PortabilityEventScript"
+          },
+          "title": "Event Scripts",
+          "type": "array"
+        },
+        "fixture_sets": {
+          "items": {
+            "$ref": "#/$defs/PortabilityFixtureSet"
+          },
+          "title": "Fixture Sets",
+          "type": "array"
+        },
+        "host_requirements": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Host Requirements",
+          "type": "array"
+        },
+        "images": {
+          "items": {
+            "$ref": "#/$defs/PortabilityImageRef"
+          },
+          "title": "Images",
+          "type": "array"
+        },
+        "requires_model_provider": {
+          "const": false,
+          "default": false,
+          "title": "Requires Model Provider",
+          "type": "boolean"
+        },
+        "run_profile": {
+          "$ref": "#/$defs/RunProfile"
+        },
+        "runner_image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runner Image"
+        },
+        "schema_version": {
+          "const": "bugclone.portability.v1",
+          "default": "bugclone.portability.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/PortabilitySourcePin"
+        },
+        "support_profile_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Support Profile Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "support_profile_ids",
+        "run_profile",
+        "adapters",
+        "source",
+        "dependency_graph"
+      ],
+      "title": "CapsulePortability",
+      "type": "object"
+    },
     "CapsulePrivacy": {
       "additionalProperties": false,
       "properties": {
@@ -264,6 +363,245 @@
       "title": "DataMode",
       "type": "string"
     },
+    "ExperimentSummary": {
+      "additionalProperties": false,
+      "description": "An experiment packaged with the capsule (added in 0.11). The full ``ExperimentResult`` JSON is the\ncapsule file ``result_path``; a fault-injection experiment adds its ``bugclone.fault-events.v1`` log at\n``fault_events_path``. Both must be listed in ``CapsuleManifest.files``. ``strict_verdict`` is the\nverification gate's verdict for the experiment; the capsule verdict is decided separately.",
+      "properties": {
+        "confidence_interval": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence Interval"
+        },
+        "experiment_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Experiment Id",
+          "type": "string"
+        },
+        "fault_events_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fault Events Path"
+        },
+        "fault_profile_fingerprint": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fault Profile Fingerprint"
+        },
+        "kind": {
+          "enum": [
+            "flaky_repeat",
+            "fault_injection",
+            "cross_browser",
+            "event_order",
+            "fix_compare",
+            "differential",
+            "version_variant"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "match_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Match Count",
+          "type": "integer"
+        },
+        "profile_fingerprint": {
+          "title": "Profile Fingerprint",
+          "type": "string"
+        },
+        "result_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Path"
+        },
+        "sample_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Sample Count",
+          "type": "integer"
+        },
+        "strict_verdict": {
+          "title": "Strict Verdict",
+          "type": "string"
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/ExperimentVariantResult"
+          },
+          "title": "Variants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "experiment_id",
+        "kind",
+        "strict_verdict",
+        "profile_fingerprint"
+      ],
+      "title": "ExperimentSummary",
+      "type": "object"
+    },
+    "ExperimentVariantResult": {
+      "additionalProperties": false,
+      "description": "One arm of a comparative experiment (added in 0.11): a browser engine (``cross_browser``), a source\nrevision (``differential``) or a dependency/runtime variant (``version_variant``), plus the\n``baseline`` arm. ``strict_verdict`` comes only from the verification gate\n(``bugclone_oracle.aggregate_verification``) for this arm; the counts are the statistical view next to\nit. A bug may be specific to one arm (FP-07): arms are judged separately, never pooled.",
+      "properties": {
+        "blocked_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Blocked Reasons",
+          "type": "array"
+        },
+        "confidence_interval": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence Interval"
+        },
+        "kind": {
+          "default": "baseline",
+          "enum": [
+            "baseline",
+            "browser",
+            "revision",
+            "variant"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "match_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Match Count",
+          "type": "integer"
+        },
+        "name": {
+          "description": "baseline, a browser, a revision or a variant",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "negative_control": {
+          "default": "NOT_RUN",
+          "enum": [
+            "PASS",
+            "FAIL",
+            "NOT_RUN"
+          ],
+          "title": "Negative Control",
+          "type": "string"
+        },
+        "profile_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exact browser/runtime profile of the arm",
+          "title": "Profile Fingerprint"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Revision ref or variant spec of this arm",
+          "title": "Ref"
+        },
+        "run_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Run Ids",
+          "type": "array"
+        },
+        "sample_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Sample Count",
+          "type": "integer"
+        },
+        "strict_verdict": {
+          "default": "NOT_EVALUATED",
+          "description": "Verdict value of the gate for this arm",
+          "title": "Strict Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "ExperimentVariantResult",
+      "type": "object"
+    },
     "ExportGate": {
       "enum": [
         "PASSED",
@@ -273,6 +611,374 @@
       ],
       "title": "ExportGate",
       "type": "string"
+    },
+    "PortabilityAdapterRef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "app",
+            "datastore",
+            "dependency",
+            "device"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "version"
+      ],
+      "title": "PortabilityAdapterRef",
+      "type": "object"
+    },
+    "PortabilityDependencyGraph": {
+      "additionalProperties": false,
+      "properties": {
+        "lockfiles": {
+          "items": {
+            "$ref": "#/$defs/PortabilityFileDigest"
+          },
+          "title": "Lockfiles",
+          "type": "array"
+        },
+        "services": {
+          "items": {
+            "$ref": "#/$defs/PortabilityServiceNode"
+          },
+          "title": "Services",
+          "type": "array"
+        },
+        "start_order": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Start Order",
+          "type": "array"
+        }
+      },
+      "title": "PortabilityDependencyGraph",
+      "type": "object"
+    },
+    "PortabilityDevicePrerequisite": {
+      "additionalProperties": false,
+      "properties": {
+        "automation_driver": {
+          "title": "Automation Driver",
+          "type": "string"
+        },
+        "host_tools": {
+          "description": "Executables the host must provide",
+          "items": {
+            "type": "string"
+          },
+          "title": "Host Tools",
+          "type": "array"
+        },
+        "image_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Ref"
+        },
+        "os_version": {
+          "title": "Os Version",
+          "type": "string"
+        },
+        "platform": {
+          "enum": [
+            "android",
+            "ios",
+            "electron"
+          ],
+          "title": "Platform",
+          "type": "string"
+        },
+        "profile_id": {
+          "title": "Profile Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "platform",
+        "os_version",
+        "automation_driver"
+      ],
+      "title": "PortabilityDevicePrerequisite",
+      "type": "object"
+    },
+    "PortabilityEventScript": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/PortabilityFileDigest"
+        },
+        "id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "protocol": {
+          "default": "http",
+          "title": "Protocol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "file"
+      ],
+      "title": "PortabilityEventScript",
+      "type": "object"
+    },
+    "PortabilityFileDigest": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Capsule path, or source path for lockfiles",
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lower-case hex; filled by the builder for capsule files",
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "PortabilityFileDigest",
+      "type": "object"
+    },
+    "PortabilityFixtureSet": {
+      "additionalProperties": false,
+      "properties": {
+        "adapter_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Adapter Version"
+        },
+        "datastore": {
+          "description": "Service name of the datastore",
+          "title": "Datastore",
+          "type": "string"
+        },
+        "engine": {
+          "description": "Canonical engine name, e.g. postgresql, mongodb, redis",
+          "title": "Engine",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/PortabilityFileDigest"
+          },
+          "minItems": 1,
+          "title": "Files",
+          "type": "array"
+        }
+      },
+      "required": [
+        "datastore",
+        "engine",
+        "files"
+      ],
+      "title": "PortabilityFixtureSet",
+      "type": "object"
+    },
+    "PortabilityImageRef": {
+      "additionalProperties": false,
+      "properties": {
+        "build_context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Build Context"
+        },
+        "digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "sha256:<hex> when the reference is digest-pinned",
+          "title": "Digest"
+        },
+        "dockerfile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dockerfile"
+        },
+        "origin": {
+          "enum": [
+            "digest",
+            "tag",
+            "build"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Image reference as declared",
+          "title": "Ref"
+        },
+        "service": {
+          "title": "Service",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service",
+        "origin"
+      ],
+      "title": "PortabilityImageRef",
+      "type": "object"
+    },
+    "PortabilityServiceNode": {
+      "additionalProperties": false,
+      "properties": {
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "role"
+      ],
+      "title": "PortabilityServiceNode",
+      "type": "object"
+    },
+    "PortabilitySourcePin": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "requires_authorized_checkout": {
+          "default": true,
+          "title": "Requires Authorized Checkout",
+          "type": "boolean"
+        },
+        "snapshot_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Sha256"
+        },
+        "subdir": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subdir"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "PortabilitySourcePin",
+      "type": "object"
     },
     "RunProfile": {
       "enum": [
@@ -340,6 +1046,14 @@
       "title": "Entrypoints",
       "type": "object"
     },
+    "experiments": {
+      "description": "Packaged experiment summaries (added in 0.11)",
+      "items": {
+        "$ref": "#/$defs/ExperimentSummary"
+      },
+      "title": "Experiments",
+      "type": "array"
+    },
     "files": {
       "items": {
         "$ref": "#/$defs/CapsuleFile"
@@ -366,6 +1080,19 @@
       "title": "Limitations",
       "type": "array"
     },
+    "negative_control_oracle_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Capsule path of the negative-control oracle, listed in files (added in 0.11)",
+      "title": "Negative Control Oracle Path"
+    },
     "oracle_sha256": {
       "title": "Oracle Sha256",
       "type": "string"
@@ -374,6 +1101,18 @@
       "default": "v1",
       "title": "Oracle Version",
       "type": "string"
+    },
+    "portability": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CapsulePortability"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "bugclone.portability.v1 document, also stored as app/portability.json (added in 0.11)"
     },
     "privacy": {
       "$ref": "#/$defs/CapsulePrivacy"

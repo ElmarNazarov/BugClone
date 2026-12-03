@@ -33,8 +33,16 @@
     },
     "AuthSpec": {
       "additionalProperties": false,
-      "description": "How synthetic actors authenticate against the app under test (added in 0.9).\n\n``bearer``: the launcher runs ``issue_command`` at seed time and sends the minted token of the\nrequest's ``actor`` in ``header`` (``Authorization: Bearer <token>``). ``none``: requests are sent\nwithout credentials.",
+      "description": "How synthetic actors authenticate against the app under test (added in 0.9).\n\n``bearer``: the launcher runs ``issue_command`` at seed time and sends the minted token of the\nrequest's ``actor`` in ``header`` (``Authorization: Bearer <token>``). ``none``: requests are sent\nwithout credentials.\n\nThis is the typed *actor auth declaration* the orchestrator and the runner mint tokens from (no\nAppSpec note is parsed). Added in 0.11 (serialized only when set): ``accounts`` - the synthetic\naccounts the issue command mints tokens for (empty = every ``AppSpec.synthetic_accounts`` entry); the\nlauncher requires a token for each of them in the command's output and drops any other account;\n``token_table`` - the table the issue command writes token rows to. Its rows are seed-time secrets:\ndataset introspection, reduction, fixtures and capsules exclude the table.",
       "properties": {
+        "accounts": {
+          "description": "Synthetic accounts that get minted tokens; empty = all synthetic accounts (added in 0.11)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
         "header": {
           "default": "Authorization",
           "pattern": "^[A-Za-z][A-Za-z0-9\\-]{0,63}$",
@@ -60,6 +68,20 @@
           ],
           "title": "Scheme",
           "type": "string"
+        },
+        "token_table": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}(?:\\.[A-Za-z_][A-Za-z0-9_]{0,62})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Table the issue command writes token rows to; excluded from datasets and capsules (0.11)",
+          "title": "Token Table"
         }
       },
       "title": "AuthSpec",

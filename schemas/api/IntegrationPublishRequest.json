@@ -1,0 +1,207 @@
+{
+  "$defs": {
+    "ChatMessageTarget": {
+      "additionalProperties": false,
+      "description": "A Slack message (channel id for ``chat.postMessage``; none means the incoming webhook).",
+      "properties": {
+        "channel": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z0-9]{6,20}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Channel id for chat.postMessage; None = incoming webhook",
+          "title": "Channel"
+        },
+        "kind": {
+          "const": "chat_message",
+          "default": "chat_message",
+          "title": "Kind",
+          "type": "string"
+        },
+        "provider": {
+          "const": "slack",
+          "default": "slack",
+          "title": "Provider",
+          "type": "string"
+        }
+      },
+      "title": "ChatMessageTarget",
+      "type": "object"
+    },
+    "CheckRunTarget": {
+      "additionalProperties": false,
+      "description": "A GitHub check run on a commit.",
+      "properties": {
+        "conclusion": {
+          "default": "neutral",
+          "enum": [
+            "success",
+            "failure",
+            "neutral",
+            "action_required",
+            "skipped"
+          ],
+          "title": "Conclusion",
+          "type": "string"
+        },
+        "details_url": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Details Url"
+        },
+        "head_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Head Sha",
+          "type": "string"
+        },
+        "kind": {
+          "const": "check_run",
+          "default": "check_run",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "default": "BugClone",
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "provider": {
+          "const": "github",
+          "default": "github",
+          "title": "Provider",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9_.\\-]+/[A-Za-z0-9_.\\-]+$",
+          "title": "Repo",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "head_sha"
+      ],
+      "title": "CheckRunTarget",
+      "type": "object"
+    },
+    "IssueCommentTarget": {
+      "additionalProperties": false,
+      "description": "One BugClone comment (created or updated in place) on an issue / ticket.",
+      "properties": {
+        "container": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "GitHub owner/repo or GitLab project path",
+          "title": "Container"
+        },
+        "item": {
+          "description": "Issue number (GitHub), IID (GitLab), key (Jira) or identifier (Linear)",
+          "title": "Item",
+          "type": "string"
+        },
+        "kind": {
+          "const": "issue_comment",
+          "default": "issue_comment",
+          "title": "Kind",
+          "type": "string"
+        },
+        "provider": {
+          "enum": [
+            "github",
+            "gitlab",
+            "jira",
+            "linear"
+          ],
+          "title": "Provider",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "item"
+      ],
+      "title": "IssueCommentTarget",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/IntegrationPublishRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``POST /projects/{project_id}/integrations/{provider}/publish`` (FP-21, FP-22; moved to the domain in 0.11).\n\nPublishes the sanitized report of ``run_id`` to one target. The wire form is unchanged.",
+  "properties": {
+    "capsule_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Capsule Id"
+    },
+    "idempotency_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "target": {
+      "discriminator": {
+        "mapping": {
+          "chat_message": "#/$defs/ChatMessageTarget",
+          "check_run": "#/$defs/CheckRunTarget",
+          "issue_comment": "#/$defs/IssueCommentTarget"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/IssueCommentTarget"
+        },
+        {
+          "$ref": "#/$defs/CheckRunTarget"
+        },
+        {
+          "$ref": "#/$defs/ChatMessageTarget"
+        }
+      ],
+      "title": "Target"
+    }
+  },
+  "required": [
+    "run_id",
+    "target",
+    "idempotency_key"
+  ],
+  "title": "IntegrationPublishRequest",
+  "type": "object"
+}

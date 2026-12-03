@@ -1,5 +1,32 @@
 {
   "$defs": {
+    "ApprovalType": {
+      "enum": [
+        "FETCH_PRIVATE_REPO",
+        "USE_REFERENCE_DATA",
+        "ENABLE_DEPENDENCY_EGRESS",
+        "SEND_SANITIZED_TO_PROVIDER",
+        "RUN_CUSTOM_HOOK",
+        "ALLOW_TARGET_EXTERNAL_SANDBOX",
+        "EXPORT_PRIVATE_CODE",
+        "PUBLISH_ISSUE",
+        "CHANGE_ISOLATION_PROFILE",
+        "DELETE_PROJECT",
+        "LAUNCH_PLAN",
+        "EXPORT_CAPSULE",
+        "DELETE_CASE",
+        "START_DISCOVERY",
+        "APPROVE_INVARIANT",
+        "INSTALL_ADAPTER",
+        "CREATE_PULL_REQUEST",
+        "PUBLISH_CHECK_RUN",
+        "PUBLISH_CHAT",
+        "FETCH_ATTACHMENT",
+        "DOWNLOAD_ARTIFACT"
+      ],
+      "title": "ApprovalType",
+      "type": "string"
+    },
     "CampaignStatus": {
       "enum": [
         "DRAFT",
@@ -267,6 +294,20 @@
       "title": "Id",
       "type": "string"
     },
+    "llm_calls": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Model calls the campaign made; null = not counted (added in 0.11)",
+      "title": "Llm Calls"
+    },
     "pending_approval_id": {
       "anyOf": [
         {
@@ -278,6 +319,18 @@
       ],
       "default": null,
       "title": "Pending Approval Id"
+    },
+    "pending_approval_type": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ApprovalType"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Type of pending_approval_id while WAITING_APPROVAL (added in 0.11)"
     },
     "project_id": {
       "title": "Project Id",

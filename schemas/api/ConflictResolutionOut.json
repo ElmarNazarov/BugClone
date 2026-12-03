@@ -1,0 +1,67 @@
+{
+  "$id": "https://bugclone.dev/schemas/ConflictResolutionOut",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The recorded resolution. ``id`` is the id of the ``REPORTED`` resolution observation.",
+  "properties": {
+    "author": {
+      "description": "Principal id of the human who resolved the conflict",
+      "title": "Author",
+      "type": "string"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "conflict_id": {
+      "title": "Conflict Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "EvidenceConflict.fingerprint",
+      "title": "Fingerprint"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+    },
+    "trusted": {
+      "enum": [
+        "visual",
+        "machine",
+        "reported",
+        "both"
+      ],
+      "title": "Trusted",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "case_id",
+    "conflict_id",
+    "trusted",
+    "author",
+    "created_at"
+  ],
+  "title": "ConflictResolutionOut",
+  "type": "object"
+}

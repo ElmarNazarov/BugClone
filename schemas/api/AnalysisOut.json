@@ -329,6 +329,221 @@
       "title": "ConfidenceClass",
       "type": "string"
     },
+    "ConflictResolution": {
+      "description": "A human decision on a conflict, as recorded with the case evidence (a ``REPORTED`` observation).",
+      "properties": {
+        "author": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Principal id of the human",
+          "title": "Author"
+        },
+        "conflict_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conflict Id"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "note": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Note",
+          "type": "string"
+        },
+        "observation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The REPORTED resolution observation",
+          "title": "Observation Id"
+        },
+        "trusted": {
+          "anyOf": [
+            {
+              "enum": [
+                "visual",
+                "machine",
+                "reported",
+                "both"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trusted"
+        }
+      },
+      "title": "ConflictResolution",
+      "type": "object"
+    },
+    "ConflictSide": {
+      "description": "One piece of evidence taking part in a conflict, with its exact source (FR-08).\n\n``claim`` is the short sanitized statement of the conflicting value; ``values``/``statuses`` are the\nnumbers it carries.",
+      "properties": {
+        "claim": {
+          "maxLength": 300,
+          "title": "Claim",
+          "type": "string"
+        },
+        "confidence": {
+          "$ref": "#/$defs/ConfidenceClass"
+        },
+        "excerpt": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Excerpt",
+          "type": "string"
+        },
+        "extractor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extractor"
+        },
+        "locator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Locator"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "modality": {
+          "enum": [
+            "visual",
+            "machine",
+            "reported"
+          ],
+          "title": "Modality",
+          "type": "string"
+        },
+        "observation_id": {
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "source_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Artifact Id"
+        },
+        "statuses": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Statuses",
+          "type": "array"
+        },
+        "values": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "modality",
+        "observation_id",
+        "confidence",
+        "claim"
+      ],
+      "title": "ConflictSide",
+      "type": "object"
+    },
+    "DiffSide": {
+      "description": "What one modality says: values of the expectation's fields, failure statuses, and the expectation\nevaluated on those values (``violated`` = this evidence shows the bug).",
+      "properties": {
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/PredicateCheck"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "modality": {
+          "enum": [
+            "visual",
+            "machine",
+            "reported"
+          ],
+          "title": "Modality",
+          "type": "string"
+        },
+        "statuses": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Statuses",
+          "type": "array"
+        },
+        "values": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Values",
+          "type": "object"
+        }
+      },
+      "required": [
+        "modality"
+      ],
+      "title": "DiffSide",
+      "type": "object"
+    },
     "EventAction": {
       "additionalProperties": false,
       "properties": {
@@ -349,6 +564,178 @@
       "title": "EventAction",
       "type": "object"
     },
+    "EvidenceConflict": {
+      "description": "Two evidence modalities disagree (FT-06; added in 0.11, mirrors ``bugclone_analysis.EvidenceConflict``).\n\nThe analysis never decides which side is right: ``blocking`` = planning cannot proceed until a human\nresolves the conflict (``resolution``); ``confidence_impact`` states how the conflict lowers confidence\n(``all_hypotheses`` for a strong conflict, ``contested_evidence`` - only hypotheses resting on the\nsides - for a weak one, ``none`` once resolved). When the producer leaves it unset it is derived from\n``resolved`` and ``severity`` with exactly that rule.",
+      "properties": {
+        "blocking": {
+          "default": false,
+          "description": "Planning is withheld until a human resolves it",
+          "title": "Blocking",
+          "type": "boolean"
+        },
+        "confidence_impact": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "contested_evidence",
+                "all_hypotheses"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence Impact"
+        },
+        "diff": {
+          "$ref": "#/$defs/ExpectedActualDiff"
+        },
+        "fingerprint": {
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "status_mismatch",
+            "failure_not_captured",
+            "no_error_logged",
+            "value_mismatch"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Question for the reporter",
+          "title": "Question"
+        },
+        "resolution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConflictResolution"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "resolved": {
+          "default": false,
+          "title": "Resolved",
+          "type": "boolean"
+        },
+        "severity": {
+          "enum": [
+            "strong",
+            "weak"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "sides": {
+          "description": "The conflicting evidence references",
+          "items": {
+            "$ref": "#/$defs/ConflictSide"
+          },
+          "title": "Sides",
+          "type": "array"
+        },
+        "subject": {
+          "description": "What the sides disagree on: http_status or a field of the expectation",
+          "title": "Subject",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 1000,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "fingerprint",
+        "subject",
+        "kind",
+        "severity",
+        "summary"
+      ],
+      "title": "EvidenceConflict",
+      "type": "object"
+    },
+    "ExpectedActualDiff": {
+      "description": "``expected``: the case expectation (and ``reference_values`` read from reference screenshots);\n``sides``: what each modality shows; ``differences``: disagreeing values between modalities.",
+      "properties": {
+        "comparisons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Comparisons",
+          "type": "array"
+        },
+        "differences": {
+          "items": {
+            "$ref": "#/$defs/FieldDifference"
+          },
+          "title": "Differences",
+          "type": "array"
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected"
+        },
+        "reference_values": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Reference Values",
+          "type": "object"
+        },
+        "sides": {
+          "items": {
+            "$ref": "#/$defs/DiffSide"
+          },
+          "title": "Sides",
+          "type": "array"
+        },
+        "visual_differences": {
+          "items": {
+            "$ref": "#/$defs/VisualDiffRef"
+          },
+          "title": "Visual Differences",
+          "type": "array"
+        }
+      },
+      "title": "ExpectedActualDiff",
+      "type": "object"
+    },
     "FactKind": {
       "enum": [
         "OBSERVED",
@@ -359,6 +746,68 @@
       ],
       "title": "FactKind",
       "type": "string"
+    },
+    "FieldDifference": {
+      "description": "Disagreeing values of one field between two modalities.",
+      "properties": {
+        "delta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delta"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "left": {
+          "enum": [
+            "visual",
+            "machine",
+            "reported"
+          ],
+          "title": "Left",
+          "type": "string"
+        },
+        "left_values": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Left Values",
+          "type": "array"
+        },
+        "right": {
+          "enum": [
+            "visual",
+            "machine",
+            "reported"
+          ],
+          "title": "Right",
+          "type": "string"
+        },
+        "right_values": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Right Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "field",
+        "left",
+        "left_values",
+        "right",
+        "right_values"
+      ],
+      "title": "FieldDifference",
+      "type": "object"
     },
     "FixtureStrategy": {
       "additionalProperties": false,
@@ -1560,6 +2009,35 @@
       "title": "PlanProvenance",
       "type": "object"
     },
+    "PredicateCheck": {
+      "description": "The case expectation evaluated on one modality's values.",
+      "properties": {
+        "comparison": {
+          "title": "Comparison",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "violated",
+            "holds",
+            "unknown"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comparison",
+        "outcome"
+      ],
+      "title": "PredicateCheck",
+      "type": "object"
+    },
     "ReferenceFailure": {
       "additionalProperties": false,
       "properties": {
@@ -2232,6 +2710,75 @@
       "title": "ValueRef",
       "type": "object"
     },
+    "VisualDiffRef": {
+      "description": "A pixel/text difference between a reference and an actual screenshot (visual laboratory).",
+      "properties": {
+        "diff_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diff Ratio"
+        },
+        "expected_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Artifact Id"
+        },
+        "locator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Locator"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "observation_id": {
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "source_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Artifact Id"
+        },
+        "text_differences": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Text Differences",
+          "type": "array"
+        }
+      },
+      "required": [
+        "observation_id"
+      ],
+      "title": "VisualDiffRef",
+      "type": "object"
+    },
     "WaitAction": {
       "additionalProperties": false,
       "properties": {
@@ -2267,6 +2814,14 @@
         "$ref": "#/$defs/CodeReference"
       },
       "title": "Code Refs",
+      "type": "array"
+    },
+    "conflicts": {
+      "description": "Evidence conflicts of the case (FT-06; added in 0.11)",
+      "items": {
+        "$ref": "#/$defs/EvidenceConflict"
+      },
+      "title": "Conflicts",
       "type": "array"
     },
     "hypotheses": {

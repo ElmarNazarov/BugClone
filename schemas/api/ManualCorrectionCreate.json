@@ -1,0 +1,92 @@
+{
+  "$id": "https://bugclone.dev/schemas/ManualCorrectionCreate",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``POST /cases/{case_id}/visual-timeline/corrections`` (FP-09 manual correction).\n\n``replace_text`` needs ``text``; ``set_bbox`` needs ``bbox`` (normalized ``(x0, y0, x1, y1)``); the\nauthor is the caller. The API answers with the updated timeline.",
+  "properties": {
+    "action": {
+      "enum": [
+        "confirm",
+        "reject",
+        "replace_text",
+        "set_bbox"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "bbox": {
+      "anyOf": [
+        {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Bbox"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "observation_id": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Observation Id",
+      "type": "string"
+    },
+    "reason": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Reason",
+      "type": "string"
+    },
+    "text": {
+      "anyOf": [
+        {
+          "maxLength": 4000,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Text"
+    }
+  },
+  "required": [
+    "observation_id",
+    "action"
+  ],
+  "title": "ManualCorrectionCreate",
+  "type": "object"
+}

@@ -1,0 +1,480 @@
+{
+  "$defs": {
+    "PortabilityAdapterRef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "app",
+            "datastore",
+            "dependency",
+            "device"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "version"
+      ],
+      "title": "PortabilityAdapterRef",
+      "type": "object"
+    },
+    "PortabilityDependencyGraph": {
+      "additionalProperties": false,
+      "properties": {
+        "lockfiles": {
+          "items": {
+            "$ref": "#/$defs/PortabilityFileDigest"
+          },
+          "title": "Lockfiles",
+          "type": "array"
+        },
+        "services": {
+          "items": {
+            "$ref": "#/$defs/PortabilityServiceNode"
+          },
+          "title": "Services",
+          "type": "array"
+        },
+        "start_order": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Start Order",
+          "type": "array"
+        }
+      },
+      "title": "PortabilityDependencyGraph",
+      "type": "object"
+    },
+    "PortabilityDevicePrerequisite": {
+      "additionalProperties": false,
+      "properties": {
+        "automation_driver": {
+          "title": "Automation Driver",
+          "type": "string"
+        },
+        "host_tools": {
+          "description": "Executables the host must provide",
+          "items": {
+            "type": "string"
+          },
+          "title": "Host Tools",
+          "type": "array"
+        },
+        "image_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Ref"
+        },
+        "os_version": {
+          "title": "Os Version",
+          "type": "string"
+        },
+        "platform": {
+          "enum": [
+            "android",
+            "ios",
+            "electron"
+          ],
+          "title": "Platform",
+          "type": "string"
+        },
+        "profile_id": {
+          "title": "Profile Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "platform",
+        "os_version",
+        "automation_driver"
+      ],
+      "title": "PortabilityDevicePrerequisite",
+      "type": "object"
+    },
+    "PortabilityEventScript": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/PortabilityFileDigest"
+        },
+        "id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "protocol": {
+          "default": "http",
+          "title": "Protocol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "file"
+      ],
+      "title": "PortabilityEventScript",
+      "type": "object"
+    },
+    "PortabilityFileDigest": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Capsule path, or source path for lockfiles",
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lower-case hex; filled by the builder for capsule files",
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "PortabilityFileDigest",
+      "type": "object"
+    },
+    "PortabilityFixtureSet": {
+      "additionalProperties": false,
+      "properties": {
+        "adapter_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Adapter Version"
+        },
+        "datastore": {
+          "description": "Service name of the datastore",
+          "title": "Datastore",
+          "type": "string"
+        },
+        "engine": {
+          "description": "Canonical engine name, e.g. postgresql, mongodb, redis",
+          "title": "Engine",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/PortabilityFileDigest"
+          },
+          "minItems": 1,
+          "title": "Files",
+          "type": "array"
+        }
+      },
+      "required": [
+        "datastore",
+        "engine",
+        "files"
+      ],
+      "title": "PortabilityFixtureSet",
+      "type": "object"
+    },
+    "PortabilityImageRef": {
+      "additionalProperties": false,
+      "properties": {
+        "build_context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Build Context"
+        },
+        "digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "sha256:<hex> when the reference is digest-pinned",
+          "title": "Digest"
+        },
+        "dockerfile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dockerfile"
+        },
+        "origin": {
+          "enum": [
+            "digest",
+            "tag",
+            "build"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Image reference as declared",
+          "title": "Ref"
+        },
+        "service": {
+          "title": "Service",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service",
+        "origin"
+      ],
+      "title": "PortabilityImageRef",
+      "type": "object"
+    },
+    "PortabilityServiceNode": {
+      "additionalProperties": false,
+      "properties": {
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "role"
+      ],
+      "title": "PortabilityServiceNode",
+      "type": "object"
+    },
+    "PortabilitySourcePin": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "requires_authorized_checkout": {
+          "default": true,
+          "title": "Requires Authorized Checkout",
+          "type": "boolean"
+        },
+        "snapshot_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Sha256"
+        },
+        "subdir": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subdir"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "PortabilitySourcePin",
+      "type": "object"
+    },
+    "RunProfile": {
+      "enum": [
+        "local_trusted",
+        "hardened",
+        "cluster"
+      ],
+      "title": "RunProfile",
+      "type": "string"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/CapsulePortability",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``bugclone.portability.v1`` (FP-28, FT-24): what a replay on another host checks before it executes\nanything. Field-for-field the document ``bugclone_capsule`` writes to ``app/portability.json``.",
+  "properties": {
+    "adapters": {
+      "items": {
+        "$ref": "#/$defs/PortabilityAdapterRef"
+      },
+      "minItems": 1,
+      "title": "Adapters",
+      "type": "array"
+    },
+    "dependency_graph": {
+      "$ref": "#/$defs/PortabilityDependencyGraph"
+    },
+    "device_prerequisites": {
+      "items": {
+        "$ref": "#/$defs/PortabilityDevicePrerequisite"
+      },
+      "title": "Device Prerequisites",
+      "type": "array"
+    },
+    "event_scripts": {
+      "items": {
+        "$ref": "#/$defs/PortabilityEventScript"
+      },
+      "title": "Event Scripts",
+      "type": "array"
+    },
+    "fixture_sets": {
+      "items": {
+        "$ref": "#/$defs/PortabilityFixtureSet"
+      },
+      "title": "Fixture Sets",
+      "type": "array"
+    },
+    "host_requirements": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Host Requirements",
+      "type": "array"
+    },
+    "images": {
+      "items": {
+        "$ref": "#/$defs/PortabilityImageRef"
+      },
+      "title": "Images",
+      "type": "array"
+    },
+    "requires_model_provider": {
+      "const": false,
+      "default": false,
+      "title": "Requires Model Provider",
+      "type": "boolean"
+    },
+    "run_profile": {
+      "$ref": "#/$defs/RunProfile"
+    },
+    "runner_image": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Runner Image"
+    },
+    "schema_version": {
+      "const": "bugclone.portability.v1",
+      "default": "bugclone.portability.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/PortabilitySourcePin"
+    },
+    "support_profile_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Support Profile Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "support_profile_ids",
+    "run_profile",
+    "adapters",
+    "source",
+    "dependency_graph"
+  ],
+  "title": "CapsulePortability",
+  "type": "object"
+}
