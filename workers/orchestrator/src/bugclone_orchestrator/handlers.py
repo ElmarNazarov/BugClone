@@ -1,6 +1,6 @@
 """Built-in outbox handlers for every event type the API emits (INTERFACES §1).
 
-``run.start`` / ``run.cancel`` / ``run.terminal`` / ``approval.decided`` steer runs; ``case.analyze``,
+``run.start`` / ``run.cancel`` / ``run.resume`` / ``run.terminal`` / ``approval.decided`` steer runs; ``case.analyze``,
 ``capsule.build``, ``artifact.validate``, ``case.delete`` and ``project.delete`` are background jobs.
 Handlers are idempotent (each message may be delivered more than once): side effects go through
 ``ctx.activity`` receipts or through services that are idempotent by design. Typed
@@ -16,7 +16,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from bugclone_api.db.models import (
     Analysis,
@@ -27,6 +27,7 @@ from bugclone_api.db.models import (
     CaseArtifact,
     Project,
     Run,
+    RunEvent,
     Sandbox,
     Source,
 )
@@ -58,6 +59,7 @@ Handler = Callable[[dict[str, Any]], Awaitable[None]]
 EVENT_TYPES = (
     "run.start",
     "run.cancel",
+    "run.resume",
     "run.terminal",
     "case.analyze",
     "capsule.build",
@@ -93,6 +95,7 @@ class BuiltinHandlers:
         return {
             "run.start": self.run_start,
             "run.cancel": self.run_cancel,
+            "run.resume": self.run_resume,
             "run.terminal": self.run_terminal,
             "case.analyze": self.case_analyze,
             "capsule.build": self.capsule_build,
@@ -118,6 +121,51 @@ class BuiltinHandlers:
         if not self.ctx.signal_cancel(run_id):
             # Not executing here: the CANCELLING run is claimable and the run loop finishes it.
             self.wake()
+
+    async def run_resume(self, payload: dict[str, Any]) -> None:
+        """Continue a ``WAITING_INPUT`` run after the missing input was supplied (INTERFACES 1).
+
+        The message names the pause it answers (``pause_seq``: the newest event recorded in
+        ``WAITING_INPUT`` when the resume was requested). It moves the run back to ``INGESTING`` only
+        while the run is still in exactly that pause; a run that already resumed, paused again, ended
+        or was cancelled refuses the message without an error (a redelivered or stale message is a
+        no-op, never a second resume). The workflow then reads the case and its evidence again."""
+        run_id = _require(payload, "run_id")
+        raw_seq = payload.get("pause_seq")
+        pause_seq = raw_seq if isinstance(raw_seq, int) and not isinstance(raw_seq, bool) else None
+        requested_by = str(payload.get("requested_by") or "unknown")[:64]
+        reason = str(payload.get("reason") or "").strip()[:300]
+        async with self.ctx.database.transaction() as session:
+            if await session.get(Run, run_id) is None:
+                raise NotFoundError("run not found", details={"run_id": run_id})
+            run = await runs.get_run(session, run_id, lock=True)
+            refusal: str | None = None
+            case_id = payload.get("case_id")
+            if case_id is not None and case_id != run.case_id:
+                refusal = "case_mismatch"
+            elif run.status != RunStatus.WAITING_INPUT:
+                refusal = "not_waiting_for_input"
+            elif pause_seq is None:
+                refusal = "no_pause_seq"
+            else:
+                current = (
+                    await session.execute(
+                        select(func.max(RunEvent.seq)).where(
+                            RunEvent.run_id == run_id, RunEvent.state == RunStatus.WAITING_INPUT
+                        )
+                    )
+                ).scalar_one_or_none()
+                if int(current or 0) != pause_seq:
+                    refusal = "pause_seq_mismatch"
+            if refusal is not None:
+                log.info(
+                    "run.resume refused",
+                    extra={"run_id": run_id, "status": run.status.value, "refusal": refusal},
+                )
+                return
+            text = f"resumed by {requested_by}" + (f": {reason}" if reason else "")
+            await runs.transition(session, run_id, RunStatus.INGESTING, reason=text, actor=self.ctx.executor_id)
+        self.wake()
 
     async def run_terminal(self, payload: dict[str, Any]) -> None:
         """Terminal bookkeeping: no sandbox of this executor may outlive its run (NFR-13); a finished

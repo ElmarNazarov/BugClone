@@ -274,7 +274,10 @@ class ReproduceWorkflow:
         if self.inputs.source is not None:
             checkout = await materialize_source(self.ctx, self.inputs.source)
         observations: list[Observation] = await self.ctx.activity(
-            self.run_id, "ingest:observations", self._extract_observations, result_type=list[Observation]
+            self.run_id,
+            f"ingest:observations:{self.inputs.evidence_key()}",
+            self._extract_observations,
+            result_type=list[Observation],
         )
         await self.handle.checkpoint()
         return checkout, observations
@@ -350,7 +353,7 @@ class ReproduceWorkflow:
                 return await self._analyze(app, checkout, observations)
 
             outcome: AnalysisOutcome = await self.ctx.activity(
-                self.run_id, "plan:analyze", analyze, result_type=AnalysisOutcome
+                self.run_id, f"plan:analyze:{inputs.evidence_key()}", analyze, result_type=AnalysisOutcome
             )
             if outcome.plan is None:
                 blocking = [m for m in outcome.result.missing_inputs if m.blocking]
