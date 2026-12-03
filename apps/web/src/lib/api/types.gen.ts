@@ -47,7 +47,8 @@ export type ApprovalType =
   | "CREATE_PULL_REQUEST"
   | "PUBLISH_CHECK_RUN"
   | "PUBLISH_CHAT"
-  | "FETCH_ATTACHMENT";
+  | "FETCH_ATTACHMENT"
+  | "DOWNLOAD_ARTIFACT";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "ApprovalStatus".
@@ -90,6 +91,11 @@ export type ArtifactRole =
   | "other"
   | "dom_snapshot"
   | "network_log";
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ExportGate".
+ */
+export type ExportGate = "PASSED" | "BLOCKED" | "NEEDS_REVIEW" | "NOT_RUN";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "ArtifactStatus".
@@ -148,11 +154,6 @@ export type CampaignStatus =
  * via the `definition` "CapsuleVariant".
  */
 export type CapsuleVariant = "SOURCE_INCLUDED" | "SOURCE_REFERENCE";
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "ExportGate".
- */
-export type ExportGate = "PASSED" | "BLOCKED" | "NEEDS_REVIEW" | "NOT_RUN";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "CapsuleVerificationState".
@@ -272,15 +273,24 @@ export type InvariantProvenance =
  */
 export type InvariantReviewStatus = "PROPOSED" | "APPROVED" | "REJECTED" | "SUPERSEDED";
 /**
+ * Classification of one dataset column / evidence field (FP-32, FT-23), least to most sensitive.
+ *
+ * ``secret`` values are never shown in a masked view, whatever the role.
+ *
  * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "PrincipalKind".
+ * via the `definition` "FieldLevel".
  */
-export type PrincipalKind = "user" | "service";
+export type FieldLevel = "public" | "internal" | "sensitive" | "secret";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "Role".
  */
 export type Role = "owner" | "developer" | "reviewer" | "operator" | "agent";
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PrincipalKind".
+ */
+export type PrincipalKind = "user" | "service";
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "Scope".
@@ -382,6 +392,7 @@ export type SourceKind = "git_revision" | "workspace_snapshot" | "github" | "git
 export interface ApiDtos {
   AdapterOut: AdapterOut;
   AdapterValidateRequest: AdapterValidateRequest;
+  AdapterValidationOut: AdapterValidationOut;
   AnalysisOut: AnalysisOut;
   ApprovalDecision: ApprovalDecision;
   ApprovalOut: ApprovalOut;
@@ -404,6 +415,7 @@ export interface ApiDtos {
   CasePatch: CasePatch;
   CoverageOut: CoverageOut;
   DatasetOut: DatasetOut;
+  DeletionManifest: DeletionManifest;
   DownloadLinkOut: DownloadLinkOut;
   ErrorBody: ErrorBody;
   ErrorCode: ErrorCode;
@@ -424,6 +436,8 @@ export interface ApiDtos {
   IntegrationTestOut: IntegrationTestOut;
   InvariantCreate: InvariantCreate;
   InvariantOut: InvariantOut;
+  MaskedArtifactViewOut: MaskedArtifactViewOut;
+  MaskedFieldOut: MaskedFieldOut;
   MeOut: MeOut;
   MemberOut: MemberOut;
   MemberSet: MemberSet;
@@ -433,13 +447,18 @@ export interface ApiDtos {
   ProjectCreate: ProjectCreate;
   ProjectOut: ProjectOut;
   ProjectPatch: ProjectPatch;
+  PublicationOut: PublicationOut;
+  PullRequestCreate: PullRequestCreate;
   ReadyOut: ReadyOut;
   ReplayRequest: ReplayRequest;
   ReportOut: ReportOut;
+  RetentionRunCreate: RetentionRunCreate;
+  RetentionRunOut: RetentionRunOut;
   RunCreate: RunCreate;
   RunEventOut: RunEventOut;
   RunOut: RunOut;
   RunProgress: RunProgress;
+  RunResume: RunResume;
   RunRetry: RunRetry;
   ScheduleCreate: ScheduleCreate;
   ScheduleOut: ScheduleOut;
@@ -515,6 +534,36 @@ export interface AdapterValidateRequest {
   manifest: AdapterManifest;
 }
 /**
+ * ``POST /adapters/validate``: ``AdapterOut`` plus the evidence behind ``level`` (FP-24).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "AdapterValidationOut".
+ */
+export interface AdapterValidationOut {
+  approval_id?: string | null;
+  detail?: string;
+  distribution?: string | null;
+  distribution_version?: string | null;
+  installed?: boolean;
+  level?: SupportLevel;
+  manifest: AdapterManifest;
+  problems?: string[];
+  reports?: CapabilityReport[];
+  trust_reason?: string | null;
+  trust_verdict?: string | null;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "CapabilityReport".
+ */
+export interface CapabilityReport {
+  component: string;
+  detail?: string;
+  level: SupportLevel;
+  remediation?: string | null;
+  version?: string | null;
+}
+/**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "AnalysisOut".
  */
@@ -526,6 +575,10 @@ export interface AnalysisOut {
   observations?: Observation[];
   plan?: TestPlan | null;
   plan_approval_id?: string | null;
+  /**
+   * State of the latest analysis request; null when none was requested
+   */
+  status?: ("PENDING" | "RUNNING" | "DONE" | "FAILED") | null;
   verdict_hint?: string;
   warnings?: string[];
 }
@@ -1188,6 +1241,10 @@ export interface ArtifactScan {
   blocked_external?: boolean;
   finding_kinds?: string[];
   findings_count?: number;
+  /**
+   * Privacy leak-gate decision of the scan; null when the content was not scanned
+   */
+  gate?: ExportGate | null;
   notes?: string[];
   truncated?: boolean;
 }
@@ -1348,17 +1405,6 @@ export interface CandidateOut {
 export interface CapabilitiesOut {
   components: CapabilityReport[];
   tool_version: string;
-}
-/**
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "CapabilityReport".
- */
-export interface CapabilityReport {
-  component: string;
-  detail?: string;
-  level: SupportLevel;
-  remediation?: string | null;
-  version?: string | null;
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -1581,6 +1627,27 @@ export interface MinimizationCoverage {
   total_removals?: number;
 }
 /**
+ * What a structured case/project deletion removed, per store (§9.3, T-25). Recorded in the audit chain.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "DeletionManifest".
+ */
+export interface DeletionManifest {
+  bytes_removed?: number;
+  done: boolean;
+  notes?: string[];
+  pending_reason?: string | null;
+  revoked_tokens?: number;
+  scope: "case" | "project";
+  /**
+   * Rows/objects removed per store
+   */
+  stores?: {
+    [k: string]: number | undefined;
+  };
+  subject_id: string;
+}
+/**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "DownloadLinkOut".
  */
@@ -1626,9 +1693,19 @@ export interface ExperimentCreate {
  * via the `definition` "ExperimentOut".
  */
 export interface ExperimentOut {
+  /**
+   * Requested number of attempts
+   */
+  attempts?: number | null;
   case_id: string;
   created_at: string;
+  finished_at?: string | null;
   id: string;
+  /**
+   * Experiment kind as requested (ExperimentCreate.kind)
+   */
+  kind?: string | null;
+  project_id?: string | null;
   result?: ExperimentResult | null;
   status: RunStatus;
 }
@@ -1749,18 +1826,27 @@ export interface FixProposalCreate {
   run_id: string;
 }
 /**
+ * A review-only fix proposal (FP-17). ``PENDING`` until the generator reports, ``FAILED`` when it could not.
+ *
  * This interface was referenced by `ApiDtos`'s JSON-Schema
  * via the `definition` "FixProposalOut".
  */
 export interface FixProposalOut {
   case_id: string;
+  created_at?: string | null;
   diff_artifact_id?: string | null;
   evidence_refs?: string[];
+  /**
+   * Proposed full file contents (JSON artifact)
+   */
+  files_artifact_id?: string | null;
+  finished_at?: string | null;
   id: string;
+  max_context_files?: number | null;
   rationale?: string;
   requires_approval_for_pr?: boolean;
   run_id: string;
-  status: "PROPOSED" | "NEEDS_INPUT" | "REJECTED";
+  status: "PENDING" | "PROPOSED" | "NEEDS_INPUT" | "REJECTED" | "FAILED";
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -2073,6 +2159,39 @@ export interface InvariantOut {
   version: number;
 }
 /**
+ * ``GET /artifacts/{id}/masked-view``: a JSON dataset/evidence artifact as the caller's role may see it.
+ *
+ * Field values classified above the role's ``max_visible_level`` are masked (never hashed); ``secret`` values
+ * are always masked. Callers without ``artifact:restricted-read`` see only ``public`` fields of restricted
+ * artifacts.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "MaskedArtifactViewOut".
+ */
+export interface MaskedArtifactViewOut {
+  artifact_id: string;
+  content?: {
+    [k: string]: unknown | undefined;
+  };
+  mask: "redact" | "type_only" | "drop";
+  masked_fields?: MaskedFieldOut[];
+  max_visible_level: FieldLevel;
+  notes?: string[];
+  project_id: string;
+  role?: Role | null;
+  truncated?: boolean;
+}
+/**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "MaskedFieldOut".
+ */
+export interface MaskedFieldOut {
+  column: string;
+  level: FieldLevel;
+  table: string;
+  values_masked?: number;
+}
+/**
  * ``GET /me``: the calling principal plus everything that decides what it may do (FR-01, FP-25).
  *
  * Effective rights are the intersection of the principal's roles and the token's scopes; the UI uses
@@ -2179,6 +2298,10 @@ export interface ProjectPolicy {
   budgets?: Budgets;
   build_egress_allowlist?: string[];
   capture_origin_allowlist?: string[];
+  /**
+   * Per-project data policy: field classification, masked views, download approval, secret uploads (FP-32, FT-23; added in 0.10). Absent = no field masking and no download approval.
+   */
+  data_governance?: DataGovernancePolicy | null;
   default_profile?: RunProfile;
   external_provider_allowed?: boolean;
   limits?: ResourceLimits;
@@ -2187,6 +2310,67 @@ export interface ProjectPolicy {
   require_hardened?: boolean;
   retention?: RetentionPolicy;
   uploads?: UploadLimits;
+}
+/**
+ * Per-project data policy (FP-32, FT-23).
+ *
+ * * ``field_classifications`` classify dataset columns; unclassified columns get ``default_field_level``.
+ * * ``masked_views`` configure what each role sees of classified values (``DEFAULT_MASKED_VIEWS`` otherwise).
+ * * ``download_approval_classifications``: downloading an artifact of one of these classifications needs a
+ *   single-use ``DOWNLOAD_ARTIFACT`` approval bound to the artifact, its content hash and the requester.
+ * * ``secret_upload_action``: what happens to an upload whose privacy scan finds credentials
+ *   (``SECRET_FINDING_KINDS``): ``restrict`` keeps it ``PROJECT_RESTRICTED`` and blocked from external use,
+ *   ``reject`` refuses it (422) and removes the quarantined bytes.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "DataGovernancePolicy".
+ */
+export interface DataGovernancePolicy {
+  default_field_level?: FieldLevel;
+  download_approval_classifications?: DataClassification[];
+  /**
+   * @maxItems 5000
+   */
+  field_classifications?: FieldClassification[];
+  /**
+   * @maxItems 5
+   */
+  masked_views?: MaskedView[];
+  secret_upload_action?: "restrict" | "reject";
+}
+/**
+ * Classification of one dataset column (``store``/``table``/``column``; ``*`` matches any store or table).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "FieldClassification".
+ */
+export interface FieldClassification {
+  column: string;
+  level: FieldLevel;
+  note?: string;
+  /**
+   * Datastore/service name or *
+   */
+  store?: string;
+  /**
+   * Table name as written in fixtures, or *
+   */
+  table: string;
+}
+/**
+ * What one project role sees of classified fields in evidence views.
+ *
+ * Values classified above ``max_visible_level`` are masked with ``mask``: ``redact`` replaces the value by
+ * ``[MASKED:<level>]``, ``type_only`` by ``<type>``, ``drop`` removes the field. A mask never contains a hash
+ * or any other derivative of the value (§9.3). ``secret`` values are masked for every role.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "MaskedView".
+ */
+export interface MaskedView {
+  mask?: "redact" | "type_only" | "drop";
+  max_visible_level?: "public" | "internal" | "sensitive";
+  role: Role;
 }
 /**
  * Sandbox limits (NFR-06).
@@ -2254,6 +2438,50 @@ export interface ProjectOut {
 export interface ProjectPatch {
   name?: string | null;
   policy?: ProjectPolicy | null;
+}
+/**
+ * An outbound integration publication (issue comment, check run, chat message, pull request) (FP-21).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PublicationOut".
+ */
+export interface PublicationOut {
+  approval_id?: string | null;
+  case_id?: string | null;
+  created_at: string;
+  destination: string;
+  error?: string | null;
+  id: string;
+  kind: string;
+  project_id: string;
+  provider: string;
+  published_at?: string | null;
+  receipt?: {
+    [k: string]: unknown | undefined;
+  } | null;
+  run_id?: string | null;
+  spec_hash: string;
+  /**
+   * PENDING_APPROVAL | QUEUED | PUBLISHED | FAILED | REJECTED
+   */
+  status: string;
+  subject_ref?: string | null;
+}
+/**
+ * ``POST /fix-proposals/{id}/pull-request``: request an approval-gated *draft* pull request (FP-17).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "PullRequestCreate".
+ */
+export interface PullRequestCreate {
+  base: string;
+  head_branch: string;
+  idempotency_key: string;
+  /**
+   * owner/name
+   */
+  repo: string;
+  title?: string | null;
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -2367,6 +2595,45 @@ export interface VerificationSummary {
   verdict?: Verdict;
 }
 /**
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "RetentionRunCreate".
+ */
+export interface RetentionRunCreate {
+  /**
+   * Report what would be deleted without deleting anything
+   */
+  dry_run?: boolean;
+}
+/**
+ * Result of one execution of the retention policy for a project (§9.3, FP-32).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "RetentionRunOut".
+ */
+export interface RetentionRunOut {
+  artifacts_deleted?: number;
+  /**
+   * Due artifacts still used by live runs
+   */
+  artifacts_kept_in_use?: number;
+  audit_event_id?: string | null;
+  bytes_removed?: number;
+  cutoffs?: {
+    [k: string]: string | undefined;
+  };
+  dry_run: boolean;
+  finished_at: string;
+  metadata_rows_pruned?: {
+    [k: string]: number | undefined;
+  };
+  project_id: string;
+  /**
+   * Due artifacts left for the next run (batch limit)
+   */
+  remaining_due?: number;
+  started_at: string;
+}
+/**
  * RunSpecRequest.
  *
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -2436,6 +2703,18 @@ export interface RunProgress {
   message?: string | null;
   stage?: Stage | null;
   total?: number | null;
+}
+/**
+ * ``POST /runs/{id}/resume``: continue a ``WAITING_INPUT`` run after the missing input was supplied.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "RunResume".
+ */
+export interface RunResume {
+  /**
+   * What was supplied (audited, sanitized)
+   */
+  reason?: string;
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -2575,6 +2854,10 @@ export interface VisualComparisonOut {
  * via the `definition` "WebhookAck".
  */
 export interface WebhookAck {
+  /**
+   * True when status is accepted (set by the API)
+   */
+  accepted?: boolean | null;
   delivery_id?: string | null;
   provider?: string | null;
   reason?: string | null;
