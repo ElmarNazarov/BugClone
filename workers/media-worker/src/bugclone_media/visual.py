@@ -35,16 +35,31 @@ from bugclone_domain.models.common import Locator
 from bugclone_domain.models.evidence import Observation
 from bugclone_domain.models.platform import CapabilityReport
 from bugclone_domain.models.policy import UploadLimits
+
+# The timeline models are shared contracts since 0.11 (bugclone_domain.models.visual); re-exported here.
+from bugclone_domain.models.visual import DomMatch as DomMatch
+from bugclone_domain.models.visual import EvidenceLink as EvidenceLink
+from bugclone_domain.models.visual import GroundingMatch as GroundingMatch
+from bugclone_domain.models.visual import GroundingQuery as GroundingQuery
+from bugclone_domain.models.visual import GroundingResult as GroundingResult
+from bugclone_domain.models.visual import ManualCorrection as ManualCorrection
+from bugclone_domain.models.visual import Overlay as Overlay
+from bugclone_domain.models.visual import TextDifference as TextDifference
+from bugclone_domain.models.visual import TimelineFrame as TimelineFrame
+from bugclone_domain.models.visual import VisualDifference as VisualDifference
+from bugclone_domain.models.visual import VisualObservation as VisualObservation
+from bugclone_domain.models.visual import VisualTimeline as VisualTimeline
+from bugclone_domain.models.visual import normalized_box
+from bugclone_domain.version import VISUAL_TIMELINE_SCHEMA
 from bugclone_media.dom import DomElement, normalize_text, parse_dom_snapshot, select_elements
 from bugclone_media.errors import MediaRejectedError
 from bugclone_media.images import compare_images, open_image
-from bugclone_media.models import OcrWord
 from bugclone_media.ocr import ocr_image
 from bugclone_media.tools import REMEDIATION
 from bugclone_media.video import extract_keyframes, probe_video
 from bugclone_privacy import redact_text
 
-TIMELINE_SCHEMA: Literal["bugclone.visual-timeline.v1"] = "bugclone.visual-timeline.v1"
+TIMELINE_SCHEMA: Literal["bugclone.visual-timeline.v1"] = VISUAL_TIMELINE_SCHEMA
 VISUAL_NAMESPACE = uuid.UUID("0b8f8b6e-7a52-5d0e-9d7c-76697375616c")
 OCR_LIKELY = 0.85
 MAX_FRAMES = 400
@@ -72,23 +87,10 @@ _COLORS: dict[str, tuple[int, int, int, int]] = {
 
 
 def _box(value: Sequence[float]) -> Box:
-    if len(value) != 4:
-        raise ValueError("a box needs four coordinates (x0, y0, x1, y1)")
-    x0, y0, x1, y1 = (float(v) for v in value)
-    if not all(math.isfinite(v) and 0.0 <= v <= 1.0 for v in (x0, y0, x1, y1)) or x0 > x1 or y0 > y1:
-        raise ValueError("box must be normalized to [0..1] with x0 <= x1 and y0 <= y1")
-    return (round(x0, 6), round(y0, 6), round(x1, 6), round(y1, 6))
+    return normalized_box(value)
 
 
 # ------------------------------------------------------------------------------------------ models
-
-
-class EvidenceLink(BaseModel):
-    """Where an observation comes from: the artifact and an exact locator into it (FR-08)."""
-
-    artifact_id: str
-    role: str
-    locator: Locator
 
 
 class VisualInput(BaseModel):
@@ -111,152 +113,6 @@ class VisualInput(BaseModel):
         if value not in VISUAL_ROLES:
             raise ValueError(f"role {value.value} is not visual evidence ({sorted(r.value for r in VISUAL_ROLES)})")
         return value
-
-
-class TimelineFrame(BaseModel):
-    id: str
-    artifact_id: str
-    kind: FrameKind
-    time_ms: int | None = None
-    frame_index: int | None = None
-    width: int
-    height: int
-    image_path: str
-    evidence: EvidenceLink
-    ocr_status: str | None = None
-    label: str | None = None
-
-
-class VisualObservation(BaseModel):
-    """An observation on a frame. ``status`` tracks manual review (FP-09 manual correction)."""
-
-    id: str
-    frame_id: str
-    kind: Literal["ocr_text", "dom_element"]
-    text_sanitized: str = Field(max_length=4000)
-    bbox: Box | None = None
-    confidence: float | None = None
-    confidence_class: ConfidenceClass = ConfidenceClass.UNCERTAIN
-    evidence: EvidenceLink
-    status: Literal["auto", "confirmed", "rejected", "corrected"] = "auto"
-    word_boxes: list[OcrWord] = Field(default_factory=list, description="per-word boxes (empty after a correction)")
-    data: dict[str, Any] = Field(default_factory=dict)
-
-
-class DomMatch(BaseModel):
-    observation_id: str
-    element: DomElement
-    evidence: EvidenceLink
-    score: float
-    match: Literal["exact", "contains", "tokens"]
-
-
-class GroundingQuery(BaseModel):
-    """Expected text and/or a DOM selector to locate; ``frame_id`` restricts the search to one frame."""
-
-    text: str | None = Field(default=None, max_length=500)
-    selector: str | None = Field(default=None, max_length=300)
-    frame_id: str | None = Field(default=None, max_length=300)
-
-    @field_validator("selector")
-    @classmethod
-    def _one(cls, value: str | None) -> str | None:
-        return value.strip() if value else value
-
-
-class GroundingMatch(BaseModel):
-    frame_id: str
-    bbox: Box
-    score: float
-    matched_text: str
-    observation_ids: list[str]
-    evidence: EvidenceLink
-    element: DomElement | None = None
-
-
-class GroundingResult(BaseModel):
-    query: GroundingQuery
-    status: Literal["FOUND", "AMBIGUOUS", "NOT_FOUND", "BLOCKED"]
-    matches: list[GroundingMatch] = Field(default_factory=list)
-    reason: str | None = None
-
-
-class TextDifference(BaseModel):
-    kind: Literal["changed", "missing", "extra"]
-    expected: str | None = None
-    actual: str | None = None
-    expected_bbox: Box | None = None
-    actual_bbox: Box | None = None
-
-
-class VisualDifference(BaseModel):
-    """Expected (reference) vs actual frame: pixel regions and OCR text differences."""
-
-    id: str
-    expected_frame_id: str
-    actual_frame_id: str
-    expected: EvidenceLink
-    actual: EvidenceLink
-    comparable: bool
-    identical: bool | None = None
-    diff_ratio: float | None = None
-    differing_pixels: int | None = None
-    compared_pixels: int | None = None
-    threshold: int = 0
-    regions: list[Box] = Field(default_factory=list)
-    masks: list[Box] = Field(default_factory=list)
-    text_differences: list[TextDifference] = Field(default_factory=list)
-    diff_image_path: str | None = None
-    reason: str | None = None
-
-
-class Overlay(BaseModel):
-    frame_id: str
-    path: str
-    boxes: int
-    legend: dict[str, str] = Field(default_factory=dict)
-
-
-class ManualCorrection(BaseModel):
-    """A human review of one observation (FP-09 manual correction). ``author`` is a principal id."""
-
-    observation_id: str
-    action: Literal["confirm", "reject", "replace_text", "set_bbox"]
-    author: str = Field(min_length=1, max_length=200)
-    text: str | None = Field(default=None, max_length=4000)
-    bbox: Box | None = None
-    reason: str = Field(default="", max_length=500)
-
-    @field_validator("bbox")
-    @classmethod
-    def _normalized(cls, value: Box | None) -> Box | None:
-        return _box(value) if value is not None else None
-
-
-class VisualTimeline(BaseModel):
-    schema_version: Literal["bugclone.visual-timeline.v1"] = TIMELINE_SCHEMA
-    case_id: str
-    frames: list[TimelineFrame] = Field(default_factory=list)
-    observations: list[VisualObservation] = Field(default_factory=list)
-    dom_elements: list[DomElement] = Field(default_factory=list)
-    dom_artifact_id: str | None = None
-    dom_matches: list[DomMatch] = Field(default_factory=list)
-    groundings: list[GroundingResult] = Field(default_factory=list)
-    differences: list[VisualDifference] = Field(default_factory=list)
-    overlays: list[Overlay] = Field(default_factory=list)
-    corrections: list[ManualCorrection] = Field(default_factory=list)
-    capabilities: list[CapabilityReport] = Field(default_factory=list)
-    notes: list[str] = Field(default_factory=list)
-    truncated: bool = False
-
-    def frame(self, frame_id: str) -> TimelineFrame:
-        for frame in self.frames:
-            if frame.id == frame_id:
-                return frame
-        raise KeyError(frame_id)
-
-    def active_observations(self) -> list[VisualObservation]:
-        return [o for o in self.observations if o.status != "rejected"]
 
 
 # ------------------------------------------------------------------------------------------ helpers

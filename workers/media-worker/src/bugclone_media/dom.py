@@ -13,8 +13,7 @@ from collections.abc import Iterable
 from html.parser import HTMLParser
 from pathlib import Path
 
-from pydantic import BaseModel, Field
-
+from bugclone_domain.models.visual import DomElement as DomElement  # moved to the domain in contracts 0.11
 from bugclone_privacy import redact_text
 
 MAX_DOM_BYTES = 4 * 1024 * 1024
@@ -28,23 +27,6 @@ _VOID = frozenset(
 )
 _SAFE_ATTR_VALUE = re.compile(r"^[A-Za-z0-9_\-.:]{1,120}$")
 _SPACE = re.compile(r"\s+")
-
-
-class DomElement(BaseModel):
-    """One element of a DOM snapshot. ``line`` is the 1-based line of its start tag."""
-
-    index: int
-    tag: str
-    selector: str
-    path: str
-    line: int = Field(ge=1)
-    testid: str | None = None
-    element_id: str | None = None
-    role: str | None = None
-    label: str | None = None
-    text_sanitized: str = ""
-    own_text: bool = False
-    depth: int = 0
 
 
 class _Node:

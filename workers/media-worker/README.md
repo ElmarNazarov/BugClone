@@ -227,12 +227,17 @@ automatic OCR of the same region; differences feed the expected/actual diff).
 * `ValidationReport` adds `code` (stable machine reason) to the guide's fields.
 * `KeyframeResult`, `Keyframe`, `OcrResult`, `OcrLine`, `ArchiveInventory`, `ParsedRecords` and
   `Statement` are local models; there are no domain equivalents.
-* `Locator.bbox` has no documented coordinate order in `bugclone_domain`; this package uses
-  `(x0, y0, x1, y1)`.
+* `Locator.bbox` is documented in `bugclone_domain` as normalized `(x0, y0, x1, y1)`, origin top-left,
+  which is the order this package uses.
 * `UploadLimits` has no PDF page limit; 500 pages is a local constant.
-* The visual-lab models (`VisualTimeline`, `VisualObservation`, `GroundingResult`, `VisualDifference`,
-  `ManualCorrection`, `Overlay`, `EvidenceLink`) are local; the domain has no visual-timeline contract.
-  Exported facts use `Observation` with `data.type` `visual_ocr_text` / `visual_difference`.
+* Resolved in contracts 0.11: the visual-lab models (`VisualTimeline`, `TimelineFrame`,
+  `VisualObservation`, `DomMatch`, `GroundingQuery`/`GroundingMatch`/`GroundingResult`, `TextDifference`,
+  `VisualDifference`, `Overlay`, `ManualCorrection`, `EvidenceLink`), `OcrWord` and `DomElement` live in
+  `bugclone_domain.models.visual` (schema `bugclone.visual-timeline.v1`) and are re-exported here
+  unchanged. `VisualInput` (it carries a local `Path`) stays local. The optional
+  `TimelineFrame.image_artifact_id`, `Overlay.artifact_id` and `VisualDifference.diff_artifact_id` are
+  filled by whoever stores the PNGs as artifacts (the API/orchestrator builders). Exported facts still
+  use `Observation` with `data.type` `visual_ocr_text` / `visual_difference`.
 * `Observation` has no review fields: manual review is `data.review_status` / `data.reviews`.
 
 ## Cross-package requests
