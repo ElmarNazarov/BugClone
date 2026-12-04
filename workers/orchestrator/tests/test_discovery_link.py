@@ -189,6 +189,62 @@ async def test_discovery_negative_control_replays_the_sequence_without_the_viola
         assert replay.negative_control is not None and replay.negative_control.outcome == OracleOutcome.PASS
 
 
+@pytest.mark.req("BD-16", "BD-17", "DT-13", "FR-25")
+async def test_a_handoff_without_a_falsifiable_trigger_uses_the_sequence_negative_control(stack_factory: Any) -> None:
+    """A data-triggered (aggregate) hand-off whose trigger no dataset can falsify, and no lab reference:
+    the recorded sequence without its violating step is the negative control; it must PASS."""
+    from orch_testkit import demo_oracle
+
+    from bugclone_api.db.models import OracleRun
+    from bugclone_domain.enums import OracleOutcome
+    from bugclone_orchestrator.evaluation import SEQUENCE_NEGATIVE_NOTE
+
+    def no_engine() -> Any:
+        raise BackendUnavailableError("engine disabled for this test")
+
+    async with stack_factory() as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        reference = await _verified_reference(stack, project, source)
+        finding_id, case = await _finding(stack, project, source, reference)
+        plan = {
+            "plan_id": f"discovery-{finding_id}"[:64],
+            "case_id": case,
+            "oracle": demo_oracle().model_dump(mode="json", by_alias=True, exclude_none=True),
+            "fixture_strategy": {"data_mode": "synthetic_only", "root_tables": ["public.orders"]},
+            "provenance": {"planner": "discovery"},
+        }
+        out = await stack.post(f"/cases/{case}/plans", {"plan": plan})
+        await stack.approve(str(out["plan_approval_id"]))
+        async with stack.ctx.database.transaction() as session:
+            finding = await session.get(DiscoveryFinding, finding_id)
+            assert finding is not None
+            spec = dict(finding.spec)
+            spec["triage"] = {"replayed": False, "reason": "triage budget exhausted"}  # no lab reference
+            spec["reproduction"] = {**spec["reproduction"], "plan_record_id": out["plan"]["plan_id"]}
+            finding.spec = spec
+        run_id = await _verification_run(stack, finding_id, case)
+        executor = stack.executor()
+        executor.ctx = stack.with_context(engine_factory=no_engine)
+        await stack.drain(executor)
+        async with stack.ctx.database.session() as session:
+            run = await session.get(Run, run_id)
+            assert run is not None and run.verdict == Verdict.VERIFIED_REPRODUCTION, await stack.explain(run_id)
+            limitations = (run.report or {}).get("limitations", [])
+            assert SEQUENCE_NEGATIVE_NOTE in limitations
+            assert any(item.endswith("the discovery hand-off sequence is used instead") for item in limitations)
+            negatives = (
+                await session.execute(
+                    select(OracleRun.logical_key, OracleRun.outcome).where(
+                        OracleRun.run_id == run_id, OracleRun.is_negative_control.is_(True)
+                    )
+                )
+            ).all()
+            assert [(key.split(":")[2], outcome) for key, outcome in negatives] == [("sequence", OracleOutcome.PASS)]
+            finding = await session.get(DiscoveryFinding, finding_id, populate_existing=True)
+            assert finding is not None and finding.status == FindingStatus.VERIFIED_DEFECT
+
+
 @pytest.mark.req("BD-16", "DT-13", "DT-14")
 async def test_a_different_failure_than_the_lab_reference_never_verifies_the_finding(stack_factory: Any) -> None:
     async with stack_factory() as stack:

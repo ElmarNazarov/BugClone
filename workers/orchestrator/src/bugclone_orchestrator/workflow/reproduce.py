@@ -1002,11 +1002,15 @@ class ReproduceWorkflow:
         self, pc: PlanContext, data: DataState, evaluator: Evaluator, *, run_index: int
     ) -> tuple[OracleResult | None, Fixture | None]:
         spec = pc.oracle.spec
-        if self.lab_reference is not None:
-            variant = sequence_negative_oracle(spec)
-            if variant is not None:
-                return await self._sequence_negative(variant, data, evaluator, run_index=run_index)
+        sequence = sequence_negative_oracle(spec)
+        if self.lab_reference is not None and sequence is not None:
+            return await self._sequence_negative(sequence, data, evaluator, run_index=run_index)
+        # A discovery hand-off replays a recorded action sequence: when no dataset can falsify its
+        # trigger (a rule-only or aggregate-arithmetic witness), the sequence without the violating
+        # step is the negative control (conservative: a check that needs a removed request never passes).
+        handoff = sequence is not None and pc.plan.provenance.planner == "discovery"
         fixture: Fixture | None = None
+        missing: str | None = None
         ref = spec.negative_control.fixture_ref if spec.negative_control else "generated:negative"
         if ref != "generated:negative":
             fixture = await self._fixture_artifact(ref)
@@ -1026,9 +1030,17 @@ class ReproduceWorkflow:
                         parent=data.minimal_hash,
                     )
                 else:
-                    self.limitations.append("no negative-control dataset satisfies the inverted trigger")
+                    missing = "no negative-control dataset satisfies the inverted trigger"
+            else:
+                missing = "negative control not generated: the dataset engine is unavailable"
         else:
-            self.limitations.append("negative control not generated: no trigger predicates or dataset schema")
+            missing = "negative control not generated: no trigger predicates or dataset schema"
+        if fixture is None and handoff:
+            assert sequence is not None
+            self.limitations.append(f"{missing}; the discovery hand-off sequence is used instead")
+            return await self._sequence_negative(sequence, data, evaluator, run_index=run_index)
+        if missing is not None:
+            self.limitations.append(missing)
         if fixture is None:
             return None, None
         digest, _ = fixture_digest(fixture)
