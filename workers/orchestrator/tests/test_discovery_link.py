@@ -335,3 +335,38 @@ async def test_schedule_tick_without_the_discovery_engine_reports_nothing(stack_
         report = await executor.run_once()
         assert report.reap is not None and report.reap.campaigns_scheduled == 0
         assert dataclasses.asdict(report.reap)["errors"] == []
+
+
+def _store_rule(invariant_id: str, *, provenance: str, version: int = 1) -> Any:
+    return {
+        "invariant_id": invariant_id,
+        "version": version,
+        "scope": "api",
+        "description": "the order total is never negative (synthetic rule)",
+        "provenance": provenance,
+        "review_status": "PROPOSED",
+        "severity": "high",
+    }
+
+
+@pytest.mark.req("DT-07", "BD-10", "BD-11")
+async def test_a_campaign_reads_the_named_registry_proposals_awaiting_approval(stack_factory: Any) -> None:
+    from bugclone_domain.enums import InvariantReviewStatus
+
+    async with stack_factory() as stack:
+        project = await stack.project()
+        for rule in (
+            _store_rule("ai-shipped-guess", provenance="AI_PROPOSED"),
+            _store_rule("ai-shipped-guess", provenance="AI_PROPOSED", version=2),
+            _store_rule("ai-other-guess", provenance="AI_PROPOSED"),
+        ):
+            out = await stack.post(f"/projects/{project}/invariants", {"spec": rule})
+            assert out["review_status"] == "PROPOSED" and out["approval_id"] is None
+        async with stack.ctx.database.session() as session:
+            found = await discovery_worker.proposed_invariants(session, project, ["ai-shipped-guess", "missing"])
+            none = await discovery_worker.proposed_invariants(session, project, [])
+        assert sorted(s.version for s in found) == [1, 2] and {s.invariant_id for s in found} == {"ai-shipped-guess"}
+        assert none == []
+        (chosen,) = discovery_worker.effective_invariants([], [], ["ai-shipped-guess"], found)
+        assert chosen.version == 2 and chosen.review_status == InvariantReviewStatus.PROPOSED
+        assert not chosen.supports_strict_verification()

@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import shutil
 import tarfile
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import timedelta
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, TypeVar
@@ -124,15 +124,22 @@ def extract_snapshot(data: bytes, dest: Path) -> Path:
 
 
 def effective_invariants(
-    declared: list[InvariantSpec], registry: list[InvariantSpec], selected: list[str] | None = None
+    declared: list[InvariantSpec],
+    registry: list[InvariantSpec],
+    selected: list[str] | None = None,
+    proposed: Iterable[InvariantSpec] = (),
 ) -> list[InvariantSpec]:
-    """The campaign's user invariants (BD-10).
+    """The campaign's user invariants (BD-10, DT-07).
 
     Registry-approved versions win over a manifest declaration with the same id. Invariants committed
     in the immutable source revision keep their declared review status (they are versioned contracts
     like a test file), except ``AI_PROPOSED`` rules, which stay PROPOSED until approved through the
-    registry (APPROVE_INVARIANT). ``selected`` (``DiscoverySpec.invariants``) restricts the set; an
-    unknown id is a validation error rather than a silently weaker campaign.
+    registry (APPROVE_INVARIANT). ``selected`` (``DiscoverySpec.invariants``) restricts the set.
+
+    DT-07: a campaign may run with a registry invariant that is still awaiting approval
+    (``proposed``) when it names it. It runs as PROPOSED, so ``supports_strict_verification()`` is false
+    and its findings stay NEEDS_ORACLE_REVIEW - never a strict defect. A name that is neither declared,
+    approved nor proposed is a validation error rather than a silently weaker campaign.
     """
     by_id: dict[str, InvariantSpec] = {s.invariant_id: s for s in declared}
     for spec in declared:
@@ -147,17 +154,46 @@ def effective_invariants(
         ):
             by_id[spec.invariant_id] = spec
     if selected:
-        missing = sorted(set(selected) - set(by_id))
+        wanted = set(selected)
+        pending: dict[str, InvariantSpec] = {}
+        for spec in proposed:
+            if spec.invariant_id not in wanted or spec.invariant_id in by_id:
+                continue
+            latest = pending.get(spec.invariant_id)
+            if latest is None or latest.version < spec.version:
+                pending[spec.invariant_id] = spec.model_copy(update={"review_status": InvariantReviewStatus.PROPOSED})
+        by_id.update(pending)
+        missing = sorted(wanted - set(by_id))
         if missing:
             raise ValidationFailedError(
-                "the campaign names invariants that are neither declared nor approved",
+                "the campaign names invariants that are neither declared, approved nor proposed",
                 details={
                     "missing": missing[:20],
-                    "remediation": "declare them in the app manifest or approve them in the invariant registry",
+                    "remediation": "declare them in the app manifest or propose them in the invariant registry",
                 },
             )
         return [by_id[i] for i in dict.fromkeys(selected)]
     return list(by_id.values())
+
+
+async def proposed_invariants(session: Any, project_id: str, names: Iterable[str]) -> list[InvariantSpec]:
+    """Registry invariants of ``names`` still awaiting approval (read after ``approved_invariants``
+    reconciled their approvals); rejected or superseded versions are never returned."""
+    from bugclone_api.db.models import InvariantSpecRecord
+
+    wanted = sorted(set(names))
+    if not wanted:
+        return []
+    rows = (
+        await session.execute(
+            select(InvariantSpecRecord.spec).where(
+                InvariantSpecRecord.project_id == project_id,
+                InvariantSpecRecord.invariant_id.in_(wanted),
+                InvariantSpecRecord.review_status == InvariantReviewStatus.PROPOSED,
+            )
+        )
+    ).scalars()
+    return [InvariantSpec.model_validate(spec) for spec in rows]
 
 
 # ---------------------------------------------------------------------------------- database recorder
@@ -442,6 +478,8 @@ class DiscoveryWorker:
             source = await session.get(Source, source_id)
             artifact = await session.get(Artifact, source.snapshot_artifact_id) if source is not None else None
             registry = await svc.approved_invariants(session, campaign.project_id)
+            selected = DiscoverySpec.model_validate(campaign.spec).invariants
+            proposed = await proposed_invariants(session, campaign.project_id, selected or [])
             info = {
                 "campaign_id": campaign.id,
                 "project_id": campaign.project_id,
@@ -467,7 +505,8 @@ class DiscoveryWorker:
         data = await self.ctx.artifacts.read_bytes(ref)
         root = extract_snapshot(data, workdir / "src")
         app = load_app(root, source=info["lock"])
-        return info, app, effective_invariants(app.declared_invariants, registry, info["spec"].invariants), workdir
+        invariants = effective_invariants(app.declared_invariants, registry, info["spec"].invariants, proposed)
+        return info, app, invariants, workdir
 
     # ------------------------------------------------------------------ start
     async def start(self, payload: Mapping[str, Any]) -> None:
