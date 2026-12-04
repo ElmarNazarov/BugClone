@@ -247,8 +247,10 @@ class BuiltinHandlers:
             raise
 
     async def _analyze(self, case_id: str, analysis_id: str) -> dict[str, Any]:
-        from bugclone_analysis import analyze_case
+        from bugclone_orchestrator.analysis_run import run_analysis
         from bugclone_orchestrator.datasets import load_openapi
+        from bugclone_orchestrator.intake import VisualEvidence, visual_observations
+        from bugclone_orchestrator.llm_roles import case_material, find_canaries
         from bugclone_orchestrator.snapshots import materialize_source
         from bugclone_orchestrator.workflow.inputs import SourceView, inspect_app
 
@@ -292,12 +294,25 @@ class BuiltinHandlers:
                     .where(CaseArtifact.case_id == case_id)
                 )
             ).all()
+            usable = [
+                (link, a) for link, a in links if a.status in (ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED)
+            ]
             evidence = [
-                (a.id, link.role, a.media_type, artifact_service.to_ref(a))
-                for link, a in links
-                if a.status in (ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED) and a.id not in known
+                (a.id, link.role, a.media_type, artifact_service.to_ref(a)) for link, a in usable if a.id not in known
+            ]
+            visual_evidence = [
+                VisualEvidence(a.id, link.role, a.media_type, artifact_service.to_ref(a)) for link, a in usable
             ]
         fresh = await self._extract(case_id, evidence, policy)
+        visual, visual_warnings = await visual_observations(
+            self.ctx,
+            case_id=case_id,
+            evidence=visual_evidence,
+            stored=stored,
+            limits=policy.uploads,
+            texts=[p.text for p in (case_spec.observed, case_spec.expected) if p is not None],
+            canaries=find_canaries(case_material(case_spec, [*stored, *fresh])),
+        )
         app_spec = None
         app_dir: Path | None = None
         openapi = None
@@ -315,16 +330,20 @@ class BuiltinHandlers:
                 openapi = await asyncio.to_thread(load_openapi, app_dir, app_spec.openapi_path)
             except BugCloneError as exc:
                 log.info("app inspection unavailable for analysis", extra={"case_id": case_id, "error": exc.code})
-        result, plan = await analyze_case(
+        result, plan = await run_analysis(
+            self.ctx,
             case=case_spec,
-            observations=[*stored, *fresh],
+            policy=policy,
+            stored=stored,
+            fresh=fresh,
+            visual=visual,
+            visual_warnings=visual_warnings,
             app_spec=app_spec,
             openapi=openapi,
             source_dir=app_dir,
             commit=source_view.commit_sha if source_view else None,
+            lease_id=f"analysis-{analysis_id}",
         )
-        stored_ids = {o.id for o in stored}
-        result = result.model_copy(update={"observations": [o for o in result.observations if o.id not in stored_ids]})
         async with self.ctx.database.transaction() as session:
             await analysis_service.record_result(session, analysis_id=analysis_id, result=result)
             approval_id = None
