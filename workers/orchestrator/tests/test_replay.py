@@ -139,3 +139,42 @@ async def test_queued_replay_and_verify_fix_runs(stack_factory: Any, short_tmp: 
         report = await stack.get(f"/runs/{fix['id']}/report")
         assert json.dumps(report)
         assert not stack.runner.live
+
+
+@pytest.mark.req("FR-30", "NFR-12")
+@pytest.mark.parametrize(("env", "expected"), [(None, "replay-local"), ("ws-07 east/1", "ws-07_east_1")])
+async def test_standalone_replays_honour_the_worker_id(
+    monkeypatch: pytest.MonkeyPatch, short_tmp: Path, env: str | None, expected: str
+) -> None:
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from bugclone_domain.enums import SandboxState
+    from bugclone_domain.models.app import RuntimeRef
+    from bugclone_orchestrator import replay
+
+    if env is None:
+        monkeypatch.delenv("BUGCLONE_WORKER_ID", raising=False)
+    else:
+        monkeypatch.setenv("BUGCLONE_WORKER_ID", env)
+    assert replay.replay_worker_id() == expected
+    runner = replay._default_runner(short_tmp)
+    assert runner.executor_id == expected, "sandboxes are labelled with the worker id"
+
+    holders: list[str] = []
+
+    class LeaseRecorder:
+        async def provision(self, approved: Any, lease: Any, *, snapshot_dir: Path) -> RuntimeRef:
+            holders.append(lease.holder)
+            return RuntimeRef(
+                runtime_id="rt-replay",
+                run_id="replay-x",
+                status=SandboxState.READY,
+                network_name="bctest-replay",
+                expires_at=datetime.now(UTC) + timedelta(minutes=5),
+            )
+
+    approved = SimpleNamespace(manifest=SimpleNamespace(runtime=SimpleNamespace(ttl_seconds=300)))
+    rt = replay.standalone_runtime(replay.StandaloneContext(short_tmp), LeaseRecorder(), "replay-x")
+    await rt.acquire(approved, short_tmp)  # type: ignore[arg-type]
+    assert holders == [expected]
