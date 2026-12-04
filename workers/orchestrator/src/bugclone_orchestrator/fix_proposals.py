@@ -233,7 +233,9 @@ class FixProposalGenerator:
             return await self._generate(proposal_id)
 
         try:
-            await self.ctx.activity(None, f"fix_proposal.generate:{proposal_id}", job)
+            await self.ctx.activity(
+                None, f"fix_proposal.generate:{proposal_id}", job, scope=f"fix_proposal:{proposal_id}"
+            )
         except BugCloneError as exc:
             # A typed failure is the proposal's result; the message itself is done.
             log.info("fix proposal failed", extra={"fix_proposal_id": proposal_id, "error": exc.code})

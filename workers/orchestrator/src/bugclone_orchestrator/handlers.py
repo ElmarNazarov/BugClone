@@ -240,7 +240,7 @@ class BuiltinHandlers:
             return await self._analyze(case_id, analysis_id)
 
         try:
-            await self.ctx.activity(None, f"case.analyze:{analysis_id}", job)
+            await self.ctx.activity(None, f"case.analyze:{analysis_id}", job, scope=f"case:{case_id}")
         except BugCloneError as exc:
             async with self.ctx.database.transaction() as session:
                 await analysis_service.mark_failed(session, analysis_id=analysis_id, error=exc.message)
@@ -371,6 +371,15 @@ class BuiltinHandlers:
     # ------------------------------------------------------------------ artifacts
     async def artifact_validate(self, payload: dict[str, Any]) -> None:
         artifact_id = _require(payload, "artifact_id")
+
+        async def job() -> dict[str, Any]:
+            return await self._validate(artifact_id)
+
+        await self.ctx.activity(None, f"artifact.validate:{artifact_id}", job, scope=f"artifact:{artifact_id}")
+
+    async def _validate(self, artifact_id: str) -> dict[str, Any]:
+        """Validate and scan one quarantined upload, then release or reject it (idempotent: an
+        artifact that already left quarantine is not touched again)."""
         ports = self.ctx.get_ports()
         if ports.validate_upload is None:
             raise RuntimeError("upload validator unavailable (install bugclone-media); retrying later")
@@ -379,7 +388,7 @@ class BuiltinHandlers:
             if artifact is None:
                 raise NotFoundError("artifact not found")
             if artifact.status != ArtifactStatus.QUARANTINED:
-                return
+                return {"status": str(artifact.status), "validated": False}
             project = await session.get(Project, artifact.project_id)
             policy = ProjectPolicy.model_validate(project.policy if project else {})
             role = artifact.role
@@ -399,10 +408,12 @@ class BuiltinHandlers:
         async with self.ctx.database.transaction() as session:
             current = await session.get(Artifact, artifact_id, populate_existing=True)
             if current is None or current.status != ArtifactStatus.QUARANTINED:
-                return
+                return {"status": str(current.status) if current else "deleted", "validated": False}
             await artifact_service.complete_validation(
                 session, ports=ports, artifact_id=artifact_id, outcome=outcome, scan=scan
             )
+            final = await session.get(Artifact, artifact_id, populate_existing=True)
+            return {"status": str(final.status) if final else "deleted", "validated": True}
 
     # ------------------------------------------------------------------ capsules
     async def capsule_build(self, payload: dict[str, Any]) -> None:
@@ -484,7 +495,7 @@ class BuiltinHandlers:
                 self.ctx, project_id=project_id, capsule_id=capsule_id, inputs=gated, principal_id=principal
             )
 
-        await self.ctx.activity(None, f"capsule.build:{capsule_id}", build)
+        await self.ctx.activity(None, f"capsule.build:{capsule_id}", build, scope=f"capsule:{capsule_id}")
 
     # ------------------------------------------------------------------ deletion
     async def case_delete(self, payload: dict[str, Any]) -> None:

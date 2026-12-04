@@ -17,10 +17,22 @@ from orch_testkit import API, FAST_CONFIG, FakeRunner
 from sqlalchemy import func, select, update
 
 from bugclone_api.app import create_app
-from bugclone_api.db.models import Activity, Capsule, OracleRun, OutboxMessage, Project, Run, RunEvent
-from bugclone_api.services import outbox
+from bugclone_api.db.models import (
+    Activity,
+    ActivityReceipt,
+    Analysis,
+    Capsule,
+    OracleRun,
+    OutboxMessage,
+    Project,
+    Run,
+    RunEvent,
+)
+from bugclone_api.services import activities, outbox
 from bugclone_domain.enums import ActivityState, RunEventType, RunStatus, Verdict
+from bugclone_domain.errors import ValidationFailedError
 from bugclone_domain.models.common import utcnow
+from bugclone_orchestrator.context import ActivityInProgress
 from bugclone_orchestrator.executor import LocalExecutor
 from bugclone_orchestrator.workflow.driver import drive_run
 
@@ -320,3 +332,146 @@ async def test_sandboxes_of_a_lost_worker_are_reaped_when_their_ttl_expires(stac
         report = await stack.executor().reap()
         assert report.sandboxes >= 1 and runner.live == []
         assert report.errors == []
+
+
+async def _message(stack: Any, event_type: str, payload: dict[str, Any], key: str) -> str:
+    async with stack.ctx.database.transaction() as session:
+        message = await outbox.add(
+            session, event_type=event_type, aggregate_type="test", aggregate_id=key, dedup_key=key, payload=payload
+        )
+        return str(message.id)
+
+
+@pytest.mark.req("FT-21", "T-19", "NFR-12")
+async def test_run_less_work_keeps_durable_scoped_receipts_and_is_not_repeated(stack_factory: Any) -> None:
+    async with stack_factory() as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        case = await stack.case(project, source)
+        await stack.post(f"/cases/{case}/analyze", {})
+        await stack.drain()
+        async with stack.ctx.database.session() as session:
+            analysis_id = (await session.execute(select(Analysis.id).where(Analysis.case_id == case))).scalar_one()
+            rows = (await session.execute(select(Activity).where(Activity.scope == f"case:{case}"))).scalars().all()
+            assert [(r.logical_key, r.state, r.run_id) for r in rows] == [
+                (f"case.analyze:{analysis_id}", ActivityState.SUCCEEDED, None)
+            ]
+            receipts = (
+                await session.execute(
+                    select(func.count()).select_from(ActivityReceipt).where(ActivityReceipt.scope == f"case:{case}")
+                )
+            ).scalar_one()
+            assert receipts == 1
+        assert not (stack.home / "worker-receipts").exists(), "no local receipt store for built-in work"
+        # the message is delivered again (another worker, a replayed outbox): the receipt answers it
+        await _message(stack, "case.analyze", {"case_id": case, "analysis_id": analysis_id}, "again-1")
+        report = await stack.executor().process_outbox()
+        assert report.messages_done == 1 and report.messages_dead == 0
+        async with stack.ctx.database.session() as session:
+            attempts = (
+                await session.execute(
+                    select(func.count()).select_from(Activity).where(Activity.scope == f"case:{case}")
+                )
+            ).scalar_one()
+        assert attempts == 1, "a completed run-less activity is never executed twice"
+
+
+@pytest.mark.req("FT-21", "NFR-12")
+async def test_a_run_less_activity_held_by_a_live_worker_is_retried_not_dead_lettered(stack_factory: Any) -> None:
+    async with stack_factory() as stack:
+        calls: list[str] = []
+
+        async def work() -> dict[str, Any]:
+            calls.append("ran")
+            return {"ok": True}
+
+        other = stack.with_context(executor_id="worker-other")
+        async with other.database.transaction() as session:
+            await activities.begin(
+                session,
+                scope="capsule:BCTEST1",
+                type="capsule.build",
+                logical_key="capsule.build:BCTEST1",
+                worker_id="worker-other",
+                lease_seconds=60,
+            )
+        with pytest.raises(ActivityInProgress):
+            await stack.ctx.activity(None, "capsule.build:BCTEST1", work, scope="capsule:BCTEST1")
+        assert calls == []
+        # the other worker is lost: its lease runs out and this worker takes over
+        async with stack.ctx.database.transaction() as session:
+            await session.execute(
+                update(Activity)
+                .where(Activity.scope == "capsule:BCTEST1")
+                .values(lease_until=utcnow() - timedelta(seconds=1))
+            )
+        assert await stack.ctx.activity(None, "capsule.build:BCTEST1", work, scope="capsule:BCTEST1") == {"ok": True}
+        assert await stack.ctx.activity(None, "capsule.build:BCTEST1", work, scope="capsule:BCTEST1") == {"ok": True}
+        assert calls == ["ran"]
+
+
+@pytest.mark.req("FT-21", "NFR-12")
+async def test_a_lost_outbox_claim_stops_the_handler_and_leaves_the_message_to_its_new_owner(
+    stack_factory: Any,
+) -> None:
+    config = dataclasses.replace(FAST_CONFIG, outbox_lease_s=3.0)
+    async with stack_factory(config=config) as stack:
+        started = asyncio.Event()
+        finished: list[str] = []
+
+        async def slow(payload: dict[str, Any]) -> None:
+            started.set()
+            await asyncio.sleep(30)
+            finished.append(str(payload))
+
+        executor = LocalExecutor(stack.ctx, handlers={"bctest.slow": slow}, plugin_entry_points=[])
+        message_id = await _message(stack, "bctest.slow", {"n": 1}, "slow-1")
+        task = asyncio.create_task(executor.process_outbox())
+        await asyncio.wait_for(started.wait(), 5)
+        # the lease ran out meanwhile and another worker claimed the message
+        async with stack.ctx.database.transaction() as session:
+            await session.execute(
+                update(OutboxMessage).where(OutboxMessage.id == message_id).values(claim_token="worker-b-claim")
+            )
+        report = await asyncio.wait_for(task, 10)
+        assert finished == [], "the handler was stopped"
+        assert report.messages_done == 0 and report.messages_dead == 0 and report.messages_failed == 1
+        async with stack.ctx.database.session() as session:
+            row = await session.get(OutboxMessage, message_id)
+            assert row is not None
+            assert row.status == outbox.CLAIMED and row.claim_token == "worker-b-claim", "never settled by worker A"
+
+
+@pytest.mark.req("FT-21", "NFR-12")
+async def test_a_long_handler_renews_its_claim_and_a_permanent_failure_is_dead_lettered(stack_factory: Any) -> None:
+    config = dataclasses.replace(FAST_CONFIG, outbox_lease_s=3.0)
+    async with stack_factory(config=config) as stack:
+        leases: list[Any] = []
+
+        async def long(payload: dict[str, Any]) -> None:
+            for _ in range(3):
+                await asyncio.sleep(1.2)
+                async with stack.ctx.database.session() as session:
+                    leases.append((await session.get(OutboxMessage, payload["id"], populate_existing=True)).lease_until)
+
+        async def broken(payload: dict[str, Any]) -> None:
+            raise ValidationFailedError("the payload names no known aggregate (token=sk-bctest-0000)")
+
+        executor = LocalExecutor(
+            stack.ctx, handlers={"bctest.long": long, "bctest.broken": broken}, plugin_entry_points=[]
+        )
+        long_id = await _message(stack, "bctest.long", {}, "long-1")
+        async with stack.ctx.database.transaction() as session:
+            row = await session.get(OutboxMessage, long_id)
+            assert row is not None
+            row.payload = {"id": long_id}
+        broken_id = await _message(stack, "bctest.broken", {}, "broken-1")
+        report = await executor.process_outbox()
+        assert report.messages_done == 1 and report.messages_dead == 1
+        assert len(set(leases)) >= 2, "the claim lease was renewed while the handler ran"
+        async with stack.ctx.database.session() as session:
+            dead = await session.get(OutboxMessage, broken_id)
+            assert dead is not None and dead.status == outbox.DEAD
+            assert dead.processed_at is not None and dead.claim_token is None
+            assert dead.attempts == 1, "a typed failure is final at once"
+            assert "sk-bctest-0000" not in (dead.last_error or "")

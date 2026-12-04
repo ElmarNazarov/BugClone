@@ -667,7 +667,7 @@ class DiscoveryWorker:
         async def enqueue() -> dict[str, Any]:
             return await self._enqueue_verification(finding_id, case_id)
 
-        await self.ctx.activity(None, f"discovery-reproduce:{finding_id}", enqueue)
+        await self.ctx.activity(None, f"discovery-reproduce:{finding_id}", enqueue, scope=f"finding:{finding_id}")
 
     async def _enqueue_verification(self, finding_id: str, case_id: str) -> dict[str, Any]:
         from bugclone_api.db.models import Case
