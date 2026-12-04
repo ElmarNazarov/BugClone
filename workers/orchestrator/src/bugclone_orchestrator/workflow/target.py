@@ -106,22 +106,93 @@ async def introspect_schema(runner: Any, runtime_id: str, *, db_service: str, sc
     return schema
 
 
-def auth_declaration(app_dir: Path) -> Any | None:
-    """The synthetic-account auth declaration of the snapshot's ``bugclone.app.yaml`` when it issues
-    bearer tokens (``None`` otherwise). The evaluator mints tokens after every database reset."""
+def _snapshot_declaration(app_dir: Path) -> Any | None:
     from bugclone_runner.auth import AuthDeclaration
 
     try:
-        declared = AuthDeclaration.from_snapshot(app_dir)
+        return AuthDeclaration.from_snapshot(app_dir)
     except BugCloneError:
         raise
     except Exception as exc:  # the adapter SDK raises its own lifecycle and validation errors
         raise ValidationFailedError(
             "the auth declaration of bugclone.app.yaml is invalid", details={"error": type(exc).__name__}
         ) from None
+
+
+def declaration_from_app_spec(app_spec: Any, *, fallback_accounts: list[str] | None = None) -> Any | None:
+    """The token-issuing declaration of ``AppSpec.auth`` (``None`` when it declares no bearer tokens).
+
+    Accounts: ``AuthSpec.accounts`` (0.11); empty means every synthetic account (contract section 9),
+    narrowed to ``fallback_accounts`` (the manifest's bearer-token accounts) when the caller knows them."""
+    from bugclone_runner.auth import AuthDeclaration
+
+    auth = getattr(app_spec, "auth", None)
+    issue = getattr(auth, "issue_command", None)
+    if auth is None or getattr(auth, "scheme", "none") != "bearer" or issue is None:
+        return None
+    accounts = [str(a) for a in getattr(auth, "accounts", None) or []]
+    if not accounts:
+        accounts = list(fallback_accounts) if fallback_accounts else [str(a) for a in app_spec.synthetic_accounts]
+    return AuthDeclaration(
+        scheme="bearer",
+        header=str(auth.header),
+        service=str(issue.service),
+        argv=[str(a) for a in issue.argv],
+        timeout_s=float(issue.timeout_s),
+        accounts=accounts,
+    )
+
+
+def auth_declaration(app_dir: Path, app_spec: Any | None = None) -> Any | None:
+    """The synthetic-account auth declaration that issues bearer tokens (``None`` otherwise); the
+    evaluator mints tokens after every database reset and fixture load.
+
+    The typed ``AppSpec.auth`` is the source (wave-4 contracts, section 9). Without it (an AppSpec
+    from an adapter that does not fill ``auth`` yet) the snapshot's ``bugclone.app.yaml`` is read."""
+    spec_auth = getattr(app_spec, "auth", None)
+    if spec_auth is not None:
+        if getattr(spec_auth, "scheme", "none") != "bearer":
+            return None
+        fallback: list[str] | None = None
+        if not getattr(spec_auth, "accounts", None):
+            snapshot = _snapshot_declaration(app_dir)
+            fallback = list(snapshot.accounts) if snapshot is not None and snapshot.issues_tokens else None
+        return declaration_from_app_spec(app_spec, fallback_accounts=fallback)
+    declared = _snapshot_declaration(app_dir)
     if declared is None or not declared.issues_tokens:
         return None
     return declared
+
+
+def token_table_of(app_spec: Any) -> str | None:
+    """``AppSpec.auth.token_table`` (0.11): the table whose rows are seed-time secrets."""
+    table = getattr(getattr(app_spec, "auth", None), "token_table", None)
+    return str(table) if table else None
+
+
+def token_table_names(table: str | None, engine: str = "postgresql") -> set[str]:
+    if not table:
+        return set()
+    names = {table}
+    if "." not in table and engine == "postgresql":
+        names.add(f"public.{table}")
+    elif table.startswith("public."):
+        names.add(table.removeprefix("public."))
+    return names
+
+
+def without_token_table(schema: DatasetSchema, table: str | None) -> DatasetSchema:
+    """``schema`` without the auth token table: datasets, reductions, fixtures and capsules never
+    carry token rows (they exist only after the trusted issue command ran in the sandbox)."""
+    names = token_table_names(table, schema.engine)
+    if not names or not any(t.name in names for t in schema.tables):
+        return schema
+    tables = [
+        t.model_copy(update={"foreign_keys": [fk for fk in t.foreign_keys if fk.ref_table not in names]})
+        for t in schema.tables
+        if t.name not in names
+    ]
+    return schema.model_copy(update={"tables": tables})
 
 
 @dataclass(frozen=True)

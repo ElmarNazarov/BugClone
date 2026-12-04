@@ -393,7 +393,7 @@ async def run_bundle(
             await rt.on_ready()
         db_service = app.database_service if is_postgres(app) else None
         oracle = compile_oracle(bundle.oracle)
-        auth = await asyncio.to_thread(auth_declaration, app_dir)
+        auth = await asyncio.to_thread(auth_declaration, app_dir, app)
         evaluator = make_evaluator(
             rt.ctx,
             run_id=rt.run_id,
