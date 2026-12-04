@@ -112,6 +112,23 @@ class LocalReceiptStore:
         os.replace(tmp, path)
 
 
+def wire_bytes_scanner(ports: Ports) -> None:
+    """Make sure ``ports.scan_bytes`` is the privacy leak gate (older API ports left it unset)."""
+    if getattr(ports, "scan_bytes", None) is not None:
+        return
+    from bugclone_api import ports as api_ports
+
+    factory = getattr(api_ports, "privacy_bytes_scanner", None)
+    if factory is None:
+        return
+    try:
+        import bugclone_privacy
+    except ImportError:  # pragma: no cover - the workspace installs bugclone-privacy
+        log.warning("bugclone_privacy is not installed: internal outputs are not secret-scanned")
+        return
+    ports.scan_bytes = factory(bugclone_privacy)
+
+
 @dataclass
 class WorkerContext:
     settings: Settings
@@ -240,10 +257,13 @@ class WorkerContext:
 
     # ------------------------------------------------------------------ shared services
     def get_ports(self) -> Ports:
+        """The API's ports for services the worker calls; internal outputs (capsules, reports) are
+        secret-scanned in memory through ``scan_bytes`` (``privacy_bytes_scanner(bugclone_privacy)``)."""
         if self.ports is None:
             self.ports = load_default_ports(self.settings)
             if self.ports.store is None and self.artifacts is not None:
                 self.ports.store = self.artifacts
+            wire_bytes_scanner(self.ports)
         return self.ports
 
     async def service_principal_id(self) -> str:
