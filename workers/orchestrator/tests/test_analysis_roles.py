@@ -307,3 +307,19 @@ async def test_case_analysis_stores_the_visual_timeline_observations(stack_facto
             ).all()
         visual = [artifact for artifact, data in rows if (data or {}).get("type") == "visual_ocr_text"]
         assert visual == [shot]
+
+
+@pytest.mark.req("FR-05", "TH-05")
+async def test_the_worker_ports_secret_scan_internal_outputs(stack_factory: Any) -> None:
+    from bugclone_orchestrator.context import wire_bytes_scanner
+
+    async with stack_factory() as stack:
+        ports = stack.ctx.get_ports()
+        assert ports.scan_bytes is not None
+        found = await ports.scan_bytes(f"seeded {CANARY}\npassword=Sup3rSecretValue1".encode(), "text/plain")
+        assert found.finding_kinds and found.blocked
+        clean = await ports.scan_bytes(b"order 1042 shipped 18 of 15\n", "text/plain")
+        assert not clean.blocked
+        ports.scan_bytes = None
+        wire_bytes_scanner(ports)
+        assert ports.scan_bytes is not None, "an API port set without the scanner is completed"
