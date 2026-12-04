@@ -96,6 +96,8 @@ from bugclone_orchestrator.workflow.target import (
     make_evaluator,
     provision,
     schema_sql_of,
+    token_table_of,
+    without_token_table,
 )
 
 log = get_logger("reproduce")
@@ -542,6 +544,7 @@ class ReproduceWorkflow:
                 return await introspect_schema(runner, ref.runtime_id, db_service=db_service, schema_sql=schema_sql)
 
             schema = await self.ctx.activity(self.run_id, "baseline:introspect", introspect, result_type=DatasetSchema)
+            schema = without_token_table(schema, token_table_of(pc.app))
         elif pc.app.database_service:
             self.limitations.append("the database is not PostgreSQL or has no schema SQL: datasets are not managed")
         strategy = pc.plan.fixture_strategy
@@ -574,7 +577,7 @@ class ReproduceWorkflow:
             forbidden=[],
         )
         data.report = DatasetReport(data_mode=inputs.run.data_mode, seed=seed)
-        auth = await asyncio.to_thread(auth_declaration, pc.checkout.app_dir)
+        auth = await asyncio.to_thread(auth_declaration, pc.checkout.app_dir, pc.app)
         evaluator = make_evaluator(
             self.ctx,
             run_id=self.run_id,
