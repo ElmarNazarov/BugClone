@@ -3,8 +3,9 @@
 * **Outbox**: messages are claimed with a claim token (``services.outbox.claim``), handled by the
   built-in or plug-in handler of their event type, then ``mark_done``. Unexpected exceptions go to
   ``mark_failed`` (exponential backoff, ``DEAD`` after the message's ``max_attempts``); typed
-  ``BugCloneError`` failures are dead-lettered at once (retrying cannot fix them). The claim lease
-  is extended while a long handler runs.
+  ``BugCloneError`` failures are dead-lettered at once (``outbox.dead_letter``: retrying cannot fix
+  them). ``outbox.renew_claim`` is the heartbeat of a long handler; when the claim is lost the
+  handler is stopped and the message is left to its new owner (never settled twice).
 * **Runs**: ``services.runs.claim_next`` (per-project concurrency cap) feeds up to ``concurrency``
   concurrent :class:`~bugclone_orchestrator.workflow.driver.RunDriver` tasks. The run row is the
   queue; ``run.start`` only wakes the loop. A crashed worker's run is re-claimed when its lease
@@ -27,17 +28,23 @@ import signal
 import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from importlib.metadata import EntryPoint
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, select, update
 
-from bugclone_api.db.models import Approval, Case, CaseArtifact, OutboxMessage, Run, RunEvent, Sandbox, WorkerLease
+from bugclone_api.db.models import Approval, Case, CaseArtifact, Run, RunEvent, Sandbox, WorkerLease
 from bugclone_api.services import activities, approvals, outbox, runs, workers
 from bugclone_domain.enums import ApprovalStatus, RunStatus
-from bugclone_domain.errors import BackendUnavailableError, BugCloneError, ConflictError, InvalidStateTransition
+from bugclone_domain.errors import (
+    BackendUnavailableError,
+    BugCloneError,
+    ConflictError,
+    InvalidStateTransition,
+    NotFoundError,
+)
 from bugclone_domain.state import RUN_TERMINAL
 from bugclone_orchestrator.context import WorkerContext, error_text
 from bugclone_orchestrator.discovery_link import fire_due_schedules
@@ -49,6 +56,7 @@ from bugclone_orchestrator.workflow.driver import SUPPORTED_KINDS, drive_run
 
 log = get_logger("executor")
 WORKER_KIND = "local"
+CLAIM_LOST = "CLAIM_LOST"  # handler outcome when another worker took the message over
 
 
 def _now() -> datetime:
@@ -191,35 +199,37 @@ class LocalExecutor:
             self.ctx.metrics.set_heartbeat_age(worker.id, worker.heartbeat_age_seconds)
 
     # ------------------------------------------------------------------ outbox
-    async def _extend_claim(self, message_id: str, claim_token: str) -> None:
-        """Keep the outbox claim alive while a long handler runs (contract gap: no service helper)."""
+    async def _keep_claim(
+        self, message_id: str, claim_token: str, work: asyncio.Task[Any], lost: asyncio.Event
+    ) -> None:
+        """Heartbeat of a long handler: renew the outbox claim (``outbox.renew_claim``) every third of
+        its lease. A lost claim (the lease ran out and another worker re-claimed the message, or it
+        was completed) stops the handler: this worker must not finish or settle that message."""
         interval = max(1.0, self.config.outbox_lease_s / 3)
-        while True:
+        while not work.done():
             await asyncio.sleep(interval)
-            async with self.ctx.database.transaction() as session:
-                await session.execute(
-                    update(OutboxMessage)
-                    .where(
-                        OutboxMessage.id == message_id,
-                        OutboxMessage.claim_token == claim_token,
-                        OutboxMessage.status == outbox.CLAIMED,
+            try:
+                async with self.ctx.database.transaction() as session:
+                    alive = await outbox.renew_claim(
+                        session, message_id, claim_token, lease_seconds=self.config.outbox_lease_s
                     )
-                    .values(lease_until=_now() + timedelta(seconds=self.config.outbox_lease_s))
-                    .execution_options(synchronize_session=False)
+            except NotFoundError:
+                alive = False
+            except Exception as exc:  # a missed renewal is retried; the lease is three intervals long
+                log.warning(
+                    "outbox claim renewal failed", extra={"message_id": message_id, "error": type(exc).__name__}
                 )
+                continue
+            if not alive:
+                lost.set()
+                work.cancel()
+                return
 
     async def _dead_letter(self, message_id: str, claim_token: str, error: str) -> None:
+        """Permanent failure: ``outbox.dead_letter`` (a lost claim leaves the message to its new owner)."""
         async with self.ctx.database.transaction() as session:
-            await session.execute(
-                update(OutboxMessage)
-                .where(
-                    OutboxMessage.id == message_id,
-                    OutboxMessage.claim_token == claim_token,
-                    OutboxMessage.status == outbox.CLAIMED,
-                )
-                .values(status=outbox.DEAD, last_error=error[:1000], lease_until=None, claim_token=None)
-                .execution_options(synchronize_session=False)
-            )
+            if not await outbox.dead_letter(session, message_id, claim_token, error):
+                log.info("outbox claim lost before dead-lettering", extra={"message_id": message_id})
 
     async def process_outbox(self, *, limit: int | None = None) -> PassReport:
         """Claim and handle one batch of messages. Returns counts of the batch.
@@ -251,20 +261,29 @@ class LocalExecutor:
         self, message_id: str, event_type: str, payload: dict[str, Any], token: str, attempts: int
     ) -> str:
         handler = self.handlers.get(event_type)
-        keeper = asyncio.create_task(self._extend_claim(message_id, token))
+        if handler is None:
+            log.warning("message has no handler", extra={"message_id": message_id, "event_type": event_type})
+            await self._dead_letter(message_id, token, f"BugCloneError: no handler for event type {event_type}")
+            return str(outbox.DEAD)
+        lost = asyncio.Event()
+        work: asyncio.Task[None] = asyncio.create_task(handler(payload))
+        keeper = asyncio.create_task(self._keep_claim(message_id, token, work, lost))
         try:
-            if handler is None:
-                raise BugCloneError(f"no handler for event type {event_type}")
-            await handler(payload)
+            await work
         except BugCloneError as exc:
             log.warning(
                 "message failed permanently",
                 extra={"message_id": message_id, "event_type": event_type, "error": type(exc).__name__},
             )
-            await self._dead_letter(message_id, token, f"{type(exc).__name__}: {exc.message}")
+            await self._dead_letter(message_id, token, error_text(exc))
             return str(outbox.DEAD)
         except asyncio.CancelledError:
-            raise
+            if not lost.is_set():
+                raise
+            log.warning(
+                "outbox claim lost; the handler was stopped", extra={"message_id": message_id, "event_type": event_type}
+            )
+            return CLAIM_LOST
         except Exception as exc:
             delay = self.config.retry_delay(attempts)
             async with self.ctx.database.transaction() as session:
@@ -277,11 +296,15 @@ class LocalExecutor:
             )
             return str(status)
         finally:
+            if not work.done():
+                work.cancel()
             keeper.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await keeper
         async with self.ctx.database.transaction() as session:
-            await outbox.mark_done(session, message_id, claim_token=token)
+            if not await outbox.mark_done(session, message_id, claim_token=token):
+                log.warning("outbox claim lost before completion", extra={"message_id": message_id})
+                return CLAIM_LOST
         return str(outbox.DONE)
 
     # ------------------------------------------------------------------ runs
