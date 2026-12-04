@@ -396,26 +396,49 @@ class ReproduceWorkflow:
     async def _analyze(
         self, app: AppSpec, checkout: SnapshotCheckout, observations: list[Observation]
     ) -> AnalysisOutcome:
-        from bugclone_analysis import analyze_case
+        from bugclone_orchestrator.analysis_run import run_analysis
+        from bugclone_orchestrator.intake import VISUAL_ROLES, VisualEvidence, visual_observations
+        from bugclone_orchestrator.llm_roles import case_material, find_canaries
 
         assert self.inputs is not None and self.principal_id is not None
         inputs = self.inputs
+        case = inputs.case_spec()
         async with self.ctx.database.session() as session:
             rows = await analysis_service.observations_for(session, inputs.case_id)
             stored = [analysis_service.observation_out(row) for row in rows]
+            visual_evidence = []
+            for art in inputs.artifacts:
+                if art.status in USABLE_ARTIFACT_STATUSES and art.role in VISUAL_ROLES:
+                    row = await session.get(Artifact, art.artifact_id)
+                    if row is not None:
+                        visual_evidence.append(VisualEvidence(art.artifact_id, art.role, art.media_type, to_ref(row)))
         stored_ids = {o.id for o in stored}
         fresh = [o for o in observations if o.id not in stored_ids]
+        visual, visual_warnings = await visual_observations(
+            self.ctx,
+            case_id=inputs.case_id,
+            evidence=visual_evidence,
+            stored=stored,
+            limits=inputs.policy.uploads,
+            texts=[p.text for p in (case.observed, case.expected) if p is not None],
+            canaries=find_canaries(case_material(case, [*stored, *fresh])),
+        )
         openapi = await asyncio.to_thread(load_openapi, checkout.app_dir, app.openapi_path)
-        result, plan = await analyze_case(
-            case=inputs.case_spec(),
-            observations=[*stored, *fresh],
+        result, plan = await run_analysis(
+            self.ctx,
+            case=case,
+            policy=inputs.policy,
+            stored=stored,
+            fresh=fresh,
+            visual=visual,
+            visual_warnings=visual_warnings,
             app_spec=app,
             openapi=openapi,
             source_dir=checkout.app_dir,
             commit=inputs.source.commit_sha if inputs.source else None,
+            lease_id=f"analysis-{self.run_id}",
+            run_id=self.run_id,
         )
-        new_observations = [o for o in result.observations if o.id not in stored_ids]
-        result = result.model_copy(update={"observations": new_observations})
         async with self.ctx.database.transaction() as session:
             existing = (await session.execute(select(Analysis).where(Analysis.run_id == self.run_id))).scalars().first()
             if existing is None:

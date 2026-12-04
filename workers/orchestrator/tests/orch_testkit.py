@@ -86,6 +86,17 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
+def synthetic_png(width: int = 64, height: int = 32) -> bytes:
+    """A small synthetic PNG (solid colour, no metadata)."""
+    import io
+
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), (240, 240, 240)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 def demo_oracle() -> OracleSpec:
     return OracleSpec.model_validate(yaml.safe_load((DEMO_DIR / "oracle.yaml").read_text(encoding="utf-8")))
 
@@ -638,6 +649,22 @@ class Stack:
             **extra,
         }
         return str((await self.post(f"/projects/{project_id}/cases", body))["id"])
+
+    async def attach_evidence(self, case_id: str, content: bytes, *, role: str, name: str, media_type: str) -> str:
+        """Upload ``content`` to the case's project, attach it to the case and validate it (worker)."""
+        case = await self.get(f"/cases/{case_id}")
+        response = await self.client.post(
+            f"{API}/projects/{case['project_id']}/artifacts",
+            files={"file": (name, content, media_type)},
+            data={"role": role},
+        )
+        assert response.status_code in (201, 202), response.text
+        artifact_id = str(response.json()["id"])
+        await self.post(f"/cases/{case_id}/artifacts", {"artifact_id": artifact_id, "role": role})
+        await self.drain()
+        artifact = await self.get(f"/artifacts/{artifact_id}")
+        assert artifact["status"] == "VALIDATED", artifact
+        return artifact_id
 
     async def submit_plan(self, case_id: str, *, approve: bool = True) -> tuple[str, str]:
         plan = {

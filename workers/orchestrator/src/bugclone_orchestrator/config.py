@@ -35,6 +35,7 @@ class OrchestratorConfig:
     max_consecutive_infra: int = 3
     infra_retries: int = 2
     execution_timeout_ms: int = 120_000
+    analysis_llm_calls: int = 0  # model calls of the optional analysis roles (0 = deterministic analysis)
     approval_ttl_s: int | None = None
     metrics_port: int | None = None
     metrics_host: str = "127.0.0.1"

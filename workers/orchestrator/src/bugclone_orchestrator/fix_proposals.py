@@ -6,8 +6,9 @@ The API queues the message when a user asks for a fix proposal on a completed ru
    latest finished analysis (its verified code references anchor the context);
 2. builds a :class:`bugclone_llm.StructuredCaller` over the provider configured in the settings
    (``BUGCLONE_LLM_*``; the deterministic mock provider is the default) with the privacy egress scanner
-   ``scanner_from_privacy(bugclone_privacy.scan_text, canaries=..., sensitive_values=...)`` fed with the
-   canaries found in the case material and the sensitive-column values of an approved reference dataset;
+   ``bugclone_llm.privacy_scanner(canaries=..., sensitive_values=...)`` (``llm_roles.egress_scanner``)
+   fed with the canaries found in the case material and the sensitive-column values of an approved
+   reference dataset;
 3. asks ``bugclone_analysis.propose_fix`` for a diff, which validates it against the analysed files and
    runs ``git apply --check`` on throw-away copies;
 4. derives the proposed full file contents by applying the checked diff to throw-away copies of the
@@ -26,11 +27,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -50,8 +50,14 @@ from bugclone_domain.models.dataset import Fixture
 from bugclone_domain.models.evidence import AnalysisResult, CodeReference
 from bugclone_domain.models.llm import BudgetLease
 from bugclone_domain.models.oracle import TestPlan
-from bugclone_domain.protocols import ModelProvider
 from bugclone_orchestrator.datasets import load_manifest_reference
+from bugclone_orchestrator.llm_roles import (
+    ProviderFactory,
+    egress_scanner,
+    find_canaries,
+    provider_environment,
+    settings_provider,
+)
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.principal import ensure_service_principal
 from bugclone_orchestrator.snapshots import materialize_source
@@ -65,31 +71,6 @@ GIT_TIMEOUT_S = 30
 MAX_EVIDENCE_REFS = 200
 MIN_SENSITIVE_CHARS = 4
 
-ProviderFactory = Callable[[Any], ModelProvider]
-
-
-def provider_environment(settings: Any, environ: Mapping[str, str] | None = None) -> dict[str, str]:
-    """``BUGCLONE_LLM_*`` view of the settings (settings win; extras such as the fixtures dir stay)."""
-    env = dict(os.environ if environ is None else environ)
-    env["BUGCLONE_LLM_PROVIDER"] = str(getattr(settings, "llm_provider", None) or "mock")
-    for attr, name in (
-        ("llm_model", "BUGCLONE_LLM_MODEL"),
-        ("llm_base_url", "BUGCLONE_LLM_BASE_URL"),
-        ("llm_api_key_ref", "BUGCLONE_LLM_API_KEY_REF"),
-    ):
-        value = getattr(settings, attr, None)
-        if value:
-            env[name] = str(value)
-    return env
-
-
-def settings_provider(settings: Any) -> ModelProvider:
-    """The provider configured in the settings (default: the deterministic mock provider, no egress)."""
-    from bugclone_llm import config_from_env, get_provider
-
-    env = provider_environment(settings)
-    return get_provider(config_from_env(env), environ=env)
-
 
 @dataclass(frozen=True)
 class ProposalJob:
@@ -100,16 +81,6 @@ class ProposalJob:
     max_context_files: int
     run_status: RunStatus
     run_verdict: Verdict | None
-
-
-def find_canaries(texts: Iterable[str]) -> list[str]:
-    """Seeded ``bcx_canary_*`` values present in the case material (always scanned for anyway)."""
-    from bugclone_privacy.canary import CANARY_PATTERN
-
-    found: set[str] = set()
-    for text in texts:
-        found.update(CANARY_PATTERN.findall(text or ""))
-    return sorted(found)
 
 
 def fixture_sensitive_values(fixture: Fixture, columns: Iterable[str]) -> list[str]:
@@ -291,8 +262,7 @@ class FixProposalGenerator:
         provider = self.provider_factory(self.ctx.settings)
         try:
             from bugclone_analysis import propose_fix
-            from bugclone_llm import StructuredCaller, scanner_from_privacy
-            from bugclone_privacy import scan_text
+            from bugclone_llm import StructuredCaller
 
             caps = await provider.capabilities()
             approved_external = False
@@ -316,7 +286,7 @@ class FixProposalGenerator:
                 policy=inputs.policy,
                 case_allows_external=inputs.external_provider_allowed,
                 approved_external=approved_external,
-                scanner=scanner_from_privacy(scan_text, canaries=canaries, sensitive_values=sensitive),
+                scanner=egress_scanner(canaries=canaries, sensitive_values=sensitive),
             )
             lease = BudgetLease(
                 lease_id=f"fix-{job.proposal_id}",
@@ -542,3 +512,13 @@ def _failure_text(exc: BugCloneError) -> str:
     remediation = (exc.details or {}).get("remediation") if isinstance(exc.details, dict) else None
     text = f"Fix proposal failed ({exc.code}): {exc.message}"
     return f"{text} Remediation: {remediation}" if remediation else text
+
+
+__all__ = [
+    "FixProposalGenerator",
+    "ProviderFactory",
+    "find_canaries",
+    "fixture_sensitive_values",
+    "provider_environment",
+    "settings_provider",
+]
