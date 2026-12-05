@@ -86,6 +86,43 @@ async def test_offline_build_failure_asks_for_dependency_egress_then_resumes(sta
         assert all(rec.manifest.build_egress_allowed for rec in runner.records.values())
 
 
+@pytest.mark.req("FR-17", "FR-19", "T-07")
+async def test_an_approved_build_egress_is_reused_by_other_cases_of_the_same_app(stack_factory: Any) -> None:
+    """INTERFACES 3: one approved ENABLE_DEPENDENCY_EGRESS per AppSpec hash and project; a second case
+    of the same source builds with it instead of failing offline and asking again."""
+    from sqlalchemy import func, select
+
+    runner = FakeRunner(needs_egress=True)
+    async with stack_factory(runner=runner) as stack:
+        first = await _case(stack)
+        plan_id, _ = await stack.submit_plan(first)
+        run_id = await stack.start_run(first, plan_id=plan_id)
+        await stack.drain()
+        await stack.approve((await stack.run(run_id))["pending_approval_id"])
+        await stack.drain()
+        assert (await stack.run(run_id))["status"] == RunStatus.COMPLETED.value, await stack.explain(run_id)
+        assert runner.offline_build_failures == 1
+
+        project = (await stack.get(f"/cases/{first}"))["project_id"]
+        case_row = await stack.get(f"/cases/{first}")
+        second = await stack.case(project, case_row["source_id"])
+        plan_id, _ = await stack.submit_plan(second)
+        other = await stack.start_run(second, plan_id=plan_id)
+        await stack.drain()
+        run = await stack.run(other)
+        assert run["status"] == RunStatus.COMPLETED.value, await stack.explain(other)
+        assert runner.offline_build_failures == 1, "no second offline attempt and no second request"
+        async with stack.ctx.database.session() as session:
+            count = (
+                await session.execute(
+                    select(func.count())
+                    .select_from(Approval)
+                    .where(Approval.approval_type == ApprovalType.ENABLE_DEPENDENCY_EGRESS)
+                )
+            ).scalar_one()
+        assert count == 1
+
+
 @pytest.mark.req("FR-27", "T-15")
 async def test_cancel_before_claim_and_during_a_run(stack_factory: Any) -> None:
     class CancellingRunner(FakeRunner):
