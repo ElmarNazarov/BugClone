@@ -15,6 +15,7 @@ from bugclone_capsule.models import (
     CapsuleLimits,
     CapsuleSigningKey,
     ExtraFile,
+    PackagedExperiment,
 )
 from bugclone_capsule.portability import (
     PORTABILITY_FILE,
@@ -59,6 +60,7 @@ __all__ = [
     "FileDigest",
     "FixtureSet",
     "ImageRef",
+    "PackagedExperiment",
     "PortabilityDocument",
     "ServiceNode",
     "SourcePin",

@@ -248,6 +248,12 @@ def _analyze(reader: Reader, report: dict[str, Any], limits: CapsuleLimits) -> N
     requirements: list[str] = report["requirements"]
     if PORTABILITY_FILE in names:
         _check_portability(reader, manifest, actual, issues, requirements, limits)
+    elif manifest.portability is not None:
+        issues.append(_err("PORTABILITY_MISSING_FILE", "manifest.portability without its document", PORTABILITY_FILE))
+    if manifest.experiments:
+        requirements.append(
+            "Packaged experiments: " + ", ".join(f"{e.kind}:{e.strict_verdict}" for e in manifest.experiments[:20])
+        )
     profile = manifest.runtime.profile
     if profile == RunProfile.HARDENED:
         requirements.append("Hardened runner profile: gVisor runsc runtime must be available")
@@ -305,6 +311,8 @@ def _check_portability(
             issues.append(_err("PORTABILITY_MISSING_FILE", "portability document names an absent file", item.path))
         elif item.sha256 != found[0]:
             issues.append(_err("PORTABILITY_DIGEST_MISMATCH", "file differs from the portability digest", item.path))
+    if manifest.portability is not None and manifest.portability.model_dump(mode="json") != doc.model_dump(mode="json"):
+        issues.append(_err("PORTABILITY_MISMATCH", "manifest.portability differs from the document", PORTABILITY_FILE))
     if sorted(doc.support_profile_ids) != sorted(manifest.runtime.support_profile_ids):
         issues.append(_err("PORTABILITY_MISMATCH", "support profiles differ from manifest.runtime", PORTABILITY_FILE))
     if doc.run_profile != manifest.runtime.profile:
