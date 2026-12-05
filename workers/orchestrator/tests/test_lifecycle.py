@@ -86,7 +86,7 @@ async def test_offline_build_failure_asks_for_dependency_egress_then_resumes(sta
         assert all(rec.manifest.build_egress_allowed for rec in runner.records.values())
 
 
-@pytest.mark.req("FR-17", "FR-19", "T-07")
+@pytest.mark.req("FR-13", "TH-02")
 async def test_an_approved_build_egress_is_reused_by_other_cases_of_the_same_app(stack_factory: Any) -> None:
     """INTERFACES 3: one approved ENABLE_DEPENDENCY_EGRESS per AppSpec hash and project; a second case
     of the same source builds with it instead of failing offline and asking again."""
