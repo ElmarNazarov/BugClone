@@ -312,13 +312,17 @@ def build_context(
                 raise BackendUnavailableError(
                     "bugclone-runner is not installed", details={"remediation": "uv sync --all-packages"}
                 ) from exc
-            # browser screenshots become stored project artifacts (``artifact:<id>`` evidence refs)
+            from bugclone_orchestrator.offline_build import FailFastOfflineDocker
+
+            # browser screenshots become stored project artifacts (``artifact:<id>`` evidence refs);
+            # offline image builds fail fast instead of retrying downloads for minutes
             runner_holder["runner"] = DockerRunner(
                 home=home,
                 executor_id=worker_id,
                 runner_image=settings.runner_image,
                 browser_image=settings.browser_image,
                 artifact_sink=artifact_store_sink(store),
+                docker=FailFastOfflineDocker(),
             )
         return runner_holder["runner"]
 

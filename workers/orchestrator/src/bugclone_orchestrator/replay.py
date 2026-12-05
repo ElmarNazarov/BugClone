@@ -498,6 +498,7 @@ def _resolve_home(home: Path | None) -> Path:
 
 def _default_runner(home: Path) -> Any:
     from bugclone_api.settings import Settings
+    from bugclone_orchestrator.offline_build import FailFastOfflineDocker
     from bugclone_runner import DockerRunner
 
     settings = Settings(home=home)
@@ -506,6 +507,7 @@ def _default_runner(home: Path) -> Any:
         executor_id=replay_worker_id(),
         runner_image=settings.runner_image,
         browser_image=settings.browser_image,
+        docker=FailFastOfflineDocker(),
     )
 
 
