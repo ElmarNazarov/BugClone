@@ -37,6 +37,7 @@ from bugclone_discovery.recorder import (
     StepRecord,
 )
 from bugclone_discovery.sandbox import DockerSandbox, Sandbox
+from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import (
     ApprovalStatus,
     ApprovalType,
@@ -121,6 +122,11 @@ def extract_snapshot(data: bytes, dest: Path) -> Path:
         "no bugclone.app.yaml at the root of the source snapshot",
         details={"remediation": "commit an app manifest (bugclone.app.yaml) at the snapshot root"},
     )
+
+
+def build_services(app: LoadedApp) -> list[str]:
+    """Services the sandbox builds from source (the scope of a build egress approval)."""
+    return sorted(s.name for s in app.app_spec.services if s.build_context_ref)
 
 
 def effective_invariants(
@@ -445,20 +451,78 @@ class DiscoveryWorker:
         async with self.ctx.database.transaction() as session:
             await svc.move_campaign(session, campaign_id, target, stop_reason=reason)
 
-    async def _egress_approved(self, session: Any, project_id: str) -> bool:
+    async def _egress_approved(self, project_id: str, app: LoadedApp) -> bool:
+        """An approved ENABLE_DEPENDENCY_EGRESS of the project for exactly this AppSpec hash (the hash
+        binds the images and build contexts; listed services must cover the app's build services):
+        one approval is reused by every campaign of the same AppSpec (INTERFACES 3); a changed AppSpec
+        needs a new review."""
         from bugclone_api.db.models import Approval
         from bugclone_api.services import approvals
 
-        rows = (
-            await session.execute(
-                select(Approval).where(
-                    Approval.project_id == project_id,
-                    Approval.approval_type == ApprovalType.ENABLE_DEPENDENCY_EGRESS,
-                    Approval.status == ApprovalStatus.APPROVED,
+        services = build_services(app)
+        if not services:
+            return False
+        app_spec_hash = content_hash(app.app_spec)
+        async with self.ctx.database.transaction() as session:
+            rows = (
+                await session.execute(
+                    select(Approval).where(
+                        Approval.project_id == project_id,
+                        Approval.approval_type == ApprovalType.ENABLE_DEPENDENCY_EGRESS,
+                        Approval.status == ApprovalStatus.APPROVED,
+                    )
                 )
+            ).scalars()
+            for approval in rows:
+                scope = approval.scope or {}
+                if (
+                    approvals.effective_status(approval) == ApprovalStatus.APPROVED
+                    and scope.get("spec_hash") == app_spec_hash
+                    and set(services) <= set(scope.get("materials") or services)
+                    and content_hash(scope) == approval.scope_hash
+                ):
+                    return True
+        return False
+
+    async def _request_egress(self, info: dict[str, Any], app: LoadedApp, exc: ValidationFailedError) -> None:
+        """The offline image build failed: ask for ENABLE_DEPENDENCY_EGRESS bound to the AppSpec hash
+        (``request_dependency_egress``: the campaign waits in WAITING_APPROVAL and is queued again on
+        ``approval.decided``). Without that API function the campaign fails with a remediation."""
+        from bugclone_api.services import discovery as svc
+
+        campaign_id = info["campaign_id"]
+        app_spec_hash = content_hash(app.app_spec)
+        services = build_services(app)
+        request = getattr(svc, "request_dependency_egress", None)
+        if request is None:
+            await self._fail(
+                campaign_id,
+                ValidationFailedError(
+                    "the offline image build failed; dependency downloads need an ENABLE_DEPENDENCY_EGRESS approval",
+                    details={
+                        "services": services,
+                        "remediation": (
+                            "approve ENABLE_DEPENDENCY_EGRESS for the image builds of this project "
+                            f"(app_spec_hash {app_spec_hash}) and start the campaign again"
+                        ),
+                    },
+                ),
             )
-        ).scalars()
-        return any(approvals.effective_status(a) == ApprovalStatus.APPROVED for a in rows)
+            return
+        async with self.ctx.database.transaction() as session:
+            campaign = await svc.get_campaign(session, campaign_id, lock=True)
+            approval = await request(
+                session,
+                campaign,
+                app_spec_hash=app_spec_hash,
+                reason=f"image builds of {', '.join(services) or 'the app'} need dependency downloads (build only)",
+            )
+        log.info(
+            "discovery campaign %s waits for build egress approval %s (%s)",
+            campaign_id[:40],
+            str(getattr(approval, "id", ""))[:40],
+            (exc.details or {}).get("build_network"),
+        )
 
     async def _prepare(self, campaign_id: str) -> tuple[dict[str, Any], LoadedApp, list[InvariantSpec], Path] | None:
         from bugclone_api.db.models import Artifact, Project, Source
@@ -488,7 +552,6 @@ class DiscoveryWorker:
                 "profile": campaign.profile,
                 "created_by": campaign.created_by,
                 "policy": ProjectPolicy.model_validate((project.policy if project is not None else None) or {}),
-                "egress": await self._egress_approved(session, campaign.project_id),
                 "lock": AppSourceLock(
                     commit=source.commit_sha if source is not None else None,
                     snapshot_sha256=source.snapshot_sha256 if source is not None else None,
@@ -505,6 +568,7 @@ class DiscoveryWorker:
         data = await self.ctx.artifacts.read_bytes(ref)
         root = extract_snapshot(data, workdir / "src")
         app = load_app(root, source=info["lock"])
+        info["egress"] = await self._egress_approved(info["project_id"], app)
         invariants = effective_invariants(app.declared_invariants, registry, info["spec"].invariants, proposed)
         return info, app, invariants, workdir
 
@@ -580,6 +644,12 @@ class DiscoveryWorker:
         )
         try:
             return await engine.run()
+        except ValidationFailedError as exc:
+            if (exc.details or {}).get("build_network") == "none" and not info["egress"]:
+                await self._request_egress(info, app, exc)
+                return None
+            await self._fail(info["campaign_id"], exc)
+            return None
         except PolicyDeniedError as exc:
             await self._move(info["campaign_id"], CampaignStatus.POLICY_DENIED, f"policy denied: {exc.message}")
             return None

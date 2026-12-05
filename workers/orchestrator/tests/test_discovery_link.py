@@ -426,3 +426,104 @@ async def test_a_campaign_reads_the_named_registry_proposals_awaiting_approval(s
         (chosen,) = discovery_worker.effective_invariants([], [], ["ai-shipped-guess"], found)
         assert chosen.version == 2 and chosen.review_status == InvariantReviewStatus.PROPOSED
         assert not chosen.supports_strict_verification()
+
+
+class _OfflineBuildSandbox:
+    """Sandbox double whose offline image build fails until build egress is granted."""
+
+    runtime_id: str | None = None
+
+    def __init__(self, egress: bool, log: list[bool]) -> None:
+        self.egress = egress
+        log.append(egress)
+
+    async def start(self) -> None:
+        from bugclone_domain.errors import ValidationFailedError
+
+        if not self.egress:
+            raise ValidationFailedError("image build failed for service 'api'", details={"build_network": "none"})
+        raise BackendUnavailableError("the sandboxed application did not become healthy")
+
+    async def reset(self) -> None:  # pragma: no cover - never reached
+        raise AssertionError("not provisioned")
+
+    async def run(self, plan: Any, *, label: str) -> Any:  # pragma: no cover - never reached
+        raise AssertionError("not provisioned")
+
+    async def close(self, reason: str) -> None:
+        return None
+
+
+async def _egress_campaign(stack: Any) -> tuple[str, str, Any]:
+    project = await stack.project()
+    source = await stack.source(project, stack.repo.bugged_sha)
+    campaign = await stack.post(
+        f"/projects/{project}/discovery/campaigns", {"idempotency_key": new_id(), "spec": _spec(project, source)}
+    )
+    assert campaign["status"] == "QUEUED", campaign
+    return project, str(campaign["id"]), source
+
+
+@pytest.mark.req("FR-19", "BD-24", "DT-16")
+async def test_an_offline_build_failure_without_the_egress_request_api_fails_with_remediation(
+    stack_factory: Any, monkeypatch: Any
+) -> None:
+    from bugclone_api.services import discovery as svc
+
+    monkeypatch.delattr(svc, "request_dependency_egress", raising=False)
+    starts: list[bool] = []
+    async with stack_factory() as stack:
+        _, campaign_id, _ = await _egress_campaign(stack)
+        worker = discovery_worker.DiscoveryWorker(
+            stack.ctx, sandbox_factory=lambda app, info: _OfflineBuildSandbox(info["egress"], starts)
+        )
+        await worker.start({"campaign_id": campaign_id})
+        out = await stack.get(f"/discovery/campaigns/{campaign_id}")
+        assert out["status"] == "FAILED", out
+        assert "ENABLE_DEPENDENCY_EGRESS" in out["stop_reason"] and "app_spec_hash" in out["stop_reason"]
+        assert starts == [False]
+
+
+@pytest.mark.req("FR-19", "BD-24", "DT-16")
+async def test_an_offline_build_failure_requests_build_egress_and_the_approved_campaign_builds_with_it(
+    stack_factory: Any, monkeypatch: Any
+) -> None:
+    """INTERFACES 3 on the worker side: the campaign asks ``request_dependency_egress`` with the
+    AppSpec hash; after the human approval the restarted campaign builds with egress. The API function
+    is the api builder's: until it is merged this test supplies a minimal stand-in with the documented
+    signature (it opens the project-scoped approval and parks the campaign)."""
+    from bugclone_api.services import approvals
+    from bugclone_api.services import discovery as svc
+    from bugclone_orchestrator.workflow.gates import egress_scope
+
+    calls: list[dict[str, Any]] = []
+
+    async def request_dependency_egress(session: Any, campaign: Any, *, app_spec_hash: str, reason: str) -> Any:
+        calls.append({"campaign": campaign.id, "app_spec_hash": app_spec_hash, "reason": reason})
+        scope = egress_scope(project_id=campaign.project_id, case_id=None, app_spec_hash=app_spec_hash, services=[])
+        approval = await approvals.request(session, scope=scope, requested_by=campaign.created_by, reason=reason)
+        campaign.status = CampaignStatus.WAITING_APPROVAL
+        campaign.pending_approval_id = approval.id
+        await session.flush()
+        return approval
+
+    if not hasattr(svc, "request_dependency_egress"):
+        monkeypatch.setattr(svc, "request_dependency_egress", request_dependency_egress, raising=False)
+    else:  # the api builder's function is merged: exercise it as it is
+        calls.append({"real": True})
+    starts: list[bool] = []
+    async with stack_factory() as stack:
+        _, campaign_id, _ = await _egress_campaign(stack)
+        worker = discovery_worker.DiscoveryWorker(
+            stack.ctx, sandbox_factory=lambda app, info: _OfflineBuildSandbox(info["egress"], starts)
+        )
+        await worker.start({"campaign_id": campaign_id})
+        out = await stack.get(f"/discovery/campaigns/{campaign_id}")
+        assert out["status"] == "WAITING_APPROVAL" and out["pending_approval_id"], out
+        if not calls[0].get("real"):
+            assert calls[0]["campaign"] == campaign_id and calls[0]["app_spec_hash"].startswith("sha256:")
+        await stack.approve(out["pending_approval_id"])
+        await stack.drain()  # approval.decided -> the campaign is queued again with its start event
+        assert (await stack.get(f"/discovery/campaigns/{campaign_id}"))["status"] == "QUEUED"
+        await worker.start({"campaign_id": campaign_id})
+        assert starts == [False, True], "the second start builds with the approved egress"

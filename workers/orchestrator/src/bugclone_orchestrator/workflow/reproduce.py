@@ -77,6 +77,7 @@ from bugclone_orchestrator.signals import FinishRun, RetryLater, WaitForInput
 from bugclone_orchestrator.snapshots import SnapshotCheckout, materialize_source
 from bugclone_orchestrator.workflow.gates import (
     GrantedApproval,
+    approved_build_egress,
     egress_scope,
     ensure_plan_matches_app,
     is_approved,
@@ -495,7 +496,13 @@ class ReproduceWorkflow:
             services=[s.name for s in pc.app.services if s.build_context_ref],
         )
         granted: set[ApprovalType] = set()
-        if scope.materials and await is_approved(self.ctx, scope) is not None:
+        if scope.materials and (
+            await is_approved(self.ctx, scope) is not None
+            or await approved_build_egress(
+                self.ctx, project_id=inputs.project_id, app_spec_hash=pc.app_hash, services=list(scope.materials)
+            )
+            is not None
+        ):
             granted.add(ApprovalType.ENABLE_DEPENDENCY_EGRESS)
         manifest = compile_manifest(
             self.ctx,
