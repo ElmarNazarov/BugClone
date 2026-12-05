@@ -124,6 +124,38 @@ def extract_snapshot(data: bytes, dest: Path) -> Path:
     )
 
 
+async def canonical_app_spec_hash(app: LoadedApp) -> str:
+    """The AppSpec hash a reproduction run of the same snapshot computes: the app adapters' ``inspect``
+    (``bugclone_adapters_apps``, installed with the orchestrator that loads this plug-in) adds its adapter
+    version and notes to the manifest's AppSpec. Build egress approvals are bound to this hash, so one
+    approval serves the campaign and the reproduction runs of its findings (INTERFACES 3). Without the
+    app adapters the campaign's own AppSpec hash is used (no reuse across the two, never a wider grant)."""
+    import asyncio
+    import importlib
+
+    from bugclone_domain.protocols import SourceRefInput
+
+    try:
+        adapters = importlib.import_module("bugclone_adapters_apps")
+    except ImportError:
+        return str(content_hash(app.app_spec))
+    lock = app.app_spec.source
+    try:
+        name = await asyncio.to_thread(adapters.detect_adapter, app.root)
+        spec = await adapters.get_app_adapter(name).inspect(
+            SourceRefInput(
+                source_id="discovery",
+                snapshot_dir=str(app.root),
+                commit=lock.commit,
+                snapshot_sha256=lock.snapshot_sha256,
+            )
+        )
+    except Exception as exc:  # an adapter that cannot read the snapshot: keep the campaign's own hash
+        log.info("app adapter inspection unavailable for the egress scope (%s)", type(exc).__name__)
+        return str(content_hash(app.app_spec))
+    return str(content_hash(spec))
+
+
 def build_services(app: LoadedApp) -> list[str]:
     """Services the sandbox builds from source (the scope of a build egress approval)."""
     return sorted(s.name for s in app.app_spec.services if s.build_context_ref)
@@ -451,7 +483,7 @@ class DiscoveryWorker:
         async with self.ctx.database.transaction() as session:
             await svc.move_campaign(session, campaign_id, target, stop_reason=reason)
 
-    async def _egress_approved(self, project_id: str, app: LoadedApp) -> bool:
+    async def _egress_approved(self, project_id: str, app: LoadedApp, app_spec_hash: str) -> bool:
         """An approved ENABLE_DEPENDENCY_EGRESS of the project for exactly this AppSpec hash (the hash
         binds the images and build contexts; listed services must cover the app's build services):
         one approval is reused by every campaign of the same AppSpec (INTERFACES 3); a changed AppSpec
@@ -462,7 +494,6 @@ class DiscoveryWorker:
         services = build_services(app)
         if not services:
             return False
-        app_spec_hash = content_hash(app.app_spec)
         async with self.ctx.database.transaction() as session:
             rows = (
                 await session.execute(
@@ -491,7 +522,7 @@ class DiscoveryWorker:
         from bugclone_api.services import discovery as svc
 
         campaign_id = info["campaign_id"]
-        app_spec_hash = content_hash(app.app_spec)
+        app_spec_hash = info["app_spec_hash"]
         services = build_services(app)
         request = getattr(svc, "request_dependency_egress", None)
         if request is None:
@@ -568,7 +599,8 @@ class DiscoveryWorker:
         data = await self.ctx.artifacts.read_bytes(ref)
         root = extract_snapshot(data, workdir / "src")
         app = load_app(root, source=info["lock"])
-        info["egress"] = await self._egress_approved(info["project_id"], app)
+        info["app_spec_hash"] = await canonical_app_spec_hash(app)
+        info["egress"] = await self._egress_approved(info["project_id"], app, info["app_spec_hash"])
         invariants = effective_invariants(app.declared_invariants, registry, info["spec"].invariants, proposed)
         return info, app, invariants, workdir
 

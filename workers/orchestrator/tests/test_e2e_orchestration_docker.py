@@ -133,12 +133,12 @@ async def _approve_build_egress(
     """The maintainer allows the image builds of this project to download the pinned wheels.
 
     The discovery sandbox reads project-level ENABLE_DEPENDENCY_EGRESS approvals bound to the exact
-    AppSpec hash of the campaign (the app of the registered source snapshot); the request is made for
-    the project and decided by the human owner through the API (build step only, execution stays
-    offline)."""
+    AppSpec hash of the registered source snapshot (the one its reproduction runs compute, so the
+    DISCOVERY_VERIFY runs reuse it); the request is made for the project and decided by the human owner
+    through the API (build step only, execution stays offline)."""
     from bugclone_api.db.models import Source
     from bugclone_discovery.appmodel import load_app
-    from bugclone_domain.canonical import content_hash
+    from bugclone_discovery.worker import canonical_app_spec_hash
     from bugclone_domain.models.app import AppSourceLock
 
     lock = AppSourceLock()
@@ -152,7 +152,7 @@ async def _approve_build_egress(
     scope = egress_scope(
         project_id=project_id,
         case_id=None,
-        app_spec_hash=content_hash(app.app_spec),
+        app_spec_hash=await canonical_app_spec_hash(app),
         services=[s.name for s in app.app_spec.services if s.build_context_ref],
     )
     async with stack.ctx.database.transaction() as session:
