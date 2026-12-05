@@ -154,9 +154,13 @@ defect B), each of which counts as a true positive.
 - **Named proposals run (DT-07).** A campaign may name an AI-proposed invariant that is not yet approved;
   it runs as `PROPOSED` (latest registry version), and its findings stay `NEEDS_ORACLE_REVIEW`
   (`InvariantSpec.supports_strict_verification()` is false), never `CANDIDATE` or `VERIFIED_DEFECT`.
-- **Build egress per AppSpec.** Only an egress approval whose scope `spec_hash` is the campaign's AppSpec
-  hash is accepted (before, any approved egress of the project was); one approval serves every campaign
-  and reproduction run of the same AppSpec, a changed AppSpec needs a new review.
+- **Build egress per AppSpec.** Only an egress approval whose scope `spec_hash` is the snapshot's
+  canonical AppSpec hash is accepted (before, any approved egress of the project was). The hash is the
+  one reproduction runs compute (`canonical_app_spec_hash`: the app adapters' `inspect` of the snapshot,
+  which adds the adapter version and notes to the manifest AppSpec; the campaign's own AppSpec when the
+  adapters are not installed). One approval therefore serves the campaign and the `DISCOVERY_VERIFY`
+  runs of its findings; a changed AppSpec needs a new review. Found by the Docker e2e: with the
+  manifest-only hash, every verification run asked for a second approval.
 - **Hand-off receipts.** `reproduce` runs as a durable scoped activity (`finding:<id>`), so a redelivered
   hand-off never enqueues a second run.
 
