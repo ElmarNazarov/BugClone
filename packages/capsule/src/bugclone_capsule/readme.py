@@ -92,9 +92,23 @@ def render_readme(inputs: CapsuleInputs, limitations: list[str]) -> str:
             "- Authorized access to the exact source revision "
             f"`{source.commit or source.snapshot_sha256 or 'recorded in app/source.lock.json'}`."
         )
+    lines += ["- No AI model or model credentials are needed for replay.", ""]
+    if inputs.experiments:
+        lines += [
+            "## Experiments",
+            "",
+            "Packaged as evidence under `evidence/experiments/`; each strict verdict comes from the",
+            "verification gate for that experiment, the capsule verdict is decided separately.",
+            "",
+        ]
+        for experiment in inputs.experiments:
+            item = experiment.summary
+            lines.append(
+                f"- `{item.experiment_id}` {item.kind}: {_one_line(item.strict_verdict)} "
+                f"({item.match_count}/{item.sample_count} matched)"
+            )
+        lines.append("")
     lines += [
-        "- No AI model or model credentials are needed for replay.",
-        "",
         "## Known limitations",
         "",
     ]
