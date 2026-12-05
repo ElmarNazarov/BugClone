@@ -464,7 +464,7 @@ async def _egress_campaign(stack: Any) -> tuple[str, str, Any]:
     return project, str(campaign["id"]), source
 
 
-@pytest.mark.req("FR-19", "BD-24", "DT-16")
+@pytest.mark.req("FR-13", "TH-02", "BD-24")
 async def test_an_offline_build_failure_without_the_egress_request_api_fails_with_remediation(
     stack_factory: Any, monkeypatch: Any
 ) -> None:
@@ -484,7 +484,7 @@ async def test_an_offline_build_failure_without_the_egress_request_api_fails_wit
         assert starts == [False]
 
 
-@pytest.mark.req("FR-19", "BD-24", "DT-16")
+@pytest.mark.req("FR-13", "TH-02", "BD-24")
 async def test_an_offline_build_failure_requests_build_egress_and_the_approved_campaign_builds_with_it(
     stack_factory: Any, monkeypatch: Any
 ) -> None:

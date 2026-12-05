@@ -19,7 +19,7 @@ from bugclone_orchestrator.offline_build import (
 OFFLINE = ["build", "--network", "none", "--tag", "bctest-img", "--file", "Dockerfile", "ctx"]
 
 
-@pytest.mark.req("FR-19", "NFR-06")
+@pytest.mark.req("FR-13", "TH-02")
 def test_offline_builds_get_fail_fast_proxies_and_nothing_else_changes() -> None:
     args = fail_fast_args(OFFLINE)
     assert args[0] == "build" and args[-7:] == OFFLINE[1:]
@@ -38,7 +38,7 @@ def test_offline_builds_get_fail_fast_proxies_and_nothing_else_changes() -> None
     assert "HTTP_PROXY=http://127.0.0.1:3128" in kept and f"HTTP_PROXY={FAIL_FAST_PROXY}" not in kept
 
 
-@pytest.mark.req("FR-19")
+@pytest.mark.req("FR-13")
 async def test_the_worker_runner_uses_the_fail_fast_docker_cli(short_tmp: Path, monkeypatch: Any) -> None:
     from bugclone_api.settings import Settings
     from bugclone_orchestrator import replay
