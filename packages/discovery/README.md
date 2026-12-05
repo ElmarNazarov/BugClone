@@ -52,9 +52,15 @@ invariants via their oracle, and numeric relations mined from the reference fixt
    progress through `PAUSED → PROVISIONING`).
 2. Extracts the campaign source snapshot into `ctx.home/work/discovery/<campaign>` (regular files only,
    no absolute/`..`/drive paths, 20 000 files / 512 MiB limits) and loads the app.
-3. Selects invariants (`effective_invariants`) and provisions a `DockerSandbox` through
-   `ctx.runner_factory()`; dependency egress for the image build only with an approved
-   `ENABLE_DEPENDENCY_EGRESS` approval of the project.
+3. Selects invariants (`effective_invariants`: declared, registry-approved and, when named in
+   `DiscoverySpec.invariants`, registry proposals awaiting approval) and provisions a `DockerSandbox`
+   through `ctx.runner_factory()`; dependency egress for the image build only with an approved
+   `ENABLE_DEPENDENCY_EGRESS` of the project bound to the campaign's AppSpec hash (its services must
+   cover the app's build services). When the offline build fails, the campaign calls
+   `services.discovery.request_dependency_egress(session, campaign, app_spec_hash=..., reason=...)`
+   (INTERFACES 3): the campaign waits in `WAITING_APPROVAL` and the orchestrator queues it again on
+   `approval.decided`; without that API function it ends `FAILED` with a remediation naming the
+   approval and the hash.
 4. Runs the engine with `DbRecorder` (one short transaction per event, retried on stale versions):
    `PROVISIONING → EXPLORING → TRIAGING → VERIFYING → COMPLETED`; budget stops → `BUDGET_EXHAUSTED`,
    cancel → `CANCELLED`, infrastructure → `FAILED`, policy → `POLICY_DENIED` (all with a sanitized
@@ -139,6 +145,20 @@ defect B), each of which counts as a true positive.
   A schedule's campaigns are pre-approved by the schedule's `START_DISCOVERY` approval.
 - **Campaign state machine.** All transitions go through `bugclone_domain.state.check_campaign_transition`;
   a concurrent pause/cancel always wins over the worker's next transition.
+- **Actor tokens from `AppSpec.auth`.** The sandbox mints tokens for the accounts of the typed
+  `AppSpec.auth` (`AuthSpec.accounts`, else the manifest's bearer accounts, else
+  `AppSpec.synthetic_accounts`) through `runner.issue_actor_tokens` when the runner offers it (a refused
+  issue is a typed infrastructure failure with its exit code), else through the issue plan; the manifest
+  auth block is the fallback while `AppSpec.auth` is unset. `AuthSpec.token_table` is dropped from the
+  dataset schema and the fixture.
+- **Named proposals run (DT-07).** A campaign may name an AI-proposed invariant that is not yet approved;
+  it runs as `PROPOSED` (latest registry version), and its findings stay `NEEDS_ORACLE_REVIEW`
+  (`InvariantSpec.supports_strict_verification()` is false), never `CANDIDATE` or `VERIFIED_DEFECT`.
+- **Build egress per AppSpec.** Only an egress approval whose scope `spec_hash` is the campaign's AppSpec
+  hash is accepted (before, any approved egress of the project was); one approval serves every campaign
+  and reproduction run of the same AppSpec, a changed AppSpec needs a new review.
+- **Hand-off receipts.** `reproduce` runs as a durable scoped activity (`finding:<id>`), so a redelivered
+  hand-off never enqueues a second run.
 
 ## Contract gaps
 
@@ -149,7 +169,12 @@ defect B), each of which counts as a true positive.
   it fires due schedules every `schedule_interval_s` and reconciles campaigns and schedules on
   `approval.decided` (see `workers/orchestrator/README.md`).
 - `CoverageSnapshot` has no columns for unvisited/unsupported/notes; they are encoded in the summary
-  snapshot row (`metric_kind="summary"`) and decoded by `services.discovery.coverage_report`.
+  snapshot row (`metric_kind="summary"`) and decoded by `services.discovery.coverage_report`. The worker
+  writes every `CoverageReport` (metrics, unvisited, unsupported, notes) through `record_coverage`.
+- `services.discovery.request_dependency_egress` (INTERFACES 3) is the API builder's; the worker
+  feature-checks it (see Worker, step 3).
+- `CampaignOut.llm_calls`: the engine makes no model call (deterministic strategies only, `ai_guided` is
+  unsupported), but the campaign row has no counter; the API sets the field (requested from api).
 - No per-step evidence artifacts are written (episode/step rows, occurrence contexts and
   `discovery:<campaign>/<episode>#step<n>` references are stored instead).
 
@@ -169,4 +194,9 @@ defect B), each of which counts as a true positive.
 handoff-oracle and bench tests run without Docker on the in-process replica.
 `tests/test_docker_e2e.py` (markers `docker`, `slow`, `e2e`) runs a campaign on the real
 `examples/warehouse-crm` sandbox; it is skipped without a Linux Docker engine and force-removes every
-resource labelled with its `bctest-` executor id.
+resource labelled with its `bctest-` executor id. `tests/test_sandbox_auth.py` covers the `AppSpec.auth`
+token declaration and `tests/test_proposed_invariants.py` the DT-07 campaigns; the worker paths that
+need the API (build egress request, proposals from the registry) are tested in
+`workers/orchestrator/tests/test_discovery_link.py`, and
+`workers/orchestrator/tests/test_e2e_discovery_negative_docker.py` runs the Demo Order System aggregate
+invariant through hand-off to `VERIFIED_DEFECT` in Docker.
