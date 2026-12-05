@@ -527,3 +527,41 @@ async def test_an_offline_build_failure_requests_build_egress_and_the_approved_c
         assert (await stack.get(f"/discovery/campaigns/{campaign_id}"))["status"] == "QUEUED"
         await worker.start({"campaign_id": campaign_id})
         assert starts == [False, True], "the second start builds with the approved egress"
+
+
+@pytest.mark.req("FR-13", "TH-02", "BD-17")
+async def test_the_campaign_egress_scope_is_the_app_spec_hash_of_its_reproduction_runs(
+    short_tmp: Any, monkeypatch: Any
+) -> None:
+    """One build egress approval serves a campaign and the DISCOVERY_VERIFY runs of its findings: the
+    campaign binds it to the AppSpec the app adapters build for the snapshot, which is the hash a
+    reproduction run computes (``inspect_app``); without the adapters it falls back to its own AppSpec."""
+    import builtins
+
+    from orch_testkit import make_demo_repo
+
+    from bugclone_discovery.appmodel import load_app
+    from bugclone_domain.canonical import content_hash
+    from bugclone_domain.models.app import AppSourceLock
+    from bugclone_orchestrator.workflow.inputs import app_hash, inspect_app
+
+    repo = make_demo_repo(short_tmp / "repo")
+    checkout = repo.checkout(repo.bugged_sha, short_tmp / "co")
+    snapshot = "sha256:" + "5a" * 32
+    app = load_app(checkout, source=AppSourceLock(commit=repo.bugged_sha, snapshot_sha256=snapshot))
+    reproduction = app_hash(
+        await inspect_app(checkout, source_id="src-1", commit=repo.bugged_sha, snapshot_sha256=snapshot)
+    )
+    assert await discovery_worker.canonical_app_spec_hash(app) == reproduction
+    assert content_hash(app.app_spec) != reproduction, "the adapters add their version and notes"
+
+    real_import = builtins.__import__
+
+    def no_adapters(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "bugclone_adapters_apps":
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_adapters)
+    monkeypatch.setattr("importlib.import_module", lambda name, *a: no_adapters(name))
+    assert await discovery_worker.canonical_app_spec_hash(app) == content_hash(app.app_spec)
