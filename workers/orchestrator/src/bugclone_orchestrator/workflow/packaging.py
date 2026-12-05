@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 from bugclone_api.db.models import Capsule
 from bugclone_api.services import artifacts as artifact_service
 from bugclone_api.services import capsules as capsule_service
-from bugclone_capsule import CapsuleInputs, build_capsule, write_bcz
+from bugclone_capsule import CapsuleInputs, PackagedExperiment, build_capsule, write_bcz
 from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import (
     ArtifactRole,
@@ -28,6 +28,7 @@ from bugclone_domain.enums import (
     CapsuleVerificationState,
     DataClassification,
     ExportGate,
+    RunStatus,
 )
 from bugclone_domain.ids import new_id
 from bugclone_domain.models.capsule import (
@@ -36,6 +37,7 @@ from bugclone_domain.models.capsule import (
     CapsuleRuntime,
     CapsuleSource,
     CapsuleVerification,
+    ExperimentSummary,
 )
 from bugclone_domain.models.dataset import DatasetSpec, Fixture
 from bugclone_domain.models.oracle import OracleResult, VerificationSummary
@@ -258,10 +260,148 @@ def _gate_sync(inputs: CapsuleInputs, work: Path, sensitive: list[str]) -> Capsu
     )
 
 
+def _flagged(note: str) -> bool:
+    """Whether the privacy scanner flags the note on its own (INTERFACES 7: once the scanner stops
+    reading the fixed template as a credential, the note is exported and scanned unmasked)."""
+    from bugclone_privacy import scan_text
+
+    return bool(scan_text(note).findings)
+
+
 def mask_adapter_notes(data: bytes) -> tuple[bytes, int]:
-    """Replace the exact adapter token-issue note of an AppSpec YAML (see ``ADAPTER_AUTH_NOTE``)."""
-    text, count = ADAPTER_AUTH_NOTE.subn(ADAPTER_AUTH_NOTE_MASK, data.decode("utf-8", errors="replace"))
-    return (text.encode("utf-8"), count) if count else (data, 0)
+    """Replace the exact adapter token-issue note of an AppSpec YAML (see ``ADAPTER_AUTH_NOTE``),
+    only where the privacy scanner would read it as a credential."""
+    masked = 0
+
+    def replace(match: re.Match[str]) -> str:
+        nonlocal masked
+        if not _flagged(match.group(0)):
+            return match.group(0)
+        masked += 1
+        return ADAPTER_AUTH_NOTE_MASK
+
+    text = ADAPTER_AUTH_NOTE.sub(replace, data.decode("utf-8", errors="replace"))
+    return (text.encode("utf-8"), masked) if masked else (data, 0)
+
+
+# ------------------------------------------------------------------------------ experiments and digests
+MAX_PACKAGED_EXPERIMENTS = 20
+MAX_FAULT_EVENTS_BYTES = 4 * 1024 * 1024
+_SHA256 = re.compile(r"sha256:[0-9a-f]{64}")
+
+
+def _fault_fingerprint(spec: dict[str, Any]) -> str | None:
+    from bugclone_domain.models.faults import FaultProfile
+
+    raw = spec.get("fault") or spec.get("fault_profile")
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return FaultProfile.model_validate(raw).fingerprint()
+    except ValueError:
+        return None
+
+
+async def packaged_experiments(
+    ctx: Any, *, project_id: str, case_id: str, run_id: str
+) -> tuple[list[PackagedExperiment], list[str]]:
+    """COMPLETED experiments of this reproduction (their result names ``run_id``), newest first, at most
+    ``MAX_PACKAGED_EXPERIMENTS``; with the fault-event log of fault-injection experiments. The returned
+    notes are capsule limitations for experiments that could not be packaged."""
+    from sqlalchemy import select
+
+    from bugclone_api.db.models import Artifact, Experiment
+    from bugclone_domain.models.platform import ExperimentResult
+
+    notes: list[str] = []
+    out: list[PackagedExperiment] = []
+    async with ctx.database.session() as session:
+        rows = (
+            await session.execute(
+                select(Experiment.id, Experiment.kind, Experiment.spec, Experiment.result)
+                .where(Experiment.case_id == case_id, Experiment.status == RunStatus.COMPLETED)
+                .order_by(Experiment.created_at.desc(), Experiment.id.desc())
+            )
+        ).all()
+        for experiment_id, kind, spec, raw in rows:
+            if not raw or run_id not in (raw.get("run_ids") or []):
+                continue
+            if len(out) >= MAX_PACKAGED_EXPERIMENTS:
+                notes.append(f"only the {MAX_PACKAGED_EXPERIMENTS} newest experiments of this run are packaged")
+                break
+            try:
+                result = ExperimentResult.model_validate(raw)
+            except ValueError:
+                notes.append(f"experiment {experiment_id} not packaged: its stored result is not a valid result")
+                continue
+            events: bytes | None = None
+            if result.fault_events_artifact_id:
+                stored = await session.get(Artifact, result.fault_events_artifact_id)
+                if stored is None or stored.project_id != project_id or stored.bytes > MAX_FAULT_EVENTS_BYTES:
+                    notes.append(f"experiment {experiment_id}: fault-event log not packaged (missing or too large)")
+                else:
+                    events = await ctx.artifacts.read_bytes(artifact_service.to_ref(stored))
+            summary = ExperimentSummary(
+                experiment_id=experiment_id,
+                kind=result.kind,
+                strict_verdict=result.strict_verdict,
+                match_count=result.match_count,
+                sample_count=result.sample_count,
+                confidence_interval=result.confidence_interval,
+                profile_fingerprint=result.profile_fingerprint or "unrecorded",
+                fault_profile_fingerprint=_fault_fingerprint(spec or {}) if kind == "fault_injection" else None,
+                variants=result.variants,
+            )
+            out.append(PackagedExperiment(summary=summary, result=result.model_dump(mode="json"), fault_events=events))
+    return out, notes
+
+
+async def _call(fn: Any, *args: Any) -> Any:
+    value = fn(*args)
+    return await value if asyncio.iscoroutine(value) else value
+
+
+async def pin_image_digests(runner: Any, inputs: CapsuleInputs) -> tuple[CapsuleInputs, list[str]]:
+    """Record the local digest of every tag-referenced image (INTERFACES 5): the portability document
+    gets the digest of each tag image, and ``runtime.images`` pins a tag to its repository digest
+    (``name@sha256:...``) when the runner reports one. Uses ``DockerRunner.image_digest`` /
+    ``image_present`` only when the runner offers them; otherwise the capsule states that its tag
+    images are not digest-pinned."""
+    image_digest = getattr(runner, "image_digest", None)
+    image_present = getattr(runner, "image_present", None)
+    if image_digest is None:
+        return inputs, ["image digests not recorded: the runner offers no image_digest (tag images stay tag-pinned)"]
+    notes: list[str] = []
+    resolved: dict[str, str] = {}
+    pinned: dict[str, str] = {}
+    refs = {img.ref for img in (inputs.portability.images if inputs.portability else []) if img.origin == "tag"}
+    refs |= {ref for ref in inputs.runtime.images if "@sha256:" not in ref}
+    for ref in sorted(r for r in refs if r):
+        if image_present is not None and not await _call(image_present, ref):
+            notes.append(f"image {ref} is not present on the packaging host: its digest is not recorded")
+            continue
+        value = await _call(image_digest, ref)
+        match = _SHA256.search(value or "")
+        if match is None:
+            notes.append(f"image {ref}: no local digest, the capsule keeps the tag reference")
+            continue
+        resolved[ref] = match.group(0)
+        if "@sha256:" in (value or ""):
+            pinned[ref] = f"{ref.split('@', 1)[0]}@{match.group(0)}"
+    update: dict[str, Any] = {}
+    if inputs.portability is not None and resolved:
+        images = [
+            img.model_copy(update={"digest": resolved[img.ref]})
+            if img.origin == "tag" and img.ref in resolved and img.digest is None
+            else img
+            for img in inputs.portability.images
+        ]
+        update["portability"] = inputs.portability.model_copy(update={"images": images})
+    if pinned:
+        update["runtime"] = inputs.runtime.model_copy(
+            update={"images": sorted({pinned.get(ref, ref) for ref in inputs.runtime.images})}
+        )
+    return (inputs.model_copy(update=update) if update else inputs), notes
 
 
 GENERATED_TESTS = {"tests/test_api.py": render_pytest, "tests/test_ui.spec.ts": render_playwright}

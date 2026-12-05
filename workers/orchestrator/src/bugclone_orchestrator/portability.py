@@ -12,6 +12,7 @@ replay with a remediation instead of a simulated or approximate result. Replay n
 
 from __future__ import annotations
 
+import inspect
 import json
 import shutil
 from collections.abc import Iterable
@@ -267,10 +268,45 @@ def _check_source(
         else "the capsule's AppSpec and its portability document disagree; rebuild the capsule",
     )
     for image in doc.images:
-        if image.origin == "tag":
+        if image.origin == "tag" and image.digest is None:
             report.limitations.append(
                 f"image of service {image.service} is tag-pinned ({image.ref}), not digest-pinned"
             )
+
+
+async def _check_images(doc: PortabilityDocument, runner: Any, report: PrerequisiteReport) -> None:
+    """A tag image whose digest was recorded at packaging must resolve to the same local digest
+    (INTERFACES 5: ``DockerRunner.image_digest`` / ``image_present``, used when the runner offers them)."""
+    recorded = [i for i in doc.images if i.origin != "build" and i.digest and i.ref]
+    if not recorded:
+        return
+    image_digest = getattr(runner, "image_digest", None)
+    image_present = getattr(runner, "image_present", None)
+    if image_digest is None:
+        report.limitations.append("recorded image digests were not compared: the runner offers no image_digest")
+        return
+    for image in recorded:
+        ref = str(image.ref)
+        present = await _maybe_await(image_present(ref)) if image_present is not None else True
+        local = await _maybe_await(image_digest(ref)) if present else None
+        if local is None:
+            report.limitations.append(
+                f"image {ref} of service {image.service} is not present locally; the runner obtains it at launch"
+            )
+            continue
+        ok = str(image.digest) in str(local)
+        report.add(
+            kind="image",
+            name=image.service,
+            required=str(image.digest),
+            found=str(local)[:200],
+            ok=ok,
+            remediation=None if ok else f"pull the recorded image: docker pull {ref.split('@', 1)[0]}@{image.digest}",
+        )
+
+
+async def _maybe_await(value: Any) -> Any:
+    return await value if inspect.isawaitable(value) else value
 
 
 def _check_fixture_sets(doc: PortabilityDocument, app: AppSpec, report: PrerequisiteReport) -> None:
@@ -346,6 +382,7 @@ async def check_prerequisites(
     _check_profiles(doc, app, profile, report)
     await _check_host(doc, runner, profile, report)
     _check_source(doc, manifest_snapshot, app, app_dir, source_verified, report)
+    await _check_images(doc, runner, report)
     _check_fixture_sets(doc, app, report)
     _load_events(doc, root, report)
     _check_devices(doc, report, which)

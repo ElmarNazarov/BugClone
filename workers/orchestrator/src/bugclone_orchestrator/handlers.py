@@ -438,7 +438,13 @@ class BuiltinHandlers:
     async def capsule_build(self, payload: dict[str, Any]) -> None:
         from bugclone_orchestrator.snapshots import materialize_source
         from bugclone_orchestrator.workflow.inputs import SourceView
-        from bugclone_orchestrator.workflow.packaging import build_and_store, gate_inputs, source_archive
+        from bugclone_orchestrator.workflow.packaging import (
+            build_and_store,
+            gate_inputs,
+            packaged_experiments,
+            pin_image_digests,
+            source_archive,
+        )
 
         capsule_id = _require(payload, "capsule_id")
         async with self.ctx.database.session() as session:
@@ -462,6 +468,7 @@ class BuiltinHandlers:
             inputs_ref = artifact_service.to_ref(stored)
             variant = capsule.variant
             project_id = capsule.project_id
+            case_id, run_id = capsule.case_id, capsule.run_id
             spec_source_id = None
             if variant == CapsuleVariant.SOURCE_INCLUDED:
                 from bugclone_api.db.models import RunSpec
@@ -494,7 +501,12 @@ class BuiltinHandlers:
             update["source"] = CapsuleSource(**{**inputs.source.model_dump(), "source_included": True})
             if inputs.source_lock is not None:
                 update["source_lock"] = {**inputs.source_lock, "source_included": True}
-        draft = inputs.model_copy(update=update)
+        experiments, notes = await packaged_experiments(self.ctx, project_id=project_id, case_id=case_id, run_id=run_id)
+        update["experiments"] = experiments
+        draft, digest_notes = await pin_image_digests(self.ctx.runner(), inputs.model_copy(update=update))
+        notes = [n for n in [*notes, *digest_notes] if n not in draft.limitations]
+        if notes:
+            draft = draft.model_copy(update={"limitations": [*draft.limitations, *notes]})
         gated = await gate_inputs(self.ctx, draft, sensitive=[])
         principal = await self.ctx.service_principal_id()
         if gated.privacy.gate == ExportGate.BLOCKED:
