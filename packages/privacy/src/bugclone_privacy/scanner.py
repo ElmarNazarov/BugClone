@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from bugclone_domain.enums import FindingKind
 from bugclone_privacy.hashing import excerpt_hash
-from bugclone_privacy.keys import classify_key, is_weak_secret_key, looks_random_secret
+from bugclone_privacy.keys import classify_key, digest_exempt, is_weak_secret_key, looks_random_secret
 from bugclone_privacy.models import BLOCKING_KINDS, PrivacyFinding, ScanResult
 from bugclone_privacy.rules import (
     PLACEHOLDER_RE,
@@ -231,6 +231,8 @@ class _JsonWalker:
         kind = classify_key(key)
         text = self._scalar_text(value)
         if text is None or is_placeholder_value(text):
+            return _NO_CHANGE
+        if digest_exempt(key, text, kind):
             return _NO_CHANGE
         if kind is not None:
             self._field_finding(kind, f"field:{kind.value}", path, text)

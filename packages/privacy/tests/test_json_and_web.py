@@ -18,10 +18,11 @@ from bugclone_privacy import (
 
 
 @pytest.mark.req("FR-05", "TH-05", "T-10")
+@pytest.mark.usefixtures("reserved_emails_reported")
 def test_nested_json_sensitive_fields_pairs_and_embedded_documents() -> None:
     canary = make_canary()
     doc = {
-        "user": {"email": "rowena@mailbox.io", "password": "pw-123456", "name": "fictional"},
+        "user": {"email": "rowena@example.org", "password": "pw-123456", "name": "fictional"},
         "headers": [{"name": "Authorization", "value": "Bearer abcdefghijkl0123"}, {"name": "Accept", "value": "*/*"}],
         "attributes": [{"key": "http.request.header.cookie", "value": {"stringValue": "sid=1"}}],
         "payload": json.dumps({"nested": {"api_key": "k-1"}, "note": f"see {canary}"}),
@@ -36,7 +37,7 @@ def test_nested_json_sensitive_fields_pairs_and_embedded_documents() -> None:
     redacted = result.redacted
     rendered = json.dumps(redacted)
     for secret in (
-        "rowena@mailbox.io",
+        "rowena@example.org",
         "pw-123456",
         "abcdefghijkl0123",
         "sid=1",
@@ -124,11 +125,12 @@ def test_redact_headers() -> None:
             "https://host.io/cb#access_token=abc&expires_in=3600",
             "https://host.io/cb#access_token=[REDACTED:token]&expires_in=3600",
         ),
-        ("https://host.io/users/ann%40corp.io/orders", "https://host.io/users/[REDACTED:email]/orders"),
+        ("https://host.io/users/ann%40corp.test/orders", "https://host.io/users/[REDACTED:email]/orders"),
         ("/relative/path?api_key=k1", "/relative/path?api_key=[REDACTED:api_key]"),
         ("https://host.io/plain/path?page=3", "https://host.io/plain/path?page=3"),
     ],
 )
+@pytest.mark.usefixtures("reserved_emails_reported")
 def test_redact_url(url: str, expected: str) -> None:
     assert redact_url(url) == expected
 

@@ -14,6 +14,7 @@ from bugclone_privacy.models import (
     PrivacyReport,
     ScanResult,
 )
+from bugclone_privacy.rules import report_reserved_email_domains
 from bugclone_privacy.scanner import placeholder, redact_text, scan_json, scan_text
 from bugclone_privacy.web import header_kind, redact_header_value, redact_headers, redact_url
 
@@ -41,6 +42,7 @@ __all__ = [
     "redact_headers",
     "redact_text",
     "redact_url",
+    "report_reserved_email_domains",
     "scan_json",
     "scan_text",
     "set_excerpt_hash_key",

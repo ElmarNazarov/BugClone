@@ -17,11 +17,12 @@ the export leak gate and log redaction. No network access, no model calls.
 | `RedactingLogFilter`, `install_log_redaction()` | TH-13 logging filter (message, args, `extra`, exceptions, stack info) |
 | `PrivacyFinding`, `ScanResult`, `PrivacyReport` | Result models; findings carry `excerpt_hash`, never raw excerpts |
 | `redact_text`, `placeholder`, `classify_key`, `classify_url_param`, `header_kind`, `excerpt_hash`, `set_excerpt_hash_key` | Helpers |
+| `report_reserved_email_domains()` | Context manager: within the block, addresses at reserved domains are reported too (detector tests, NFR-29) |
 
 Redaction writes typed placeholders: `[REDACTED:email]`, `[REDACTED:token]`, `[REDACTED:password]`,
 `[REDACTED:api_key]`, `[REDACTED:authorization_header]`, `[REDACTED:cookie]`,
-`[REDACTED:connection_string]`, `[REDACTED:private_key]`, `[REDACTED:card_number]`, `[REDACTED:iban]`,
-`[REDACTED:national_id]`, `[REDACTED:phone]`, `[REDACTED:ip_address]`, `[REDACTED:canary]`,
+`[REDACTED:connection_string]`, `[REDACTED:private_key]`, `[REDACTED:card_number]`, `[REDACTED:iban]`
+(kind `bank_account`), `[REDACTED:national_id]` (kind `national_id`), `[REDACTED:phone]`, `[REDACTED:ip_address]`, `[REDACTED:canary]`,
 `[REDACTED:sensitive_value]`, `[REDACTED:secret]` (high-entropy value next to a secret-like key).
 
 ### Detectors
@@ -31,9 +32,15 @@ Redaction writes typed placeholders: `[REDACTED:email]`, `[REDACTED:token]`, `[R
   `sk-` LLM API keys, npm/PyPI tokens, JWTs, passwords in URL userinfo, DB connection strings (URL and
   ADO.NET forms), `Authorization`/`Proxy-Authorization`, `Cookie`/`Set-Cookie` header lines,
   `Bearer`/`Basic`/... credentials, CLI flags (`--password=...`), XML elements, `key=value` /
-  `"key": "value"` pairs whose key is secret-like, high-entropy strings next to secret-like keys.
+  `"key": "value"` pairs whose key is secret-like (also when nested in the value of another pair:
+  `{"text": "reading sessionid=..."}`, `note: password=...`, up to 3 levels), high-entropy strings
+  next to secret-like keys. Typed SHA-256 digests -- 64 lowercase hex characters, optionally
+  `sha256:`-prefixed, as the value of a field whose name ends in `hash`, `sha256` or `digest`
+  (`manifest_hash`, `snapshot_sha256`, `image_digest`) -- are fingerprints and are not reported,
+  except password digests (`password_hash`), which an unsalted SHA-256 does not protect.
 * Personal data: e-mails (RFC 2606/6761 reserved domains such as `example.com`, `*.test`,
-  `*.invalid` are treated as fictional and not reported), phone numbers, payment cards (issuer
+  `*.invalid` are treated as fictional and not reported, unless `report_reserved_email_domains()` is
+  active), phone numbers, payment cards (issuer
   prefix + Luhn), IBAN (country length + mod-97), US SSN, UK NINO and keyword-anchored national ids,
   globally routable IPv4/IPv6 addresses.
 * Canaries: the `bcx_canary_<hex>` pattern is always active; extra canaries and exact
@@ -74,14 +81,19 @@ canaries and sensitive values never appear in redacted output, nested JSON or lo
 * `RedactingLogFilter` formats the message once and replaces `msg`/`args`; exceptions are rendered,
   redacted and stored in `exc_text` (`exc_info` cleared). Attach it to handlers
   (`install_log_redaction`) — logger-level filters do not see propagated records.
+* Typed SHA-256 digests are exempt only when the field name declares a digest and the value has the
+  exact typed shape (wave 4, INTERFACES 7): capsule manifests, AppSpecs and run records carry many
+  `*_hash` / `*_sha256` fingerprints that used to trip the high-entropy rule and block exports.
+  Upper-case hex, truncated digests and digest-shaped values under other names keep their findings.
+* Reserved e-mail domains stay fictional by default (demo data uses `example.invalid`);
+  `report_reserved_email_domains()` is a `ContextVar` switch, so it covers the current context only
+  (asyncio tasks and `asyncio.to_thread` inherit it; plain worker threads do not). Tests plant their
+  synthetic addresses on reserved domains (NFR-29) and turn the switch on to prove redaction.
 
 ## Contract gaps
 
-* `bugclone_domain.enums.FindingKind` has no `IBAN` / `BANK_ACCOUNT` or `NATIONAL_ID` members.
-  IBANs are reported as `CARD_NUMBER` (financial account identifier) with rule `iban` and placeholder
-  `[REDACTED:iban]`; national ids as `PERSON_NAME` (personal identifier) with rules
-  `national_id_*` and placeholder `[REDACTED:national_id]`. Proposed enum additions:
-  `BANK_ACCOUNT = "bank_account"`, `NATIONAL_ID = "national_id"`.
+* Resolved in 0.11: IBANs are reported as `FindingKind.BANK_ACCOUNT` (rule `iban`) and national ids
+  as `FindingKind.NATIONAL_ID` (rules `national_id_*`); both need review, neither hard-blocks.
 * `ScanResult` additionally carries `notes: list[str]`, and `PrivacyReport` carries
   `counts_by_kind: dict[str, int]` (additive to the guide §6 signatures).
 

@@ -12,12 +12,20 @@ import base64
 import binascii
 import re
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from urllib.parse import unquote, unquote_plus
 
 from bugclone_domain.enums import FindingKind
 from bugclone_privacy.canary import CANARY_PATTERN
-from bugclone_privacy.keys import classify_key, classify_url_param, is_weak_secret_key, looks_random_secret
+from bugclone_privacy.keys import (
+    classify_key,
+    classify_url_param,
+    digest_exempt,
+    is_weak_secret_key,
+    looks_random_secret,
+)
 from bugclone_privacy.models import Confidence
 from bugclone_privacy.validators import iban_valid, is_public_ip, plausible_card_number
 
@@ -218,6 +226,53 @@ def _credential_like(value: str) -> bool:
     return len(value) >= 20 or any(c.isdigit() for c in value) or any(c in "+/=._-~" for c in value)
 
 
+#: How deep ``key=value`` pairs nested inside quoted values are followed (``"text": "a sessionid=..."``).
+MAX_NESTED_KV_DEPTH = 3
+
+
+def _key_value_matches(text: str, pos: int, endpos: int, depth: int) -> Iterator[Match]:
+    """``key=value`` / ``"key": "value"`` pairs in ``text[pos:endpos]``.
+
+    A value whose key is not secret-like is searched again for pairs nested inside it, so a secret in
+    free text stored under an innocent JSON key (``{"text": "reading sessionid=..."}``) or chained
+    behind another key (``note: password=...``) is found the same way as the pair alone."""
+    for m in _KV.finditer(text, pos, endpos):
+        key = m.group("key")
+        group = "dq" if m.group("dq") is not None else "sq" if m.group("sq") is not None else "bare"
+        value = m.group(group)
+        start, end = m.start(group), m.end(group)
+        if value is None or is_placeholder_value(value):
+            continue
+        kind = classify_key(key)
+        if kind is not None and not digest_exempt(key, value, kind):
+            if kind is FindingKind.AUTH_HEADER and group == "bare" and value.lower() in _AUTH_SCHEME_WORDS:
+                tail = re.match(r"[ \t]+[^\s,;\"'<>}\]\)]+", text[end:])
+                if tail:
+                    end += tail.end()
+            yield _match(start, end, kind, f"field:{kind.value}", "high", 60)
+            continue
+        if kind is None and is_weak_secret_key(key) and looks_random_secret(value):
+            if not digest_exempt(key, value, None):
+                yield _match(start, end, FindingKind.HIGH_ENTROPY, "high_entropy_field", "medium", 40, "secret")
+            continue
+        if depth < MAX_NESTED_KV_DEPTH and _NESTED_KV_HINT.search(value):
+            yield from _key_value_matches(text, start, end, depth + 1)
+
+
+_NESTED_KV_HINT = re.compile(r"[A-Za-z0-9_][\"']?[ \t]*(?:=>|=|:)")
+
+
+_DIGEST_KEY_BEFORE = re.compile(
+    r"(?P<key>[A-Za-z_][A-Za-z0-9_.\-]{0,63})[\"']?[ \t]*(?:=>|=|:)[ \t]*[\"']?(?:sha256:)?$"
+)
+
+
+def _declared_digest(text: str, start: int, value: str) -> bool:
+    """The value at ``start`` is a typed digest declared by the field name just before it."""
+    before = _DIGEST_KEY_BEFORE.search(text[max(0, start - 80) : start])
+    return before is not None and digest_exempt(before.group("key"), value, None)
+
+
 def detect_credentials(text: str, ctx: ScanContext) -> Iterator[Match]:
     for m in _URL_USERINFO.finditer(text):
         scheme = m.group(1).lower()
@@ -242,24 +297,9 @@ def detect_credentials(text: str, ctx: ScanContext) -> Iterator[Match]:
         kind = classify_key(m.group(1).split(":")[-1]) or FindingKind.TOKEN
         if not is_placeholder_value(m.group(2)):
             yield _match(m.start(2), m.end(2), kind, "xml_element", "high", 62)
-    for m in _KV.finditer(text):
-        key = m.group("key")
-        group = "dq" if m.group("dq") is not None else "sq" if m.group("sq") is not None else "bare"
-        value = m.group(group)
-        start, end = m.start(group), m.end(group)
-        if value is None or is_placeholder_value(value):
-            continue
-        kind = classify_key(key)
-        if kind is not None:
-            if kind is FindingKind.AUTH_HEADER and group == "bare" and value.lower() in _AUTH_SCHEME_WORDS:
-                tail = re.match(r"[ \t]+[^\s,;\"'<>}\]\)]+", text[end:])
-                if tail:
-                    end += tail.end()
-            yield _match(start, end, kind, f"field:{kind.value}", "high", 60)
-        elif is_weak_secret_key(key) and looks_random_secret(value):
-            yield _match(start, end, FindingKind.HIGH_ENTROPY, "high_entropy_field", "medium", 40, "secret")
+    yield from _key_value_matches(text, 0, len(text), 0)
     for m in _NEAR_KEYWORD.finditer(text):
-        if looks_random_secret(m.group(1), min_length=20):
+        if looks_random_secret(m.group(1), min_length=20) and not _declared_digest(text, m.start(1), m.group(1)):
             yield _match(
                 m.start(1), m.end(1), FindingKind.HIGH_ENTROPY, "high_entropy_near_keyword", "medium", 40, "secret"
             )
@@ -283,6 +323,26 @@ _RESERVED_EMAIL_SUFFIXES = (
     ".invalid",
     ".localhost",
 )
+_FICTIONAL_EMAIL_SUFFIXES: ContextVar[tuple[str, ...]] = ContextVar(
+    "bugclone_privacy_fictional_email_suffixes", default=_RESERVED_EMAIL_SUFFIXES
+)
+
+
+@contextmanager
+def report_reserved_email_domains() -> Iterator[None]:
+    """Within the block (current context, including tasks and ``asyncio.to_thread`` calls started in
+    it), addresses at RFC 2606/6761 reserved domains are reported like any other address.
+
+    By default such addresses are fictional and not reported, which keeps demo data quiet. Detector
+    tests use this switch so that the synthetic addresses they plant can live on reserved domains
+    (NFR-29) and still prove that real-looking addresses are found."""
+    token = _FICTIONAL_EMAIL_SUFFIXES.set(())
+    try:
+        yield
+    finally:
+        _FICTIONAL_EMAIL_SUFFIXES.reset(token)
+
+
 _PHONE = re.compile(
     r"(?<![\w+.\-/])(?:\+\d{1,3}[ .\-]?)?(?:\(\d{1,4}\)[ .\-]?)?\d{2,4}(?:[ .\-]\d{2,4}){1,4}(?![\w\-]|\.\d)"
 )
@@ -333,7 +393,8 @@ _IPV6 = re.compile(r"(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[A
 def detect_pii(text: str, ctx: ScanContext) -> Iterator[Match]:
     for m in _EMAIL.finditer(text):
         address = m.group(0).lower()
-        if address.endswith(_RESERVED_EMAIL_SUFFIXES):
+        fictional = _FICTIONAL_EMAIL_SUFFIXES.get()
+        if fictional and address.endswith(fictional):
             continue
         if _URL_USERINFO_PREFIX.search(text[max(0, m.start() - 300) : m.start()]):
             continue  # ``scheme://user[:password]@host``: userinfo + host, not an e-mail address
@@ -345,21 +406,20 @@ def detect_pii(text: str, ctx: ScanContext) -> Iterator[Match]:
         candidate = m.group(0)
         while candidate:
             if iban_valid(candidate):
-                yield _match(m.start(), m.start() + len(candidate), FindingKind.CARD_NUMBER, "iban", "high", 55, "iban")
+                end = m.start() + len(candidate)
+                yield _match(m.start(), end, FindingKind.BANK_ACCOUNT, "iban", "high", 55, "iban")
                 break
             if " " not in candidate:
                 break
             candidate = candidate.rsplit(" ", 1)[0]
     for m in _SSN.finditer(text):
-        yield _match(m.start(), m.end(), FindingKind.PERSON_NAME, "national_id_us_ssn", "medium", 45, "national_id")
+        yield _match(m.start(), m.end(), FindingKind.NATIONAL_ID, "national_id_us_ssn", "medium", 45)
     for m in _NINO.finditer(text):
-        yield _match(m.start(), m.end(), FindingKind.PERSON_NAME, "national_id_uk_nino", "medium", 45, "national_id")
+        yield _match(m.start(), m.end(), FindingKind.NATIONAL_ID, "national_id_uk_nino", "medium", 45)
     for m in _ID_KEYWORD.finditer(text):
         value = m.group(1)
         if sum(c.isdigit() for c in value) >= 4:
-            yield _match(
-                m.start(1), m.end(1), FindingKind.PERSON_NAME, "national_id_keyword", "medium", 45, "national_id"
-            )
+            yield _match(m.start(1), m.end(1), FindingKind.NATIONAL_ID, "national_id_keyword", "medium", 45)
     for m in _PHONE.finditer(text):
         raw = m.group(0)
         digits = re.sub(r"\D", "", raw)

@@ -89,14 +89,14 @@ def test_truncated_pem_block_is_redacted_to_end() -> None:
 
 
 PII_SAMPLES: list[tuple[str, str, FindingKind, str]] = [
-    ("mail jane.roe@corp-mail.io now", "jane.roe@corp-mail.io", FindingKind.EMAIL, "email"),
+    ("mail jane.roe@example.com now", "jane.roe@example.com", FindingKind.EMAIL, "email"),
     ("call +44 20 7946 0958 today", "+44 20 7946 0958", FindingKind.PHONE, "phone"),
     ("call (212) 555-0187 today", "(212) 555-0187", FindingKind.PHONE, "phone"),
     ("card 4111 1111 1111 1111 exp", "4111 1111 1111 1111", FindingKind.CARD_NUMBER, "card_number"),
     ("card 5555-5555-5555-4444 exp", "5555-5555-5555-4444", FindingKind.CARD_NUMBER, "card_number"),
-    ("iban GB82 WEST 1234 5698 7654 32 ok", "GB82 WEST 1234 5698 7654 32", FindingKind.CARD_NUMBER, "iban"),
-    ("ssn 078-05-1120 on file", "078-05-1120", FindingKind.PERSON_NAME, "national_id"),
-    ("passport no: X12345678 seen", "X12345678", FindingKind.PERSON_NAME, "national_id"),
+    ("iban GB82 WEST 1234 5698 7654 32 ok", "GB82 WEST 1234 5698 7654 32", FindingKind.BANK_ACCOUNT, "iban"),
+    ("ssn 078-05-1120 on file", "078-05-1120", FindingKind.NATIONAL_ID, "national_id"),
+    ("passport no: X12345678 seen", "X12345678", FindingKind.NATIONAL_ID, "national_id"),
     ("client 8.8.4.4 connected", "8.8.4.4", FindingKind.IP_ADDRESS, "ip_address"),
     ("client 2606:4700:4700::1111 connected", "2606:4700:4700::1111", FindingKind.IP_ADDRESS, "ip_address"),
 ]
@@ -104,6 +104,7 @@ PII_SAMPLES: list[tuple[str, str, FindingKind, str]] = [
 
 @pytest.mark.req("FR-05", "TH-05", "NFR-24")
 @pytest.mark.parametrize(("text", "value", "kind", "label"), PII_SAMPLES)
+@pytest.mark.usefixtures("reserved_emails_reported")
 def test_pii_detectors_use_typed_placeholders(text: str, value: str, kind: FindingKind, label: str) -> None:
     result = scan_text(text)
     assert value not in result.redacted
@@ -215,8 +216,9 @@ def test_excerpt_hash_key_rotation() -> None:
 
 
 @pytest.mark.req("FR-05")
+@pytest.mark.usefixtures("reserved_emails_reported")
 def test_multiline_locations_and_redact_text_helper() -> None:
-    text = "line one\nsecond line with bob@corp.io\n"
+    text = "line one\nsecond line with bob@corp.test\n"
     result = scan_text(text)
     assert result.findings[0].location == "L2:C18"
     assert redact_text(text) == "line one\nsecond line with [REDACTED:email]\n"
