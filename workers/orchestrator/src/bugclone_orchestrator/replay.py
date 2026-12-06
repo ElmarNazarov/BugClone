@@ -274,6 +274,20 @@ def resolve_source(
 
 
 # ---------------------------------------------------------------------------------------- runtime
+REPLAY_WORKER_ID = "replay-local"
+_WORKER_ID_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
+
+
+def replay_worker_id() -> str:
+    """The id that labels standalone replay sandboxes and leases: ``BUGCLONE_WORKER_ID`` when set (so
+    a host's worker and its replays are told apart), else ``replay-local``. Characters outside
+    ``[A-Za-z0-9._-]`` become ``_`` (the id is a Docker label value and a lease holder)."""
+    raw = (os.environ.get("BUGCLONE_WORKER_ID") or "").strip()
+    if not raw:
+        return REPLAY_WORKER_ID
+    return "".join(ch if ch in _WORKER_ID_CHARS else "_" for ch in raw)[:63]
+
+
 class StandaloneContext:
     """What the evaluator needs outside the worker: the oracle, metrics and pass-through activities."""
 
@@ -328,7 +342,7 @@ def standalone_runtime(
     async def acquire(approved: ApprovedLaunchManifest, snapshot_dir: Path) -> RuntimeRef:
         ttl = approved.manifest.runtime.ttl_seconds
         lease = LeaseToken(
-            lease_id=new_id(), holder="replay-local", expires_at=datetime.now(UTC) + timedelta(seconds=ttl)
+            lease_id=new_id(), holder=replay_worker_id(), expires_at=datetime.now(UTC) + timedelta(seconds=ttl)
         )
         try:
             ref: RuntimeRef = await runner.provision(approved, lease, snapshot_dir=snapshot_dir)
@@ -393,7 +407,7 @@ async def run_bundle(
             await rt.on_ready()
         db_service = app.database_service if is_postgres(app) else None
         oracle = compile_oracle(bundle.oracle)
-        auth = await asyncio.to_thread(auth_declaration, app_dir)
+        auth = await asyncio.to_thread(auth_declaration, app_dir, app)
         evaluator = make_evaluator(
             rt.ctx,
             run_id=rt.run_id,
@@ -484,14 +498,16 @@ def _resolve_home(home: Path | None) -> Path:
 
 def _default_runner(home: Path) -> Any:
     from bugclone_api.settings import Settings
+    from bugclone_orchestrator.offline_build import FailFastOfflineDocker
     from bugclone_runner import DockerRunner
 
     settings = Settings(home=home)
     return DockerRunner(
         home=home,
-        executor_id="replay-local",
+        executor_id=replay_worker_id(),
         runner_image=settings.runner_image,
         browser_image=settings.browser_image,
+        docker=FailFastOfflineDocker(),
     )
 
 

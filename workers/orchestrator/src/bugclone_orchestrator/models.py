@@ -13,7 +13,16 @@ ReplayStatus = Literal["COMPLETED", "FAILED", "POLICY_DENIED", "CANCELLED"]
 
 
 PrerequisiteKind = Literal[
-    "adapter", "support_profile", "host", "source", "lockfile", "dependency_graph", "fixture_set", "event", "device"
+    "adapter",
+    "support_profile",
+    "host",
+    "source",
+    "lockfile",
+    "dependency_graph",
+    "image",
+    "fixture_set",
+    "event",
+    "device",
 ]
 
 

@@ -1,6 +1,6 @@
 """Built-in outbox handlers for every event type the API emits (INTERFACES §1).
 
-``run.start`` / ``run.cancel`` / ``run.terminal`` / ``approval.decided`` steer runs; ``case.analyze``,
+``run.start`` / ``run.cancel`` / ``run.resume`` / ``run.terminal`` / ``approval.decided`` steer runs; ``case.analyze``,
 ``capsule.build``, ``artifact.validate``, ``case.delete`` and ``project.delete`` are background jobs.
 Handlers are idempotent (each message may be delivered more than once): side effects go through
 ``ctx.activity`` receipts or through services that are idempotent by design. Typed
@@ -16,7 +16,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from bugclone_api.db.models import (
     Analysis,
@@ -27,6 +27,7 @@ from bugclone_api.db.models import (
     CaseArtifact,
     Project,
     Run,
+    RunEvent,
     Sandbox,
     Source,
 )
@@ -58,6 +59,7 @@ Handler = Callable[[dict[str, Any]], Awaitable[None]]
 EVENT_TYPES = (
     "run.start",
     "run.cancel",
+    "run.resume",
     "run.terminal",
     "case.analyze",
     "capsule.build",
@@ -93,6 +95,7 @@ class BuiltinHandlers:
         return {
             "run.start": self.run_start,
             "run.cancel": self.run_cancel,
+            "run.resume": self.run_resume,
             "run.terminal": self.run_terminal,
             "case.analyze": self.case_analyze,
             "capsule.build": self.capsule_build,
@@ -118,6 +121,51 @@ class BuiltinHandlers:
         if not self.ctx.signal_cancel(run_id):
             # Not executing here: the CANCELLING run is claimable and the run loop finishes it.
             self.wake()
+
+    async def run_resume(self, payload: dict[str, Any]) -> None:
+        """Continue a ``WAITING_INPUT`` run after the missing input was supplied (INTERFACES 1).
+
+        The message names the pause it answers (``pause_seq``: the newest event recorded in
+        ``WAITING_INPUT`` when the resume was requested). It moves the run back to ``INGESTING`` only
+        while the run is still in exactly that pause; a run that already resumed, paused again, ended
+        or was cancelled refuses the message without an error (a redelivered or stale message is a
+        no-op, never a second resume). The workflow then reads the case and its evidence again."""
+        run_id = _require(payload, "run_id")
+        raw_seq = payload.get("pause_seq")
+        pause_seq = raw_seq if isinstance(raw_seq, int) and not isinstance(raw_seq, bool) else None
+        requested_by = str(payload.get("requested_by") or "unknown")[:64]
+        reason = str(payload.get("reason") or "").strip()[:300]
+        async with self.ctx.database.transaction() as session:
+            if await session.get(Run, run_id) is None:
+                raise NotFoundError("run not found", details={"run_id": run_id})
+            run = await runs.get_run(session, run_id, lock=True)
+            refusal: str | None = None
+            case_id = payload.get("case_id")
+            if case_id is not None and case_id != run.case_id:
+                refusal = "case_mismatch"
+            elif run.status != RunStatus.WAITING_INPUT:
+                refusal = "not_waiting_for_input"
+            elif pause_seq is None:
+                refusal = "no_pause_seq"
+            else:
+                current = (
+                    await session.execute(
+                        select(func.max(RunEvent.seq)).where(
+                            RunEvent.run_id == run_id, RunEvent.state == RunStatus.WAITING_INPUT
+                        )
+                    )
+                ).scalar_one_or_none()
+                if int(current or 0) != pause_seq:
+                    refusal = "pause_seq_mismatch"
+            if refusal is not None:
+                log.info(
+                    "run.resume refused",
+                    extra={"run_id": run_id, "status": run.status.value, "refusal": refusal},
+                )
+                return
+            text = f"resumed by {requested_by}" + (f": {reason}" if reason else "")
+            await runs.transition(session, run_id, RunStatus.INGESTING, reason=text, actor=self.ctx.executor_id)
+        self.wake()
 
     async def run_terminal(self, payload: dict[str, Any]) -> None:
         """Terminal bookkeeping: no sandbox of this executor may outlive its run (NFR-13); a finished
@@ -192,15 +240,17 @@ class BuiltinHandlers:
             return await self._analyze(case_id, analysis_id)
 
         try:
-            await self.ctx.activity(None, f"case.analyze:{analysis_id}", job)
+            await self.ctx.activity(None, f"case.analyze:{analysis_id}", job, scope=f"case:{case_id}")
         except BugCloneError as exc:
             async with self.ctx.database.transaction() as session:
                 await analysis_service.mark_failed(session, analysis_id=analysis_id, error=exc.message)
             raise
 
     async def _analyze(self, case_id: str, analysis_id: str) -> dict[str, Any]:
-        from bugclone_analysis import analyze_case
+        from bugclone_orchestrator.analysis_run import run_analysis
         from bugclone_orchestrator.datasets import load_openapi
+        from bugclone_orchestrator.intake import VisualEvidence, visual_observations
+        from bugclone_orchestrator.llm_roles import case_material, find_canaries
         from bugclone_orchestrator.snapshots import materialize_source
         from bugclone_orchestrator.workflow.inputs import SourceView, inspect_app
 
@@ -244,12 +294,25 @@ class BuiltinHandlers:
                     .where(CaseArtifact.case_id == case_id)
                 )
             ).all()
+            usable = [
+                (link, a) for link, a in links if a.status in (ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED)
+            ]
             evidence = [
-                (a.id, link.role, a.media_type, artifact_service.to_ref(a))
-                for link, a in links
-                if a.status in (ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED) and a.id not in known
+                (a.id, link.role, a.media_type, artifact_service.to_ref(a)) for link, a in usable if a.id not in known
+            ]
+            visual_evidence = [
+                VisualEvidence(a.id, link.role, a.media_type, artifact_service.to_ref(a)) for link, a in usable
             ]
         fresh = await self._extract(case_id, evidence, policy)
+        visual, visual_warnings = await visual_observations(
+            self.ctx,
+            case_id=case_id,
+            evidence=visual_evidence,
+            stored=stored,
+            limits=policy.uploads,
+            texts=[p.text for p in (case_spec.observed, case_spec.expected) if p is not None],
+            canaries=find_canaries(case_material(case_spec, [*stored, *fresh])),
+        )
         app_spec = None
         app_dir: Path | None = None
         openapi = None
@@ -267,16 +330,20 @@ class BuiltinHandlers:
                 openapi = await asyncio.to_thread(load_openapi, app_dir, app_spec.openapi_path)
             except BugCloneError as exc:
                 log.info("app inspection unavailable for analysis", extra={"case_id": case_id, "error": exc.code})
-        result, plan = await analyze_case(
+        result, plan = await run_analysis(
+            self.ctx,
             case=case_spec,
-            observations=[*stored, *fresh],
+            policy=policy,
+            stored=stored,
+            fresh=fresh,
+            visual=visual,
+            visual_warnings=visual_warnings,
             app_spec=app_spec,
             openapi=openapi,
             source_dir=app_dir,
             commit=source_view.commit_sha if source_view else None,
+            lease_id=f"analysis-{analysis_id}",
         )
-        stored_ids = {o.id for o in stored}
-        result = result.model_copy(update={"observations": [o for o in result.observations if o.id not in stored_ids]})
         async with self.ctx.database.transaction() as session:
             await analysis_service.record_result(session, analysis_id=analysis_id, result=result)
             approval_id = None
@@ -323,6 +390,15 @@ class BuiltinHandlers:
     # ------------------------------------------------------------------ artifacts
     async def artifact_validate(self, payload: dict[str, Any]) -> None:
         artifact_id = _require(payload, "artifact_id")
+
+        async def job() -> dict[str, Any]:
+            return await self._validate(artifact_id)
+
+        await self.ctx.activity(None, f"artifact.validate:{artifact_id}", job, scope=f"artifact:{artifact_id}")
+
+    async def _validate(self, artifact_id: str) -> dict[str, Any]:
+        """Validate and scan one quarantined upload, then release or reject it (idempotent: an
+        artifact that already left quarantine is not touched again)."""
         ports = self.ctx.get_ports()
         if ports.validate_upload is None:
             raise RuntimeError("upload validator unavailable (install bugclone-media); retrying later")
@@ -331,7 +407,7 @@ class BuiltinHandlers:
             if artifact is None:
                 raise NotFoundError("artifact not found")
             if artifact.status != ArtifactStatus.QUARANTINED:
-                return
+                return {"status": str(artifact.status), "validated": False}
             project = await session.get(Project, artifact.project_id)
             policy = ProjectPolicy.model_validate(project.policy if project else {})
             role = artifact.role
@@ -351,16 +427,24 @@ class BuiltinHandlers:
         async with self.ctx.database.transaction() as session:
             current = await session.get(Artifact, artifact_id, populate_existing=True)
             if current is None or current.status != ArtifactStatus.QUARANTINED:
-                return
+                return {"status": str(current.status) if current else "deleted", "validated": False}
             await artifact_service.complete_validation(
                 session, ports=ports, artifact_id=artifact_id, outcome=outcome, scan=scan
             )
+            final = await session.get(Artifact, artifact_id, populate_existing=True)
+            return {"status": str(final.status) if final else "deleted", "validated": True}
 
     # ------------------------------------------------------------------ capsules
     async def capsule_build(self, payload: dict[str, Any]) -> None:
         from bugclone_orchestrator.snapshots import materialize_source
         from bugclone_orchestrator.workflow.inputs import SourceView
-        from bugclone_orchestrator.workflow.packaging import build_and_store, gate_inputs, source_archive
+        from bugclone_orchestrator.workflow.packaging import (
+            build_and_store,
+            gate_inputs,
+            packaged_experiments,
+            pin_image_digests,
+            source_archive,
+        )
 
         capsule_id = _require(payload, "capsule_id")
         async with self.ctx.database.session() as session:
@@ -384,6 +468,7 @@ class BuiltinHandlers:
             inputs_ref = artifact_service.to_ref(stored)
             variant = capsule.variant
             project_id = capsule.project_id
+            case_id, run_id = capsule.case_id, capsule.run_id
             spec_source_id = None
             if variant == CapsuleVariant.SOURCE_INCLUDED:
                 from bugclone_api.db.models import RunSpec
@@ -416,7 +501,12 @@ class BuiltinHandlers:
             update["source"] = CapsuleSource(**{**inputs.source.model_dump(), "source_included": True})
             if inputs.source_lock is not None:
                 update["source_lock"] = {**inputs.source_lock, "source_included": True}
-        draft = inputs.model_copy(update=update)
+        experiments, notes = await packaged_experiments(self.ctx, project_id=project_id, case_id=case_id, run_id=run_id)
+        update["experiments"] = experiments
+        draft, digest_notes = await pin_image_digests(self.ctx.runner(), inputs.model_copy(update=update))
+        notes = [n for n in [*notes, *digest_notes] if n not in draft.limitations]
+        if notes:
+            draft = draft.model_copy(update={"limitations": [*draft.limitations, *notes]})
         gated = await gate_inputs(self.ctx, draft, sensitive=[])
         principal = await self.ctx.service_principal_id()
         if gated.privacy.gate == ExportGate.BLOCKED:
@@ -436,7 +526,7 @@ class BuiltinHandlers:
                 self.ctx, project_id=project_id, capsule_id=capsule_id, inputs=gated, principal_id=principal
             )
 
-        await self.ctx.activity(None, f"capsule.build:{capsule_id}", build)
+        await self.ctx.activity(None, f"capsule.build:{capsule_id}", build, scope=f"capsule:{capsule_id}")
 
     # ------------------------------------------------------------------ deletion
     async def case_delete(self, payload: dict[str, Any]) -> None:

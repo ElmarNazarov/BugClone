@@ -127,21 +127,32 @@ async def _pending_approvals(stack: Any, project_id: str) -> list[tuple[str, App
     return [(str(i), ApprovalType(t)) for i, t in rows]
 
 
-async def _approve_build_egress(stack: Any, project_id: str, requested_by: str, root: Path) -> None:
+async def _approve_build_egress(
+    stack: Any, project_id: str, requested_by: str, root: Path, source_id: str | None = None
+) -> None:
     """The maintainer allows the image builds of this project to download the pinned wheels.
 
-    The discovery sandbox reads project-level ENABLE_DEPENDENCY_EGRESS approvals; the request is made
-    for the project and decided by the human owner through the API (build step only, execution stays
-    offline)."""
+    The discovery sandbox reads project-level ENABLE_DEPENDENCY_EGRESS approvals bound to the exact
+    AppSpec hash of the registered source snapshot (the one its reproduction runs compute, so the
+    DISCOVERY_VERIFY runs reuse it); the request is made for the project and decided by the human owner
+    through the API (build step only, execution stays offline)."""
+    from bugclone_api.db.models import Source
     from bugclone_discovery.appmodel import load_app
-    from bugclone_domain.canonical import content_hash
+    from bugclone_discovery.worker import canonical_app_spec_hash
+    from bugclone_domain.models.app import AppSourceLock
 
+    lock = AppSourceLock()
+    if source_id is not None:
+        async with stack.ctx.database.session() as session:
+            row = await session.get(Source, source_id)
+            assert row is not None
+            lock = AppSourceLock(commit=row.commit_sha, snapshot_sha256=row.snapshot_sha256)
     checkout = stack.repo.checkout(stack.repo.bugged_sha, root / "egress-scope")
-    app = load_app(checkout)
+    app = load_app(checkout, source=lock)
     scope = egress_scope(
         project_id=project_id,
         case_id=None,
-        app_spec_hash=content_hash(app.app_spec),
+        app_spec_hash=await canonical_app_spec_hash(app),
         services=[s.name for s in app.app_spec.services if s.build_context_ref],
     )
     async with stack.ctx.database.transaction() as session:
@@ -183,7 +194,7 @@ async def _warehouse_scenario(root: Path, repo: DemoRepo, executor_id: str, out:
             row = await session.get(DiscoveryCampaign, campaign["id"])
             assert row is not None
             created_by = row.created_by
-        await _approve_build_egress(stack, project, created_by, root)
+        await _approve_build_egress(stack, project, created_by, root, source)
         out.egress_approved = True
         if campaign["status"] == "WAITING_APPROVAL":
             await stack.approve(campaign["pending_approval_id"])  # START_DISCOVERY, reviewed by the owner

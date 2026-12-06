@@ -120,7 +120,51 @@ async def is_approved(ctx: Any, scope: ApprovalScope) -> GrantedApproval | None:
         return GrantedApproval(approval.id, scope.scope_hash())
 
 
-def egress_scope(*, project_id: str, case_id: str, app_spec_hash: str, services: list[str]) -> ApprovalScope:
+async def approved_build_egress(
+    ctx: Any, *, project_id: str, app_spec_hash: str, services: list[str]
+) -> GrantedApproval | None:
+    """An approved ENABLE_DEPENDENCY_EGRESS of this project for exactly this AppSpec hash whose
+    services cover ``services`` - requested for any case, a campaign or the project. One approved
+    build egress is reused by every run of the same AppSpec (INTERFACES 3); a changed AppSpec (other
+    images, other build contexts) needs a new review. Never requests one."""
+    from sqlalchemy import select
+
+    from bugclone_api.db.models import Approval
+    from bugclone_domain.canonical import content_hash
+
+    wanted = set(services)
+    async with ctx.database.transaction() as session:
+        rows = (
+            await session.execute(
+                select(Approval)
+                .where(
+                    Approval.project_id == project_id,
+                    Approval.approval_type == ApprovalType.ENABLE_DEPENDENCY_EGRESS,
+                    Approval.status == ApprovalStatus.APPROVED,
+                )
+                .order_by(Approval.created_at.desc())
+            )
+        ).scalars()
+        for approval in rows:
+            scope = approval.scope or {}
+            if (
+                approvals.effective_status(approval) != ApprovalStatus.APPROVED
+                or scope.get("spec_hash") != app_spec_hash
+                or not wanted <= set(scope.get("materials") or wanted)
+                or content_hash(scope) != approval.scope_hash
+            ):
+                continue
+            await approvals.validate_and_consume(
+                session,
+                approval_id=approval.id,
+                expected_scope_hash=approval.scope_hash,
+                approval_type=ApprovalType.ENABLE_DEPENDENCY_EGRESS,
+            )
+            return GrantedApproval(approval.id, approval.scope_hash)
+    return None
+
+
+def egress_scope(*, project_id: str, case_id: str | None, app_spec_hash: str, services: list[str]) -> ApprovalScope:
     """ENABLE_DEPENDENCY_EGRESS for the image builds of one AppSpec (build step only, never execution)."""
     return ApprovalScope(
         approval_type=ApprovalType.ENABLE_DEPENDENCY_EGRESS,

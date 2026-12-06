@@ -72,6 +72,22 @@ class RunInputs:
         value = self.params.get("reference_dataset_artifact_id")
         return str(value) if value else None
 
+    def evidence_key(self) -> str:
+        """Short fingerprint of what the analysis reads: the case text and its evidence artifacts.
+
+        The ingest and analysis activities are keyed by it, so a run resumed after the reporter
+        supplied the missing input (``WAITING_INPUT`` -> ``INGESTING``) reads the new evidence instead
+        of replaying the receipts of the paused attempt; an unchanged case replays them."""
+        material = {
+            "title": self.case_title,
+            "description": self.case_description,
+            "category": str(self.case_category) if self.case_category is not None else None,
+            "expected": self.case_expected,
+            "observed": self.case_observed,
+            "artifacts": sorted([a.artifact_id, str(a.status)] for a in self.artifacts),
+        }
+        return content_hash(material)[7:23]
+
     def case_spec(self) -> CaseSpec:
         source_ref = None
         if self.source is not None:

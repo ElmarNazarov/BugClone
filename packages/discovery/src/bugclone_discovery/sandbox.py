@@ -157,20 +157,65 @@ class DockerSandbox:
                     )
         await self._issue_tokens(runtime_id)
 
+    def auth_declaration(self) -> Any | None:
+        """The token-issuing declaration: the typed ``AppSpec.auth`` (wave-4 contracts, section 9),
+        else the manifest's ``auth`` (an AppSpec from an adapter that does not fill ``auth`` yet)."""
+        from bugclone_runner.auth import AuthDeclaration
+
+        manifest_declared = AuthDeclaration.from_manifest(self.app.manifest)
+        spec_auth = getattr(self.app.app_spec, "auth", None)
+        if spec_auth is None:
+            return manifest_declared if manifest_declared.issues_tokens else None
+        issue = getattr(spec_auth, "issue_command", None)
+        if spec_auth.scheme != "bearer" or issue is None:
+            return None
+        accounts = [str(a) for a in getattr(spec_auth, "accounts", None) or []] or list(manifest_declared.accounts)
+        return AuthDeclaration(
+            scheme="bearer",
+            header=str(spec_auth.header),
+            service=str(issue.service),
+            argv=[str(a) for a in issue.argv],
+            timeout_s=float(issue.timeout_s),
+            accounts=accounts,
+        )
+
     async def _issue_tokens(self, runtime_id: str) -> None:
-        auth = self.app.manifest.auth
-        if auth.scheme == "none" or auth.issue_command is None:
+        """Mint the synthetic accounts' tokens after every reset (the reset drops the token table).
+
+        With a runner that issues tokens itself (``issue_actor_tokens``) the tokens never leave the
+        runner: it keeps them in memory, injects them per ``actor`` and redacts them from receipts."""
+        declared = self.auth_declaration()
+        if declared is None:
             return
-        cmd = auth.issue_command
+        issue_actor_tokens = getattr(self.runner, "issue_actor_tokens", None)
+        if issue_actor_tokens is not None:
+            try:
+                await issue_actor_tokens(runtime_id, declared)
+            except ValidationFailedError as exc:
+                raise BackendUnavailableError(
+                    "the app's synthetic token command failed in the sandbox",
+                    details={
+                        "exit_code": (exc.details or {}).get("exit_code"),
+                        "remediation": "check auth.issue_command in bugclone.app.yaml",
+                    },
+                ) from None
+            return
+        await self._issue_tokens_by_plan(runtime_id, declared)
+
+    async def _issue_tokens_by_plan(self, runtime_id: str, declared: Any) -> None:
+        """Token issuance through a plan command, for runners without ``issue_actor_tokens``."""
+        assert declared.service is not None
+        header = str(declared.header)
+        argv, service, timeout_s = list(declared.argv), str(declared.service), float(declared.timeout_s)
         plan = ExecutablePlan(
-            plan_hash=content_hash({"issue": cmd.argv, "service": cmd.service}),
+            plan_hash=content_hash({"issue": argv, "service": service}),
             oracle_id="discovery-issue-tokens",
             commands={
                 TOKEN_COMMAND: ApprovedCommand(
                     command_id=TOKEN_COMMAND,
-                    argv=list(cmd.argv),
-                    service=cmd.service,
-                    timeout_ms=int(cmd.timeout_s * 1000),
+                    argv=argv,
+                    service=service,
+                    timeout_ms=int(timeout_s * 1000),
                     expects_json=True,
                 )
             },
@@ -181,7 +226,7 @@ class DockerSandbox:
             plan,
             run_id=self.campaign_id,
             candidate_hash=None,
-            limits=ExecutionLimits(timeout_ms=int(cmd.timeout_s * 1000) + 30_000, max_output_bytes=MAX_OUTPUT_BYTES),
+            limits=ExecutionLimits(timeout_ms=int(timeout_s * 1000) + 30_000, max_output_bytes=MAX_OUTPUT_BYTES),
         )
         observed = next((c for c in receipt.commands if c.command == TOKEN_COMMAND), None)
         tokens: Any = observed.json_body if observed is not None else None
@@ -198,10 +243,11 @@ class DockerSandbox:
                     "remediation": "check auth.issue_command in bugclone.app.yaml",
                 },
             )
+        wanted = set(declared.accounts)
         headers = {
-            str(account): {auth.header: f"Bearer {token}" if auth.header.lower() == "authorization" else str(token)}
+            str(account): {header: f"Bearer {token}" if header.lower() == "authorization" else str(token)}
             for account, token in tokens.items()
-            if isinstance(token, str) and token
+            if isinstance(token, str) and token and (not wanted or account in wanted)
         }
         assert self._vault is not None
         self._vault.set(runtime_id, headers)

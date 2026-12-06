@@ -23,6 +23,7 @@ from bugclone_domain.models.capsule import (
     CapsuleRuntime,
     CapsuleSource,
     CapsuleVerification,
+    ExperimentSummary,
 )
 from bugclone_domain.models.dataset import DatasetSpec
 from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature
@@ -49,6 +50,25 @@ class ExtraFile(BaseModel):
     @classmethod
     def _name(cls, v: str) -> str:
         return check_leaf_name(v)
+
+
+class PackagedExperiment(BaseModel):
+    """An experiment packaged with the capsule (FP-07, FP-14): its summary for ``manifest.experiments``,
+    the full ``ExperimentResult`` JSON and, for fault injection, the ``bugclone.fault-events.v1`` log.
+    The builder writes them to ``evidence/experiments/<id>.json`` and ``<id>.fault-events.json`` and sets
+    the summary's ``result_path`` / ``fault_events_path``; paths given in ``summary`` are ignored."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    summary: ExperimentSummary
+    result: dict[str, Any] = Field(description="ExperimentResult as JSON (already sanitized)")
+    fault_events: bytes | None = Field(default=None, description="bugclone.fault-events.v1 JSON (sanitized)")
+
+    @field_validator("summary")
+    @classmethod
+    def _leaf(cls, v: ExperimentSummary) -> ExperimentSummary:
+        check_leaf_name(v.experiment_id)
+        return v
 
 
 class CapsuleInputs(BaseModel):
@@ -101,6 +121,9 @@ class CapsuleInputs(BaseModel):
     extra_files: list[ExtraFile] = Field(default_factory=list)
     portability: PortabilityDocument | None = Field(
         default=None, description="FP-28 portability document, written as app/portability.json"
+    )
+    experiments: list[PackagedExperiment] = Field(
+        default_factory=list, description="Experiments packaged as evidence (manifest.experiments)"
     )
     max_payload_bytes: int = Field(default=DEFAULT_MAX_PAYLOAD_BYTES, ge=1)
 

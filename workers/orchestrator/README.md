@@ -14,13 +14,16 @@ as a match.
 | Entry point | Purpose |
 |---|---|
 | `build_context(settings=None, *, config=None, executor_id=None, database=None, metrics=None) -> WorkerContext` | Production wiring: DB, artifact store, `DockerRunner`, engine client, oracle, metrics |
-| `WorkerContext` | `settings`, `database`, `home`, `executor_id`, `artifacts`, `oracle`, `runner_factory`, `engine_factory`, `config`, `metrics`; `await activity(run_id, logical_key, fn)` runs `fn` at most once per key |
+| `WorkerContext` | `settings`, `database`, `home`, `executor_id`, `artifacts`, `oracle`, `runner_factory`, `engine_factory`, `config`, `metrics`; `await activity(run_id, logical_key, fn, scope=None)` runs `fn` at most once per key (run-less work passes `run_id=None` and a `scope="<kind>:<id>"`) |
 | `LocalExecutor(ctx, *, handlers=None, plugin_entry_points=None, drive_runs=True)` | Default backend: `run_once()`, `run_forever()`, `reap()`, `heartbeat()`, `claim_run()` |
 | `replay_capsule(path, *, repetitions=None, profile=None, work_dir=None, home=None, timeout_seconds=None, public_key_pem=None, require_signature=False, expected_manifest_hash=None, source=None, allow_dependency_egress=False, runner=None) -> ReplayResult` | INTERFACES 3 |
 | `verify_fix_capsule(path, *, source, ..., baseline_source=None, allow_dependency_egress=False, runner=None) -> FixVerificationResult` | INTERFACES 3 |
 | `ExperimentExecutor(ctx)` (`bugclone_orchestrator.experiments`) | `start(payload)` / `cancel(payload)` behind `experiment.start` / `experiment.cancel`; `wilson_interval(k, n)` |
 | `FixProposalGenerator(ctx, provider_factory=None)` (`bugclone_orchestrator.fix_proposals`) | `generate(payload)` behind `fix_proposal.generate`; `settings_provider(settings)`, `provider_environment(settings, environ)` |
 | `capsule_portability(...)`, `await check_prerequisites(doc, ...)`, `summarize_missing(report)` (`bugclone_orchestrator.portability`) | FP-28 portability document at packaging; FT-24 prerequisite check before an offline replay |
+| `packaged_experiments(ctx, ...)`, `pin_image_digests(runner, inputs)`, `mask_adapter_notes(data)` (`bugclone_orchestrator.workflow.packaging`) | Capsule extras: experiments of the run, digests of tag images, the scanner-conditional adapter note mask |
+| `FailFastOfflineDocker`, `fail_fast_args(argv)` (`bugclone_orchestrator.offline_build`) | The runner's docker CLI with fail-fast offline image builds |
+| `analysis_roles(...)`, `egress_scanner(...)` (`bugclone_orchestrator.llm_roles`), `visual_observations(...)` (`bugclone_orchestrator.intake`), `run_analysis(...)` (`bugclone_orchestrator.analysis_run`) | Privacy-scanned analysis roles, visual timeline at intake, evidence conflicts |
 | `fire_due_schedules(ctx)`, `adopt_discovery_verdict(ctx, run_id)`, `reconcile_discovery_approval(ctx, approval_id)` (`bugclone_orchestrator.discovery_link`) | Discovery schedule tick, `DISCOVERY_VERIFY` verdict adoption and campaign/schedule approval reconcile |
 | `python -m bugclone_orchestrator worker [--home] [--once] [--concurrency N]` | Local worker. `--once` drains, prints a JSON report and exits |
 | `python -m bugclone_orchestrator temporal-worker [--home] [--address] [--namespace] [--task-queue]` | Temporal backend. Prints BLOCKED JSON (exit 13) when `temporalio` is missing |
@@ -46,7 +49,7 @@ as a match.
 
 The built-in handlers cover these events:
 
-- `run.start`, `run.cancel`, `run.terminal`
+- `run.start`, `run.cancel`, `run.terminal`, `run.resume` {run_id, case_id, requested_by, pause_seq, reason}
 - `case.analyze`, `capsule.build`, `artifact.validate`
 - `case.delete`, `project.delete`
 - `approval.decided` (runs, plus discovery campaigns and schedules waiting on the decided approval)
@@ -60,7 +63,9 @@ and from `run_once()`.
 
 **Outbox.**
 - Messages are claimed with a claim token and marked `DONE`; failures use `mark_failed` with backoff and end `DEAD`.
-- The claim lease is extended while a handler runs.
+- The claim lease is extended with `outbox.renew_claim(id, claim_token, lease_seconds)` while a handler
+  runs; a typed failure is dead-lettered with `outbox.dead_letter(id, claim_token, error)` (redacted
+  text). A lost claim stops the handler's bookkeeping; no `OutboxMessage` row is updated directly.
 - Events without a registered handler are not claimed, so they wait for their consumer.
 
 **Runs.**
@@ -83,6 +88,9 @@ and from `run_once()`.
 **Waiting.**
 - Paused runs (WAITING_APPROVAL, WAITING_INPUT) release their lease and their sandboxes.
 - An `approval.decided` event, or the reaper, moves them back to PLANNING; a resumed run provisions again.
+- `run.resume` (`POST /runs/{id}/resume`) moves a WAITING_INPUT run back to PLANNING through the same
+  resume path. It is ignored for a run of another case, a run no longer waiting, or a stale `pause_seq`
+  (the run paused again after the request); a redelivered event is a no-op.
 
 **Cancellation.**
 - Cancellation is cooperative: `run.cancel` signals the driver in-process, and `RunHandle.checkpoint()` checks the database before every activity.
@@ -162,9 +170,24 @@ and from `run_once()`.
 - Replay never constructs a model provider or caller (asserted by `ModelCallCounter` in the tests).
 
 **Runner wiring.** `DockerRunner` gets `artifact_sink=artifact_store_sink(ctx.artifacts)` (browser
-screenshots become content-addressed artifacts); synthetic actor tokens are issued after every
-reset and fixture load (`EvaluationTarget.issue_tokens`); rendered fixture SQL still goes through
-`strip_transaction_control`.
+screenshots become content-addressed artifacts) and `docker=FailFastOfflineDocker()`; synthetic actor
+tokens are issued after every reset and fixture load (`EvaluationTarget.issue_tokens`) for the accounts
+of `AppSpec.auth` (`AuthSpec.accounts`, else the manifest's bearer accounts, else
+`AppSpec.synthetic_accounts`; the `bugclone.app.yaml` auth block is the fallback when `AppSpec.auth` is
+unset); `AuthSpec.token_table` is excluded from introspection, reduction and fixtures; rendered fixture
+SQL still goes through `strip_transaction_control`. `ports.scan_bytes` is wired to
+`bugclone_privacy`'s bytes scanner (`wire_bytes_scanner`) for artifact validation.
+
+**Analysis (`case.analyze`, and the analysis stage of a run).**
+- Every model role (planner, hypothesis, observation) is a `StructuredCaller` whose egress goes through
+  `egress_scanner` (`bugclone_llm.privacy_scanner` over `bugclone_privacy`, with the case's canaries and
+  sensitive values); a blocked prompt is recorded as a warning (`denied_by_policy`), never sent.
+- Model calls reserve the run's `llm_calls` usage counter; a REMOTE provider without its approval and
+  project policy falls back to the deterministic analysis.
+- Image and video evidence (`VISUAL_ROLES`) goes through `bugclone_media.build_visual_timeline` at
+  intake (copies in `{home}/tmp/visual-<id>`, always removed); its frames become observations, its
+  notes become "visual timeline: ..." warnings, and a missing OCR/ffmpeg tool is a typed warning.
+- `AnalysisResult.conflicts` is filled from the stored `CONFLICT` observations (`with_conflicts`).
 
 **Temporal backend.**
 - `BugCloneRunWorkflow` runs the same run driver as a single activity (`bugclone.drive_run`) for each claim.
@@ -204,10 +227,11 @@ The worker id comes from `BUGCLONE_WORKER_ID` (default `worker-<host>`).
 ## Decisions
 
 - **One worker process per executor id.** `InstanceLock` takes `{home}/locks/worker-<id>.lock`. Sandboxes, activity leases and the reaper are scoped to the executor id, so a second process with the same id fails with remediation.
-- **Dependency egress is offline-first.** Images are built with `build_network: none` first. If that build fails, the run asks for a case-scoped `ENABLE_DEPENDENCY_EGRESS` approval (spec hash = AppSpec hash) and routes through RETRYING → PLANNING → WAITING_APPROVAL. After approval it provisions with egress for the build only; the runtime network stays isolated.
+- **Dependency egress is offline-first and fails fast.** Images are built with `build_network: none` first. Docker's predefined proxy build arguments (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, lower-case too) point at a closed loopback port in that offline attempt only (`FailFastOfflineDocker`), so npm/pip fail at once instead of retrying for minutes (demo-api `npm ci`: 597 s before, 71 s after, measured on this host); they are not part of the build cache key or image history, and builds with egress are unchanged. If the offline build fails, the run asks for a case-scoped `ENABLE_DEPENDENCY_EGRESS` approval (spec hash = AppSpec hash) and routes through RETRYING → PLANNING → WAITING_APPROVAL. After approval it provisions with egress for the build only; the runtime network stays isolated.
+- **Build egress is reused per AppSpec.** An APPROVED, unexpired `ENABLE_DEPENDENCY_EGRESS` of the same project whose scope `spec_hash` is the run's AppSpec hash and whose services cover the build services (`gates.approved_build_egress`; validated with its own scope hash) is reused by every run - requested for another case, a campaign or the project. A changed AppSpec (other images, contexts or Dockerfiles) needs a new review.
 - **`approval.decided`.** Approved moves the run to PLANNING; rejected ends it as POLICY_DENIED. The reaper applies lazy expiry, so an expired approval also ends as POLICY_DENIED.
 - **Plan binding.** A plan with `app_spec_hash` runs only against that AppSpec. A hand-written plan without one is used exactly as reviewed, so its approval stays valid. The launch is bound to the immutable source snapshot, whose AppSpec hash is in the launch manifest.
-- **NEEDS_INPUT.** NEEDS_INPUT moves the run to WAITING_INPUT. The reaper resumes it when the case or its evidence changes after the pause, because the API has no explicit resume endpoint.
+- **NEEDS_INPUT.** NEEDS_INPUT moves the run to WAITING_INPUT. `run.resume` resumes it explicitly; the reaper still resumes it when the case or its evidence changes after the pause.
 - **Sandboxes per claim.** Sandboxes are cleaned at the end of every claim, including pauses. A resumed run provisions again, and completed evaluations come from receipts.
 - **Leak gate on generated tests.** Generated `tests/test_api.py` and `tests/test_ui.spec.ts` are excluded from the leak-gate scan only when they are byte-identical to the `bugclone_oracle` renderer output for the capsule's own oracle. The oracle itself is scanned. Their credential-handling template (tokens and DSNs read from the environment at test time) otherwise trips field-name rules and blocks every capsule. A blocked gate records finding counts and file names in the run report.
 - **Capsule signing key.** The key is `{home}/keys/capsule-ed25519.pem`, created on first use; the public key sits next to it.
@@ -221,7 +245,10 @@ The worker id comes from `BUGCLONE_WORKER_ID` (default `worker-<host>`).
   - Then N runs on the patched source, plus the patch negative control, interpreted by `explain_fix_verdict`.
   - The patched source's `schema.sql` is preferred.
   - The queued VERIFY_FIX run records verdict NOT_EVALUATED, with `fix_verdict` set.
-- **Run-less activities.** Run-less activities (`case.analyze`, `capsule.build`) use a local receipt store under `{home}/worker-receipts`, because `Activity.run_id` is NOT NULL.
+- **Run-less activities.** Run-less work uses durable scoped receipts (`activities.begin(scope=...)` / `get_receipt(scope=...)`): `case:<id>` (analysis), `capsule:<id>` (packaging), `artifact:<id>` (validation), `fix_proposal:<id>` and `finding:<id>` (discovery hand-off). A receipt in progress under another live claim raises `ActivityInProgress` (retried), so two workers never run the same step.
+- **Infrastructure retries are keyed by the durable attempt.** The evaluation key of an infrastructure retry is `#infra<n>` with `n` = the highest stored `Activity.attempt` + 1, so a retry never collides with the failed receipt of an earlier attempt (the old in-memory counter restarted at 1 after a crash and hit `IdempotencyConflictError`).
+- **Snapshot installs are serialized per digest.** Concurrent installs of one source snapshot (several runs of one case on one worker) take a per-digest lock; a completed snapshot directory is never replaced (the race removed the manifest of a directory another run was reading).
+- **Replay worker id.** Standalone replays label their lease and sandboxes with `BUGCLONE_WORKER_ID` (sanitized to `[A-Za-z0-9._-]`, at most 63 characters; default `replay-local`).
 - **Negative control.**
   - A generated negative control is accepted only when the engine reports every witness predicate unsatisfied, every rule satisfied, and no violations.
   - If the engine cannot falsify the trigger from the minimal dataset, the orchestrator tries up to 24 near copies, starting each from the minimal dataset minus unreferenced (leaf) rows.
@@ -235,45 +262,46 @@ The worker id comes from `BUGCLONE_WORKER_ID` (default `worker-<host>`).
 - **Fix-proposal privacy inputs.** Canaries come from the case material (title, description, expected, observed, analysis observations); sensitive values come only from an approved reference dataset (`APPROVED_REFERENCE_REDUCTION`), from the plan's `sensitive_columns` and the dataset schema's sensitive flags, strings of >= 4 characters.
 - **bugclone-llm through bugclone-analysis.** The orchestrator imports `bugclone_llm` transitively (it is a dependency of `bugclone-analysis`); no direct dependency was added, to avoid lockfile churn.
 - **Support-profile ids are derived.** No support-profile registry exists, so ids are `"<adapter>@<version>/<engine|none>/<profile>"`; a replay with another profile is a limitation, not a blocker.
-- **Tag images are limitations.** The runner exposes no resolved image digests, so pinned-by-tag images are recorded as tags and reported as a replay limitation; build images carry their context and Dockerfile, and lockfile digests are LF-normalized (a CRLF checkout of the same commit matches).
+- **Tag images get their local digest when the runner reports one.** `capsule.build` asks `DockerRunner.image_digest` / `image_present` (INTERFACES 5; used only when the runner offers them): the portability document records the digest of each tag image, and `runtime.images` pins a tag to its repository digest (`name:tag@sha256:...`). Replay compares a recorded digest with the local one (an `image` prerequisite; a different image blocks with `docker pull name@digest`). Without the runner methods the capsule states that its tag images are not digest-pinned. Build images carry their context and Dockerfile, and lockfile digests are LF-normalized (a CRLF checkout of the same commit matches).
+- **Packaged experiments.** `capsule.build` packages the COMPLETED experiments whose result names the capsule's run (newest first, at most 20) as `evidence/experiments/<id>.json`, with the `bugclone.fault-events.v1` log of a fault-injection experiment (same project, at most 4 MiB), and lists them in `manifest.experiments` with the fault profile fingerprint. The files go through the leak gate like every other capsule file. Experiments run after the first capsule, so they appear in a later capsule of the same run.
 - **Only PostgreSQL fixture sets load.** The runner loads SQL into the database service only; another datastore's fixture set blocks the replay with remediation. Device prerequisites always block a local replay (no device farm).
 - **Sequence negative control (DISCOVERY_VERIFY).** Found on the real warehouse-crm sandbox: the dataset negative control (manifest trigger witnesses removed) still matched, because the discovered failure is created by the recorded requests, so a correct finding stayed CANDIDATE. The control is now the sequence without its violating step (see "Discovery verification"); checks that need a removed request cannot evaluate as PASS, so it can only fail to confirm.
 - **Refused token issue = unloadable dataset.** When the app's trusted token-issue command runs and refuses (exit code or output: `ValidationFailedError` from the runner), the loaded dataset cannot serve the synthetic accounts (a reduction removed them): the evaluation is `invalid` (`auth:refused:*`), not infrastructure. A timeout or a command that cannot start stays an infrastructure outcome (retried, never judged).
-- **Adapter auth note and the leak gate.** `bugclone_adapter_sdk` writes `auth: bearer tokens minted at seed time by service '<svc>' (json_account_token_map)` into the AppSpec notes of every bearer-token app; the gate's key/value credential rule blocks it, so no such capsule could be packaged. Before scanning `app/resolved-appspec.yaml`, exactly that serialized note (identifier + enumerated value, regex `ADAPTER_AUTH_NOTE`) is masked and the gate report says so; every other byte is scanned, and a note with any other text still blocks (`test_packaging_gate.py`).
+- **Adapter auth note and the leak gate.** `bugclone_adapter_sdk` writes `auth: bearer tokens minted at seed time by service '<svc>' (json_account_token_map)` into the AppSpec notes of every bearer-token app; the gate's key/value credential rule blocks it, so no such capsule could be packaged. Before scanning `app/resolved-appspec.yaml`, exactly that serialized note (identifier + enumerated value, regex `ADAPTER_AUTH_NOTE`) is masked **only while `bugclone_privacy.scan_text` flags the note on its own**, and the gate report says so; every other byte is scanned, and a note with any other text still blocks (`test_packaging_gate.py`). Once the privacy package stops reading the note as a credential (INTERFACES 7), the note is exported and scanned unmasked without a code change.
+- **Discovery hand-off without a falsifiable trigger.** A `DISCOVERY_VERIFY` run whose dataset negative control cannot be generated (no fixture satisfies the inverted trigger, the engine is unavailable, or there is no schema) uses the hand-off sequence without the violating step as its negative control when the plan came from discovery and the oracle has actions; the limitation names both. The demo aggregate trigger `ordered_quantity - sum(shipments.quantity) < 6` is the case the engine cannot falsify.
 - **Infrastructure outcomes during reduction.** The Rust reducer proposes a candidate again after an `infra` outcome; the evaluator has already retried it `infra_retries` times, so the orchestrator now reports it `invalid` (its rows are kept, never removed, never judged a reproduction) with a limitation. Before, the cached `infra` verdict made the reducer re-propose the same candidate until the evaluation budget was spent (seen on warehouse-crm: an empty candidate cannot mint the synthetic account tokens).
 - **Durability drills.** A dead worker's sandboxes are not cleaned by the replacement executor (they are labelled with the dead executor id); they are reaped when their TTL expires. The stale worker's claim token is fenced off.
 
 ## Contract gaps
 
 - `ReplayResult` / `FixVerificationResult` are local models (`bugclone_orchestrator.models`); INTERFACES 3 only names their fields.
-- The outbox has no claim-renew or direct dead-letter helper. The executor updates `OutboxMessage` rows itself, guarded by the claim token.
-- `Activity.run_id` is NOT NULL, so run-less activities cannot use the shared receipt table (see Decisions).
-- `CapsuleManifest` has no fields for support profiles, adapter versions, image digests, the dependency graph, fixture sets, event scripts or device prerequisites: they live in the hashed `app/portability.json` (schema `bugclone.portability.v1`, file role `other`).
-- `ExperimentCreate` has no second revision or variant set, so `differential` and dependency/version variants cannot be expressed; they are reported unsupported.
 - `FixProposalOut.status` has no PENDING/FAILED yet (planned by api-governance); the generator records FAILED through `services.fix_proposals.record_result`, and readers decode tolerantly.
+- `CampaignOut.llm_calls` has no storage: the discovery engine is deterministic and makes no model call, and campaigns have no usage counter (UsageCounter is keyed by run). The value is the API's to set (see Cross-package requests).
+- `InvariantOut.approval_id` is not filled by the API yet; the Docker e2e reads `InvariantSpecRecord.approval_id` when it is null.
+- `services.discovery.request_dependency_egress` (INTERFACES 3) is not in the API yet; the discovery worker feature-checks it and otherwise fails the campaign with a remediation.
+- `DockerRunner.image_digest` / `image_present` (INTERFACES 5) are not in the runner yet; packaging and replay feature-check them.
 
 ## Cross-package requests
 
 1. **datastores:** the rendered fixture SQL contains `BEGIN`/`COMMIT`/`SET`, which the runner's SQL text check rejects. Please offer a "runner-safe" rendering.
-2. **api (services/activities):** make `Activity.run_id` nullable, or add a scope column, for case-level activities.
-3. **runner:** `renew_lease` should extend `expires_at` and the ownership labels, not only validate the lease.
-4. **api (services/outbox):** add `renew_claim(id, claim_token, lease_seconds)` and `dead_letter(id, claim_token, error)`.
-5. **api:** add an explicit resume endpoint/event for WAITING_INPUT runs.
-6. **scripts/demo:** `setup_demo_repos.py` drops `patches/` while `bugclone.app.yaml` still lists `patches/fix-overshipment.patch`, so the app adapter rejects the snapshot. The tests build the same two-commit history themselves.
-7. **privacy:** a rule exception for generated test code, keyed by provenance, would let the leak gate scan the rendered tests too.
-8. **engine (synthesis):** `candidate.generate` with `strategy=negative_control` cannot falsify a witness built from aggregate arithmetic. An example is the demo trigger `ordered_quantity - sum(shipments.quantity) < 6`. The engine returns the base unchanged and reports the trigger as still satisfied. The orchestrator now checks `unsatisfied` and falls back to near copies without unreferenced rows (see Decisions).
-9. **runner:** a hook to place a fault proxy in the sandbox network and reroute one service through it (fault-injection experiments, FP-14); multi-browser images (cross-browser experiments); resolved image digests and a public image-presence check (portable capsules).
-10. **api-governance (domain):** portability fields on `CapsuleManifest`; a support-profile registry; a second revision / variants on `ExperimentCreate`; PENDING/FAILED on `FixProposalOut.status`.
-11. **adapter-sdk / privacy:** word the AppSpec auth note without a credential-like `auth:` key (or let the gate recognise adapter provenance), so the orchestrator's narrow mask can be removed.
-12. **producers README (api):** new outbox event types consumed here: `experiment.start` {experiment_id, project_id, case_id, kind, attempts, spec}, `experiment.cancel` {experiment_id}, `fix_proposal.generate` {fix_proposal_id, project_id, case_id, run_id, max_context_files}.
+2. **runner:** `renew_lease` should extend `expires_at` and the ownership labels, not only validate the lease.
+3. **scripts/demo:** `setup_demo_repos.py` drops `patches/` while `bugclone.app.yaml` still lists `patches/fix-overshipment.patch`, so the app adapter rejects the snapshot. The tests build the same two-commit history themselves.
+4. **privacy:** a rule exception for generated test code, keyed by provenance, would let the leak gate scan the rendered tests too.
+5. **engine (synthesis):** `candidate.generate` with `strategy=negative_control` cannot falsify a witness built from aggregate arithmetic. An example is the demo trigger `ordered_quantity - sum(shipments.quantity) < 6`. The engine returns the base unchanged and reports the trigger as still satisfied. The orchestrator now checks `unsatisfied` and falls back to near copies without unreferenced rows (see Decisions).
+6. **runner:** `DockerRunner.image_digest(ref)` / `image_present(ref)` (INTERFACES 5; packaging and replay use them as soon as they exist); add the fail-fast offline build arguments in `_build_images` itself (`FailFastOfflineDocker` wraps the CLI from the orchestrator until then); `adapter-sdk` `app_spec_from_manifest` should fill `AppSpec.auth` (INTERFACES 6; the orchestrator falls back to the manifest auth block).
+7. **api-governance (domain):** a support-profile registry; PENDING/FAILED on `FixProposalOut.status`.
+8. **privacy (INTERFACES 7):** stop reading the adapter auth note as a credential; the orchestrator's mask then turns itself off (it only masks what `scan_text` flags).
+9. **producers README (api):** new outbox event types consumed here: `experiment.start` {experiment_id, project_id, case_id, kind, attempts, spec}, `experiment.cancel` {experiment_id}, `fix_proposal.generate` {fix_proposal_id, project_id, case_id, run_id, max_context_files}.
+10. **api:** `services.discovery.request_dependency_egress` (INTERFACES 3); `InvariantOut.approval_id`; `CampaignOut.llm_calls = 0` for campaigns of the deterministic discovery engine (it never calls a model; a counter column is needed only if a campaign ever does); `campaign_out` should keep reading the coverage summary row the worker records.
 
 ## Known limitations
 
 - **Temporal.** The backend is implemented but not verified on this Windows host: `temporalio` is installed only on Linux, and the worker reports BLOCKED here. It needs a Temporal server and a Linux worker image.
 - **Run driver activity.** With the Temporal backend, the whole run driver is one Temporal activity per claim. Fine-grained durability comes from BugClone's own activity receipts, not from Temporal history.
 - **UI oracles.** UI (Playwright) oracles run only where the runner has the browser image. The E2E covers the API oracle of the Demo Order System.
-- **Experiments.** Only `flaky_repeat` runs; fault injection, cross-browser, event-order and differential/version variants are reported unsupported with the missing capability.
-- **Offline replay.** Device capsules and non-PostgreSQL fixture sets block; images pinned by tag are not verified by digest.
+- **Experiments.** The experiment executors (`experiments.py`) belong to the runner builder in wave 4; this package only packages their results.
+- **Offline replay.** Device capsules and non-PostgreSQL fixture sets block; images pinned by tag are verified by digest only when the runner reports digests.
+- **Fail-fast offline builds.** The proxy arguments cover package managers that honour the standard proxy variables (npm, pip, apt, curl, Go, Maven with its own settings excepted); a tool that ignores them still waits for its own timeout before the egress approval is requested.
 
 ## Tests
 
@@ -306,6 +334,11 @@ All tests use a temporary `BUGCLONE_HOME`, the real API through httpx ASGI, the 
 - `test_experiments.py`: strict flaky attempts, FLAKY 3/5 with the rate, infrastructure exclusion, cancellation, resume after a crash, unsupported kinds.
 - `test_fix_proposals.py`: review-only proposal (never applied), canary block, remote provider approval gate, verdict and budget gates, redelivery without a second model call.
 - `test_portable_replay.py`: offline replay on a clean home with zero model calls, the packaged portability document, lockfile/adapter/host blockers, events/devices/fixture sets.
+- `test_run_resume.py`: `run.resume` moves a WAITING_INPUT run back to PLANNING; stale `pause_seq`, another case and a redelivery are no-ops.
+- `test_analysis_roles.py`: scanner kinds, canary block, the `llm_calls` reservation, deterministic fallback, conflicts, visual intake, the bytes scanner wiring.
+- `test_offline_build.py`: fail-fast proxy arguments on offline builds only, wired into the worker and replay runners.
+- `test_capsule_extras.py`: digests of tag images (runner with and without the methods), replay digest checks, packaged experiments of a run.
+- `test_packaging_gate.py`: the exact adapter note is masked only while the scanner flags it.
 - `test_durability.py` (`reliability`, FT-21): a lost worker replaced by another executor (no repeated activity, one final result, the stale claim fenced off, TTL reaping), an API restart mid-run, queue overload (slots, per-project caps across workers, bounded outbox batches).
 
 **`test_e2e_docker.py`** (`docker`, `slow`, `e2e`) runs the real `DockerRunner` with `bugclone/runner:dev` and the engine container `bugclone/engine:dev`:
@@ -322,6 +355,11 @@ All tests use a temporary `BUGCLONE_HOME`, the real API through httpx ASGI, the 
   zero model calls, VERIFIED again.
 - (b) Demo Order System reproduction, then a 5-attempt `flaky_repeat` experiment (and an honest
   unsupported `fault_injection`).
+
+**`test_e2e_discovery_negative_docker.py`** (`docker`, `slow`, `e2e`): the DiscoveryBench
+`order-overshipment` scenario - the approved aggregate invariant `order-shipped-lte-ordered-v1`, the
+`boundary_values` strategy, seed 1 - through hand-off and `DISCOVERY_VERIFY` to `VERIFIED_DEFECT`, with a
+passing negative control although the engine cannot falsify the aggregate trigger.
 
 ```
 uv run python -m pytest workers/orchestrator/tests -m "not docker"

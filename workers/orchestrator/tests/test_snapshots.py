@@ -72,3 +72,29 @@ def test_extraction_limits_are_enforced(tmp_path: Path) -> None:
         extract_regular_files(archive, tmp_path / "a", max_files=3)
     with pytest.raises(ValidationFailedError):
         extract_regular_files(archive, tmp_path / "b", max_total_bytes=25)
+
+
+@pytest.mark.req("NFR-12", "FT-21")
+def test_concurrent_installs_of_one_snapshot_never_replace_a_completed_directory(tmp_path: Path) -> None:
+    """Several runs of one case start together: every one gets the complete snapshot (regression: a
+    second extraction removed the directory another run was reading)."""
+    import hashlib
+    from concurrent.futures import ThreadPoolExecutor
+
+    from bugclone_orchestrator.snapshots import cached_snapshot, install_snapshot_tar
+
+    files = [(f"app/module_{i}.py", f"VALUE = {i}\n".encode() * 50, tarfile.REGTYPE) for i in range(40)]
+    archive = _tar(tmp_path / "src.tar", files)
+    sha = hashlib.sha256(archive.read_bytes()).hexdigest()
+    home = tmp_path / "home"
+
+    def install(_: int) -> tuple[Path, list[str]]:
+        root, _count = install_snapshot_tar(home, archive, sha)
+        return root, sorted(p.relative_to(root).as_posix() for p in root.rglob("*.py"))
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(install, range(12)))
+    expected = sorted(name for name, _, _ in files)
+    assert all(listing == expected for _, listing in results)
+    assert {root for root, _ in results} == {cached_snapshot(home, sha)}
+    assert not list((home / "snapshots").glob(".staging-*")), "no staging directory is left behind"

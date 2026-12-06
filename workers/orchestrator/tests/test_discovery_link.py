@@ -189,6 +189,62 @@ async def test_discovery_negative_control_replays_the_sequence_without_the_viola
         assert replay.negative_control is not None and replay.negative_control.outcome == OracleOutcome.PASS
 
 
+@pytest.mark.req("BD-16", "BD-17", "DT-13", "FR-25")
+async def test_a_handoff_without_a_falsifiable_trigger_uses_the_sequence_negative_control(stack_factory: Any) -> None:
+    """A data-triggered (aggregate) hand-off whose trigger no dataset can falsify, and no lab reference:
+    the recorded sequence without its violating step is the negative control; it must PASS."""
+    from orch_testkit import demo_oracle
+
+    from bugclone_api.db.models import OracleRun
+    from bugclone_domain.enums import OracleOutcome
+    from bugclone_orchestrator.evaluation import SEQUENCE_NEGATIVE_NOTE
+
+    def no_engine() -> Any:
+        raise BackendUnavailableError("engine disabled for this test")
+
+    async with stack_factory() as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        reference = await _verified_reference(stack, project, source)
+        finding_id, case = await _finding(stack, project, source, reference)
+        plan = {
+            "plan_id": f"discovery-{finding_id}"[:64],
+            "case_id": case,
+            "oracle": demo_oracle().model_dump(mode="json", by_alias=True, exclude_none=True),
+            "fixture_strategy": {"data_mode": "synthetic_only", "root_tables": ["public.orders"]},
+            "provenance": {"planner": "discovery"},
+        }
+        out = await stack.post(f"/cases/{case}/plans", {"plan": plan})
+        await stack.approve(str(out["plan_approval_id"]))
+        async with stack.ctx.database.transaction() as session:
+            finding = await session.get(DiscoveryFinding, finding_id)
+            assert finding is not None
+            spec = dict(finding.spec)
+            spec["triage"] = {"replayed": False, "reason": "triage budget exhausted"}  # no lab reference
+            spec["reproduction"] = {**spec["reproduction"], "plan_record_id": out["plan"]["plan_id"]}
+            finding.spec = spec
+        run_id = await _verification_run(stack, finding_id, case)
+        executor = stack.executor()
+        executor.ctx = stack.with_context(engine_factory=no_engine)
+        await stack.drain(executor)
+        async with stack.ctx.database.session() as session:
+            run = await session.get(Run, run_id)
+            assert run is not None and run.verdict == Verdict.VERIFIED_REPRODUCTION, await stack.explain(run_id)
+            limitations = (run.report or {}).get("limitations", [])
+            assert SEQUENCE_NEGATIVE_NOTE in limitations
+            assert any(item.endswith("the discovery hand-off sequence is used instead") for item in limitations)
+            negatives = (
+                await session.execute(
+                    select(OracleRun.logical_key, OracleRun.outcome).where(
+                        OracleRun.run_id == run_id, OracleRun.is_negative_control.is_(True)
+                    )
+                )
+            ).all()
+            assert [(key.split(":")[2], outcome) for key, outcome in negatives] == [("sequence", OracleOutcome.PASS)]
+            finding = await session.get(DiscoveryFinding, finding_id, populate_existing=True)
+            assert finding is not None and finding.status == FindingStatus.VERIFIED_DEFECT
+
+
 @pytest.mark.req("BD-16", "DT-13", "DT-14")
 async def test_a_different_failure_than_the_lab_reference_never_verifies_the_finding(stack_factory: Any) -> None:
     async with stack_factory() as stack:
@@ -335,3 +391,177 @@ async def test_schedule_tick_without_the_discovery_engine_reports_nothing(stack_
         report = await executor.run_once()
         assert report.reap is not None and report.reap.campaigns_scheduled == 0
         assert dataclasses.asdict(report.reap)["errors"] == []
+
+
+def _store_rule(invariant_id: str, *, provenance: str, version: int = 1) -> Any:
+    return {
+        "invariant_id": invariant_id,
+        "version": version,
+        "scope": "api",
+        "description": "the order total is never negative (synthetic rule)",
+        "provenance": provenance,
+        "review_status": "PROPOSED",
+        "severity": "high",
+    }
+
+
+@pytest.mark.req("DT-07", "BD-10", "BD-11")
+async def test_a_campaign_reads_the_named_registry_proposals_awaiting_approval(stack_factory: Any) -> None:
+    from bugclone_domain.enums import InvariantReviewStatus
+
+    async with stack_factory() as stack:
+        project = await stack.project()
+        for rule in (
+            _store_rule("ai-shipped-guess", provenance="AI_PROPOSED"),
+            _store_rule("ai-shipped-guess", provenance="AI_PROPOSED", version=2),
+            _store_rule("ai-other-guess", provenance="AI_PROPOSED"),
+        ):
+            out = await stack.post(f"/projects/{project}/invariants", {"spec": rule})
+            assert out["review_status"] == "PROPOSED" and out["approval_id"] is None
+        async with stack.ctx.database.session() as session:
+            found = await discovery_worker.proposed_invariants(session, project, ["ai-shipped-guess", "missing"])
+            none = await discovery_worker.proposed_invariants(session, project, [])
+        assert sorted(s.version for s in found) == [1, 2] and {s.invariant_id for s in found} == {"ai-shipped-guess"}
+        assert none == []
+        (chosen,) = discovery_worker.effective_invariants([], [], ["ai-shipped-guess"], found)
+        assert chosen.version == 2 and chosen.review_status == InvariantReviewStatus.PROPOSED
+        assert not chosen.supports_strict_verification()
+
+
+class _OfflineBuildSandbox:
+    """Sandbox double whose offline image build fails until build egress is granted."""
+
+    runtime_id: str | None = None
+
+    def __init__(self, egress: bool, log: list[bool]) -> None:
+        self.egress = egress
+        log.append(egress)
+
+    async def start(self) -> None:
+        from bugclone_domain.errors import ValidationFailedError
+
+        if not self.egress:
+            raise ValidationFailedError("image build failed for service 'api'", details={"build_network": "none"})
+        raise BackendUnavailableError("the sandboxed application did not become healthy")
+
+    async def reset(self) -> None:  # pragma: no cover - never reached
+        raise AssertionError("not provisioned")
+
+    async def run(self, plan: Any, *, label: str) -> Any:  # pragma: no cover - never reached
+        raise AssertionError("not provisioned")
+
+    async def close(self, reason: str) -> None:
+        return None
+
+
+async def _egress_campaign(stack: Any) -> tuple[str, str, Any]:
+    project = await stack.project()
+    source = await stack.source(project, stack.repo.bugged_sha)
+    campaign = await stack.post(
+        f"/projects/{project}/discovery/campaigns", {"idempotency_key": new_id(), "spec": _spec(project, source)}
+    )
+    assert campaign["status"] == "QUEUED", campaign
+    return project, str(campaign["id"]), source
+
+
+@pytest.mark.req("FR-13", "TH-02", "BD-24")
+async def test_an_offline_build_failure_without_the_egress_request_api_fails_with_remediation(
+    stack_factory: Any, monkeypatch: Any
+) -> None:
+    from bugclone_api.services import discovery as svc
+
+    monkeypatch.delattr(svc, "request_dependency_egress", raising=False)
+    starts: list[bool] = []
+    async with stack_factory() as stack:
+        _, campaign_id, _ = await _egress_campaign(stack)
+        worker = discovery_worker.DiscoveryWorker(
+            stack.ctx, sandbox_factory=lambda app, info: _OfflineBuildSandbox(info["egress"], starts)
+        )
+        await worker.start({"campaign_id": campaign_id})
+        out = await stack.get(f"/discovery/campaigns/{campaign_id}")
+        assert out["status"] == "FAILED", out
+        assert "ENABLE_DEPENDENCY_EGRESS" in out["stop_reason"] and "app_spec_hash" in out["stop_reason"]
+        assert starts == [False]
+
+
+@pytest.mark.req("FR-13", "TH-02", "BD-24")
+async def test_an_offline_build_failure_requests_build_egress_and_the_approved_campaign_builds_with_it(
+    stack_factory: Any, monkeypatch: Any
+) -> None:
+    """INTERFACES 3 on the worker side: the campaign asks ``request_dependency_egress`` with the
+    AppSpec hash; after the human approval the restarted campaign builds with egress. The API function
+    is the api builder's: until it is merged this test supplies a minimal stand-in with the documented
+    signature (it opens the project-scoped approval and parks the campaign)."""
+    from bugclone_api.services import approvals
+    from bugclone_api.services import discovery as svc
+    from bugclone_orchestrator.workflow.gates import egress_scope
+
+    calls: list[dict[str, Any]] = []
+
+    async def request_dependency_egress(session: Any, campaign: Any, *, app_spec_hash: str, reason: str) -> Any:
+        calls.append({"campaign": campaign.id, "app_spec_hash": app_spec_hash, "reason": reason})
+        scope = egress_scope(project_id=campaign.project_id, case_id=None, app_spec_hash=app_spec_hash, services=[])
+        approval = await approvals.request(session, scope=scope, requested_by=campaign.created_by, reason=reason)
+        campaign.status = CampaignStatus.WAITING_APPROVAL
+        campaign.pending_approval_id = approval.id
+        await session.flush()
+        return approval
+
+    if not hasattr(svc, "request_dependency_egress"):
+        monkeypatch.setattr(svc, "request_dependency_egress", request_dependency_egress, raising=False)
+    else:  # the api builder's function is merged: exercise it as it is
+        calls.append({"real": True})
+    starts: list[bool] = []
+    async with stack_factory() as stack:
+        _, campaign_id, _ = await _egress_campaign(stack)
+        worker = discovery_worker.DiscoveryWorker(
+            stack.ctx, sandbox_factory=lambda app, info: _OfflineBuildSandbox(info["egress"], starts)
+        )
+        await worker.start({"campaign_id": campaign_id})
+        out = await stack.get(f"/discovery/campaigns/{campaign_id}")
+        assert out["status"] == "WAITING_APPROVAL" and out["pending_approval_id"], out
+        if not calls[0].get("real"):
+            assert calls[0]["campaign"] == campaign_id and calls[0]["app_spec_hash"].startswith("sha256:")
+        await stack.approve(out["pending_approval_id"])
+        await stack.drain()  # approval.decided -> the campaign is queued again with its start event
+        assert (await stack.get(f"/discovery/campaigns/{campaign_id}"))["status"] == "QUEUED"
+        await worker.start({"campaign_id": campaign_id})
+        assert starts == [False, True], "the second start builds with the approved egress"
+
+
+@pytest.mark.req("FR-13", "TH-02", "BD-17")
+async def test_the_campaign_egress_scope_is_the_app_spec_hash_of_its_reproduction_runs(
+    short_tmp: Any, monkeypatch: Any
+) -> None:
+    """One build egress approval serves a campaign and the DISCOVERY_VERIFY runs of its findings: the
+    campaign binds it to the AppSpec the app adapters build for the snapshot, which is the hash a
+    reproduction run computes (``inspect_app``); without the adapters it falls back to its own AppSpec."""
+    import builtins
+
+    from orch_testkit import make_demo_repo
+
+    from bugclone_discovery.appmodel import load_app
+    from bugclone_domain.canonical import content_hash
+    from bugclone_domain.models.app import AppSourceLock
+    from bugclone_orchestrator.workflow.inputs import app_hash, inspect_app
+
+    repo = make_demo_repo(short_tmp / "repo")
+    checkout = repo.checkout(repo.bugged_sha, short_tmp / "co")
+    snapshot = "sha256:" + "5a" * 32
+    app = load_app(checkout, source=AppSourceLock(commit=repo.bugged_sha, snapshot_sha256=snapshot))
+    reproduction = app_hash(
+        await inspect_app(checkout, source_id="src-1", commit=repo.bugged_sha, snapshot_sha256=snapshot)
+    )
+    assert await discovery_worker.canonical_app_spec_hash(app) == reproduction
+    assert content_hash(app.app_spec) != reproduction, "the adapters add their version and notes"
+
+    real_import = builtins.__import__
+
+    def no_adapters(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "bugclone_adapters_apps":
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_adapters)
+    monkeypatch.setattr("importlib.import_module", lambda name, *a: no_adapters(name))
+    assert await discovery_worker.canonical_app_spec_hash(app) == content_hash(app.app_spec)

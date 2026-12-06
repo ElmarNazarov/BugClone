@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import tarfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -143,27 +144,47 @@ def cached_snapshot(home: Path, sha256: str) -> Path | None:
     return directory if directory.is_dir() and _marker(home, sha256).is_file() else None
 
 
+_INSTALL_LOCKS: dict[str, threading.Lock] = {}
+_INSTALL_LOCKS_GUARD = threading.Lock()
+
+
+def _install_lock(sha256: str) -> threading.Lock:
+    with _INSTALL_LOCKS_GUARD:
+        return _INSTALL_LOCKS.setdefault(sha256, threading.Lock())
+
+
 def install_snapshot_tar(home: Path, tar_path: Path, expected_sha256: str) -> tuple[Path, int]:
-    """Verify ``tar_path`` against ``expected_sha256`` and extract it into the snapshot cache."""
+    """Verify ``tar_path`` against ``expected_sha256`` and extract it into the snapshot cache.
+
+    Concurrent installs of one digest (several runs of a case starting together) are serialized; a
+    completed snapshot directory is never replaced while another run may be reading it. Only a
+    directory without its ready marker (an interrupted extraction) is removed and extracted again."""
     if file_sha256(tar_path) != expected_sha256:
         raise IntegrityError("source snapshot does not match its recorded digest")
-    existing = cached_snapshot(home, expected_sha256)
-    if existing is not None:
-        return existing, 0
-    target = snapshot_dir(home, expected_sha256)
-    staging = snapshots_root(home) / f".staging-{new_id()}"
-    try:
-        count, skipped = extract_regular_files(tar_path, staging)
-        if target.exists():
-            shutil.rmtree(target, ignore_errors=True)
-        os.replace(staging, target)
-    finally:
-        if staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
-    _marker(home, expected_sha256).write_text(
-        json.dumps({"sha256": expected_sha256, "files": count, "skipped": skipped[:200]}), encoding="utf-8"
-    )
-    return target, count
+    with _install_lock(expected_sha256):
+        existing = cached_snapshot(home, expected_sha256)
+        if existing is not None:
+            return existing, 0
+        target = snapshot_dir(home, expected_sha256)
+        staging = snapshots_root(home) / f".staging-{new_id()}"
+        try:
+            count, skipped = extract_regular_files(tar_path, staging)
+            try:
+                os.replace(staging, target)
+            except OSError:
+                # another process finished the same snapshot meanwhile, or a stale partial directory
+                existing = cached_snapshot(home, expected_sha256)
+                if existing is not None:
+                    return existing, 0
+                shutil.rmtree(target, ignore_errors=True)
+                os.replace(staging, target)
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging, ignore_errors=True)
+        _marker(home, expected_sha256).write_text(
+            json.dumps({"sha256": expected_sha256, "files": count, "skipped": skipped[:200]}), encoding="utf-8"
+        )
+        return target, count
 
 
 def resolve_app_dir(root: Path, subdir: str | None) -> Path:

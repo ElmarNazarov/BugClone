@@ -249,7 +249,7 @@ class Evaluator:
             except InfraAttemptFailed as failed:
                 record = failed.record
                 self.evaluations += 1
-                await self._account(record, f"{key}#infra{attempt + 1}"[:300])
+                await self._account(record, await self.infra_key(key, attempt + 1))
                 log.warning(
                     "infrastructure failure during an evaluation",
                     extra={"run_id": self.run_id, "attempt": attempt + 1, "outcome": record.outcome},
@@ -262,6 +262,32 @@ class Evaluator:
             return done
         assert record is not None
         return record
+
+    async def infra_key(self, key: str, fallback_attempt: int) -> str:
+        """Logical key of one failed *physical* attempt of evaluation ``key``.
+
+        Every attempt of an activity gets the next attempt number of its ``(run, logical key)``, also
+        across workflow retries (a ``RetryLater`` releases the run and the next claim replays the
+        workflow). The infrastructure record of an attempt is therefore keyed by that number: a retried
+        workflow records ``#infra4`` instead of a second, different ``#infra1`` (which the API refuses as
+        an idempotency conflict). Without a recording database the loop counter is used."""
+        number: int | None = None
+        database = getattr(self.ctx, "database", None)
+        if self.record and database is not None:
+            from sqlalchemy import func, select
+
+            from bugclone_api.db.models import Activity
+            from bugclone_api.services.activities import run_scope
+
+            async with database.session() as session:
+                number = (
+                    await session.execute(
+                        select(func.max(Activity.attempt)).where(
+                            Activity.scope == run_scope(self.run_id), Activity.logical_key == key
+                        )
+                    )
+                ).scalar_one_or_none()
+        return f"{key[:280]}#infra{int(number or fallback_attempt)}"
 
     async def _account(self, record: EvaluationRecord, logical_key: str) -> None:
         if record.result is None:
