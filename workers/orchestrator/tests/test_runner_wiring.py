@@ -13,7 +13,7 @@ from bugclone_api.settings import Settings
 from bugclone_domain.enums import OracleOutcome, SandboxState
 from bugclone_domain.errors import BackendUnavailableError, ValidationFailedError
 from bugclone_domain.ids import new_id
-from bugclone_domain.models.app import RuntimeRef
+from bugclone_domain.models.app import AuthSpec, RuntimeRef
 from bugclone_domain.models.oracle import ExecutionReceipt, InfraStatus, OracleSpec
 from bugclone_orchestrator.config import OrchestratorConfig
 from bugclone_orchestrator.context import build_context
@@ -95,10 +95,69 @@ def test_auth_declaration_only_for_token_issuing_manifests() -> None:
     assert auth_declaration(DEMO) is None
 
 
+def _warehouse_spec(**auth: Any) -> Any:
+    from bugclone_adapter_sdk.app_manifest import app_spec_from_manifest, load_app_manifest
+    from bugclone_domain.models.app import AppSourceLock
+
+    spec = app_spec_from_manifest(load_app_manifest(WAREHOUSE / "bugclone.app.yaml"), source=AppSourceLock())
+    declared = {
+        "scheme": "bearer",
+        "header": "Authorization",
+        "issue_command": {
+            "service": "api",
+            "argv": ["python", "-m", "app.issue_tokens", "buyer-01", "operator-01"],
+            "output": "json_account_token_map",
+            "timeout_s": 30,
+        },
+        **auth,
+    }
+    return spec.model_copy(update={"auth": AuthSpec.model_validate(declared)})
+
+
+@pytest.mark.req("FR-28", "TH-13")
+def test_the_typed_app_spec_auth_is_the_token_declaration(tmp_path: Path) -> None:
+    """Wave-4 contracts section 9: tokens are minted from AppSpec.auth (no manifest note is parsed)."""
+    spec = _warehouse_spec(accounts=["buyer-01", "operator-01"], token_table="api_tokens")
+    declared = auth_declaration(tmp_path, spec)  # no manifest in the directory: AppSpec alone decides
+    assert declared is not None and declared.issues_tokens
+    assert (declared.service, declared.accounts, declared.timeout_s) == ("api", ["buyer-01", "operator-01"], 30.0)
+    assert declared.argv[-2:] == ["buyer-01", "operator-01"]
+    # empty accounts: every synthetic account, narrowed to the manifest's bearer accounts when it is there
+    every = auth_declaration(tmp_path, _warehouse_spec())
+    assert every is not None and every.accounts == spec.synthetic_accounts
+    narrowed = auth_declaration(WAREHOUSE, _warehouse_spec())
+    assert narrowed is not None and narrowed.accounts == auth_declaration(WAREHOUSE).accounts
+    # an explicit "none" scheme turns tokens off even when the manifest declares a command
+    assert auth_declaration(WAREHOUSE, spec.model_copy(update={"auth": AuthSpec()})) is None
+    # an AppSpec without auth (older adapters): the snapshot's bugclone.app.yaml is the fallback
+    legacy = auth_declaration(WAREHOUSE, spec.model_copy(update={"auth": None}))
+    assert legacy is not None and legacy.argv == auth_declaration(WAREHOUSE).argv
+
+
+@pytest.mark.req("FR-28", "FR-24", "TH-13")
+def test_the_token_table_is_excluded_from_the_dataset_schema() -> None:
+    from bugclone_domain.models.dataset import DatasetSchema
+    from bugclone_orchestrator.workflow.target import token_table_of, without_token_table
+
+    schema = DatasetSchema.model_validate_json(
+        (WAREHOUSE / "reference" / "dataset-schema.json").read_text(encoding="utf-8")
+    )
+    spec = _warehouse_spec(token_table="api_tokens")
+    assert token_table_of(spec) == "api_tokens"
+    trimmed = without_token_table(schema, token_table_of(spec))
+    names = {t.name for t in trimmed.tables}
+    assert "public.api_tokens" not in names and names == {t.name for t in schema.tables} - {"public.api_tokens"}
+    assert all(fk.ref_table != "public.api_tokens" for t in trimmed.tables for fk in t.foreign_keys)
+    assert without_token_table(schema, None) is schema
+    assert token_table_of(_warehouse_spec()) is None
+
+
 @pytest.mark.req("FR-28", "FR-25", "TH-13")
-async def test_tokens_are_issued_after_every_reset_and_load(short_tmp: Path) -> None:
+@pytest.mark.parametrize("source", ["app_spec", "manifest"])
+async def test_tokens_are_issued_after_every_reset_and_load(short_tmp: Path, source: str) -> None:
     runner = RecordingRunner()
-    evaluator = _evaluator(runner, short_tmp, auth=auth_declaration(WAREHOUSE))
+    spec = _warehouse_spec(accounts=["buyer-01", "operator-01"]) if source == "app_spec" else None
+    evaluator = _evaluator(runner, short_tmp, auth=auth_declaration(WAREHOUSE, spec))
     for index in (1, 2):
         rec = await evaluator.evaluate(
             key=f"k{index}", fixture=None, fixture_sql="INSERT INTO t VALUES (1);", candidate_hash="c", reference=None

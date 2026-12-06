@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import shutil
 import tarfile
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import timedelta
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, TypeVar
@@ -37,6 +37,7 @@ from bugclone_discovery.recorder import (
     StepRecord,
 )
 from bugclone_discovery.sandbox import DockerSandbox, Sandbox
+from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import (
     ApprovalStatus,
     ApprovalType,
@@ -123,16 +124,60 @@ def extract_snapshot(data: bytes, dest: Path) -> Path:
     )
 
 
+async def canonical_app_spec_hash(app: LoadedApp) -> str:
+    """The AppSpec hash a reproduction run of the same snapshot computes: the app adapters' ``inspect``
+    (``bugclone_adapters_apps``, installed with the orchestrator that loads this plug-in) adds its adapter
+    version and notes to the manifest's AppSpec. Build egress approvals are bound to this hash, so one
+    approval serves the campaign and the reproduction runs of its findings (INTERFACES 3). Without the
+    app adapters the campaign's own AppSpec hash is used (no reuse across the two, never a wider grant)."""
+    import asyncio
+    import importlib
+
+    from bugclone_domain.protocols import SourceRefInput
+
+    try:
+        adapters = importlib.import_module("bugclone_adapters_apps")
+    except ImportError:
+        return str(content_hash(app.app_spec))
+    lock = app.app_spec.source
+    try:
+        name = await asyncio.to_thread(adapters.detect_adapter, app.root)
+        spec = await adapters.get_app_adapter(name).inspect(
+            SourceRefInput(
+                source_id="discovery",
+                snapshot_dir=str(app.root),
+                commit=lock.commit,
+                snapshot_sha256=lock.snapshot_sha256,
+            )
+        )
+    except Exception as exc:  # an adapter that cannot read the snapshot: keep the campaign's own hash
+        log.info("app adapter inspection unavailable for the egress scope (%s)", type(exc).__name__)
+        return str(content_hash(app.app_spec))
+    return str(content_hash(spec))
+
+
+def build_services(app: LoadedApp) -> list[str]:
+    """Services the sandbox builds from source (the scope of a build egress approval)."""
+    return sorted(s.name for s in app.app_spec.services if s.build_context_ref)
+
+
 def effective_invariants(
-    declared: list[InvariantSpec], registry: list[InvariantSpec], selected: list[str] | None = None
+    declared: list[InvariantSpec],
+    registry: list[InvariantSpec],
+    selected: list[str] | None = None,
+    proposed: Iterable[InvariantSpec] = (),
 ) -> list[InvariantSpec]:
-    """The campaign's user invariants (BD-10).
+    """The campaign's user invariants (BD-10, DT-07).
 
     Registry-approved versions win over a manifest declaration with the same id. Invariants committed
     in the immutable source revision keep their declared review status (they are versioned contracts
     like a test file), except ``AI_PROPOSED`` rules, which stay PROPOSED until approved through the
-    registry (APPROVE_INVARIANT). ``selected`` (``DiscoverySpec.invariants``) restricts the set; an
-    unknown id is a validation error rather than a silently weaker campaign.
+    registry (APPROVE_INVARIANT). ``selected`` (``DiscoverySpec.invariants``) restricts the set.
+
+    DT-07: a campaign may run with a registry invariant that is still awaiting approval
+    (``proposed``) when it names it. It runs as PROPOSED, so ``supports_strict_verification()`` is false
+    and its findings stay NEEDS_ORACLE_REVIEW - never a strict defect. A name that is neither declared,
+    approved nor proposed is a validation error rather than a silently weaker campaign.
     """
     by_id: dict[str, InvariantSpec] = {s.invariant_id: s for s in declared}
     for spec in declared:
@@ -147,17 +192,46 @@ def effective_invariants(
         ):
             by_id[spec.invariant_id] = spec
     if selected:
-        missing = sorted(set(selected) - set(by_id))
+        wanted = set(selected)
+        pending: dict[str, InvariantSpec] = {}
+        for spec in proposed:
+            if spec.invariant_id not in wanted or spec.invariant_id in by_id:
+                continue
+            latest = pending.get(spec.invariant_id)
+            if latest is None or latest.version < spec.version:
+                pending[spec.invariant_id] = spec.model_copy(update={"review_status": InvariantReviewStatus.PROPOSED})
+        by_id.update(pending)
+        missing = sorted(wanted - set(by_id))
         if missing:
             raise ValidationFailedError(
-                "the campaign names invariants that are neither declared nor approved",
+                "the campaign names invariants that are neither declared, approved nor proposed",
                 details={
                     "missing": missing[:20],
-                    "remediation": "declare them in the app manifest or approve them in the invariant registry",
+                    "remediation": "declare them in the app manifest or propose them in the invariant registry",
                 },
             )
         return [by_id[i] for i in dict.fromkeys(selected)]
     return list(by_id.values())
+
+
+async def proposed_invariants(session: Any, project_id: str, names: Iterable[str]) -> list[InvariantSpec]:
+    """Registry invariants of ``names`` still awaiting approval (read after ``approved_invariants``
+    reconciled their approvals); rejected or superseded versions are never returned."""
+    from bugclone_api.db.models import InvariantSpecRecord
+
+    wanted = sorted(set(names))
+    if not wanted:
+        return []
+    rows = (
+        await session.execute(
+            select(InvariantSpecRecord.spec).where(
+                InvariantSpecRecord.project_id == project_id,
+                InvariantSpecRecord.invariant_id.in_(wanted),
+                InvariantSpecRecord.review_status == InvariantReviewStatus.PROPOSED,
+            )
+        )
+    ).scalars()
+    return [InvariantSpec.model_validate(spec) for spec in rows]
 
 
 # ---------------------------------------------------------------------------------- database recorder
@@ -409,20 +483,77 @@ class DiscoveryWorker:
         async with self.ctx.database.transaction() as session:
             await svc.move_campaign(session, campaign_id, target, stop_reason=reason)
 
-    async def _egress_approved(self, session: Any, project_id: str) -> bool:
+    async def _egress_approved(self, project_id: str, app: LoadedApp, app_spec_hash: str) -> bool:
+        """An approved ENABLE_DEPENDENCY_EGRESS of the project for exactly this AppSpec hash (the hash
+        binds the images and build contexts; listed services must cover the app's build services):
+        one approval is reused by every campaign of the same AppSpec (INTERFACES 3); a changed AppSpec
+        needs a new review."""
         from bugclone_api.db.models import Approval
         from bugclone_api.services import approvals
 
-        rows = (
-            await session.execute(
-                select(Approval).where(
-                    Approval.project_id == project_id,
-                    Approval.approval_type == ApprovalType.ENABLE_DEPENDENCY_EGRESS,
-                    Approval.status == ApprovalStatus.APPROVED,
+        services = build_services(app)
+        if not services:
+            return False
+        async with self.ctx.database.transaction() as session:
+            rows = (
+                await session.execute(
+                    select(Approval).where(
+                        Approval.project_id == project_id,
+                        Approval.approval_type == ApprovalType.ENABLE_DEPENDENCY_EGRESS,
+                        Approval.status == ApprovalStatus.APPROVED,
+                    )
                 )
+            ).scalars()
+            for approval in rows:
+                scope = approval.scope or {}
+                if (
+                    approvals.effective_status(approval) == ApprovalStatus.APPROVED
+                    and scope.get("spec_hash") == app_spec_hash
+                    and set(services) <= set(scope.get("materials") or services)
+                    and content_hash(scope) == approval.scope_hash
+                ):
+                    return True
+        return False
+
+    async def _request_egress(self, info: dict[str, Any], app: LoadedApp, exc: ValidationFailedError) -> None:
+        """The offline image build failed: ask for ENABLE_DEPENDENCY_EGRESS bound to the AppSpec hash
+        (``request_dependency_egress``: the campaign waits in WAITING_APPROVAL and is queued again on
+        ``approval.decided``). Without that API function the campaign fails with a remediation."""
+        from bugclone_api.services import discovery as svc
+
+        campaign_id = info["campaign_id"]
+        app_spec_hash = info["app_spec_hash"]
+        services = build_services(app)
+        request = getattr(svc, "request_dependency_egress", None)
+        if request is None:
+            await self._fail(
+                campaign_id,
+                ValidationFailedError(
+                    "the offline image build failed; dependency downloads need an ENABLE_DEPENDENCY_EGRESS approval",
+                    details={
+                        "services": services,
+                        "remediation": (
+                            "approve ENABLE_DEPENDENCY_EGRESS for the image builds of this project "
+                            f"(app_spec_hash {app_spec_hash}) and start the campaign again"
+                        ),
+                    },
+                ),
             )
-        ).scalars()
-        return any(approvals.effective_status(a) == ApprovalStatus.APPROVED for a in rows)
+            return
+        async with self.ctx.database.transaction() as session:
+            campaign = await svc.get_campaign(session, campaign_id, lock=True)
+            approval = await request(
+                session,
+                campaign,
+                app_spec_hash=app_spec_hash,
+                reason=f"image builds of {', '.join(services) or 'the app'} need dependency downloads (build only)",
+            )
+        log.info(
+            "discovery campaign %s waits for build egress approval %s (%s)",
+            campaign_id[:40],
+            str(getattr(approval, "id", ""))[:40],
+            (exc.details or {}).get("build_network"),
+        )
 
     async def _prepare(self, campaign_id: str) -> tuple[dict[str, Any], LoadedApp, list[InvariantSpec], Path] | None:
         from bugclone_api.db.models import Artifact, Project, Source
@@ -442,6 +573,8 @@ class DiscoveryWorker:
             source = await session.get(Source, source_id)
             artifact = await session.get(Artifact, source.snapshot_artifact_id) if source is not None else None
             registry = await svc.approved_invariants(session, campaign.project_id)
+            selected = DiscoverySpec.model_validate(campaign.spec).invariants
+            proposed = await proposed_invariants(session, campaign.project_id, selected or [])
             info = {
                 "campaign_id": campaign.id,
                 "project_id": campaign.project_id,
@@ -450,7 +583,6 @@ class DiscoveryWorker:
                 "profile": campaign.profile,
                 "created_by": campaign.created_by,
                 "policy": ProjectPolicy.model_validate((project.policy if project is not None else None) or {}),
-                "egress": await self._egress_approved(session, campaign.project_id),
                 "lock": AppSourceLock(
                     commit=source.commit_sha if source is not None else None,
                     snapshot_sha256=source.snapshot_sha256 if source is not None else None,
@@ -467,7 +599,10 @@ class DiscoveryWorker:
         data = await self.ctx.artifacts.read_bytes(ref)
         root = extract_snapshot(data, workdir / "src")
         app = load_app(root, source=info["lock"])
-        return info, app, effective_invariants(app.declared_invariants, registry, info["spec"].invariants), workdir
+        info["app_spec_hash"] = await canonical_app_spec_hash(app)
+        info["egress"] = await self._egress_approved(info["project_id"], app, info["app_spec_hash"])
+        invariants = effective_invariants(app.declared_invariants, registry, info["spec"].invariants, proposed)
+        return info, app, invariants, workdir
 
     # ------------------------------------------------------------------ start
     async def start(self, payload: Mapping[str, Any]) -> None:
@@ -541,6 +676,12 @@ class DiscoveryWorker:
         )
         try:
             return await engine.run()
+        except ValidationFailedError as exc:
+            if (exc.details or {}).get("build_network") == "none" and not info["egress"]:
+                await self._request_egress(info, app, exc)
+                return None
+            await self._fail(info["campaign_id"], exc)
+            return None
         except PolicyDeniedError as exc:
             await self._move(info["campaign_id"], CampaignStatus.POLICY_DENIED, f"policy denied: {exc.message}")
             return None
@@ -667,7 +808,7 @@ class DiscoveryWorker:
         async def enqueue() -> dict[str, Any]:
             return await self._enqueue_verification(finding_id, case_id)
 
-        await self.ctx.activity(None, f"discovery-reproduce:{finding_id}", enqueue)
+        await self.ctx.activity(None, f"discovery-reproduce:{finding_id}", enqueue, scope=f"finding:{finding_id}")
 
     async def _enqueue_verification(self, finding_id: str, case_id: str) -> dict[str, Any]:
         from bugclone_api.db.models import Case

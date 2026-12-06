@@ -57,6 +57,7 @@ app/resolved-appspec.yaml  app/launch-template.yaml  app/source.lock.json  [app/
 fixtures/schema.sql  fixtures/synthetic-data.sql  [fixtures/dataset-spec.json]
 tests/oracle.yaml  [tests/test_api.py]  [tests/test_ui.spec.ts]  [tests/negative-control/*]
 [evidence/normalized-reference.json]  [evidence/replay-results.json]  [evidence/sanitized-screenshots/*]
+[evidence/experiments/<id>.json]  [evidence/experiments/<id>.fault-events.json]
 reports/reproduction-report.json  reports/privacy-report.json  reports/limitations.md
 [app/portability.json]
 ```
@@ -85,6 +86,9 @@ With `app/portability.json`, inspection also checks the document (`PORTABILITY_I
 file it names is in the capsule (`PORTABILITY_MISSING_FILE`) with the recorded digest
 (`PORTABILITY_DIGEST_MISMATCH`), and that its support profiles agree with the manifest runtime
 (`PORTABILITY_MISMATCH`); its requirements (adapters, images, host components, devices) are listed.
+A `manifest.portability` that differs from the document is `PORTABILITY_MISMATCH`, and one without the
+document is `PORTABILITY_MISSING_FILE`. Packaged experiments are listed as requirements
+(`kind:strict_verdict`).
 
 ## Decisions
 
@@ -108,11 +112,21 @@ file it names is in the capsule (`PORTABILITY_MISSING_FILE`) with the recorded d
   requirement, runner profile, negative-control state, privacy gate and the "no formal anonymity"
   caveat are always stated.
 
-* **Portability as a hashed file.** `CapsuleManifest` (owned by `bugclone_domain`) has no fields for
-  support profiles, adapter versions, image digests, the dependency graph, fixture sets, event scripts
-  or device prerequisites, so they live in `app/portability.json` (role `other`, listed and hashed in
-  the manifest). `manifest.runtime.support_profile_ids` is filled from the document; a contradiction is
-  a `ValidationFailedError`.
+* **Portability in the manifest and as a file.** The resolved `bugclone.portability.v1` document is
+  written to `app/portability.json` (role `other`, listed and hashed) and embedded field for field as
+  `manifest.portability` (0.11), so a replay can check prerequisites from the manifest alone.
+  `manifest.runtime.support_profile_ids` is filled from the document; a contradiction is a
+  `ValidationFailedError`. Manifests without these inputs keep their 0.10 shape and hash (the new
+  fields are omitted while unset).
+* **Negative-control oracle path.** When `tests/negative-control/oracle.json` is packaged (a sequence
+  negative control), `manifest.negative_control_oracle_path` names it; the manifest validator requires
+  it to be listed in `files`.
+* **Experiments.** `CapsuleInputs.experiments` (`PackagedExperiment`: summary, `ExperimentResult` JSON,
+  optional fault-event log) are written to `evidence/experiments/<id>.json` and
+  `<id>.fault-events.json` (role `evidence`, never executable); the builder sets `result_path` /
+  `fault_events_path` in `manifest.experiments` (paths given by the caller are ignored). Experiment ids
+  must be safe leaf names. The README lists each experiment with its strict verdict; the capsule
+  verdict is decided separately.
 * **Support-profile ids** are derived (`adapter@version/engine|none/profile`), because no support-profile
   registry exists. `requires_model_provider` is the literal `false`: a capsule never needs a model to
   replay (FT-24).
@@ -125,7 +139,7 @@ file it names is in the capsule (`PORTABILITY_MISSING_FILE`) with the recorded d
   `CapsuleSigningKey` are local models (not in `bugclone_domain`).
 * `CapsuleFile.role` has no value for `checksums.sha256`; inspection reports it with role `checksums`
   in `CapsuleFileStatus` only (it is never listed in the manifest).
-* `CapsuleManifest` has no portability fields (see Decisions); requested from api-governance.
+* `PackagedExperiment` is a local model; `ExperimentSummary` (domain) is what the manifest carries.
 
 ## Limitations
 

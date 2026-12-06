@@ -77,6 +77,7 @@ from bugclone_orchestrator.signals import FinishRun, RetryLater, WaitForInput
 from bugclone_orchestrator.snapshots import SnapshotCheckout, materialize_source
 from bugclone_orchestrator.workflow.gates import (
     GrantedApproval,
+    approved_build_egress,
     egress_scope,
     ensure_plan_matches_app,
     is_approved,
@@ -96,6 +97,8 @@ from bugclone_orchestrator.workflow.target import (
     make_evaluator,
     provision,
     schema_sql_of,
+    token_table_of,
+    without_token_table,
 )
 
 log = get_logger("reproduce")
@@ -274,7 +277,10 @@ class ReproduceWorkflow:
         if self.inputs.source is not None:
             checkout = await materialize_source(self.ctx, self.inputs.source)
         observations: list[Observation] = await self.ctx.activity(
-            self.run_id, "ingest:observations", self._extract_observations, result_type=list[Observation]
+            self.run_id,
+            f"ingest:observations:{self.inputs.evidence_key()}",
+            self._extract_observations,
+            result_type=list[Observation],
         )
         await self.handle.checkpoint()
         return checkout, observations
@@ -350,7 +356,7 @@ class ReproduceWorkflow:
                 return await self._analyze(app, checkout, observations)
 
             outcome: AnalysisOutcome = await self.ctx.activity(
-                self.run_id, "plan:analyze", analyze, result_type=AnalysisOutcome
+                self.run_id, f"plan:analyze:{inputs.evidence_key()}", analyze, result_type=AnalysisOutcome
             )
             if outcome.plan is None:
                 blocking = [m for m in outcome.result.missing_inputs if m.blocking]
@@ -393,26 +399,49 @@ class ReproduceWorkflow:
     async def _analyze(
         self, app: AppSpec, checkout: SnapshotCheckout, observations: list[Observation]
     ) -> AnalysisOutcome:
-        from bugclone_analysis import analyze_case
+        from bugclone_orchestrator.analysis_run import run_analysis
+        from bugclone_orchestrator.intake import VISUAL_ROLES, VisualEvidence, visual_observations
+        from bugclone_orchestrator.llm_roles import case_material, find_canaries
 
         assert self.inputs is not None and self.principal_id is not None
         inputs = self.inputs
+        case = inputs.case_spec()
         async with self.ctx.database.session() as session:
             rows = await analysis_service.observations_for(session, inputs.case_id)
             stored = [analysis_service.observation_out(row) for row in rows]
+            visual_evidence = []
+            for art in inputs.artifacts:
+                if art.status in USABLE_ARTIFACT_STATUSES and art.role in VISUAL_ROLES:
+                    row = await session.get(Artifact, art.artifact_id)
+                    if row is not None:
+                        visual_evidence.append(VisualEvidence(art.artifact_id, art.role, art.media_type, to_ref(row)))
         stored_ids = {o.id for o in stored}
         fresh = [o for o in observations if o.id not in stored_ids]
+        visual, visual_warnings = await visual_observations(
+            self.ctx,
+            case_id=inputs.case_id,
+            evidence=visual_evidence,
+            stored=stored,
+            limits=inputs.policy.uploads,
+            texts=[p.text for p in (case.observed, case.expected) if p is not None],
+            canaries=find_canaries(case_material(case, [*stored, *fresh])),
+        )
         openapi = await asyncio.to_thread(load_openapi, checkout.app_dir, app.openapi_path)
-        result, plan = await analyze_case(
-            case=inputs.case_spec(),
-            observations=[*stored, *fresh],
+        result, plan = await run_analysis(
+            self.ctx,
+            case=case,
+            policy=inputs.policy,
+            stored=stored,
+            fresh=fresh,
+            visual=visual,
+            visual_warnings=visual_warnings,
             app_spec=app,
             openapi=openapi,
             source_dir=checkout.app_dir,
             commit=inputs.source.commit_sha if inputs.source else None,
+            lease_id=f"analysis-{self.run_id}",
+            run_id=self.run_id,
         )
-        new_observations = [o for o in result.observations if o.id not in stored_ids]
-        result = result.model_copy(update={"observations": new_observations})
         async with self.ctx.database.transaction() as session:
             existing = (await session.execute(select(Analysis).where(Analysis.run_id == self.run_id))).scalars().first()
             if existing is None:
@@ -467,7 +496,13 @@ class ReproduceWorkflow:
             services=[s.name for s in pc.app.services if s.build_context_ref],
         )
         granted: set[ApprovalType] = set()
-        if scope.materials and await is_approved(self.ctx, scope) is not None:
+        if scope.materials and (
+            await is_approved(self.ctx, scope) is not None
+            or await approved_build_egress(
+                self.ctx, project_id=inputs.project_id, app_spec_hash=pc.app_hash, services=list(scope.materials)
+            )
+            is not None
+        ):
             granted.add(ApprovalType.ENABLE_DEPENDENCY_EGRESS)
         manifest = compile_manifest(
             self.ctx,
@@ -516,6 +551,7 @@ class ReproduceWorkflow:
                 return await introspect_schema(runner, ref.runtime_id, db_service=db_service, schema_sql=schema_sql)
 
             schema = await self.ctx.activity(self.run_id, "baseline:introspect", introspect, result_type=DatasetSchema)
+            schema = without_token_table(schema, token_table_of(pc.app))
         elif pc.app.database_service:
             self.limitations.append("the database is not PostgreSQL or has no schema SQL: datasets are not managed")
         strategy = pc.plan.fixture_strategy
@@ -548,7 +584,7 @@ class ReproduceWorkflow:
             forbidden=[],
         )
         data.report = DatasetReport(data_mode=inputs.run.data_mode, seed=seed)
-        auth = await asyncio.to_thread(auth_declaration, pc.checkout.app_dir)
+        auth = await asyncio.to_thread(auth_declaration, pc.checkout.app_dir, pc.app)
         evaluator = make_evaluator(
             self.ctx,
             run_id=self.run_id,
@@ -973,11 +1009,15 @@ class ReproduceWorkflow:
         self, pc: PlanContext, data: DataState, evaluator: Evaluator, *, run_index: int
     ) -> tuple[OracleResult | None, Fixture | None]:
         spec = pc.oracle.spec
-        if self.lab_reference is not None:
-            variant = sequence_negative_oracle(spec)
-            if variant is not None:
-                return await self._sequence_negative(variant, data, evaluator, run_index=run_index)
+        sequence = sequence_negative_oracle(spec)
+        if self.lab_reference is not None and sequence is not None:
+            return await self._sequence_negative(sequence, data, evaluator, run_index=run_index)
+        # A discovery hand-off replays a recorded action sequence: when no dataset can falsify its
+        # trigger (a rule-only or aggregate-arithmetic witness), the sequence without the violating
+        # step is the negative control (conservative: a check that needs a removed request never passes).
+        handoff = sequence is not None and pc.plan.provenance.planner == "discovery"
         fixture: Fixture | None = None
+        missing: str | None = None
         ref = spec.negative_control.fixture_ref if spec.negative_control else "generated:negative"
         if ref != "generated:negative":
             fixture = await self._fixture_artifact(ref)
@@ -997,9 +1037,17 @@ class ReproduceWorkflow:
                         parent=data.minimal_hash,
                     )
                 else:
-                    self.limitations.append("no negative-control dataset satisfies the inverted trigger")
+                    missing = "no negative-control dataset satisfies the inverted trigger"
+            else:
+                missing = "negative control not generated: the dataset engine is unavailable"
         else:
-            self.limitations.append("negative control not generated: no trigger predicates or dataset schema")
+            missing = "negative control not generated: no trigger predicates or dataset schema"
+        if fixture is None and handoff:
+            assert sequence is not None
+            self.limitations.append(f"{missing}; the discovery hand-off sequence is used instead")
+            return await self._sequence_negative(sequence, data, evaluator, run_index=run_index)
+        if missing is not None:
+            self.limitations.append(missing)
         if fixture is None:
             return None, None
         digest, _ = fixture_digest(fixture)

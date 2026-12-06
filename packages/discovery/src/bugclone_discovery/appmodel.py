@@ -503,6 +503,25 @@ def load_declared_invariants(text: str) -> list[InvariantSpec]:
     return [InvariantSpec.model_validate(item) for item in items]
 
 
+def without_token_table(
+    schema: DatasetSchema, fixture: Fixture | None, table: str
+) -> tuple[DatasetSchema, Fixture | None]:
+    """Drop the auth token table (``AuthSpec.token_table``): its rows are seed-time secrets that the
+    app model, generated states, reductions and findings never carry."""
+    names = {table}
+    if "." not in table and schema.engine == "postgresql":
+        names.add(f"public.{table}")
+    tables = [
+        t.model_copy(update={"foreign_keys": [fk for fk in t.foreign_keys if fk.ref_table not in names]})
+        for t in schema.tables
+        if t.name not in names
+    ]
+    trimmed = schema.model_copy(update={"tables": tables}) if len(tables) != len(schema.tables) else schema
+    if fixture is not None and names & set(fixture.tables):
+        fixture = fixture.model_copy(update={"tables": {k: v for k, v in fixture.tables.items() if k not in names}})
+    return trimmed, fixture
+
+
 def load_app(root: Path, *, source: AppSourceLock | None = None) -> LoadedApp:
     """Load manifest, OpenAPI, schema, fixture and declared invariants from an approved snapshot."""
     root = Path(root)
@@ -544,6 +563,10 @@ def load_app(root: Path, *, source: AppSourceLock | None = None) -> LoadedApp:
     declared: list[InvariantSpec] = []
     if manifest.invariants:
         declared = load_declared_invariants(_read_text(root, manifest.invariants, MAX_OPENAPI_BYTES))
+    app_spec = app_spec_from_manifest(manifest, source=source or AppSourceLock(), adapter_name=manifest.adapter)
+    token_table = getattr(getattr(app_spec, "auth", None), "token_table", None)
+    if token_table and dataset_schema is not None:
+        dataset_schema, fixture = without_token_table(dataset_schema, fixture, str(token_table))
     model = build_app_model(
         openapi,
         name=manifest.name,
@@ -555,7 +578,6 @@ def load_app(root: Path, *, source: AppSourceLock | None = None) -> LoadedApp:
     )
     if manifest.ui_service:
         notes.append("UI service declared: UI crawl runs only through a browser-capable runner profile")
-    app_spec = app_spec_from_manifest(manifest, source=source or AppSourceLock(), adapter_name=manifest.adapter)
     return LoadedApp(
         root=root,
         manifest=manifest,

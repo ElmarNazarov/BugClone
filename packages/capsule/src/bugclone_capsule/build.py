@@ -13,7 +13,7 @@ import yaml
 from bugclone_capsule import layout
 from bugclone_capsule._serialize import json_bytes, load_yaml, render_checksums, sha256_hex, text_bytes, yaml_bytes
 from bugclone_capsule.layout import FileRole, path_problem
-from bugclone_capsule.models import CapsuleInputs, CapsuleSigningKey
+from bugclone_capsule.models import CapsuleInputs, CapsuleSigningKey, PackagedExperiment
 from bugclone_capsule.policy import claims_problem, launch_template_findings
 from bugclone_capsule.portability import PORTABILITY_FILE, resolve_files
 from bugclone_capsule.readme import derived_limitations, render_limitations, render_readme
@@ -21,7 +21,13 @@ from bugclone_capsule.signing import sign_manifest
 from bugclone_domain.enums import CapsuleVariant, ExportGate
 from bugclone_domain.errors import ConflictError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.app import LaunchManifest
-from bugclone_domain.models.capsule import CapsuleFile, CapsuleManifest, CapsuleRuntime
+from bugclone_domain.models.capsule import (
+    CapsuleFile,
+    CapsuleManifest,
+    CapsulePortability,
+    CapsuleRuntime,
+    ExperimentSummary,
+)
 
 
 @dataclass(frozen=True)
@@ -100,6 +106,20 @@ def _runtime(inputs: CapsuleInputs) -> CapsuleRuntime:
     return runtime.model_copy(update={"support_profile_ids": list(doc.support_profile_ids)})
 
 
+def experiment_paths(experiment: PackagedExperiment) -> tuple[str, str | None]:
+    """Capsule paths of an experiment's result and (when present) its fault-event log."""
+    base = layout.EXPERIMENTS_DIR + experiment.summary.experiment_id
+    return f"{base}.json", (f"{base}.fault-events.json" if experiment.fault_events is not None else None)
+
+
+def _experiment_summaries(inputs: CapsuleInputs) -> list[ExperimentSummary]:
+    out: list[ExperimentSummary] = []
+    for experiment in inputs.experiments:
+        result_path, events_path = experiment_paths(experiment)
+        out.append(experiment.summary.model_copy(update={"result_path": result_path, "fault_events_path": events_path}))
+    return out
+
+
 def _collect(inputs: CapsuleInputs, limitations: list[str]) -> list[_Entry]:
     entries: list[_Entry] = []
 
@@ -144,6 +164,11 @@ def _collect(inputs: CapsuleInputs, limitations: list[str]) -> list[_Entry]:
     add(layout.LIMITATIONS, text_bytes(render_limitations(limitations)), "limitations")
     for extra in inputs.extra_files:
         add(f"{extra.directory}/{extra.name}", extra.content, extra.role, extra.executable)
+    for experiment in inputs.experiments:
+        result_path, events_path = experiment_paths(experiment)
+        add(result_path, json_bytes(experiment.result), "evidence")
+        if events_path is not None and experiment.fault_events is not None:
+            add(events_path, experiment.fault_events, "evidence")
     if inputs.portability is not None:
         document = resolve_files(inputs.portability, {e.path: e.data for e in entries})
         add(PORTABILITY_FILE, json_bytes(document), "other")
@@ -202,6 +227,8 @@ def build_capsule(*, out_dir: Path, inputs: CapsuleInputs, signing: CapsuleSigni
         CapsuleFile(path=e.path, sha256=sha256_hex(e.data), bytes=len(e.data), executable=e.executable, role=e.role)
         for e in entries
     ]
+    by_path = {e.path: e for e in entries}
+    portability = by_path.get(PORTABILITY_FILE)
     manifest = CapsuleManifest(
         capsule_id=inputs.capsule_id,
         case_id=inputs.case_id,
@@ -223,6 +250,11 @@ def build_capsule(*, out_dir: Path, inputs: CapsuleInputs, signing: CapsuleSigni
         files=files,
         limitations=limitations,
         entrypoints={"inspect": "bugclone capsule inspect <capsule>", "replay": "bugclone replay <capsule>"},
+        portability=(
+            CapsulePortability.model_validate(json.loads(portability.data)) if portability is not None else None
+        ),
+        negative_control_oracle_path=layout.NEGATIVE_ORACLE if layout.NEGATIVE_ORACLE in by_path else None,
+        experiments=_experiment_summaries(inputs),
     )
     if signing is not None:
         manifest = sign_manifest(manifest, signing.private_key_pem, signing.key_id)

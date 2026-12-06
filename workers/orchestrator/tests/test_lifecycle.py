@@ -9,8 +9,8 @@ import pytest
 from orch_testkit import FakeEngine, FakeRunner
 from sqlalchemy import func, select, update
 
-from bugclone_api.db.models import Activity, Approval, OracleRun, Run, UsageCounter
-from bugclone_domain.enums import ActivityState, ApprovalType, OracleOutcome, RunStatus, Verdict
+from bugclone_api.db.models import Activity, Approval, OracleRun, Run, RunEvent, UsageCounter
+from bugclone_domain.enums import ActivityState, ApprovalType, OracleOutcome, RunEventType, RunStatus, Verdict
 from bugclone_domain.models.common import utcnow
 from bugclone_orchestrator.workflow.driver import drive_run
 
@@ -84,6 +84,43 @@ async def test_offline_build_failure_asks_for_dependency_egress_then_resumes(sta
         assert run["status"] == RunStatus.COMPLETED.value, await stack.explain(run_id)
         assert run["verdict"] == Verdict.VERIFIED_REPRODUCTION.value
         assert all(rec.manifest.build_egress_allowed for rec in runner.records.values())
+
+
+@pytest.mark.req("FR-13", "TH-02")
+async def test_an_approved_build_egress_is_reused_by_other_cases_of_the_same_app(stack_factory: Any) -> None:
+    """INTERFACES 3: one approved ENABLE_DEPENDENCY_EGRESS per AppSpec hash and project; a second case
+    of the same source builds with it instead of failing offline and asking again."""
+    from sqlalchemy import func, select
+
+    runner = FakeRunner(needs_egress=True)
+    async with stack_factory(runner=runner) as stack:
+        first = await _case(stack)
+        plan_id, _ = await stack.submit_plan(first)
+        run_id = await stack.start_run(first, plan_id=plan_id)
+        await stack.drain()
+        await stack.approve((await stack.run(run_id))["pending_approval_id"])
+        await stack.drain()
+        assert (await stack.run(run_id))["status"] == RunStatus.COMPLETED.value, await stack.explain(run_id)
+        assert runner.offline_build_failures == 1
+
+        project = (await stack.get(f"/cases/{first}"))["project_id"]
+        case_row = await stack.get(f"/cases/{first}")
+        second = await stack.case(project, case_row["source_id"])
+        plan_id, _ = await stack.submit_plan(second)
+        other = await stack.start_run(second, plan_id=plan_id)
+        await stack.drain()
+        run = await stack.run(other)
+        assert run["status"] == RunStatus.COMPLETED.value, await stack.explain(other)
+        assert runner.offline_build_failures == 1, "no second offline attempt and no second request"
+        async with stack.ctx.database.session() as session:
+            count = (
+                await session.execute(
+                    select(func.count())
+                    .select_from(Approval)
+                    .where(Approval.approval_type == ApprovalType.ENABLE_DEPENDENCY_EGRESS)
+                )
+            ).scalar_one()
+        assert count == 1
 
 
 @pytest.mark.req("FR-27", "T-15")
@@ -230,6 +267,52 @@ async def test_a_candidate_that_stays_infrastructure_is_kept_and_the_reduction_m
         assert 0 < report["final_rows"] < report["baseline_rows"], report
         assert any("kept, not removed" in item for item in report["limitations"]), report["limitations"]
         assert engine.repeats == 0, "the unresolvable candidate is never proposed again"
+
+
+@pytest.mark.req("FR-23", "FR-39", "T-12", "T-19")
+async def test_a_baseline_retried_after_infrastructure_failures_records_new_attempts(stack_factory: Any) -> None:
+    """Regression (BugCloneBench, 7 of 22 cases): the baseline hit ``1 + infra_retries`` infrastructure
+    outcomes, the run went RETRYING, and the retried workflow recorded ``#infra1`` again with another
+    duration; the API refused it as an idempotency conflict and the run ended FAILED/NOT_EVALUATED.
+    Every physical attempt now has its own logical key, so the retry continues to a verdict."""
+
+    class SlowlyRecoveringRunner(FakeRunner):
+        async def execute_plan(self, runtime_id: str, plan: Any, **kwargs: Any) -> Any:
+            receipt = await super().execute_plan(runtime_id, plan, **kwargs)
+            if not receipt.infra.runner_ok:
+                # every failed attempt takes a different time, as on a real host
+                finished = receipt.started_at + timedelta(milliseconds=25 * self.executions)
+                receipt = receipt.model_copy(update={"finished_at": finished})
+            return receipt
+
+    runner = SlowlyRecoveringRunner(infra_failures=5)  # one claim fails 3 attempts, the retry fails twice more
+    async with stack_factory(runner=runner) as stack:
+        case = await _case(stack)
+        plan_id, _ = await stack.submit_plan(case)
+        run_id = await stack.start_run(case, plan_id=plan_id)
+        await stack.drain()
+        run = await stack.run(run_id)
+        assert run["status"] == RunStatus.COMPLETED.value, await stack.explain(run_id)
+        assert run["verdict"] == Verdict.VERIFIED_REPRODUCTION.value
+        keys = [key for key, _ in await _oracle_keys(stack, run_id)]
+        infra = sorted(key for key in keys if "#infra" in key)
+        assert len(infra) == 5 and len(set(infra)) == 5, infra
+        assert {key.rpartition("#")[2] for key in infra} == {f"infra{n}" for n in range(1, 6)}
+        async with stack.ctx.database.session() as session:
+            outcomes = (
+                await session.execute(
+                    select(OracleRun.outcome).where(OracleRun.run_id == run_id, OracleRun.logical_key.in_(infra))
+                )
+            ).scalars()
+            assert set(outcomes) <= {OracleOutcome.INFRA_ERROR, OracleOutcome.TIMEOUT}
+            states = (
+                await session.execute(
+                    select(RunEvent.state).where(
+                        RunEvent.run_id == run_id, RunEvent.event_type == RunEventType.STATUS_CHANGED
+                    )
+                )
+            ).scalars()
+            assert RunStatus.RETRYING in set(states), "the baseline was retried by a new claim"
 
 
 class SimulatedCrash(BaseException):

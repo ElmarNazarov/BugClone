@@ -1,10 +1,12 @@
 """``WorkerContext``: everything a workflow step or an outbox handler needs (INTERFACES §1).
 
-``activity(run_id, logical_key, fn)`` runs ``fn`` at most once per logical key. Run-scoped keys use
-the durable receipts of ``bugclone_api.services.activities`` (unique per run + key, T-19); keys
-without a run (artifact validation, case analysis, deletion jobs) use a local receipt store under
-``{home}/worker-receipts`` because ``activities.run_id`` is a non-null foreign key (contract gap,
-see README). A completed key returns the stored receipt without calling ``fn`` again.
+``activity(run_id, logical_key, fn, scope=...)`` runs ``fn`` at most once per logical key, on the
+durable receipts of ``bugclone_api.services.activities`` (unique per scope + key, T-19): run work
+uses the run's scope (``run:<id>``, the run status gates new attempts); run-less work names the
+aggregate it belongs to (``case:<id>``, ``capsule:<id>``, ``artifact:<id>``, ``finding:<id>``...).
+A completed key returns the stored receipt without calling ``fn`` again. Only a caller that names
+neither a run nor a scope (an out-of-tree plug-in written for the first worker) falls back to the
+local receipt store under ``{home}/worker-receipts``.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from bugclone_api.db.session import Database
 from bugclone_api.ports import Ports, load_default_ports
 from bugclone_api.services import activities
 from bugclone_api.settings import Settings
-from bugclone_domain.errors import BackendUnavailableError
+from bugclone_domain.errors import BackendUnavailableError, ConflictError
 from bugclone_oracle import DefaultOracleEvaluator
 from bugclone_orchestrator.config import OrchestratorConfig
 from bugclone_orchestrator.logs import get_logger
@@ -72,8 +74,15 @@ def error_text(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {text}"[:900]
 
 
+class ActivityInProgress(RuntimeError):
+    """A run-less activity is still running on another worker whose lease is alive.
+
+    Not a ``BugCloneError``: the outbox message is retried with backoff (never dead-lettered) and
+    runs once the other attempt finished or its lease expired."""
+
+
 class LocalReceiptStore:
-    """Receipts of activities that have no run (one JSON file per logical key, atomic writes)."""
+    """Receipts of activities that name neither a run nor a scope (legacy plug-ins only)."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -101,6 +110,23 @@ class LocalReceiptStore:
         payload = {"logical_key": logical_key, "value": value, "completed_at": datetime.now(UTC).isoformat()}
         tmp.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True), encoding="utf-8")
         os.replace(tmp, path)
+
+
+def wire_bytes_scanner(ports: Ports) -> None:
+    """Make sure ``ports.scan_bytes`` is the privacy leak gate (older API ports left it unset)."""
+    if getattr(ports, "scan_bytes", None) is not None:
+        return
+    from bugclone_api import ports as api_ports
+
+    factory = getattr(api_ports, "privacy_bytes_scanner", None)
+    if factory is None:
+        return
+    try:
+        import bugclone_privacy
+    except ImportError:  # pragma: no cover - the workspace installs bugclone-privacy
+        log.warning("bugclone_privacy is not installed: internal outputs are not secret-scanned")
+        return
+    ports.scan_bytes = factory(bugclone_privacy)
 
 
 @dataclass
@@ -153,28 +179,36 @@ class WorkerContext:
         result_type: Any | None = None,
         activity_type: str | None = None,
         allow_terminal: bool = False,
+        scope: str | None = None,
     ) -> T:
-        """Run ``fn`` at most once per ``(run_id, logical_key)``.
+        """Run ``fn`` at most once per ``(run_id | scope, logical_key)``.
 
         With ``result_type`` the fresh and the replayed result are both validated into that type;
         without it both paths return the JSON form of the result, so callers never observe a
-        difference between a first execution and a resumed one.
+        difference between a first execution and a resumed one. A run-less attempt still running
+        on another worker raises :class:`ActivityInProgress` (retried, never final).
         """
-        if run_id is None:
+        if run_id is None and scope is None:
             return await self._local_activity(logical_key, fn, result_type)
         kind = (activity_type or logical_key.split(":", 1)[0])[:64]
-        async with self.database.transaction() as session:
-            start = await activities.begin(
-                session,
-                run_id=run_id,
-                type=kind,
-                logical_key=logical_key,
-                worker_id=self.executor_id,
-                lease_seconds=self.config.activity_lease_s,
-                allow_terminal=allow_terminal,
-            )
-            activity_id = start.activity.id
-            stored = start.receipt
+        try:
+            async with self.database.transaction() as session:
+                start = await activities.begin(
+                    session,
+                    run_id=run_id,
+                    scope=scope if run_id is None else None,
+                    type=kind,
+                    logical_key=logical_key,
+                    worker_id=self.executor_id,
+                    lease_seconds=self.config.activity_lease_s,
+                    allow_terminal=allow_terminal,
+                )
+                activity_id = start.activity.id
+                stored = start.receipt
+        except ConflictError as exc:
+            if run_id is not None:
+                raise  # the run driver retries the run
+            raise ActivityInProgress(f"activity {logical_key[:80]} is running on another worker") from exc
         if start.already_completed:
             return decode_value((stored or {}).get("value"), result_type)  # type: ignore[no-any-return]
         heartbeat = asyncio.create_task(self._activity_heartbeat(activity_id))
@@ -223,10 +257,13 @@ class WorkerContext:
 
     # ------------------------------------------------------------------ shared services
     def get_ports(self) -> Ports:
+        """The API's ports for services the worker calls; internal outputs (capsules, reports) are
+        secret-scanned in memory through ``scan_bytes`` (``privacy_bytes_scanner(bugclone_privacy)``)."""
         if self.ports is None:
             self.ports = load_default_ports(self.settings)
             if self.ports.store is None and self.artifacts is not None:
                 self.ports.store = self.artifacts
+            wire_bytes_scanner(self.ports)
         return self.ports
 
     async def service_principal_id(self) -> str:
@@ -275,13 +312,17 @@ def build_context(
                 raise BackendUnavailableError(
                     "bugclone-runner is not installed", details={"remediation": "uv sync --all-packages"}
                 ) from exc
-            # browser screenshots become stored project artifacts (``artifact:<id>`` evidence refs)
+            from bugclone_orchestrator.offline_build import FailFastOfflineDocker
+
+            # browser screenshots become stored project artifacts (``artifact:<id>`` evidence refs);
+            # offline image builds fail fast instead of retrying downloads for minutes
             runner_holder["runner"] = DockerRunner(
                 home=home,
                 executor_id=worker_id,
                 runner_image=settings.runner_image,
                 browser_image=settings.browser_image,
                 artifact_sink=artifact_store_sink(store),
+                docker=FailFastOfflineDocker(),
             )
         return runner_holder["runner"]
 

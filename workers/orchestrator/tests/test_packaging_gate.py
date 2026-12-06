@@ -44,3 +44,14 @@ def test_anything_but_the_exact_adapter_note_is_still_scanned(note: str) -> None
     tampered = spec.model_copy(update={"notes": [*spec.notes, note]})  # type: ignore[attr-defined]
     masked, _ = mask_adapter_notes(yaml_bytes(tampered))
     assert leak_gate({APP_SPEC_FILE: masked}).gate.value == "BLOCKED"
+
+
+@pytest.mark.req("FR-33")
+def test_the_note_is_exported_unmasked_once_the_scanner_no_longer_flags_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """INTERFACES 7: the mask applies only while the privacy scanner reads the fixed adapter note as a
+    credential; with a scanner that does not, the note is left in place (and still scanned)."""
+    from bugclone_orchestrator.workflow import packaging
+
+    raw = yaml_bytes(_warehouse_spec())
+    monkeypatch.setattr(packaging, "_flagged", lambda note: False)
+    assert mask_adapter_notes(raw) == (raw, 0)
