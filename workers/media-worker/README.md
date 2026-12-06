@@ -8,7 +8,9 @@ produces deterministic `Observation`s with exact locators.
 ## Public API (`bugclone_media`)
 
 ```python
-class ValidationReport(BaseModel): ok; media_type; reason; metadata; truncated; code   # code = stable reason id
+class ValidationReport(BaseModel): ok; media_type; reason; metadata; truncated; code; reason_code  # code == reason_code = stable reason id
+    .rejection_class -> "invalid" | "unsupported_media" | "too_large" | None; .to_upload_validation() -> UploadValidation
+def rejection_class(code) -> "invalid" | "unsupported_media" | "too_large"
 def sniff_media_type(head: bytes, filename: str | None) -> str
 def validate_upload(path, *, declared_media_type, role: ArtifactRole, limits: UploadLimits, filename=None) -> ValidationReport
 def validate_upload_isolated(path, *, declared_media_type, role, limits, filename=None, timeout_s=120) -> ValidationReport
@@ -224,12 +226,17 @@ automatic OCR of the same region; differences feed the expected/actual diff).
 
 ## Contract gaps
 
-* `ValidationReport` adds `code` (stable machine reason) to the guide's fields.
+* `ValidationReport` adds `code` (stable machine reason) to the guide's fields; since wave 4 every
+  rejection also carries it as `reason_code` (the field name of the shared
+  `bugclone_domain.models.media.UploadValidation`), and `to_upload_validation()` returns the shared
+  model with `code` = HTTP class (`invalid` 422 / `unsupported_media` 415 / `too_large` 413, see
+  `rejection_class`). The API maps reports through `reason_code`.
 * `KeyframeResult`, `Keyframe`, `OcrResult`, `OcrLine`, `ArchiveInventory`, `ParsedRecords` and
   `Statement` are local models; there are no domain equivalents.
 * `Locator.bbox` is documented in `bugclone_domain` as normalized `(x0, y0, x1, y1)`, origin top-left,
   which is the order this package uses.
-* `UploadLimits` has no PDF page limit; 500 pages is a local constant.
+* Resolved: the PDF page limit is `UploadLimits.max_pdf_pages` (0.9, default 500) for validation and
+  observation extraction.
 * Resolved in contracts 0.11: the visual-lab models (`VisualTimeline`, `TimelineFrame`,
   `VisualObservation`, `DomMatch`, `GroundingQuery`/`GroundingMatch`/`GroundingResult`, `TextDifference`,
   `VisualDifference`, `Overlay`, `ManualCorrection`, `EvidenceLink`), `OcrWord` and `DomElement` live in
