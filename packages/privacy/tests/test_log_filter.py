@@ -21,6 +21,7 @@ def _logger(name: str, flt: logging.Filter) -> tuple[logging.Logger, io.StringIO
 
 
 @pytest.mark.req("TH-13", "T-10")
+@pytest.mark.usefixtures("reserved_emails_reported")
 def test_filter_redacts_message_args_extra_and_exception() -> None:
     canary = make_canary()
     logger, stream = _logger("bctest.redact", RedactingLogFilter(sensitive_values=["Rowena-7781"]))
@@ -29,13 +30,13 @@ def test_filter_redacts_message_args_extra_and_exception() -> None:
     except RuntimeError:
         logger.exception(
             "login %s with Authorization: Bearer %s for %s",
-            "ann@mailbox.io",
+            "ann@mailbox.test",
             "tok_0123456789abcdef",
             "Rowena-7781",
             extra={"tenant": f"t-{canary}"},
         )
     output = stream.getvalue()
-    for raw in (canary, "ann@mailbox.io", "tok_0123456789abcdef", "Rowena-7781"):
+    for raw in (canary, "ann@mailbox.test", "tok_0123456789abcdef", "Rowena-7781"):
         assert raw not in output
     assert "[REDACTED:email]" in output
     assert "RuntimeError" in output  # exception type and traceback structure survive

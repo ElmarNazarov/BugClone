@@ -59,8 +59,9 @@ def test_sensitive_value_in_gzip_blocks() -> None:
 
 
 @pytest.mark.req("NFR-24", "FR-05")
+@pytest.mark.usefixtures("reserved_emails_reported")
 def test_personal_data_needs_review() -> None:
-    report = leak_gate({"notes.txt": b"contact ann@mailbox.io"})
+    report = leak_gate({"notes.txt": b"contact ann@mailbox.test"})
     assert report.gate is ExportGate.NEEDS_REVIEW
     assert report.findings[0].location == "notes.txt:L1:C9"
 
@@ -96,10 +97,11 @@ def test_unknown_binary_corrupt_and_encrypted_archives_block() -> None:
 
 
 @pytest.mark.req("TH-05")
+@pytest.mark.usefixtures("reserved_emails_reported")
 def test_sensitive_file_names_are_reported_and_redacted() -> None:
-    report = leak_gate({"exports/ann@mailbox.io.txt": b"ok"})
+    report = leak_gate({"exports/ann@mailbox.test.txt": b"ok"})
     assert report.gate is ExportGate.NEEDS_REVIEW
-    assert all("ann@mailbox.io" not in name for name in report.files_scanned)
+    assert all("ann@mailbox.test" not in name for name in report.files_scanned)
 
 
 @pytest.mark.req("T-10")
