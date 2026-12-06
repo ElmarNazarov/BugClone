@@ -136,17 +136,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 limits=limits,
             )
         except MediaRejectedError as exc:
-            _print({"ok": False, "code": exc.reason_code, "reason": str(exc)})
+            _print({"ok": False, "code": exc.reason_code, "reason_code": exc.reason_code, "reason": str(exc)})
             return int(ExitCode.DENIED)
         except OSError as exc:
-            _print({"ok": False, "code": "unreadable", "reason": type(exc).__name__})
+            _print({"ok": False, "code": "unreadable", "reason_code": "unreadable", "reason": type(exc).__name__})
             return int(ExitCode.INFRA_OR_CONFIG)
         _print([o.model_dump(mode="json") for o in observations])
         return int(ExitCode.OK)
     try:
         files = safe_extract_zip(args.file, args.dest, limits=limits, allow_nested=args.allow_nested)
     except UnsafeArchiveError as exc:
-        _print({"ok": False, "code": exc.reason_code, "reason": str(exc)})
+        _print({"ok": False, "code": exc.reason_code, "reason_code": exc.reason_code, "reason": str(exc)})
         return int(ExitCode.DENIED)
     _print({"ok": True, "files": files})
     return int(ExitCode.OK)

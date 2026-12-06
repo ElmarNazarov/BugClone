@@ -266,8 +266,8 @@ def _video(col: _Collector, path: Path, media_type: str, limits: UploadLimits) -
                 )
 
 
-def _pdf(col: _Collector, path: Path) -> None:
-    meta = inspect_pdf(path)
+def _pdf(col: _Collector, path: Path, limits: UploadLimits) -> None:
+    meta = inspect_pdf(path, max_pages=limits.max_pdf_pages)
     pages, truncated = extract_pdf_text(path)
     col.add(
         "pdf-meta",
@@ -664,7 +664,7 @@ def extract_observations(
         ArtifactRole.SCREENSHOT: lambda: _screenshot(col, path, media_type, limits),
         ArtifactRole.REFERENCE_SCREENSHOT: lambda: _screenshot(col, path, media_type, limits, reference=True),
         ArtifactRole.VIDEO: lambda: _video(col, path, media_type, limits),
-        ArtifactRole.PDF: lambda: _pdf(col, path),
+        ArtifactRole.PDF: lambda: _pdf(col, path, limits),
         ArtifactRole.HAR: lambda: _har(col, path),
         ArtifactRole.LOG: lambda: _logs(col, path),
         ArtifactRole.OTEL_TRACE: lambda: _spans(col, parse_otlp_json(path.read_bytes()), "bugclone_media.otlp"),
