@@ -15,6 +15,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from bugclone_media.tools import clear_tool_cache
+from bugclone_privacy import report_reserved_email_domains
 
 
 @pytest.fixture(autouse=True)
@@ -25,6 +26,14 @@ def _fresh_tool_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     clear_tool_cache()
     yield
     clear_tool_cache()
+
+
+@pytest.fixture(autouse=True)
+def _reserved_emails_reported() -> Iterator[None]:
+    # NFR-29: planted addresses use reserved domains (example.com/.org), which the detectors treat as
+    # fictional by default; report them here so the tests still prove that addresses are redacted.
+    with report_reserved_email_domains():
+        yield
 
 
 def png_bytes(
@@ -183,7 +192,7 @@ def har_dict() -> dict[str, Any]:
                         {
                             "error": {
                                 "code": "INSUFFICIENT_STOCK",
-                                "message": "shipped 18 of 15 for jane.roe@corpmail-synthetic.com",
+                                "message": "shipped 18 of 15 for jane.roe@example.com",
                             }
                         }
                     ),
@@ -247,7 +256,7 @@ def otlp_dict() -> dict[str, Any]:
                                     {
                                         "key": "db.statement",
                                         "value": {
-                                            "stringValue": "SELECT * FROM orders WHERE email='buyer@corpmail-synthetic.com'"
+                                            "stringValue": "SELECT * FROM orders WHERE email='buyer@example.org'"
                                         },
                                     },
                                 ],
@@ -320,7 +329,7 @@ def sentry_dict() -> dict[str, Any]:
             "values": [
                 {
                     "type": "TypeError",
-                    "value": "Cannot read properties of undefined (reading 'id') for jane.roe@corpmail-synthetic.com",
+                    "value": "Cannot read properties of undefined (reading 'id') for jane.roe@example.com",
                     "mechanism": {"type": "onerror", "handled": False},
                     "stacktrace": {
                         "frames": [
@@ -356,7 +365,7 @@ def sentry_dict() -> dict[str, Any]:
             "headers": {"Cookie": "a=b"},
             "cookies": "a=b",
         },
-        "user": {"id": "42", "email": "jane.roe@corpmail-synthetic.com", "ip_address": "198.51.100.7"},
+        "user": {"id": "42", "email": "jane.roe@example.com", "ip_address": "198.51.100.7"},
         "tags": [["browser", "Chrome 120"], ["api_key", "sk_live_51HxQqQ2eZvKYlo2C0123456789abcdef"]],
         "contexts": {
             "browser": {"name": "Chrome", "version": "120"},
@@ -380,7 +389,7 @@ def playwright_trace_bytes(*, include_trace: bool = True) -> bytes:
         {"type": "before", "callId": "call@3", "startTime": 1700.0, "apiName": "locator.click", "class": "Frame", "method": "click",
          "params": {"selector": "button#ship"}, "pageId": "page@1"},
         {"type": "after", "callId": "call@3", "endTime": 6700.0, "error": {"error": {"message": "Timeout 5000ms exceeded", "name": "TimeoutError"}}},
-        {"type": "console", "messageType": "error", "text": "Failed to load resource: 500 for jane.roe@corpmail-synthetic.com", "time": 1800.0,
+        {"type": "console", "messageType": "error", "text": "Failed to load resource: 500 for jane.roe@example.com", "time": 1800.0,
          "pageId": "page@1", "location": {"url": "https://shop.test/app.js", "lineNumber": 3}},
         {"type": "event", "class": "BrowserContext", "method": "pageError", "time": 1900.0,
          "params": {"error": {"error": {"message": "Uncaught TypeError: x is undefined", "name": "TypeError"}}}},
