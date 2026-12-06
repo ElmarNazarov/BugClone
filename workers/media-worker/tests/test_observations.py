@@ -26,7 +26,7 @@ Expected: shipped quantity never exceeds the ordered quantity
 Actual: warehouse shipped 18 of 15 ordered; API returned HTTP 500 Internal Server Error with code INSUFFICIENT_STOCK
 Also expected 15 but got 18. Logs show NullPointerException.
 Ожидалось 15, получено 18. Статус ответа 409.
-The total was 120 instead of 100. Contact jane.roe@corpmail-synthetic.com
+The total was 120 instead of 100. Contact jane.roe@example.com
 """
 
 
@@ -65,7 +65,7 @@ def test_report_statements() -> None:
     urls = _by_type(statements, "url")
     assert urls[0].data["pattern"] == "https://shop.test/api/orders/{id}/ship?token"
     blob = json.dumps([s.text for s in statements] + [s.data for s in statements], ensure_ascii=False, default=str)
-    assert "abc123secret" not in blob and "jane.roe@corpmail-synthetic.com" not in blob
+    assert "abc123secret" not in blob and "jane.roe@example.com" not in blob
 
 
 @pytest.mark.req("FR-08")
