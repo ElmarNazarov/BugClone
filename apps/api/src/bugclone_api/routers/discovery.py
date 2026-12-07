@@ -28,6 +28,7 @@ from bugclone_domain.models.api import (
     CoverageOut,
     FindingOut,
     FindingReproduce,
+    FindingReproduceOut,
     FindingReview,
     Page,
     ScheduleCreate,
@@ -218,8 +219,10 @@ async def review_finding(finding_id: str, body: FindingReview, ctx: Ctx = Depend
     return svc.finding_out(finding)
 
 
-@router.post("/discovery/findings/{finding_id}/reproduce", response_model=FindingOut, status_code=202)
-async def reproduce_finding(finding_id: str, body: FindingReproduce, ctx: Ctx = Depends(get_ctx)) -> FindingOut:
+@router.post("/discovery/findings/{finding_id}/reproduce", response_model=FindingReproduceOut, status_code=202)
+async def reproduce_finding(
+    finding_id: str, body: FindingReproduce, ctx: Ctx = Depends(get_ctx)
+) -> FindingReproduceOut:
     finding = await _finding(ctx, finding_id, Scope.DISCOVERY_WRITE, for_write=True)
     project_access = await access.require_project(
         ctx.session, ctx.principal, finding.project_id, Scope.CASE_WRITE, what="finding", for_write=True
@@ -245,7 +248,7 @@ async def reproduce_finding(finding_id: str, body: FindingReproduce, ctx: Ctx = 
             },
         )
         await ctx.commit()
-    return svc.finding_out(handoff.finding)
+    return svc.reproduce_out(handoff)
 
 
 # ------------------------------------------------------------------------------------------ schedules
