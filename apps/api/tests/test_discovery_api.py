@@ -10,6 +10,7 @@ import hashlib
 import io
 import tarfile
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from sqlalchemy import select
 from bugclone_api.db.models import (
     Approval,
     Artifact,
+    CoverageSnapshot,
     DiscoveryCampaign,
     DiscoveryFinding,
     OutboxMessage,
@@ -34,6 +36,7 @@ from bugclone_domain.enums import (
     ApprovalType,
     ArtifactRole,
     ArtifactStatus,
+    CampaignStatus,
     DataClassification,
     OracleOutcome,
     PrincipalKind,
@@ -44,7 +47,7 @@ from bugclone_domain.enums import (
     SourceKind,
     Verdict,
 )
-from bugclone_domain.errors import BackendUnavailableError
+from bugclone_domain.errors import BackendUnavailableError, ConflictError, ValidationFailedError
 from bugclone_domain.ids import new_id
 from bugclone_domain.models.oracle import VerificationSummary
 
@@ -694,3 +697,228 @@ async def test_unknown_selected_invariant_fails_the_campaign_with_remediation(en
     failed = (await env.client.get(f"/api/v1/discovery/campaigns/{campaign['id']}", headers=env.owner.headers)).json()
     assert failed["status"] == "FAILED"
     assert "remediation" in failed["stop_reason"]
+
+
+# ------------------------------------------------------------------------------------------ wave 4 (0.11)
+APP_HASH = "sha256:" + "a1" * 32
+OTHER_HASH = "sha256:" + "b2" * 32
+
+
+async def _decide(env: Any, approval_id: str, decision: str) -> None:
+    approval = (await env.client.get(f"/api/v1/approvals/{approval_id}", headers=env.owner.headers)).json()
+    decided = await env.client.post(
+        f"/api/v1/approvals/{approval_id}/decide",
+        json={"decision": decision, "reviewed_scope_hash": approval["scope_hash"]},
+        headers=env.owner.headers,
+    )
+    assert decided.status_code == 200, decided.text
+
+
+async def _campaign_json(env: Any, campaign_id: str) -> dict[str, Any]:
+    response = await env.client.get(f"/api/v1/discovery/campaigns/{campaign_id}", headers=env.owner.headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.req("BD-17", "BD-20", "DT-13")
+async def test_reproduce_answers_the_handoff_shape_and_deduplicates(env, tmp_path) -> None:
+    _, findings = await _completed_campaign(env, tmp_path)
+    # Candidates were handed off by the worker already; a finding awaiting oracle review was not.
+    target = next(f for f in findings if f["status"] == "NEEDS_ORACLE_REVIEW" and f["case_id"] is None)
+    url = f"/api/v1/discovery/findings/{target['id']}"
+    first = await env.client.post(f"{url}/reproduce", json={"idempotency_key": "h-1"}, headers=env.owner.headers)
+    assert first.status_code == 202, first.text
+    body = first.json()
+    assert body["status"] == "WAITING_APPROVAL" and body["deduplicated"] is False
+    assert body["finding_id"] == target["id"] and body["case_id"] and body["plan_id"] == f"discovery-{target['id']}"
+    assert body["run_id"] is None
+    assert body["finding"]["id"] == target["id"] and body["finding"]["case_id"] == body["case_id"]
+    approval = (await env.client.get(f"/api/v1/approvals/{body['approval_id']}", headers=env.owner.headers)).json()
+    assert approval["approval_type"] == "LAUNCH_PLAN" and approval["status"] == "PENDING"
+
+    # The worker enqueues the verification run on the hand-off event; the finding then names it.
+    payload = next(e for e in await _outbox(env, svc.REPRODUCE_EVENT) if e["finding_id"] == target["id"])
+    await _inprocess_worker(_ctx(env, tmp_path)).reproduce(payload)
+    async with env.session() as session:
+        run_id = (await session.execute(select(Run.id).where(Run.case_id == body["case_id"]))).scalar_one()
+    finding = (await env.client.get(url, headers=env.owner.headers)).json()
+    assert finding["reproduction_run_id"] == run_id
+
+    again = await env.client.post(f"{url}/reproduce", json={"idempotency_key": "h-2"}, headers=env.owner.headers)
+    assert again.status_code == 202
+    repeat = again.json()
+    assert repeat["status"] == "DEDUPLICATED" and repeat["deduplicated"] is True
+    assert (repeat["case_id"], repeat["plan_id"], repeat["approval_id"], repeat["run_id"]) == (
+        body["case_id"],
+        body["plan_id"],
+        body["approval_id"],
+        run_id,
+    )
+    assert repeat["finding"]["reproduction_run_id"] == run_id
+    assert len([e for e in await _outbox(env, svc.REPRODUCE_EVENT) if e["finding_id"] == target["id"]]) == 1
+
+
+@pytest.mark.req("BD-17")
+def test_reproduce_status_follows_the_plan_approval() -> None:
+    finding = DiscoveryFinding(id="f-1", campaign_id="c-1", project_id="p-1", fingerprint="fp", status="CANDIDATE",
+                               expected="", actual="", occurrence_count=1, confidence="observation",
+                               spec={"reproduction": {"run_id": "r-1"}})  # fmt: skip
+    pending = Approval(id="a-1", status="PENDING", expires_at=svc.utcnow() + timedelta(hours=1))
+    approved = Approval(id="a-1", status="APPROVED", expires_at=svc.utcnow() + timedelta(hours=1))
+    assert svc.reproduce_out(svc.Handoff(finding, "case-1", "plan-1", pending, True)).status == "WAITING_APPROVAL"
+    queued = svc.reproduce_out(svc.Handoff(finding, "case-1", "plan-1", approved, True))
+    assert (queued.status, queued.run_id, queued.approval_id, queued.deduplicated) == ("QUEUED", "r-1", "a-1", False)
+    assert svc.reproduce_out(svc.Handoff(finding, "case-1", "plan-1", None, True)).status == "QUEUED"
+    dedup = svc.reproduce_out(svc.Handoff(finding, "case-1", "plan-1", pending, False))
+    assert dedup.status == "DEDUPLICATED" and dedup.deduplicated is True
+
+
+@pytest.mark.req("BD-10", "BD-11")
+async def test_invariant_out_names_its_approval(env) -> None:
+    project = await env.create_project("Invariant approvals")
+    url = f"/api/v1/projects/{project['id']}/invariants"
+    created = (
+        await env.client.post(url, json={"spec": _invariant(review_status="APPROVED")}, headers=env.owner.headers)
+    ).json()
+    pending = await _approvals(env, project["id"], ApprovalType.APPROVE_INVARIANT)
+    assert created["approval_id"] == pending[0]["id"]
+    proposed = (
+        await env.client.post(
+            url,
+            json={"spec": _invariant(invariant_id="proposal-only", provenance="AI_PROPOSED")},
+            headers=env.owner.headers,
+        )
+    ).json()
+    assert proposed["approval_id"] is None
+    listed = {i["invariant_id"]: i for i in (await env.client.get(url, headers=env.owner.headers)).json()["items"]}
+    assert listed["reserved-lte-on-hand"]["approval_id"] == pending[0]["id"]
+
+
+@pytest.mark.req("BD-19", "BD-24")
+async def test_campaign_out_reports_pending_approval_type_and_llm_calls(env) -> None:
+    project = await env.create_project("Counters")
+    source_id = await _source(env, project["id"])
+    bot = await env.user("counter-bot", kind=PrincipalKind.SERVICE)
+    await env.add_member(project["id"], bot.id, Role.DEVELOPER)
+    waiting = (await _campaign(env, project["id"], source_id, key="w-1", user=bot)).json()
+    assert waiting["pending_approval_type"] == "START_DISCOVERY" and waiting["llm_calls"] is None
+    queued = (await _campaign(env, project["id"], source_id, key="q-1")).json()
+    assert queued["pending_approval_type"] is None and queued["llm_calls"] is None
+    async with env.tx() as session:
+        started = await svc.begin_campaign(session, queued["id"])
+        assert started is not None and started.llm_calls == 0
+        assert await svc.add_llm_calls(session, queued["id"], 3) == 3
+        assert await svc.add_llm_calls(session, queued["id"], 2) == 5
+        with pytest.raises(ValidationFailedError):
+            await svc.add_llm_calls(session, queued["id"], -1)
+    assert (await _campaign_json(env, queued["id"]))["llm_calls"] == 5
+
+
+@pytest.mark.req("BD-24", "BD-19")
+@pytest.mark.security
+async def test_dependency_egress_waits_for_one_project_approval_and_resumes(env) -> None:
+    project = await env.create_project("Egress")
+    source_id = await _source(env, project["id"])
+    first = (await _campaign(env, project["id"], source_id, key="e-1")).json()
+    second = (await _campaign(env, project["id"], source_id, key="e-2")).json()
+    starts_before = len(await _outbox(env, svc.START_EVENT))
+    async with env.tx() as session:
+        row = await svc.get_campaign(session, first["id"])
+        assert await svc.begin_campaign(session, row.id) is not None  # QUEUED -> PROVISIONING
+        approval = await svc.request_dependency_egress(session, row, app_spec_hash=APP_HASH, reason="offline build")
+        again = await svc.request_dependency_egress(session, row, app_spec_hash=APP_HASH, reason="retry")
+        assert again.id == approval.id
+        assert (approval.approval_type, approval.case_id, approval.scope["spec_hash"]) == (
+            ApprovalType.ENABLE_DEPENDENCY_EGRESS,
+            None,
+            APP_HASH,
+        )
+        other = await svc.get_campaign(session, second["id"])
+        shared = await svc.request_dependency_egress(session, other, app_spec_hash=APP_HASH, reason="offline build")
+        assert shared.id == approval.id, "a pending egress approval of the same AppSpec is reused"
+        with pytest.raises(ValidationFailedError):
+            await svc.request_dependency_egress(session, other, app_spec_hash="not-a-digest", reason="x")
+    for campaign_id in (first["id"], second["id"]):
+        body = await _campaign_json(env, campaign_id)
+        assert body["status"] == "WAITING_APPROVAL"
+        assert (body["pending_approval_id"], body["pending_approval_type"]) == (approval.id, "ENABLE_DEPENDENCY_EGRESS")
+    listed = (
+        await env.client.get(
+            f"/api/v1/projects/{project['id']}/approvals?approval_type=ENABLE_DEPENDENCY_EGRESS&status=PENDING",
+            headers=env.owner.headers,
+        )
+    ).json()["items"]
+    assert [a["id"] for a in listed] == [approval.id]
+
+    await _decide(env, approval.id, "approve")
+    async with env.tx() as session:  # the orchestrator's approval.decided hook
+        changed, _ = await svc.reconcile_approval(session, approval.id)
+    assert sorted(changed) == sorted([first["id"], second["id"]])
+    for campaign_id in (first["id"], second["id"]):
+        body = await _campaign_json(env, campaign_id)
+        assert body["status"] == "QUEUED" and body["pending_approval_id"] is None
+    assert len(await _outbox(env, svc.START_EVENT)) == starts_before + 2
+    third = (await _campaign(env, project["id"], source_id, key="e-3")).json()
+    async with env.tx() as session:
+        assert (await svc.begin_campaign(session, first["id"])).status == CampaignStatus.PROVISIONING
+        row = await svc.get_campaign(session, third["id"])
+        reused = await svc.request_dependency_egress(session, row, app_spec_hash=APP_HASH, reason="offline build")
+        assert reused.id == approval.id and row.status == CampaignStatus.QUEUED, "approved egress is reused as is"
+    assert len(await _approvals(env, project["id"], ApprovalType.ENABLE_DEPENDENCY_EGRESS)) == 1
+
+
+@pytest.mark.req("BD-24", "BD-19")
+@pytest.mark.security
+async def test_rejected_dependency_egress_denies_the_campaign_and_bad_states_conflict(env) -> None:
+    project = await env.create_project("Egress denied")
+    source_id = await _source(env, project["id"])
+    campaign = (await _campaign(env, project["id"], source_id, key="d-1")).json()
+    async with env.tx() as session:
+        row = await svc.get_campaign(session, campaign["id"])
+        approval = await svc.request_dependency_egress(session, row, app_spec_hash=OTHER_HASH, reason="offline build")
+    await _decide(env, approval.id, "reject")
+    denied = await _campaign_json(env, campaign["id"])  # lazy reconciliation on read
+    assert denied["status"] == "POLICY_DENIED" and denied["pending_approval_id"] is None
+    assert denied["stop_reason"].startswith("dependency egress approval rejected")
+    assert "remediation" in denied["stop_reason"]
+    async with env.tx() as session:
+        row = await svc.get_campaign(session, campaign["id"])
+        with pytest.raises(ConflictError):
+            await svc.request_dependency_egress(session, row, app_spec_hash=OTHER_HASH, reason="again")
+    bot = await env.user("egress-bot", kind=PrincipalKind.SERVICE)
+    await env.add_member(project["id"], bot.id, Role.DEVELOPER)
+    waiting = (await _campaign(env, project["id"], source_id, key="d-2", user=bot)).json()
+    async with env.tx() as session:
+        row = await svc.get_campaign(session, waiting["id"])
+        with pytest.raises(ConflictError):  # it waits on its start approval
+            await svc.request_dependency_egress(session, row, app_spec_hash=OTHER_HASH, reason="build")
+
+
+@pytest.mark.req("BD-14", "DT-11")
+async def test_coverage_lists_are_stored_in_their_columns(env, tmp_path) -> None:
+    campaign, _ = await _completed_campaign(env, tmp_path)
+    async with env.session() as session:
+        rows = await svc.latest_coverage_rows(session, campaign["id"])
+        summary = next(r for r in rows if r.metric_kind == svc.SUMMARY_METRIC)
+        lists = (summary.unvisited, summary.unsupported, summary.notes)
+        exclusions = list(summary.exclusions)
+    assert all(value is not None for value in lists)
+    assert not any(str(e).startswith(("unvisited:", "unsupported:", "note:")) for e in exclusions)
+    coverage = (
+        await env.client.get(f"/api/v1/discovery/campaigns/{campaign['id']}/coverage", headers=env.owner.headers)
+    ).json()
+    assert (coverage["unvisited"], coverage["unsupported"], coverage["notes"]) == lists
+    # A summary row written before migration 0003 (lists encoded in exclusions) still reads the same way.
+    legacy = CoverageSnapshot(
+        id=new_id(), campaign_id=campaign["id"], revision="r", profile="p", metric_kind=svc.SUMMARY_METRIC,
+        numerator=0, denominator=None, source="semantic_runner", universe_version="checkpoint",
+        exclusions=["unvisited:GET /legacy", "unsupported:websocket", "note:legacy note", "cell:x"],
+    )  # fmt: skip
+    assert svc._summary_lists([legacy]) == {
+        "unvisited": ["GET /legacy"],
+        "unsupported": ["websocket"],
+        "note": ["legacy note"],
+        "cell": ["x"],
+        "perm": [],
+        "state": [],
+    }
