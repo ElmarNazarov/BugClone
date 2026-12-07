@@ -48,6 +48,15 @@ class Settings(BaseSettings):
     runner_image: str = "bugclone/runner:dev"
     browser_image: str = "bugclone/browser-runner:dev"
     signing_key_file: Path | None = None
+    capsule_signing_key_file: Path | None = Field(
+        default=None,
+        description="Capsule Ed25519 private key the orchestrator keeps (same variable as the worker); the API only "
+        "reads the public half next to it (<stem>.pub.pem). Default <home>/keys/capsule-ed25519.pem",
+    )
+    capsule_signing_public_key_file: Path | None = Field(
+        default=None,
+        description="Explicit path of the capsule public key PEM (deployments that mount only the public half)",
+    )
     oidc_issuer: str | None = None
     oidc_audience: str | None = None
     oidc_jwks_url: str | None = None
@@ -125,6 +134,13 @@ class Settings(BaseSettings):
 
     def resolved_signing_key_file(self) -> Path:
         return self.signing_key_file or self.home / "signing.key"
+
+    def resolved_capsule_public_key_file(self) -> Path:
+        """Public half of the capsule signing key (``bugclone_orchestrator.signing.public_key_path``)."""
+        if self.capsule_signing_public_key_file is not None:
+            return self.capsule_signing_public_key_file
+        private = self.capsule_signing_key_file or self.home / "keys" / "capsule-ed25519.pem"
+        return private.with_name(private.stem + ".pub.pem")
 
     @property
     def token_file(self) -> Path:
