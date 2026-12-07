@@ -1,5 +1,5 @@
 """Experiments (Master §11, FP-13): repeated / perturbed executions of a reproduced case (flakiness rate,
-fault injection, cross-browser, event order, differential). The API validates and queues
+fault injection, cross-browser, event order, differential, version variants). The API validates and queues
 ``experiment.start``; the orchestrator runs the attempts and reports them back with
 :func:`record_attempt` / :func:`finish`, which keep the stored ``ExperimentResult`` authoritative."""
 
@@ -9,6 +9,7 @@ import json
 from collections.abc import Sequence
 from typing import Any, cast
 
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +22,7 @@ from bugclone_domain.enums import RunStatus
 from bugclone_domain.errors import ConflictError, NotFoundError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.ids import new_id
 from bugclone_domain.models.api import ExperimentCreate, ExperimentOut
+from bugclone_domain.models.faults import DuplicateScenario, FailureScenario, FaultProfile
 from bugclone_domain.models.platform import AttemptSummary, ExperimentResult
 from bugclone_domain.models.policy import ProjectPolicy
 from bugclone_domain.state import RUN_TERMINAL
@@ -33,8 +35,55 @@ ACTIVE_STATUSES = frozenset(set(RunStatus) - RUN_TERMINAL - {RunStatus.DRAFT})
 FINAL_STATUSES = frozenset({RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.BUDGET_EXHAUSTED, RunStatus.POLICY_DENIED})
 
 
-def validate_request(request: ExperimentCreate) -> None:
-    """Kind-specific rules the DTO cannot express (422 ``VALIDATION_FAILED``)."""
+def _fault_errors(exc: ValidationError) -> list[dict[str, Any]]:
+    # Locations and messages only: the submitted values are never echoed back.
+    return [
+        {"loc": ["fault_profile", *(str(part) for part in err.get("loc", ()))], "msg": str(err.get("msg", ""))[:300]}
+        for err in exc.errors()[:20]
+    ]
+
+
+def _check_fault_semantics(profile: FaultProfile) -> None:
+    """Scenarios the model accepts but that cannot mean anything (typed 422, ``details.rule``)."""
+    for index, scenario in enumerate(profile.scenarios):
+        if isinstance(scenario, FailureScenario | DuplicateScenario) and scenario.rate == 0:
+            raise ValidationFailedError(
+                f"scenarios[{index}]: a {scenario.kind} scenario with rate 0 never applies",
+                details={"rule": "zero_rate", "scenario_index": index},
+            )
+
+
+def fault_of(request: ExperimentCreate) -> FaultProfile | None:
+    """The typed fault profile of a ``fault_injection`` request (contracts 0.11 §8): ``fault``, or the
+    free-form ``fault_profile`` validated against :class:`FaultProfile` (422 when it does not conform).
+
+    Duplicate delivery of non-idempotent methods is only possible when ``only_methods`` lists them
+    explicitly (the default is GET/PUT/DELETE); protocol rules (a ``tcp`` profile allows only delay and
+    reset/timeout failures without filters) come from the model."""
+    if request.kind != "fault_injection":
+        if request.fault_profile:
+            raise ValidationFailedError("fault_profile is only valid for fault_injection experiments")
+        return None
+    if request.fault is not None:
+        profile = request.fault
+    elif not request.fault_profile:
+        raise ValidationFailedError("fault_injection experiments need a fault profile (fault or fault_profile)")
+    else:
+        if len(json.dumps(request.fault_profile, default=str)) > MAX_FAULT_PROFILE_BYTES:
+            raise ValidationFailedError("fault_profile is too large", details={"max_bytes": MAX_FAULT_PROFILE_BYTES})
+        try:
+            profile = FaultProfile.model_validate(request.fault_profile)
+        except ValidationError as exc:
+            raise ValidationFailedError(
+                "fault_profile does not conform to FaultProfile", details={"errors": _fault_errors(exc)}
+            ) from exc
+    _check_fault_semantics(profile)
+    return profile
+
+
+def validate_request(request: ExperimentCreate) -> FaultProfile | None:
+    """Kind-specific rules the DTO cannot express (422 ``VALIDATION_FAILED``); returns the typed fault
+    profile of a ``fault_injection`` request."""
     if request.seeds and len(request.seeds) > request.attempts:
         raise ValidationFailedError("more seeds than attempts", details={"seeds": len(request.seeds)})
     if len(set(request.seeds)) != len(request.seeds):
@@ -47,12 +96,7 @@ def validate_request(request: ExperimentCreate) -> None:
         raise ValidationFailedError("cross_browser experiments need at least two browsers")
     if request.kind != "cross_browser" and len(request.browsers) > 1:
         raise ValidationFailedError("only cross_browser experiments may list several browsers")
-    if request.kind == "fault_injection" and not request.fault_profile:
-        raise ValidationFailedError("fault_injection experiments need a fault_profile")
-    if request.kind != "fault_injection" and request.fault_profile:
-        raise ValidationFailedError("fault_profile is only valid for fault_injection experiments")
-    if len(json.dumps(request.fault_profile, default=str)) > MAX_FAULT_PROFILE_BYTES:
-        raise ValidationFailedError("fault_profile is too large", details={"max_bytes": MAX_FAULT_PROFILE_BYTES})
+    return fault_of(request)
 
 
 async def create(
@@ -74,7 +118,7 @@ async def create(
         raise IdempotencyConflictError(
             "idempotency key was already used for a different experiment", details={"experiment_id": existing.id}
         )
-    validate_request(request)
+    fault = validate_request(request)
     policy = ProjectPolicy.model_validate(project.policy)
     if case.run_profile not in policy.allowed_profiles:
         raise PolicyDeniedError(f"run profile {case.run_profile.value} is not allowed by the project policy")
@@ -115,6 +159,12 @@ async def create(
             "kind": request.kind,
             "attempts": request.attempts,
             "spec": spec,
+            # The validated, typed fault profile (one form for executors, whichever field the client used).
+            **(
+                {"fault": fault.model_dump(mode="json"), "fault_fingerprint": fault.fingerprint()}
+                if fault is not None
+                else {}
+            ),
         },
     )
     return experiment, True
