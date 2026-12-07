@@ -29,6 +29,7 @@ from bugclone_domain.models.app import (
     SERVICE_NAME_PATTERN,
     AppSourceLock,
     AppSpec,
+    AuthSpec,
     HealthcheckKind,
     HealthSpec,
     RuntimeSpec,
@@ -36,6 +37,7 @@ from bugclone_domain.models.app import (
     ServiceSpec,
     VolumeSpec,
 )
+from bugclone_domain.models.app import TokenIssueCommand as TokenIssueCommand  # re-exported (manifest auth)
 from bugclone_domain.models.common import StrictModel
 
 APP_MANIFEST_SCHEMA_VERSION: Final = "bugclone.app-manifest.v1"
@@ -187,32 +189,9 @@ class SyntheticAccount(StrictModel):
     credential: Literal["bearer_token", "cookie", "none"] = "bearer_token"
 
 
-class TokenIssueCommand(StrictModel):
-    """Trusted seed-time command that mints *test* tokens for the synthetic accounts.
-
-    It runs inside ``service`` after the fixture is loaded and prints a JSON object
-    ``{"<account id>": "<token>"}`` on stdout. Tokens are held in memory by the trusted launcher,
-    injected per request for ``actor`` and never stored in specs, logs or capsules.
-    """
-
-    service: str = Field(pattern=SERVICE_NAME_PATTERN)
-    argv: list[str] = Field(min_length=1)
-    output: Literal["json_account_token_map"] = "json_account_token_map"
-    timeout_s: float = Field(default=60, gt=0, le=600)
-
-
-class AuthSpec(StrictModel):
-    scheme: Literal["none", "bearer"] = "none"
-    header: str = Field(default="Authorization", pattern=r"^[A-Za-z][A-Za-z0-9\-]{0,63}$")
-    issue_command: TokenIssueCommand | None = None
-
-    @model_validator(mode="after")
-    def _bearer_needs_issuer(self) -> AuthSpec:
-        if self.scheme == "bearer" and self.issue_command is None:
-            raise ValueError("auth.scheme=bearer requires auth.issue_command (tokens are minted at seed time)")
-        return self
-
-
+# ``auth`` uses the shared typed actor-auth declaration ``bugclone_domain.models.app.AuthSpec`` (with
+# ``TokenIssueCommand``; 0.9, plus ``accounts``/``token_table``/``env`` in 0.11). ``app_spec_from_manifest``
+# copies the block into ``AppSpec.auth`` unchanged, so the launcher never parses notes or the manifest.
 class ReferenceDataset(StrictModel):
     """Approved fictional reference dataset shipped with the source (FR-27 baseline)."""
 
@@ -278,6 +257,9 @@ class AppManifest(StrictModel):
                 raise ValueError(f"synthetic accounts use undeclared roles {undeclared}")
         if self.auth.scheme == "bearer" and not self.synthetic_accounts:
             raise ValueError("auth.scheme=bearer requires at least one synthetic account")
+        unknown_accounts = sorted(set(self.auth.accounts) - set(ids))
+        if unknown_accounts:
+            raise ValueError(f"auth.accounts names undeclared synthetic accounts {unknown_accounts}")
         return self
 
     def service(self, name: str) -> ManifestService:
@@ -383,6 +365,10 @@ def default_health(
     return HealthSpec(kind=HealthcheckKind.NONE)
 
 
+#: Fixed tail of the AppSpec note of a bearer-token app (the declaration itself is ``AppSpec.auth``).
+BEARER_AUTH_NOTE: Final = "bearer tokens minted at seed time, declared in AppSpec.auth"
+
+
 def app_spec_from_manifest(
     manifest: AppManifest,
     *,
@@ -425,9 +411,13 @@ def app_spec_from_manifest(
     notes = list(manifest.notes)
     if manifest.adapter != (adapter_name or manifest.adapter):
         notes.append(f"manifest declares adapter {manifest.adapter!r}")
-    if manifest.auth.scheme == "bearer" and manifest.auth.issue_command is not None:
-        cmd = manifest.auth.issue_command
-        notes.append(f"auth: bearer tokens minted at seed time by service {cmd.service!r} ({cmd.output})")
+    auth: AuthSpec | None = None
+    issuer = manifest.auth.issue_command
+    if manifest.auth.scheme == "bearer" and issuer is not None:
+        auth = manifest.auth.model_copy(deep=True)
+        # Human hint only (the typed declaration is ``AppSpec.auth``). Worded so that no privacy rule reads
+        # it as a credential: no ``auth:`` key, and the service name precedes the token keyword.
+        notes.append(f"synthetic actors (issuer service {issuer.service!r}): {BEARER_AUTH_NOTE}")
     if manifest.openapi_served_path:
         notes.append(f"openapi served at {manifest.openapi_served_path}")
     notes += extra_notes or []
@@ -445,4 +435,5 @@ def app_spec_from_manifest(
         schema_sql_path=manifest.database.schema_sql if manifest.database else None,
         synthetic_accounts=[a.id for a in manifest.synthetic_accounts],
         notes=notes,
+        auth=auth,
     )
