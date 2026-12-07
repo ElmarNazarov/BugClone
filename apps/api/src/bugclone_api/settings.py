@@ -104,6 +104,14 @@ class Settings(BaseSettings):
     idempotency_ttl_hours: int = Field(default=24, ge=1)
     approval_ttl_seconds: int = Field(default=3600, ge=60, le=7 * 86_400)
     metrics_require_auth: bool = True
+    metrics_token: SecretStr | None = Field(
+        default=None,
+        description="Bearer token accepted on /metrics only (Prometheus scrape without the admin token); "
+        "at least 32 characters",
+    )
+    metrics_token_file: Path | None = Field(
+        default=None, description="File holding the /metrics scrape token (re-read on each scrape)"
+    )
     worker_unhealthy_after_seconds: int = Field(default=60, ge=5)
 
     @field_validator("cors_origins", "oidc_operator_subjects", "oidc_algorithms", mode="before")
@@ -119,6 +127,13 @@ class Settings(BaseSettings):
             raise ValueError(f"unsupported OIDC algorithms {rejected}; use asymmetric JWS algorithms only")
         if not value:
             raise ValueError("at least one OIDC algorithm is required")
+        return value
+
+    @field_validator("metrics_token", mode="after")
+    @classmethod
+    def _strong_metrics_token(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value().strip()) < 32:
+            raise ValueError("metrics_token must have at least 32 characters")
         return value
 
     @field_validator("home", mode="after")
