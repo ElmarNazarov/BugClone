@@ -23,6 +23,7 @@ from bugclone_api.auth import authenticate, get_state
 from bugclone_api.context import current_request_id
 from bugclone_api.db import Database
 from bugclone_api.errors import QuotaExceededError
+from bugclone_api.metrics import scrape_token, scrape_token_matches
 from bugclone_api.middleware import (
     BodyLimitMiddleware,
     IdempotencyMiddleware,
@@ -209,10 +210,17 @@ def create_app(settings: Settings | None = None, *, ports: Ports | None = None) 
     @app.get("/metrics", include_in_schema=False)
     async def metrics(request: Request) -> Response:
         app_state = await get_state(request)
-        if app_state.settings.metrics_require_auth:
-            principal = await authenticate(request, app_state)
-            if not principal.has_global_scope(Scope.WORKERS_ADMIN):
-                raise ForbiddenError("metrics require the operator role")
+        settings_ = app_state.settings
+        if settings_.metrics_require_auth:
+            token = await scrape_token(
+                settings_.metrics_token.get_secret_value() if settings_.metrics_token else None,
+                settings_.metrics_token_file,
+            )
+            # The scrape token opens /metrics and nothing else; any other bearer is a normal API credential.
+            if not scrape_token_matches(request.headers.get("authorization"), token):
+                principal = await authenticate(request, app_state)
+                if not principal.has_global_scope(Scope.WORKERS_ADMIN):
+                    raise ForbiddenError("metrics require the operator role or the metrics scrape token")
         async with app_state.db.session() as session:
             await app_state.metrics.refresh(
                 session, unhealthy_after_s=app_state.settings.worker_unhealthy_after_seconds

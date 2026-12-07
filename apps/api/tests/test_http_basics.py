@@ -97,4 +97,4 @@ async def test_metrics_require_operator_and_use_route_templates(env, code) -> No
     assert 'route="/api/v1/projects/{project_id}"' in body
     assert project["id"] not in body
     assert "bugclone_outbox_pending" in body
-    assert 'bugclone_runs{status="QUEUED"}' in body
+    assert 'bugclone_runs_in_progress{status="QUEUED"}' in body
