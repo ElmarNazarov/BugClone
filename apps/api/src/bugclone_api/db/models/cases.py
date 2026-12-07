@@ -170,6 +170,8 @@ class Analysis(Base):
     missing_inputs: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, nullable=False, default=list)
     code_refs: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, nullable=False, default=list)
     warnings: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    # EvidenceConflict dumps (FT-06, contracts 0.11); NULL for analyses recorded before migration 0004.
+    conflicts: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONType, nullable=True)
     plan_id: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
     requested_by: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
     created_at: Mapped[datetime] = created_at_col()
