@@ -265,4 +265,4 @@ async def request_capsule(run_id: str, body: CapsuleCreate, ctx: Ctx = Depends(g
             metadata={"run_id": run.id, "variant": capsule.variant.value},
         )
     await ctx.commit()
-    return capsules.to_out(capsule)
+    return await capsules.capsule_out(ctx.session, capsule)
