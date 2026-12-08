@@ -100,10 +100,9 @@ no vendor SDK is used.
 
 ## Cross-package requests
 
-* privacy: `bugclone_privacy.scan_text` misses a `key=value` secret nested inside a quoted JSON value
-  (`{"text": "reading sessionid=…"}` gives no finding, the same text alone gives `token`), because the
-  `key: "value"` detector consumes the outer pair. `privacy_scanner` compensates by scanning decoded
-  JSON literals; a fix in the detector would protect every other caller of `scan_text`.
+* Fixed in wave 4 by privacy: `bugclone_privacy.scan_text` now finds a `key=value` secret nested inside a
+  quoted JSON value (`{"text": "reading sessionid=…"}`), up to three levels deep. `privacy_scanner` still
+  scans decoded JSON literals as defence in depth.
 * orchestrator: pass `scanner=privacy_scanner(canaries=..., sensitive_values=...)` to every
   `StructuredCaller` it builds (analysis roles, fix proposer).
 

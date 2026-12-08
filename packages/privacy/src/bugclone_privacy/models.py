@@ -40,6 +40,8 @@ REVIEW_KINDS: frozenset[FindingKind] = frozenset(
         FindingKind.IP_ADDRESS,
         FindingKind.HIGH_ENTROPY,
         FindingKind.PERSON_NAME,
+        FindingKind.BANK_ACCOUNT,
+        FindingKind.NATIONAL_ID,
     }
 )
 

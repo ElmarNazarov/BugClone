@@ -19,7 +19,7 @@ from bugclone_media.errors import MediaRejectedError
 from bugclone_media.parsers import json_shape, sanitize_url, url_pattern
 
 CANARY = "bcx_canary_0123456789abcdef0123456789abcdef"
-EMAIL = "jane.roe@corpmail-synthetic.com"
+EMAIL = "jane.roe@example.com"
 
 
 def dump(value: object) -> str:
@@ -103,7 +103,7 @@ def test_otlp_spans_are_normalized_and_redacted(synth: SimpleNamespace) -> None:
     assert child["parent_span_id"] == "eee19b7ec3c1b174" and child["kind"] == "CLIENT"
     assert child["db"]["system"] == "postgresql"
     text = dump(list(records))
-    assert "hunter2hunter2" not in text and "buyer@corpmail-synthetic.com" not in text and "token=abc" not in text
+    assert "hunter2hunter2" not in text and "buyer@example.org" not in text and "token=abc" not in text
 
 
 @pytest.mark.req("FR-03", "FR-08")

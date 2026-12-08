@@ -191,3 +191,72 @@ def test_schema_check_detects_drift(tmp_path: Path) -> None:
 @pytest.mark.req("FR-10")
 def test_manifest_model_is_strict() -> None:
     assert AppManifest.model_config.get("extra") == "forbid"
+
+
+BEARER_0_11 = VALID.replace(
+    "  issue_command: {service: api, argv: [python, -m, app.issue_tokens]}\n",
+    "  issue_command: {service: api, argv: [python, -m, app.issue_tokens], env: {APP_TEST_MODE: '1'}}\n"
+    "  accounts: [clerk-01]\n"
+    "  token_table: public.api_tokens\n",
+)
+
+
+@pytest.mark.req("FR-10", "FP-02")
+def test_app_spec_carries_typed_actor_auth() -> None:
+    manifest = parse_app_manifest(BEARER_0_11)
+    spec = app_spec_from_manifest(manifest, source=AppSourceLock(commit="abc", snapshot_sha256="f" * 64))
+    assert spec.auth is not None and spec.auth == manifest.auth
+    assert spec.auth.scheme == "bearer" and spec.auth.header == "Authorization"
+    assert spec.auth.issue_command is not None and spec.auth.issue_command.service == "api"
+    assert spec.auth.issue_command.env == {"APP_TEST_MODE": "1"}
+    assert spec.auth.accounts == ["clerk-01"] and spec.auth.token_table == "public.api_tokens"
+    dumped = json.loads(spec.model_dump_json())
+    assert dumped["auth"]["accounts"] == ["clerk-01"]
+    # No auth declared: the AppSpec stays without an auth block (its hash is unchanged).
+    raw = yaml.safe_load(VALID)
+    raw.pop("auth")
+    plain = app_spec_from_manifest(
+        parse_app_manifest(yaml.safe_dump(raw)), source=AppSourceLock(commit="abc", snapshot_sha256="f" * 64)
+    )
+    assert plain.auth is None and "auth" not in json.loads(plain.model_dump_json())
+
+
+@pytest.mark.req("FR-10", "TH-05")
+@pytest.mark.parametrize("service", ["api", "warehouse-api-v2-main-2025-x9q"])
+def test_auth_note_is_not_credential_like(service: str) -> None:
+    privacy = pytest.importorskip("bugclone_privacy")
+    raw = yaml.safe_load(BEARER_0_11)
+    raw["services"][1]["name"] = service
+    raw["api_service"] = service
+    raw["auth"]["issue_command"]["service"] = service
+    spec = app_spec_from_manifest(
+        parse_app_manifest(yaml.safe_dump(raw)), source=AppSourceLock(commit="abc", snapshot_sha256="f" * 64)
+    )
+    notes = [n for n in spec.notes if "bearer tokens minted at seed time" in n]
+    assert notes == [
+        f"synthetic actors (issuer service {service!r}): bearer tokens minted at seed time, declared in AppSpec.auth"
+    ]
+    # Neither the note alone nor its YAML serialization (as written into capsules) trips a privacy rule.
+    for text in (notes[0], yaml.safe_dump({"notes": notes})):
+        result = privacy.scan_text(text)
+        assert result.findings == [] and result.redacted == text
+
+
+@pytest.mark.req("FR-10", "FR-11")
+@pytest.mark.parametrize(
+    ("mutate", "fragment"),
+    [
+        (lambda m: m["auth"].update(accounts=["ghost-01"]), "undeclared synthetic accounts"),
+        (lambda m: m["auth"].update(accounts=["clerk-01", "clerk-01"]), "must not repeat"),
+        (lambda m: m["auth"].update(token_table="api tokens; drop"), "token_table"),
+        (lambda m: m["auth"]["issue_command"].update(env={"APP_TEST_MODE": "1\n2"}), "line breaks"),
+        (lambda m: m.update(auth={"scheme": "none", "accounts": ["clerk-01"]}), "need auth.scheme=bearer"),
+    ],
+)
+def test_invalid_actor_auth_is_schema_mismatch(mutate, fragment: str) -> None:
+    raw = yaml.safe_load(BEARER_0_11)
+    mutate(raw)
+    with pytest.raises(AdapterLifecycleError) as info:
+        parse_app_manifest(yaml.safe_dump(raw))
+    assert info.value.lifecycle_code == "schema_mismatch"
+    assert fragment in info.value.message

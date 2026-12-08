@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bugclone_api.db.models import Analysis, Approval, Case, Hypothesis, Observation, TestPlanRecord
 from bugclone_api.errors import IdempotencyConflictError
 from bugclone_api.services import approvals, outbox
+from bugclone_api.services import conflicts as conflict_service
 from bugclone_api.services._common import sanitize_text
 from bugclone_domain.canonical import content_hash
 from bugclone_domain.compile import compile_executable_plan
@@ -117,6 +118,7 @@ async def record_result(
     analysis.missing_inputs = [m.model_dump(mode="json") for m in result.missing_inputs]
     analysis.code_refs = [c.model_dump(mode="json") for c in result.code_refs]
     analysis.warnings = [sanitize_text(w) for w in result.warnings]
+    analysis.conflicts = conflict_service.encode(conflict_service.from_result(result))
     analysis.plan_id = result.proposed_plan_id
     case = await session.get(Case, analysis.case_id)
     if case is not None and case.state in (CaseState.DRAFT, CaseState.NEEDS_INPUT, CaseState.READY):
@@ -303,9 +305,10 @@ async def to_out(session: AsyncSession, case: Case) -> AnalysisOut:
     if analysis is None:
         warnings.append("no analysis requested yet; POST /cases/{id}/analyze")
     plan = TestPlan.model_validate(plan_record.plan) if plan_record else None
+    observations = await observations_for(session, case.id)
     return AnalysisOut(
         case_id=case.id,
-        observations=[observation_out(o) for o in await observations_for(session, case.id)],
+        observations=[observation_out(o) for o in observations],
         hypotheses=[hypothesis_out(h) for h in await hypotheses_for(session, case.id)],
         missing_inputs=[MissingInput.model_validate(m) for m in (analysis.missing_inputs if analysis else [])],
         code_refs=[CodeReference.model_validate(c) for c in (analysis.code_refs if analysis else [])],
@@ -314,6 +317,7 @@ async def to_out(session: AsyncSession, case: Case) -> AnalysisOut:
         verdict_hint=analysis.verdict_hint if analysis else "NEEDS_INPUT",
         warnings=warnings,
         status=_status(analysis),
+        conflicts=conflict_service.current(analysis, observations),
     )
 
 

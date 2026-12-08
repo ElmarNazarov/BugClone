@@ -32,9 +32,8 @@ import math
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal
-
-from pydantic import BaseModel, Field
+from datetime import datetime
+from typing import Any, Literal, TypeAlias
 
 from bugclone_analysis.evidence import CONFLICT_KIND, RESOLUTION_KIND, EvidenceSet, case_text
 from bugclone_analysis.predicates import (
@@ -51,14 +50,47 @@ from bugclone_analysis.predicates import (
 from bugclone_domain.enums import ConfidenceClass, FactKind
 from bugclone_domain.models.case import CaseSpec
 from bugclone_domain.models.common import Locator
-from bugclone_domain.models.evidence import AnalysisResult, Observation
+from bugclone_domain.models.evidence import (
+    AnalysisResult,
+    ConflictKind,
+    ConflictModality,
+    ConflictResolution,
+    ConflictSide,
+    ConflictTrust,
+    DiffSide,
+    EvidenceConflict,
+    ExpectedActualDiff,
+    FieldDifference,
+    Observation,
+    PredicateCheck,
+    VisualDiffRef,
+)
 from bugclone_domain.models.oracle import TestPlan
 
+__all__ = [
+    "CONFLICT_IDS_KEY",
+    "ConflictResolution",
+    "ConflictSide",
+    "DiffSide",
+    "EvidenceConflict",
+    "ExpectedActualDiff",
+    "FieldDifference",
+    "PredicateCheck",
+    "VisualDiffRef",
+    "assess_blocking",
+    "conflict_observation",
+    "conflict_resolution",
+    "detect_conflicts",
+    "evidence_conflicts",
+    "expected_actual_diff",
+    "relies_on_status",
+]
+
 CONFLICT_IDS_KEY = "conflict_ids"
-Modality = Literal["visual", "machine", "reported"]
-ConflictKindName = Literal["status_mismatch", "failure_not_captured", "no_error_logged", "value_mismatch"]
+Modality: TypeAlias = ConflictModality
+ConflictKindName: TypeAlias = ConflictKind
 Outcome = Literal["violated", "holds", "unknown"]
-Trusted = Literal["visual", "machine", "reported", "both"]
+Trusted: TypeAlias = ConflictTrust
 
 MAX_SIDES_PER_MODALITY = 5
 MAX_CONFLICTS = 20
@@ -87,90 +119,8 @@ _MODALITY_LABEL: dict[str, str] = {"visual": "screenshot/video", "machine": "mac
 
 
 # ------------------------------------------------------------------------------------------ models
-
-
-class ConflictSide(BaseModel):
-    """One piece of evidence taking part in a conflict, with its exact source (FR-08)."""
-
-    modality: Modality
-    observation_id: str
-    source_artifact_id: str | None = None
-    locator: Locator | None = None
-    extractor: str | None = None
-    confidence: ConfidenceClass
-    claim: str = Field(max_length=300)
-    values: list[float] = Field(default_factory=list)
-    statuses: list[int] = Field(default_factory=list)
-    excerpt: str = Field(default="", max_length=MAX_EXCERPT)
-
-
-class PredicateCheck(BaseModel):
-    comparison: str
-    outcome: Outcome
-    detail: str = ""
-
-
-class DiffSide(BaseModel):
-    """What one modality says: values of the expectation's fields, failure statuses, and the expectation
-    evaluated on those values (``violated`` = this evidence shows the bug)."""
-
-    modality: Modality
-    values: dict[str, list[float]] = Field(default_factory=dict)
-    statuses: list[int] = Field(default_factory=list)
-    checks: list[PredicateCheck] = Field(default_factory=list)
-
-
-class FieldDifference(BaseModel):
-    field: str
-    left: Modality
-    left_values: list[float]
-    right: Modality
-    right_values: list[float]
-    delta: float | None = None
-
-
-class VisualDiffRef(BaseModel):
-    """A pixel/text difference between a reference and an actual screenshot (visual laboratory)."""
-
-    observation_id: str
-    source_artifact_id: str | None = None
-    locator: Locator | None = None
-    expected_artifact_id: str | None = None
-    diff_ratio: float | None = None
-    text_differences: list[dict[str, Any]] = Field(default_factory=list)
-
-
-class ExpectedActualDiff(BaseModel):
-    """``expected``: the case expectation (and ``reference_values`` read from reference screenshots);
-    ``sides``: what each modality shows; ``differences``: disagreeing values between modalities."""
-
-    expected: str | None = None
-    comparisons: list[str] = Field(default_factory=list)
-    reference_values: dict[str, list[float]] = Field(default_factory=dict)
-    sides: list[DiffSide] = Field(default_factory=list)
-    differences: list[FieldDifference] = Field(default_factory=list)
-    visual_differences: list[VisualDiffRef] = Field(default_factory=list)
-
-
-class EvidenceConflict(BaseModel):
-    """Two modalities disagree. ``blocking`` = planning cannot proceed until a human decides."""
-
-    id: str
-    fingerprint: str
-    subject: str
-    kind: ConflictKindName
-    severity: Literal["strong", "weak"]
-    blocking: bool = False
-    resolved: bool = False
-    resolution: dict[str, Any] | None = None
-    summary: str = Field(max_length=1000)
-    question: str = Field(max_length=1000)
-    sides: list[ConflictSide]
-    diff: ExpectedActualDiff = Field(default_factory=ExpectedActualDiff)
-
-    def observation_ids(self) -> list[str]:
-        return [s.observation_id for s in self.sides]
-
+# The conflict models are the domain contract (``bugclone_domain.models.evidence``, contracts 0.11 §4);
+# they are re-exported here so existing imports keep working.
 
 # ------------------------------------------------------------------------------------------ facts
 
@@ -678,14 +628,18 @@ def detect_conflicts(case: CaseSpec, evidence: EvidenceSet) -> list[EvidenceConf
     return found
 
 
-def _resolution_view(obs: Observation) -> dict[str, Any]:
+def _resolution_view(obs: Observation) -> ConflictResolution:
     data = obs.data
-    return {
-        "observation_id": obs.id,
-        "trusted": data.get("trusted"),
-        "author": data.get("author"),
-        "note": str(data.get("note") or "")[:500],
-    }
+    trusted = data.get("trusted")
+    created_at = data.get("created_at")
+    return ConflictResolution(
+        observation_id=obs.id,
+        trusted=trusted if trusted in ("visual", "machine", "reported", "both") else None,
+        author=str(data["author"])[:200] if data.get("author") else None,
+        note=str(data.get("note") or "")[:500],
+        conflict_id=str(data["conflict_id"]) if data.get("conflict_id") else None,
+        created_at=created_at if isinstance(created_at, str) and created_at else None,
+    )
 
 
 def relies_on_status(case: CaseSpec, plan: TestPlan | None, evidence: EvidenceSet) -> bool:
@@ -716,7 +670,8 @@ def assess_blocking(
 
 
 def conflict_observation(case_id: str, conflict: EvidenceConflict, *, observation_id: str | None = None) -> Observation:
-    """``CONFLICT`` observation carrying the conflict (contract gap: ``AnalysisResult`` has no conflicts)."""
+    """``CONFLICT`` observation carrying the conflict. ``AnalysisResult.conflicts`` (contracts 0.11) is the
+    typed field; the observation stays for readers of results written before 0.11."""
     state = "resolved" if conflict.resolved else ("blocking" if conflict.blocking else "open")
     return Observation(
         id=observation_id or conflict.id,
@@ -732,7 +687,10 @@ def conflict_observation(case_id: str, conflict: EvidenceConflict, *, observatio
 
 
 def evidence_conflicts(result: AnalysisResult) -> list[EvidenceConflict]:
-    """Decode the conflicts recorded in an analysis result (``CONFLICT`` observations)."""
+    """The conflicts of an analysis result: the typed ``AnalysisResult.conflicts`` field, or - for results
+    written before contracts 0.11 - the ``CONFLICT`` observations decoded."""
+    if result.conflicts:
+        return [conflict.model_copy(deep=True) for conflict in result.conflicts]
     out: list[EvidenceConflict] = []
     seen: set[str] = set()
     for obs in result.observations:
@@ -746,7 +704,14 @@ def evidence_conflicts(result: AnalysisResult) -> list[EvidenceConflict]:
 
 
 def conflict_resolution(
-    *, case_id: str, conflict: EvidenceConflict, trusted: Trusted, author: str, note: str = "", resolution_id: str
+    *,
+    case_id: str,
+    conflict: EvidenceConflict,
+    trusted: Trusted,
+    author: str,
+    note: str = "",
+    resolution_id: str,
+    created_at: datetime | None = None,
 ) -> Observation:
     """A human decision on a conflict (``trusted`` = the modality that reflects the failure, or ``both``
     when the discrepancy itself is the bug, e.g. the UI renders a value the backend never stored).
@@ -770,5 +735,6 @@ def conflict_resolution(
             "trusted": trusted,
             "author": author[:200],
             "note": note[:500],
+            **({"created_at": created_at.isoformat()} if created_at is not None else {}),
         },
     )

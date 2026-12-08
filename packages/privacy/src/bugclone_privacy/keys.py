@@ -196,6 +196,35 @@ def shannon_entropy(value: str) -> float:
 
 
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+_SHA256_HEX = re.compile(r"^(?:sha256:)?[0-9a-f]{64}$")
+#: Last name tokens that declare a field as a content digest (``manifest_hash``, ``snapshot_sha256``).
+_DIGEST_TOKENS = frozenset({"hash", "sha256", "digest"})
+#: Strong kinds whose digests stay findings: an unsalted SHA-256 of a password or PIN can be brute-forced.
+_DIGEST_STILL_SECRET = frozenset({FindingKind.PASSWORD})
+
+
+def is_digest_key(name: str) -> bool:
+    """``*_hash``, ``*_sha256``, ``*digest``/``*sha256`` names: the field declares a content digest."""
+    tokens = key_tokens(name)
+    if not tokens:
+        return False
+    last = tokens[-1]
+    return last in _DIGEST_TOKENS or last.endswith(("digest", "sha256"))
+
+
+def is_typed_digest(name: str, value: str) -> bool:
+    """True for a typed SHA-256 digest: 64 lowercase hex characters (optionally ``sha256:``-prefixed)
+    as the value of a digest-named field. Such values are fingerprints, not secrets, and are not
+    reported as high-entropy strings or as the secret named by the rest of the field name -- except
+    password digests (see ``_DIGEST_STILL_SECRET``)."""
+    return bool(_SHA256_HEX.match(value.strip())) and is_digest_key(name)
+
+
+def digest_exempt(name: str, value: str, kind: FindingKind | None) -> bool:
+    """Whether a finding of ``kind`` for ``name=value`` is suppressed because the value is a typed digest."""
+    return kind not in _DIGEST_STILL_SECRET and is_typed_digest(name, value)
+
+
 _SECRETISH_CHARS = re.compile(r"^[A-Za-z0-9+/=_\-.~:]+$")
 
 

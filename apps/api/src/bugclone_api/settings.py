@@ -48,6 +48,15 @@ class Settings(BaseSettings):
     runner_image: str = "bugclone/runner:dev"
     browser_image: str = "bugclone/browser-runner:dev"
     signing_key_file: Path | None = None
+    capsule_signing_key_file: Path | None = Field(
+        default=None,
+        description="Capsule Ed25519 private key the orchestrator keeps (same variable as the worker); the API only "
+        "reads the public half next to it (<stem>.pub.pem). Default <home>/keys/capsule-ed25519.pem",
+    )
+    capsule_signing_public_key_file: Path | None = Field(
+        default=None,
+        description="Explicit path of the capsule public key PEM (deployments that mount only the public half)",
+    )
     oidc_issuer: str | None = None
     oidc_audience: str | None = None
     oidc_jwks_url: str | None = None
@@ -95,6 +104,14 @@ class Settings(BaseSettings):
     idempotency_ttl_hours: int = Field(default=24, ge=1)
     approval_ttl_seconds: int = Field(default=3600, ge=60, le=7 * 86_400)
     metrics_require_auth: bool = True
+    metrics_token: SecretStr | None = Field(
+        default=None,
+        description="Bearer token accepted on /metrics only (Prometheus scrape without the admin token); "
+        "at least 32 characters",
+    )
+    metrics_token_file: Path | None = Field(
+        default=None, description="File holding the /metrics scrape token (re-read on each scrape)"
+    )
     worker_unhealthy_after_seconds: int = Field(default=60, ge=5)
 
     @field_validator("cors_origins", "oidc_operator_subjects", "oidc_algorithms", mode="before")
@@ -112,6 +129,13 @@ class Settings(BaseSettings):
             raise ValueError("at least one OIDC algorithm is required")
         return value
 
+    @field_validator("metrics_token", mode="after")
+    @classmethod
+    def _strong_metrics_token(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value().strip()) < 32:
+            raise ValueError("metrics_token must have at least 32 characters")
+        return value
+
     @field_validator("home", mode="after")
     @classmethod
     def _expand_home(cls, value: Path) -> Path:
@@ -125,6 +149,13 @@ class Settings(BaseSettings):
 
     def resolved_signing_key_file(self) -> Path:
         return self.signing_key_file or self.home / "signing.key"
+
+    def resolved_capsule_public_key_file(self) -> Path:
+        """Public half of the capsule signing key (``bugclone_orchestrator.signing.public_key_path``)."""
+        if self.capsule_signing_public_key_file is not None:
+            return self.capsule_signing_public_key_file
+        private = self.capsule_signing_key_file or self.home / "keys" / "capsule-ed25519.pem"
+        return private.with_name(private.stem + ".pub.pem")
 
     @property
     def token_file(self) -> Path:
