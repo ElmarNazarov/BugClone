@@ -60,8 +60,99 @@ async def test_order_system_manifest(examples_dir: Path, source_for) -> None:
 async def test_warehouse_manifest_carries_roles_and_accounts(examples_dir: Path, source_for) -> None:
     spec = await inspect("fastapi-postgres", examples_dir / "warehouse-crm", source_for)
     assert spec.synthetic_accounts == ["buyer-01", "buyer-02", "operator-01", "operator-02", "test-admin-01"]
-    assert any("bearer tokens minted at seed time" in n for n in spec.notes)
+    assert "synthetic actor credentials are minted at seed time by service 'api' (declared in AppSpec.auth)" in (
+        spec.notes
+    )
+    assert not any(n.startswith("auth:") for n in spec.notes)
     assert "wct_" not in dump(spec)
+
+
+@pytest.mark.req("FR-10", "BD-04", "NFR-03")
+async def test_warehouse_manifest_yields_the_typed_auth_declaration(examples_dir: Path, source_for) -> None:
+    spec = await inspect("fastapi-postgres", examples_dir / "warehouse-crm", source_for)
+    auth = spec.auth
+    assert auth is not None and auth.scheme == "bearer" and auth.header == "Authorization"
+    assert auth.issue_command is not None and auth.issue_command.service == "api"
+    assert auth.issue_command.argv[:3] == ["python", "-m", "app.issue_tokens"]
+    assert auth.accounts == spec.synthetic_accounts
+    assert auth.token_table == "api_tokens"
+    again = await inspect("fastapi-postgres", examples_dir / "warehouse-crm", source_for)
+    assert dump(again) == dump(spec)
+
+
+@pytest.mark.req("FR-10")
+async def test_apps_without_bearer_auth_have_no_auth_declaration(examples_dir: Path, source_for) -> None:
+    for name in ("demo-order-system", "demo-api", "demo-data-only"):
+        spec = await inspect("fastapi-postgres", examples_dir / name, source_for)
+        assert spec.auth is None, name
+
+
+AUTH_MANIFEST = """schema_version: bugclone.app-manifest.v1
+name: tokens-demo
+adapter: fastapi-postgres
+services:
+  - name: db
+    role: target_database
+    image: postgres:17.5-alpine
+    internal_port: 5432
+  - name: api
+    role: backend
+    build: {{context: ., dockerfile: Dockerfile}}
+    internal_port: 8000
+    depends_on: [db]
+database: {{service: db, engine: postgresql, schema: schema.sql}}
+roles: [user]
+synthetic_accounts:
+  - {{id: user-01, role: user}}
+  - {{id: user-02, role: user, credential: none}}
+auth:
+  scheme: bearer
+  issue_command:
+    service: api
+    argv: [{argv}]
+"""
+
+
+@pytest.mark.req("FR-10", "NFR-03")
+async def test_token_table_is_the_single_schema_table_the_issue_command_writes(make_snapshot, source_for) -> None:
+    root = make_snapshot(
+        {
+            "bugclone.app.yaml": AUTH_MANIFEST.format(argv="python, -m, svc.mint"),
+            "Dockerfile": "FROM python:3.12.12-slim-bookworm\n",
+            "schema.sql": "CREATE TABLE public.users (id text PRIMARY KEY);\n"
+            'CREATE TABLE IF NOT EXISTS public."session_tokens" (digest text PRIMARY KEY);\n',
+            "svc/mint.py": "conn.execute('INSERT INTO session_tokens (digest) VALUES (%s)', (d,))\n"
+            "conn.execute('insert into audit_log (event) values (%s)', ('mint',))\n",
+        }
+    )
+    spec = await inspect("fastapi-postgres", root, source_for)
+    assert spec.auth is not None
+    assert spec.auth.token_table == "session_tokens"
+    assert spec.auth.accounts == ["user-01"]
+
+
+@pytest.mark.req("FR-10", "NFR-03")
+async def test_ambiguous_or_unreadable_token_table_stays_unset_with_a_note(make_snapshot, source_for) -> None:
+    two_tables = make_snapshot(
+        {
+            "bugclone.app.yaml": AUTH_MANIFEST.format(argv="python, tools/mint.py"),
+            "Dockerfile": "FROM python:3.12.12-slim-bookworm\n",
+            "schema.sql": "CREATE TABLE a_tokens (x int);\nCREATE TABLE b_tokens (x int);\n",
+            "tools/mint.py": "INSERT INTO a_tokens VALUES (1)\nINSERT INTO b_tokens VALUES (2)\n",
+        }
+    )
+    spec = await inspect("fastapi-postgres", two_tables, source_for)
+    assert spec.auth is not None and spec.auth.token_table is None
+    assert any(n.startswith("auth token table not inferred") for n in spec.notes)
+    escaping = make_snapshot(
+        {
+            "bugclone.app.yaml": AUTH_MANIFEST.format(argv="python, ../outside.py"),
+            "Dockerfile": "FROM python:3.12.12-slim-bookworm\n",
+            "schema.sql": "CREATE TABLE a_tokens (x int);\n",
+        }
+    )
+    spec = await inspect("fastapi-postgres", escaping, source_for)
+    assert spec.auth is not None and spec.auth.token_table is None
 
 
 @pytest.mark.req("FR-10", "FR-14")
