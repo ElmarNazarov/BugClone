@@ -570,3 +570,55 @@ def test_fault_proxy_image_build_argv() -> None:
     assert argv[argv.index("--file") + 1] == str(root / "infrastructure/runner-images/fault-proxy/Dockerfile")
     assert argv[argv.index("--tag") + 1] == "bugclone/fault-proxy:dev" and argv[-1] == str(root)
     assert image_build_argv(root, "runner", docker="docker", tag="x/y:1")[argv.index("--tag") + 1] == "x/y:1"
+
+
+# ------------------------------------------------------------------------------- browser engines (FP-07)
+@pytest.mark.req("FP-07", "FT-05")
+async def test_browser_engines_report_exact_versions_and_block_missing_engines(tmp_path: Path) -> None:
+    probe = {
+        "runner": "@bugclone/browser-runner",
+        "playwright_version": "1.66.1",
+        "browsers": [
+            {"browser": "chromium", "available": True, "version": "161.0.8219.4", "error": None},
+            {"browser": "firefox", "available": True, "version": "162.0.1", "error": None},
+            {
+                "browser": "webkit",
+                "available": False,
+                "version": None,
+                "error": "browser_unavailable: executable not installed",
+                "remediation": "run the plan inside the bugclone/browser-runner image",
+            },
+        ],
+    }
+    digest = "sha256:" + "e" * 64
+
+    def respond(args: list[str]) -> tuple[int, str]:
+        if args[:2] == ["image", "inspect"]:
+            if "{{json .RepoDigests}}" in args:
+                return 0, json.dumps([f"bctest/browser@{digest}"])
+            return 0, "sha256:" + "f" * 64
+        if args[:2] == ["run", "--rm"]:
+            return 0, "npm notice\n" + json.dumps(probe)
+        return 0, ""
+
+    docker = FakeDocker(respond)
+    runner = DockerRunner(home=tmp_path, docker=docker, browser_image="bctest/browser:1", executor_id="exec-1")
+    report = await runner.browser_engines()
+    run = next(c for c in docker.calls if c[:2] == ["run", "--rm"])
+    assert run[run.index("--network") + 1] == "none" and "--read-only" in run and run[-1] == "--probe"
+    assert ["--cap-drop", "ALL"] == run[run.index("--cap-drop") : run.index("--cap-drop") + 2]
+    assert report.playwright_version == "1.66.1" and report.image_digest == digest
+    chromium, webkit = report.engine("chromium"), report.engine("webkit")
+    assert chromium.available and chromium.version == "161.0.8219.4"
+    assert chromium.profile()["image_digest"] == digest and chromium.fingerprint().startswith("sha256:")
+    assert not webkit.available and "bctest/browser:1" in webkit.blocked_reason()
+    assert "executable not installed" in webkit.blocked_reason() and webkit.remediation
+    probes = len([c for c in docker.calls if c[:2] == ["run", "--rm"]])
+    await runner.browser_engines()
+    assert len([c for c in docker.calls if c[:2] == ["run", "--rm"]]) == probes, "cached per image id"
+
+    missing = DockerRunner(home=tmp_path, docker=FakeDocker(lambda a: (1, "")), browser_image="bctest/none:1")
+    report = await missing.browser_engines()
+    assert not any(report.engine(name).available for name in ("chromium", "firefox", "webkit"))
+    assert "bctest/none:1 is not present" in report.engine("firefox").blocked_reason()
+    assert "docker build" in (report.engine("firefox").remediation or "")

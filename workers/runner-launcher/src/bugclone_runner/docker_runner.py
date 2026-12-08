@@ -49,6 +49,7 @@ from bugclone_domain.models.app import (
 from bugclone_domain.models.oracle import ExecutionReceipt, InfraStatus
 from bugclone_domain.models.platform import CapabilityReport
 from bugclone_domain.protocols import ExecutionLimits
+from bugclone_runner.browser_engines import EngineReport, parse_probe, unavailable_report
 from bugclone_runner.build_context import BuildContextError, resolve_inside, stage_build_context
 from bugclone_runner.compose_render import render_compose, runtime_labels
 from bugclone_runner.constants import (
@@ -175,6 +176,7 @@ class DockerRunner(SandboxRunnerBase):
         self.max_artifact_bytes = max_artifact_bytes
         self.artifact_sink = artifact_sink
         self.fault_proxy_image = fault_proxy_image or default_fault_proxy_image()
+        self._engine_reports: dict[str, EngineReport] = {}
 
     # =========================================================================== preflight
     async def preflight(self) -> list[CapabilityReport]:
@@ -777,6 +779,62 @@ class DockerRunner(SandboxRunnerBase):
         ``ConflictError`` when the service already has a proxy, ``ValidationFailedError`` for an
         invalid profile or a service without a port."""
         return await attach_fault_proxy(self, runtime_id, profile)
+
+    # ======================================================================= browser engines (FP-07)
+    async def browser_engines(self, *, refresh: bool = False) -> EngineReport:
+        """Which engines of the browser-runner image launch, with their exact versions.
+
+        The image runs once per runner (cached per image digest) with ``--probe``: no network, read-only
+        root filesystem, private ``/tmp``, every capability dropped, uid 10001. A missing image or a
+        failing probe makes every engine unavailable with the exact image and the build command."""
+        image = self.browser_image
+        if not await self.image_present(image):
+            return unavailable_report(
+                image,
+                f"browser image {image} is not present",
+                "build it: docker build -f infrastructure/runner-images/browser-runner/Dockerfile --target runtime "
+                f"-t {image} .",
+            )
+        digest = await self.image_digest(image)
+        identity = await self.docker.run(["image", "inspect", "--format", "{{.Id}}", image], timeout_s=30)
+        key = identity.text().strip() or image
+        cached = self._engine_reports.get(key)
+        if cached is not None and not refresh:
+            return cached
+        probe = await self.docker.run(
+            [
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--read-only",
+                "--tmpfs",
+                f"{CONTAINER_TMP}:rw,nosuid,size=512m",
+                "--shm-size",
+                f"{self.browser_shm_mib}m",
+                "--cap-drop",
+                "ALL",
+                "--security-opt",
+                "no-new-privileges:true",
+                "--user",
+                f"{EXECUTOR_UID}:{EXECUTOR_UID}",
+                "--memory",
+                f"{self.browser_memory_mib}m",
+                "--pids-limit",
+                "1024",
+                "--label",
+                f"{LABEL_EXECUTOR_ID}={self.executor_id}",
+                image,
+                "--probe",
+            ],
+            timeout_s=300,
+            max_output=256 * 1024,
+        )
+        if probe.timed_out:
+            return unavailable_report(image, "the browser probe timed out", "check the Docker engine resources")
+        report = parse_probe(probe.text(), image=image, image_digest=digest)
+        self._engine_reports[key] = report
+        return report
 
     def fault_proxy(self, runtime_id: str, service: str) -> FaultProxyHandle | None:
         """Handle of the proxy in front of ``service`` (also after a launcher restart)."""
