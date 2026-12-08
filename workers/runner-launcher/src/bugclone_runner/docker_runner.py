@@ -76,6 +76,7 @@ from bugclone_runner.context import SandboxContext
 from bugclone_runner.docker_cli import DockerCLI
 from bugclone_runner.envs import ActorCredentialSource, EnvValueSource, is_postgres
 from bugclone_runner.evidence import ArtifactSink
+from bugclone_runner.fault_proxies import FaultProxyHandle, attach_fault_proxy
 from bugclone_runner.naming import built_image_tag, epoch_seconds, from_epoch_seconds, network_name, project_name
 from bugclone_runner.policy import validate_launch_manifest
 from bugclone_runner.proc import ProcResult
@@ -93,7 +94,7 @@ from bugclone_runner.sandbox_state import (
     write_tombstone,
 )
 from bugclone_runner.segments import Segment, ui_plan_document
-from bugclone_runner.settings import default_browser_image, default_runner_image
+from bugclone_runner.settings import default_browser_image, default_fault_proxy_image, default_runner_image
 from bugclone_runner.tario import ArchiveError, build_tar, extract_regular_files, read_single_file
 
 _RUNNING_STATES = {"running"}
@@ -152,6 +153,7 @@ class DockerRunner(SandboxRunnerBase):
         max_artifact_bytes: int = 64 * 1024 * 1024,
         receipt_log_bytes: int = 16 * 1024,
         artifact_sink: ArtifactSink | None = None,
+        fault_proxy_image: str | None = None,
     ) -> None:
         super().__init__(
             home=home,
@@ -172,6 +174,7 @@ class DockerRunner(SandboxRunnerBase):
         self.browser_shm_mib = browser_shm_mib
         self.max_artifact_bytes = max_artifact_bytes
         self.artifact_sink = artifact_sink
+        self.fault_proxy_image = fault_proxy_image or default_fault_proxy_image()
 
     # =========================================================================== preflight
     async def preflight(self) -> list[CapabilityReport]:
@@ -225,6 +228,7 @@ class DockerRunner(SandboxRunnerBase):
         for component, image, remediation in (
             ("runner-image", self.runner_image, "python -m bugclone_runner images build"),
             ("browser-image", self.browser_image, "build the browser-runner image (packages/browser-runner)"),
+            ("fault-proxy-image", self.fault_proxy_image, "python -m bugclone_runner images build --image fault-proxy"),
         ):
             present = await self._image_present(image)
             reports.append(
@@ -393,6 +397,10 @@ class DockerRunner(SandboxRunnerBase):
             record.status = SandboxState.READY if healthy else SandboxState.UNHEALTHY
             record.endpoints = self._endpoints(m)
             write_record(self.home, record)
+            if healthy:
+                # Approved FP-14 proxies of the launch manifest are placed once the services are up.
+                for proxy in m.fault_proxies:
+                    await self.attach_fault_proxy(runtime_id, proxy)
         except BaseException:
             await asyncio.shield(self.cleanup(runtime_id, "provision_failed"))
             raise
@@ -752,6 +760,32 @@ class DockerRunner(SandboxRunnerBase):
             timeout_s=timeout_s,
             max_output=max_output,
         )
+
+    async def _service_container_id(self, record: SandboxRecord, service: str) -> str | None:
+        ps = await self.docker.compose(
+            record.project_name, self._compose_path(record), ["ps", "--quiet", service], timeout_s=30
+        )
+        lines = ps.text().strip().splitlines() if ps.ok else []
+        return lines[0].strip() if lines and lines[0].strip() else None
+
+    # =========================================================================== fault proxies (FP-14)
+    async def attach_fault_proxy(self, runtime_id: str, profile: Any) -> FaultProxyHandle:
+        """Put a hardened fault proxy in front of ``profile.target_service`` (callers keep using the
+        service's name and port). ``profile`` is a domain ``FaultProfile`` or its JSON mapping.
+
+        Raises ``UnsupportedError`` when the fault-proxy image is missing (with the build command),
+        ``ConflictError`` when the service already has a proxy, ``ValidationFailedError`` for an
+        invalid profile or a service without a port."""
+        return await attach_fault_proxy(self, runtime_id, profile)
+
+    def fault_proxy(self, runtime_id: str, service: str) -> FaultProxyHandle | None:
+        """Handle of the proxy in front of ``service`` (also after a launcher restart)."""
+        state = self._record(runtime_id).fault_proxies.get(service)
+        return None if state is None else FaultProxyHandle(self, runtime_id, state)
+
+    def fault_proxies(self, runtime_id: str) -> list[FaultProxyHandle]:
+        record = self._record(runtime_id)
+        return [FaultProxyHandle(self, runtime_id, state) for _, state in sorted(record.fault_proxies.items())]
 
     async def _container_workdir(self, record: SandboxRecord, service: str) -> str:
         ps = await self.docker.compose(

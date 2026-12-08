@@ -1,0 +1,4 @@
+# Dockerfile-specific ignore file (BuildKit): the build context is the repository root, but only the
+# stdlib-only sandbox fault proxy program may enter the image.
+*
+!adapters/dependencies/src/bugclone_dependencies/sandbox_proxy.py
