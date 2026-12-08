@@ -156,22 +156,27 @@ review supersedes the misread OCR (a `corrected`/`confirmed` line on the same fr
 * `FixProposal` / `FixApplyCheck` are local models (the API DTO `FixProposalOut` is a projection:
   `diff` must be stored as an artifact to obtain `diff_artifact_id`).
 * `x-bugclone-roles` / `x-roles` OpenAPI extensions declare which synthetic roles may call an operation.
-* `AnalysisResult` has no `conflicts` field and no `EvidenceConflict` model (INTERFACES 2: none is
-  planned in the domain). Conflicts are encoded as `CONFLICT` observations (`data.kind =
-  "evidence_conflict"`, `data.conflict` = the `EvidenceConflict` dump); read them with
-  `evidence_conflicts(result)`. Requested additively: `AnalysisResult.conflicts` /
-  `AnalysisOut.conflicts` and a route to record a `conflict_resolution`.
+* Resolved in contracts 0.11: `EvidenceConflict`, `ConflictEvidence`, `ConflictResolution` and the
+  `ConflictKind` / `ConflictModality` / `ConflictTrust` literals live in `bugclone_domain` and are
+  re-exported by `bugclone_analysis.conflicts` (`Modality`, `ConflictKindName` and `Trusted` stay as
+  aliases). `analyze_case` fills the typed `AnalysisResult.conflicts` and still records each conflict as
+  a `CONFLICT` observation (`data.kind = "evidence_conflict"`, `data.conflict` = the dump), so older
+  readers keep working; `evidence_conflicts(result)` prefers the typed field. The API projects it into
+  `AnalysisOut.conflicts` and records resolutions through `conflict_resolution(...)` on
+  `POST /cases/{id}/conflicts/{conflict_id}/resolution`.
 * `MissingInput` has no structured target: conflict questions use the field
   `evidence_conflict.<conflict id>`.
 
 ## Cross-package requests
 
-* api-governance: additive `AnalysisResult.conflicts` / `AnalysisOut.conflicts` (projection of
-  `evidence_conflicts(result)`), and a case route that stores a `conflict_resolution(...)` observation
-  before the next run.
+* Handled in wave 4 by the API: `AnalysisResult.conflicts` / `AnalysisOut.conflicts`, the resolution route
+  (stored with `conflict_resolution(..., created_at=...)` before the next run), and visual-laboratory
+  reviews persisted as case observations (`timeline_observations`, deterministic ids, updated in place).
 * orchestrator: build the `StructuredCaller` with `scanner=bugclone_llm.privacy_scanner(canaries=...,
-  sensitive_values=...)` (the case's declared canaries and sensitive values); persist visual-laboratory
-  reviews (`bugclone_media.timeline_observations`) as observations so they supersede automatic OCR.
+  sensitive_values=...)` (the case's declared canaries and sensitive values), and pass the case's stored
+  observations (including `evidence_conflict_resolution` and visual review observations) to
+  `analyze_case`.
+* root: add `bugclone-analysis` to the `bugclone-api` dependencies so the API image can record resolutions.
 
 ## Tests
 
