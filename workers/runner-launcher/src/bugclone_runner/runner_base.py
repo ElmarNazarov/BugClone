@@ -14,6 +14,7 @@ import secrets
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,7 @@ from bugclone_domain.models.oracle import (
 )
 from bugclone_domain.protocols import ExecutionLimits, SeedPlan
 from bugclone_runner.auth import MAX_TOKEN_OUTPUT, AuthDeclaration, TokenVault, parse_token_map
+from bugclone_runner.constants import MAX_SANDBOX_LIFETIME_SECONDS
 from bugclone_runner.context import ActorCredential, EventPlanBinding, SandboxContext
 from bugclone_runner.envs import (
     ActorCredentials,
@@ -1038,13 +1040,32 @@ class SandboxRunnerBase(ABC):
 
     # ------------------------------------------------------------------ leases
     async def renew_lease(self, runtime_id: str, lease: LeaseToken) -> RuntimeRef:
-        """Record a renewed lease (same lease id, later expiry) for a live sandbox."""
+        """Renew the holder's lease (same lease id) and extend the sandbox expiry with it.
+
+        The new expiry is ``lease.expires_at`` capped at ``now + runtime.ttl_seconds`` and at
+        ``created_at + MAX_SANDBOX_LIFETIME_SECONDS``; it never moves backwards. The backend first
+        re-labels the sandbox with the new expiry (Docker: a labelled lease marker volume, because
+        container labels are immutable; Kubernetes: the namespace label and annotation), then the state
+        record is updated, so the reaper and the record never disagree in the reaper's favour."""
         record = self._record(runtime_id)
         if record.lease is not None and record.lease.lease_id != lease.lease_id:
             raise ConflictError("sandbox is leased by another holder", details={"runtime_id": runtime_id})
+        if record.status in (SandboxState.CLEANING, SandboxState.CLEANED, SandboxState.CLEANUP_FAILED):
+            raise ConflictError("sandbox is being or has been cleaned up", details={"status": record.status.value})
+        now = utcnow()
+        if record.expires_at <= now:
+            raise ConflictError("sandbox lease has expired", details={"runtime_id": runtime_id})
+        target = renewed_expiry(record, lease.expires_at, now=now)
+        if target > record.expires_at:
+            await self._extend_expiry(record, target)
+            record.expires_at = target
         record.lease = lease
         write_record(self.home, record)
         return self.runtime_ref(runtime_id)
+
+    @abstractmethod
+    async def _extend_expiry(self, record: SandboxRecord, expires_at: datetime) -> None:
+        """Make the backend's ownership labels carry ``expires_at`` (raise when that fails)."""
 
     def runtime_ref(self, runtime_id: str) -> RuntimeRef:
         record = self._record(runtime_id)
@@ -1058,3 +1079,11 @@ class SandboxRunnerBase(ABC):
             resource_usage={"health": record.health},
             executor_id=self.executor_id,
         )
+
+
+def renewed_expiry(record: SandboxRecord, requested: datetime, *, now: datetime) -> datetime:
+    """Expiry after a renewal: the requested time, bounded by one TTL from now and by the maximum
+    sandbox lifetime, never earlier than the current expiry."""
+    ttl_cap = now + timedelta(seconds=record.manifest.runtime.ttl_seconds)
+    lifetime_cap = record.created_at + timedelta(seconds=MAX_SANDBOX_LIFETIME_SECONDS)
+    return max(record.expires_at, min(requested, ttl_cap, lifetime_cap))
