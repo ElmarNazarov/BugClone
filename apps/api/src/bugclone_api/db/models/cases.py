@@ -186,7 +186,8 @@ class VisualTimelineRecord(Base):
 
     ``evidence_key`` fingerprints the visual artifacts the timeline was (or is being) built from; a new key
     queues a rebuild. ``timeline`` is the ``bugclone.visual-timeline.v1`` document with file names only;
-    ``timeline_artifact_id`` is the same document stored as a derived JSON artifact.
+    ``timeline_artifact_id`` is the same document stored as a derived JSON artifact. ``attempts`` counts the
+    builds queued for the current evidence (a failed build is re-queued by the next read, up to a limit).
     ``requests`` remembers idempotency keys of corrections and overlay requests (key -> request hash/result).
     """
 
@@ -200,6 +201,7 @@ class VisualTimelineRecord(Base):
     timeline: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
     timeline_artifact_id: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
     reason: Mapped[str | None] = mapped_column(sa.String(1000), nullable=True)
+    attempts: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=0)
     requests: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
     requested_by: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
     created_at: Mapped[datetime] = created_at_col()
