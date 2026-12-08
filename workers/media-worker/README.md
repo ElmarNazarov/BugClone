@@ -249,15 +249,18 @@ automatic OCR of the same region; differences feed the expected/actual diff).
 
 ## Cross-package requests
 
-* api-governance (API owner): routes for the visual laboratory over stored artifacts —
-  `build_visual_timeline` (POST, returns the timeline and stores `timeline_observations`), `ground`
-  (POST query), `apply_corrections` + `refresh_overlays` (POST corrections, author = the principal),
-  `compare_frames` / `render_overlay` (expected/actual with masks), `parse_dom_snapshot` for DOM uploads;
-  serve overlay/diff PNGs as derived artifacts.
+* Handled in wave 4 by the API: the visual laboratory routes over stored artifacts
+  (`GET /cases/{id}/visual-timeline` queues `build_visual_timeline` as the `case.visual_timeline.build`
+  worker job and stores `timeline_observations`; `POST .../ground`; `POST .../corrections` runs
+  `apply_corrections` + `refresh_overlays` with the principal as author; `POST .../overlays` runs
+  `compare_frames` / `render_overlay` with masks; DOM snapshots go through `parse_dom_snapshot` inside the
+  build). Keyframes, overlays and diffs are stored as derived artifacts and fill `image_artifact_id`,
+  `Overlay.artifact_id` and `diff_artifact_id`. `UploadValidation.reason_code` is read by the API.
 * stack builder: add `infrastructure/docker/media-tools.Dockerfile` to the image build list and set
   `BUGCLONE_MEDIA_IMAGE=bugclone/media-tools:dev` for hosts without native tools.
-* orchestrator: optionally run `build_visual_timeline` during intake for cases with screenshots/video
-  and store its observations; persist manual reviews as observations.
+* orchestrator: keep loading the API's `bugclone.worker_handlers` entry point, which runs
+  `case.visual_timeline.build` (the timeline build and its observations) on the worker image that carries
+  tesseract and ffmpeg; manual reviews are already persisted as observations by the API.
 
 ## Limitations
 
