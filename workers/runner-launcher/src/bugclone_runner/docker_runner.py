@@ -17,6 +17,7 @@ import os
 import secrets
 import shutil
 import time
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -681,10 +682,13 @@ class DockerRunner(SandboxRunnerBase):
         input_bytes: bytes | None = None,
         workdir: str | None = None,
         max_output: int = 1024 * 1024,
+        env: Mapping[str, str] | None = None,
     ) -> ProcResult:
         args = ["exec", "-T"]
         if workdir:
             args += ["--workdir", workdir]
+        for key, value in sorted((env or {}).items()):
+            args += ["--env", f"{key}={value}"]
         return await self.docker.compose(
             record.project_name,
             self._compose_path(record),

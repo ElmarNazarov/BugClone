@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from urllib.parse import quote
 
-from bugclone_domain.models.app import LaunchManifest, ServiceRole, ServiceSpec
+from bugclone_domain.models.app import LaunchManifest, ServiceRole, ServiceSpec, SharedEnvKey
 from bugclone_runner.context import ActorCredential, DatabaseEndpoint
 
 EnvValueSource = Mapping[str, str] | Callable[[str, str], str | None]
@@ -69,21 +69,43 @@ class SyntheticEnv:
         return _check_value(supplied) if supplied is not None else self.synthetic(runtime_id, name)
 
     def service_value(self, runtime_id: str, manifest: LaunchManifest, service: ServiceSpec, name: str) -> str:
-        """Value of literal env or injected key ``name`` for ``service``."""
+        """Value of literal env or injected key ``name`` for ``service``.
+
+        A ``LaunchManifest.shared_env`` key gives every listed service the same value: a caller value
+        supplied under the bare name, else the derived database URL (``source='database_url'``) or the
+        per-runtime synthetic secret."""
         if name in service.env:
             return str(service.env[name])
+        shared = _shared_key(manifest, service.name, name)
+        if shared is not None:
+            supplied = self._supplied_shared(name)
+            if supplied is not None:
+                return _check_value(supplied)
+            if shared.source == "database_url" and shared.derive_from is not None:
+                db = database_service(manifest, shared.derive_from)
+                if db is not None and is_postgres(db):
+                    return self._database_url(runtime_id, manifest, db)
+            return self.synthetic(runtime_id, name)
         supplied = self._supplied(service.name, name)
         if supplied is not None:
             return _check_value(supplied)
         if name == "DATABASE_URL" or name.endswith("_DATABASE_URL"):
             db = database_service(manifest)
             if db is not None and is_postgres(db):
-                ep = self.database_endpoint(runtime_id, manifest, db)
-                password = quote(ep.password or "", safe="")
-                return (
-                    f"postgresql://{quote(ep.user, safe='')}:{password}@{ep.host}:{ep.port}/{quote(ep.dbname, safe='')}"
-                )
+                return self._database_url(runtime_id, manifest, db)
         return self.synthetic(runtime_id, name)
+
+    def _supplied_shared(self, name: str) -> str | None:
+        if self._source is None:
+            return None
+        if callable(self._source):
+            return self._source("", name)
+        return self._source.get(name)
+
+    def _database_url(self, runtime_id: str, manifest: LaunchManifest, db: ServiceSpec) -> str:
+        ep = self.database_endpoint(runtime_id, manifest, db)
+        password = quote(ep.password or "", safe="")
+        return f"postgresql://{quote(ep.user, safe='')}:{password}@{ep.host}:{ep.port}/{quote(ep.dbname, safe='')}"
 
     def injected_env(self, runtime_id: str, manifest: LaunchManifest, service: ServiceSpec) -> dict[str, str]:
         return {name: self.service_value(runtime_id, manifest, service, name) for name in service.env_keys}
@@ -113,6 +135,13 @@ class SyntheticEnv:
         for svc in manifest.services:
             values.extend(self.injected_env(runtime_id, manifest, svc).values())
         return [v for v in values if len(v) >= 6]
+
+
+def _shared_key(manifest: LaunchManifest, service: str, name: str) -> SharedEnvKey | None:
+    for key in getattr(manifest, "shared_env", None) or []:
+        if key.name == name and service in key.services:
+            return key
+    return None
 
 
 def database_service(manifest: LaunchManifest, name: str | None = None) -> ServiceSpec | None:
