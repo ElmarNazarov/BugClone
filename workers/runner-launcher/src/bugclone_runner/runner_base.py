@@ -188,7 +188,9 @@ class SandboxRunnerBase(ABC):
         input_bytes: bytes | None = None,
         workdir: str | None = None,
         max_output: int = 1024 * 1024,
-    ) -> ProcResult: ...
+        env: Mapping[str, str] | None = None,
+    ) -> ProcResult:
+        """Run ``argv`` inside ``service``; ``env`` adds non-secret literal variables for this exec only."""
 
     @abstractmethod
     async def _container_workdir(self, record: SandboxRecord, service: str) -> str: ...
@@ -376,15 +378,19 @@ class SandboxRunnerBase(ABC):
         return [row for row in rows if isinstance(row, dict)]
 
     # ------------------------------------------------------------------ synthetic auth
-    async def issue_actor_tokens(self, runtime_id: str, auth: Any) -> list[str]:
+    async def issue_actor_tokens(self, runtime_id: str, auth: Any = None) -> list[str]:
         """Run the app's trusted token-issue command and keep the tokens in memory for this sandbox.
 
-        ``auth`` is an :class:`~bugclone_runner.auth.AuthDeclaration`, an adapter-SDK
-        ``AppManifest`` or ``AuthSpec``. Call it after every fixture load (a reset drops the app's
-        token table). Returns the account ids that received a token - never the tokens; requests
+        ``auth`` is an :class:`~bugclone_runner.auth.AuthDeclaration`, a domain ``AppSpec`` or
+        ``AuthSpec``, or an adapter-SDK ``AppManifest`` (legacy ``bugclone.app.yaml`` path). ``None``
+        uses the sandbox's ``LaunchManifest.auth``. Call it after every fixture load (a reset drops the
+        app's token table). Returns the account ids that received a token - never the tokens; requests
         whose ``actor`` names one of them get ``<header>: Bearer <token>``.
         """
-        declaration = AuthDeclaration.coerce(auth)
+        if auth is None:
+            declaration = AuthDeclaration.from_launch_manifest(self._record(runtime_id).manifest)
+        else:
+            declaration = AuthDeclaration.coerce(auth)
         if not declaration.issues_tokens:
             self.tokens.forget(runtime_id)
             return []
@@ -398,8 +404,14 @@ class SandboxRunnerBase(ABC):
             wrapped = await self._supports_timeout(record, declaration.service)
             if wrapped:
                 argv = ["timeout", "-s", "KILL", str(max(1, int(timeout_s + 0.999))), *argv]
+            extra: dict[str, Any] = {"env": dict(declaration.env)} if declaration.env else {}
             result = await self._exec_service(
-                record, declaration.service, argv, timeout_s=timeout_s + 15, max_output=MAX_TOKEN_OUTPUT + 1
+                record,
+                declaration.service,
+                argv,
+                timeout_s=timeout_s + 15,
+                max_output=MAX_TOKEN_OUTPUT + 1,
+                **extra,
             )
         killed = wrapped and result.returncode in (124, 137) and result.duration_ms >= timeout_s * 1000 * 0.95
         if result.timed_out or killed:

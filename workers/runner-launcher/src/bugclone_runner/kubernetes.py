@@ -635,11 +635,15 @@ class KubernetesRunner(SandboxRunnerBase):
         input_bytes: bytes | None = None,
         workdir: str | None = None,
         max_output: int = 1024 * 1024,
+        env: Mapping[str, str] | None = None,
     ) -> ProcResult:
         args = ["exec", "-n", record.network_name]
         if input_bytes is not None:
             args.append("-i")
         args += [f"deployment/{service}", "-c", service, "--"]
+        if env:
+            # kubectl exec has no --env: env(1) sets the literal flags for this command only.
+            args += ["env", *(f"{key}={value}" for key, value in sorted(env.items()))]
         if workdir:
             # Constant script; the directory and argv are positional parameters (no interpolation).
             args += ["sh", "-c", 'cd "$1" && shift && exec "$@"', "sh", workdir]
