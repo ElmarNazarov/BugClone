@@ -404,3 +404,169 @@ def test_policy_grants_are_unchanged_by_the_new_manifest_fields(h: Any) -> None:
     assert decision.allowed and manifest.build_egress_allowed
     assert "fault_proxies" not in manifest.model_dump(mode="json")
     assert "auth" not in manifest.model_dump(mode="json")
+
+
+# ------------------------------------------------------------------------------ fault proxies (FP-14)
+class ProxyEngine:
+    """Responder modelling one sandbox with an ``api`` container and the proxy's control channel."""
+
+    def __init__(self, *, image: bool = True, start_ok: bool = True) -> None:
+        self.image = image
+        self.start_ok = start_ok
+        self.aliases = ["api", f"{project_name(RUNTIME_ID)}-api-1"]
+        self.log: dict[str, Any] = {}
+
+    def __call__(self, args: list[str]) -> tuple[int, str]:
+        if args[:2] == ["image", "inspect"]:
+            return (0, "sha256:" + "d" * 64) if self.image else (1, "")
+        if args[0] == "compose" and "ps" in args:
+            return 0, "cid-api\n"
+        if args[:2] == ["container", "inspect"] and "{{json .NetworkSettings.Networks}}" in args:
+            entry = {"Aliases": self.aliases, "IPAddress": "172.29.0.5"}
+            return 0, json.dumps({network_name(RUNTIME_ID): entry})
+        if args[:2] == ["network", "connect"]:
+            self.aliases = [args[i + 1] for i, a in enumerate(args) if a == "--alias"]
+            return 0, ""
+        if args[:2] == ["run", "--detach"]:
+            return (0, "f" * 64) if self.start_ok else (125, "")
+        if args[:2] == ["container", "inspect"]:
+            return 0, "true"
+        if args[0] == "exec" and "ctl" in args:
+            op = args[args.index("ctl") + 1]
+            if op == "health":
+                return 0, json.dumps({"ok": True, "attempt": 0, "upstream": True})
+            if op == "attempt":
+                return 0, json.dumps({"ok": True, "attempt": int(args[-1])})
+            return 0, json.dumps({"ok": True, "log": self.log})
+        return 0, ""
+
+
+def _event_log(profile: FaultProfile) -> dict[str, Any]:
+    from bugclone_domain.models.faults import FaultEventLog
+
+    event = {"seq": 0, "at_ms": 3, "scenario": "delay", "scenario_index": 0, "action": "delayed", "attempt": 1}
+    log = {"profile_fingerprint": profile.fingerprint(), "events": [{**event, "method": "GET", "delay_ms": 50}]}
+    return FaultEventLog.model_validate(log).model_dump(mode="json")
+
+
+@pytest.mark.req("FP-14", "FT-09", "NFR-06")
+async def test_attach_places_a_hardened_proxy_under_the_service_name_and_detach_restores_it(
+    tmp_path: Path, h: Any
+) -> None:
+    from bugclone_runner.constants import FAULT_PROXY_PROGRAM, LABEL_SERVICE, ROLE_FAULT_PROXY
+
+    engine = ProxyEngine()
+    docker = FakeDocker(engine)
+    runner = _ready(tmp_path, h, docker)
+    profile = _proxy(direction="inbound")
+    engine.log = _event_log(profile)
+    handle = await runner.attach_fault_proxy(RUNTIME_ID, profile.model_dump(mode="json"))
+
+    run = next(c for c in docker.calls if c[:2] == ["run", "--detach"])
+    for flag in (["--cap-drop", "ALL"], ["--read-only"], ["--user", "10001:10001"], ["--pids-limit", "64"]):
+        assert any(run[i : i + len(flag)] == flag for i in range(len(run))), flag
+    assert "no-new-privileges:true" in run and "--memory" in run and "--cpus" in run
+    assert ["--network", network_name(RUNTIME_ID)] == run[run.index("--network") : run.index("--network") + 2]
+    assert run[run.index("--network-alias") + 1] == "api" and "--publish" not in run and "-p" not in run
+    assert f"{LABEL_RUNTIME_ID}={RUNTIME_ID}" in run and f"{LABEL_ROLE}={ROLE_FAULT_PROXY}" in run
+    assert f"{LABEL_SERVICE}=api" in run and "bugclone/fault-proxy:dev" in run
+    assert run[run.index("--listen") + 1] == "0.0.0.0:8080"
+    assert run[run.index("--upstream") + 1] == "bc-origin-api:8080"
+    compiled = json.loads(run[run.index("--profile-json") + 1])
+    assert compiled["schema_version"] == "bugclone.fault-profile.v1"
+    assert [(f["kind"], f["phase"]) for f in compiled["faults"]] == [("latency", "request")]
+    assert compiled["source_fingerprint"] == profile.fingerprint() and compiled["profile_id"] == "api"
+    connects = [c for c in docker.calls if c[:2] == ["network", "connect"]]
+    assert connects == [["network", "connect", "--alias", "bc-origin-api", network_name(RUNTIME_ID), "cid-api"]]
+    assert not any(c[0] == "exec" and FAULT_PROXY_PROGRAM not in c for c in docker.calls)
+
+    state = read_record(runner.home, RUNTIME_ID).fault_proxies["api"]
+    assert state.container == handle.container and state.fingerprint == profile.fingerprint()
+    assert not state.readdressed and state.aliases == sorted(["api", f"{project_name(RUNTIME_ID)}-api-1"])
+    again = runner.fault_proxy(RUNTIME_ID, "api")
+    assert again is not None and again.container == handle.container
+    await handle.begin_attempt(1)
+    assert docker.calls[-1][-3:] == ["ctl", "attempt", "1"]
+    events = await handle.events()
+    assert [(e.action, e.attempt, e.delay_ms) for e in events] == [("delayed", 1, 50)]
+
+    final = await handle.detach()
+    assert [e.seq for e in final.events] == [0]
+    assert ["rm", "--force", handle.container] in docker.calls
+    assert docker.calls[-1] == [
+        "network",
+        "connect",
+        "--alias",
+        "api",
+        "--alias",
+        f"{project_name(RUNTIME_ID)}-api-1",
+        network_name(RUNTIME_ID),
+        "cid-api",
+    ]
+    assert read_record(runner.home, RUNTIME_ID).fault_proxies == {} and runner.fault_proxy(RUNTIME_ID, "api") is None
+    calls = len(docker.calls)
+    assert await handle.detach() is final and await handle.events() == events and len(docker.calls) == calls
+    with pytest.raises(ConflictError):
+        await handle.begin_attempt(2)
+
+
+@pytest.mark.req("FP-14", "FT-09")
+async def test_attach_refuses_honestly_and_rolls_back_a_failed_start(tmp_path: Path, h: Any) -> None:
+    from bugclone_domain.errors import UnsupportedError, ValidationFailedError
+
+    missing = FakeDocker(ProxyEngine(image=False))
+    runner = _ready(tmp_path / "a", h, missing)
+    with pytest.raises(UnsupportedError) as info:
+        await runner.attach_fault_proxy(RUNTIME_ID, _proxy())
+    assert "images build --image fault-proxy" in str(info.value.details)
+    assert not any(c[0] in ("network", "run") for c in missing.calls)
+    with pytest.raises(ValidationFailedError):
+        await runner.attach_fault_proxy(RUNTIME_ID, _proxy("cache"))
+    with pytest.raises(ValidationFailedError):
+        await runner.attach_fault_proxy(RUNTIME_ID, {"target_service": "api", "scenarios": []})
+
+    engine = ProxyEngine(start_ok=False)
+    failing = FakeDocker(engine)
+    runner = _ready(tmp_path / "b", h, failing)
+    with pytest.raises(BackendUnavailableError):
+        await runner.attach_fault_proxy(RUNTIME_ID, _proxy())
+    name = next(c for c in failing.calls if c[:2] == ["run", "--detach"])[3]
+    assert ["rm", "--force", name] in failing.calls
+    assert sorted(engine.aliases) == sorted(["api", f"{project_name(RUNTIME_ID)}-api-1"])
+    assert read_record(runner.home, RUNTIME_ID).fault_proxies == {}
+
+    ok = FakeDocker(ProxyEngine())
+    runner = _ready(tmp_path / "c", h, ok)
+    await runner.attach_fault_proxy(RUNTIME_ID, _proxy())
+    with pytest.raises(ConflictError):
+        await runner.attach_fault_proxy(RUNTIME_ID, _proxy())
+
+
+@pytest.mark.req("FP-14", "TH-14")
+def test_target_hostnames_never_shadow_service_names(h: Any) -> None:
+    from bugclone_runner.compose_render import container_hostname, render_compose
+
+    assert container_hostname("api") == "api-host"
+    assert container_hostname("api", ["api", "api-host"]) == "api-host-host"
+    manifest = h.compile_manifest(h.app_spec())
+    doc = render_compose(
+        manifest,
+        runtime_id=RUNTIME_ID,
+        executor_id="exec-1",
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+        built_images={"api": "bctest/api:built"},
+        env_files={},
+    )
+    hostnames = {svc["hostname"] for svc in doc["services"].values()}
+    assert hostnames == {"db-host", "api-host"} and not hostnames & set(doc["services"])
+
+
+@pytest.mark.req("FP-14", "FT-09")
+def test_fault_proxy_image_build_argv() -> None:
+    from bugclone_runner.images import image_build_argv
+
+    root = Path("/repo")
+    argv = image_build_argv(root, "fault-proxy", docker="docker")
+    assert argv[argv.index("--file") + 1] == str(root / "infrastructure/runner-images/fault-proxy/Dockerfile")
+    assert argv[argv.index("--tag") + 1] == "bugclone/fault-proxy:dev" and argv[-1] == str(root)
+    assert image_build_argv(root, "runner", docker="docker", tag="x/y:1")[argv.index("--tag") + 1] == "x/y:1"

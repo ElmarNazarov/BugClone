@@ -7,8 +7,10 @@ from pathlib import Path
 
 from bugclone_runner.constants import (
     DEFAULT_BROWSER_IMAGE,
+    DEFAULT_FAULT_PROXY_IMAGE,
     DEFAULT_RUNNER_IMAGE,
     ENV_BROWSER_IMAGE,
+    ENV_FAULT_PROXY_IMAGE,
     ENV_HOME,
     ENV_RUNNER_IMAGE,
 )
@@ -25,3 +27,7 @@ def default_runner_image() -> str:
 
 def default_browser_image() -> str:
     return os.environ.get(ENV_BROWSER_IMAGE) or DEFAULT_BROWSER_IMAGE
+
+
+def default_fault_proxy_image() -> str:
+    return os.environ.get(ENV_FAULT_PROXY_IMAGE) or DEFAULT_FAULT_PROXY_IMAGE

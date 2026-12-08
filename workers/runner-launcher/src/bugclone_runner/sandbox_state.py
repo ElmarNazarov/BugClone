@@ -23,6 +23,19 @@ COMPOSE_FILE = "compose.yaml"
 TOMBSTONE_FILE = "cleanup.json"
 
 
+class FaultProxyState(BaseModel):
+    """A placed FP-14 fault proxy (enough to fetch its events and to restore the target after a restart)."""
+
+    service: str
+    container: str
+    port: int
+    origin_alias: str
+    aliases: list[str] = Field(default_factory=list, description="Target's aliases before the proxy took its name")
+    readdressed: bool = Field(default=False, description="The target got a new address when it was re-attached")
+    profile: dict[str, Any] = Field(description="The approved domain FaultProfile (JSON)")
+    fingerprint: str
+
+
 class SandboxRecord(BaseModel):
     runtime_id: str
     run_id: str
@@ -41,6 +54,7 @@ class SandboxRecord(BaseModel):
     health: dict[str, Any] = Field(default_factory=dict)
     exec_seq: int = 0
     notes: list[str] = Field(default_factory=list)
+    fault_proxies: dict[str, FaultProxyState] = Field(default_factory=dict)
 
 
 def sandboxes_root(home: Path) -> Path:
