@@ -240,3 +240,26 @@ def test_manifest_fault_proxies_are_placed_at_provision_and_removed_with_the_san
     assert receipt.cleaned, receipt.errors
     assert docker("container", "inspect", proxy).returncode != 0
     assert h.docker_ids("container", f"{LABEL_RUNTIME_ID}={ref.runtime_id}") == []
+
+
+BROWSER_IMAGE = "bugclone/browser-runner:dev"
+
+
+@pytest.mark.req("FP-07", "FT-05")
+def test_browser_engine_probe_reports_exact_versions_from_the_real_image(
+    tmp_path: Path, executor_id: str, docker_available: bool
+) -> None:
+    if not docker_available:
+        pytest.skip("Docker engine (linux) not available")
+    if docker("image", "inspect", BROWSER_IMAGE).returncode != 0:
+        pytest.skip(f"browser image {BROWSER_IMAGE} is not present (build infrastructure/runner-images/browser-runner)")
+    runner = DockerRunner(home=tmp_path / "home", executor_id=executor_id, browser_image=BROWSER_IMAGE)
+    report = run(runner.browser_engines())
+    assert report.playwright_version and report.image == BROWSER_IMAGE
+    for name in ("chromium", "firefox", "webkit"):
+        engine = report.engine(name)
+        if engine.available:
+            assert engine.version and engine.profile()["browser_version"] == engine.version
+        else:
+            assert BROWSER_IMAGE in engine.blocked_reason() and engine.error
+    assert docker("ps", "--all", "--quiet", "--filter", f"label={LABEL_EXECUTOR_ID}={executor_id}").stdout.strip() == ""
