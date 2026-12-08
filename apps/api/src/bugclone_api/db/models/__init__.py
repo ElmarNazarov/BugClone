@@ -16,6 +16,7 @@ from bugclone_api.db.models.cases import (
     Observation,
     Source,
     TestPlanRecord,
+    VisualTimelineRecord,
 )
 from bugclone_api.db.models.discovery import (
     CampaignApproval,
@@ -129,6 +130,7 @@ __all__ = [
     "StorePlanRecord",
     "TestPlanRecord",
     "UsageCounter",
+    "VisualTimelineRecord",
     "WebhookReceipt",
     "Worker",
     "WorkerLease",

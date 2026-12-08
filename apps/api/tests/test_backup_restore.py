@@ -493,6 +493,7 @@ async def rehearse(db: Database) -> None:
     async with db.engine.connect() as conn:
         assert "conflicts" not in await conn.run_sync(_columns, "analyses")
         assert "llm_calls" not in await conn.run_sync(_columns, "discovery_campaigns")
+        assert "visual_timelines" not in await conn.run_sync(lambda c: inspect(c).get_table_names())
     await downgrade(db.engine, "0002")
     async with db.engine.connect() as conn:
         columns = await conn.run_sync(_columns, "activities")
