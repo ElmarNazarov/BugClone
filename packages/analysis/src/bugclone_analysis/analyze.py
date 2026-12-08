@@ -6,7 +6,8 @@ and a :class:`BudgetLease`; their outputs are cross-checked and can never introd
 fields, accounts or code locations that do not exist.
 
 Conflicting evidence (FT-06) is detected deterministically (:mod:`bugclone_analysis.conflicts`): it is
-recorded as ``CONFLICT`` observations, lowers confidence, adds no hypothesis, skips the LLM roles and
+returned in ``AnalysisResult.conflicts`` and, for readers of results written before contracts 0.11, also
+recorded as ``CONFLICT`` observations; it lowers confidence, adds no hypothesis, skips the LLM roles and
 withholds the plan with a blocking question when it blocks planning.
 """
 
@@ -225,6 +226,7 @@ async def analyze_case(
         proposed_plan_id=plan.plan_id if plan else None,
         verdict_hint=verdict,  # type: ignore[arg-type]
         warnings=list(dict.fromkeys([*warnings, *outcome.warnings])),
+        conflicts=conflicts,
     )
     return result, plan
 

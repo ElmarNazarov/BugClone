@@ -170,12 +170,45 @@ class Analysis(Base):
     missing_inputs: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, nullable=False, default=list)
     code_refs: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, nullable=False, default=list)
     warnings: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    # EvidenceConflict dumps (FT-06, contracts 0.11); NULL for analyses recorded before migration 0004.
+    conflicts: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONType, nullable=True)
     plan_id: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
     requested_by: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = updated_at_col()
     version: Mapped[int] = version_col()
 
+    __mapper_args__ = {"version_id_col": version}
+
+
+class VisualTimelineRecord(Base):
+    """The case's visual laboratory timeline (FP-09; contracts 0.11 §5): one row per case.
+
+    ``evidence_key`` fingerprints the visual artifacts the timeline was (or is being) built from; a new key
+    queues a rebuild. ``timeline`` is the ``bugclone.visual-timeline.v1`` document with file names only;
+    ``timeline_artifact_id`` is the same document stored as a derived JSON artifact. ``attempts`` counts the
+    builds queued for the current evidence (a failed build is re-queued by the next read, up to a limit).
+    ``requests`` remembers idempotency keys of corrections and overlay requests (key -> request hash/result).
+    """
+
+    __tablename__ = "visual_timelines"
+
+    id: Mapped[str] = id_pk()
+    case_id: Mapped[str] = fk("cases.id", index=False)
+    project_id: Mapped[str] = mapped_column(id_column_type(), nullable=False)
+    status: Mapped[str] = mapped_column(sa.String(16), nullable=False)
+    evidence_key: Mapped[str | None] = mapped_column(sa.String(80), nullable=True)
+    timeline: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    timeline_artifact_id: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
+    reason: Mapped[str | None] = mapped_column(sa.String(1000), nullable=True)
+    attempts: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=0)
+    requests: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    requested_by: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = updated_at_col()
+    version: Mapped[int] = version_col()
+
+    __table_args__ = (sa.UniqueConstraint("case_id"),)
     __mapper_args__ = {"version_id_col": version}
 
 

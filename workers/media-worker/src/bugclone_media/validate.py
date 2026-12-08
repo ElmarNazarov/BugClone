@@ -216,7 +216,7 @@ def _deep_check(path: Path, role: ArtifactRole, media_type: str, limits: UploadL
             meta["duration_note"] = "container does not record a duration; sampling is bounded by max_video_seconds"
         return meta, bool(meta.get("truncated"))
     if media_type == "application/pdf":
-        meta = inspect_pdf(path)
+        meta = inspect_pdf(path, max_pages=limits.max_pdf_pages)
         return meta, bool(meta.get("truncated"))
     if media_type == "application/zip":
         if role is ArtifactRole.PLAYWRIGHT_TRACE:

@@ -4,6 +4,7 @@ root cause, expected/actual diff available. All evidence is synthetic."""
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -21,6 +22,7 @@ from bugclone_analysis import (
 from bugclone_domain.enums import ConfidenceClass, FactKind
 from bugclone_domain.models.common import Locator
 from bugclone_domain.models.evidence import AnalysisResult, Observation
+from bugclone_domain.models.evidence import EvidenceConflict as DomainEvidenceConflict
 from bugclone_llm import MockProvider
 
 CASE_ID = "case-demo"
@@ -287,7 +289,9 @@ async def test_a_human_resolution_unblocks_planning(
     assert plan is not None and result.verdict_hint == "PLAN_READY"
     (resolved,) = evidence_conflicts(result)
     assert resolved.resolved and not resolved.blocking and resolved.resolution is not None
-    assert resolved.resolution["trusted"] == "both" and resolved.resolution["author"] == "user:qa"
+    assert (resolved.resolution.trusted, resolved.resolution.author) == ("both", "user:qa")
+    assert resolved.resolution.observation_id == "obs-resolution-1" and resolved.resolution.conflict_id == conflict.id
+    assert resolved.confidence_impact == "none"
     assert not any(m.field.startswith("evidence_conflict.") for m in result.missing_inputs)
     with pytest.raises(ValueError):
         conflict_resolution(
@@ -391,3 +395,40 @@ def test_diff_links_visual_laboratory_differences(make_case: Any) -> None:
     assert (ref.source_artifact_id, ref.expected_artifact_id, ref.diff_ratio) == ("art-shot", "art-ref", 0.0066)
     assert ref.text_differences[0]["actual"] == "Shipped 18"
     assert [s.modality for s in diff.sides] == ["visual"], "a pixel difference is not a value claim"
+
+
+@pytest.mark.req("FT-06", "FR-09")
+async def test_conflicts_are_typed_on_the_result_and_still_recorded_as_observations(
+    make_case: Any, order_app: Any, order_source: Any, demo_openapi: Any
+) -> None:
+    case = _overshipment(make_case)
+    evidence = [ocr("Order 42: Shipped 18 / Ordered 15"), log_record("ledger order 42: shipped=15 ordered=15")]
+    result, _ = await analyze_case(
+        case=case, observations=evidence, app_spec=order_app, openapi=demo_openapi["order"], source_dir=order_source
+    )
+    (typed,) = result.conflicts
+    assert isinstance(typed, DomainEvidenceConflict) and typed.blocking and not typed.resolved
+    assert typed.confidence_impact == "all_hypotheses"
+    recorded = [o for o in result.observations if o.fact_kind is FactKind.CONFLICT]
+    assert [o.data["conflict"]["fingerprint"] for o in recorded] == [typed.fingerprint], "older readers"
+    assert result.model_dump(mode="json")["conflicts"][0]["id"] == typed.id
+
+    # A result written before contracts 0.11 (no typed field) is decoded from its observations.
+    legacy = result.model_copy(update={"conflicts": []})
+    assert "conflicts" not in legacy.model_dump(mode="json")
+    (decoded,) = evidence_conflicts(legacy)
+    assert decoded.fingerprint == typed.fingerprint and decoded.blocking
+
+    stamp = datetime(2026, 12, 1, 9, 30, tzinfo=UTC)
+    decision = conflict_resolution(
+        case_id=CASE_ID, conflict=typed, trusted="machine", author="user:qa", resolution_id="r-1", created_at=stamp
+    )
+    again, _ = await analyze_case(
+        case=case,
+        observations=[*evidence, decision],
+        app_spec=order_app,
+        openapi=demo_openapi["order"],
+        source_dir=order_source,
+    )
+    (resolved,) = again.conflicts
+    assert resolved.resolved and resolved.resolution is not None and resolved.resolution.created_at == stamp

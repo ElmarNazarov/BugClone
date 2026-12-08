@@ -477,8 +477,13 @@ async def _seed_scoped_activities(db: Database) -> tuple[str, str]:
         return enqueued.run.id, case.id
 
 
+def _columns(conn: Any, table: str) -> list[str]:
+    return [col["name"] for col in inspect(conn).get_columns(table)]
+
+
 async def rehearse(db: Database) -> None:
-    """Upgrade head -> downgrade to the previous revision -> upgrade head, with data in place."""
+    """Upgrade head -> downgrade to the previous revision (and to 0002, before activity scopes) -> upgrade
+    head, with data in place."""
     await init_db(db.engine)
     run_id, _case_id = await _seed_scoped_activities(db)
     head = head_revision()
@@ -486,7 +491,12 @@ async def rehearse(db: Database) -> None:
     previous = await current_revision(db.engine)
     assert previous is not None and previous != head
     async with db.engine.connect() as conn:
-        columns = await conn.run_sync(lambda c: [col["name"] for col in inspect(c).get_columns("activities")])
+        assert "conflicts" not in await conn.run_sync(_columns, "analyses")
+        assert "llm_calls" not in await conn.run_sync(_columns, "discovery_campaigns")
+        assert "visual_timelines" not in await conn.run_sync(lambda c: inspect(c).get_table_names())
+    await downgrade(db.engine, "0002")
+    async with db.engine.connect() as conn:
+        columns = await conn.run_sync(_columns, "activities")
         rows = (await conn.execute(text("SELECT run_id FROM activities"))).all()
     assert "scope" not in columns
     assert [row[0] for row in rows] == [run_id], "run-less activities cannot exist before 0003"

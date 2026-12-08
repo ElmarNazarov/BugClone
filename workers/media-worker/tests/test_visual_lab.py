@@ -78,7 +78,7 @@ DOM = """<!doctype html>
   <div class="row" data-testid="shipped-row">Shipped <span data-testid="shipped-qty">18</span> / Ordered
     <span>15</span></div>
   <p id="status" role="status">Status: OK</p>
-  <p id=":r7:">Contact jane.roe@corpmail-synthetic.com</p>
+  <p id=":r7:">Contact jane.roe@example.com</p>
   <button aria-label="Ship order">Ship</button>
   <span data-testid="dup">same</span><span data-testid="dup">same</span>
 </main>
@@ -298,7 +298,7 @@ def test_manual_corrections_are_recorded_and_applied(
             observation_id=actual[1].id,
             action="replace_text",
             author="user:qa",
-            text="Status: OK for jane.roe@corpmail-synthetic.com",
+            text="Status: OK for jane.roe@example.com",
         ),
     ]
     reviewed = apply_corrections(timeline, corrections)

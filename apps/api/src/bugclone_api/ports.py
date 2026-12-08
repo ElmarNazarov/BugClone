@@ -272,7 +272,8 @@ def _import(name: str) -> Any | None:
 # ----------------------------------------------------------------------------------- media
 def _to_outcome(report: Any) -> UploadValidation:
     data = report.model_dump() if hasattr(report, "model_dump") else dict(report)
-    raw_code = data.get("code")
+    # ``reason_code`` (media worker 0.11) is the fine-grained cause; older reports carry it in ``code``.
+    raw_code = data.get("reason_code") or data.get("code")
     return upload_validation(
         ok=bool(data.get("ok")),
         media_type=str(data.get("media_type") or "application/octet-stream"),

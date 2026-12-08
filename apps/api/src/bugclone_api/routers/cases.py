@@ -12,9 +12,10 @@ from bugclone_api.pagination import paginate
 from bugclone_api.ports import TextRedactor
 from bugclone_api.routers._common import CursorQuery, LimitQuery
 from bugclone_api.services import access, analysis, approvals, cases, runs
+from bugclone_api.services import conflicts as conflict_service
 from bugclone_api.views import approval_out, artifact_out, case_out, etag, run_out
 from bugclone_domain.enums import ApprovalStatus, ApprovalType, CaseState, DataMode, Scope
-from bugclone_domain.errors import NotFoundError, PolicyDeniedError, ValidationFailedError
+from bugclone_domain.errors import ForbiddenError, NotFoundError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.api import (
     AnalysisOut,
     ApprovalOut,
@@ -23,6 +24,8 @@ from bugclone_domain.models.api import (
     CaseCreate,
     CaseOut,
     CasePatch,
+    ConflictResolutionCreate,
+    ConflictResolutionOut,
     Page,
     PlanSubmit,
     RunCreate,
@@ -193,6 +196,39 @@ async def analyze_case(case_id: str, ctx: Ctx = Depends(get_ctx)) -> AnalysisOut
 async def get_analysis(case_id: str, ctx: Ctx = Depends(get_ctx)) -> AnalysisOut:
     case, _ = await access.require_case(ctx.session, ctx.principal, case_id, Scope.CASE_READ)
     return await analysis.to_out(ctx.session, case)
+
+
+@router.post(
+    "/cases/{case_id}/conflicts/{conflict_id}/resolution", response_model=ConflictResolutionOut, status_code=201
+)
+async def resolve_conflict(
+    case_id: str, conflict_id: str, body: ConflictResolutionCreate, response: Response, ctx: Ctx = Depends(get_ctx)
+) -> ConflictResolutionOut:
+    """A human records which evidence to trust (FT-06). Stored as a REPORTED observation the next analysis
+    uses; it never sets a verdict. Service principals and agents are refused (403)."""
+    case, _ = await access.require_case(ctx.session, ctx.principal, case_id, Scope.CASE_WRITE, for_write=True)
+    if not ctx.principal.is_human:
+        raise ForbiddenError("only a human can resolve conflicting evidence")
+    out, created = await conflict_service.resolve(
+        ctx.session,
+        case=case,
+        analysis=await analysis.latest(ctx.session, case.id),
+        conflict_id=conflict_id,
+        body=body,
+        author=ctx.principal.id,
+        redactor=_redactor(ctx),
+    )
+    if created:
+        await ctx.audit(
+            "case.conflict.resolve",
+            project_id=case.project_id,
+            subject_ref=f"case:{case.id}",
+            metadata={"conflict_id": out.conflict_id, "trusted": out.trusted, "observation_id": out.id},
+        )
+        await ctx.commit()
+    else:
+        response.status_code = 200
+    return out
 
 
 @router.get("/cases/{case_id}/observations", response_model=Page[ObservationModel])

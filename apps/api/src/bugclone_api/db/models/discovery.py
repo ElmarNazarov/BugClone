@@ -45,6 +45,8 @@ class DiscoveryCampaign(Base):
     stop_reason: Mapped[str | None] = mapped_column(sa.String(500), nullable=True)
     pending_approval_id: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
     followup_of: Mapped[str | None] = mapped_column(id_column_type(), nullable=True)
+    # Model calls the campaign made (migration 0004); NULL until a worker began counting.
+    llm_calls: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
     created_by: Mapped[str] = fk("principals.id", index=False)
     created_at: Mapped[datetime] = created_at_col()
     started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)

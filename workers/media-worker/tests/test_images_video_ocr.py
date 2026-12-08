@@ -156,7 +156,7 @@ FAKE_TESSERACT = textwrap.dedent(
         "1\\t1\\t0\\t0\\t0\\t0\\t0\\t0\\t200\\t100\\t-1\\t",
         "5\\t1\\t1\\t1\\t1\\t1\\t10\\t10\\t40\\t10\\t96.5\\tHTTP",
         "5\\t1\\t1\\t1\\t1\\t2\\t55\\t10\\t30\\t10\\t95.0\\t500",
-        "5\\t1\\t1\\t1\\t2\\t1\\t10\\t40\\t120\\t10\\t70.0\\tjane.roe@corpmail-synthetic.com",
+        "5\\t1\\t1\\t1\\t2\\t1\\t10\\t40\\t120\\t10\\t70.0\\tjane.roe@example.com",
     ]
     assert sys.argv[2] == "stdout" and sys.argv[-1] == "tsv"
     sys.stdout.write("\\n".join(rows) + "\\n")

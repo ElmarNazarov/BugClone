@@ -12,6 +12,7 @@ that need it (reproduction handoff, cron validation) answer BACKEND_UNAVAILABLE 
 from __future__ import annotations
 
 import importlib
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -73,6 +74,7 @@ from bugclone_domain.models.api import (
     CaseCreate,
     CoverageOut,
     FindingOut,
+    FindingReproduceOut,
     FindingReview,
     InvariantCreate,
     InvariantOut,
@@ -284,8 +286,17 @@ async def get_campaign(session: AsyncSession, campaign_id: str, *, lock: bool = 
     return campaign
 
 
+_WAIT_REASONS = {
+    ApprovalType.START_DISCOVERY: "start approval",
+    ApprovalType.ENABLE_DEPENDENCY_EGRESS: "dependency egress approval",
+}
+
+
 async def reconcile_campaign(session: AsyncSession, campaign: DiscoveryCampaign) -> bool:
-    """Apply a decided START_DISCOVERY approval lazily (approved -> QUEUED, else POLICY_DENIED)."""
+    """Apply the decided approval a WAITING_APPROVAL campaign waits on (lazily on read, and on
+    ``approval.decided``): approved -> QUEUED with a new start event (the worker resumes from durable
+    progress), rejected/expired/superseded -> POLICY_DENIED. Works for the START_DISCOVERY approval of a
+    new campaign and the ENABLE_DEPENDENCY_EGRESS approval of a running one alike."""
     if campaign.status != CampaignStatus.WAITING_APPROVAL or campaign.pending_approval_id is None:
         return False
     approval = await session.get(Approval, campaign.pending_approval_id)
@@ -295,12 +306,104 @@ async def reconcile_campaign(session: AsyncSession, campaign: DiscoveryCampaign)
     if status in (ApprovalStatus.APPROVED, ApprovalStatus.CONSUMED):
         await _queue(session, campaign)
     else:
+        what = _WAIT_REASONS.get(approval.approval_type, "approval") if approval is not None else "approval"
         campaign.status = check_campaign_transition(campaign.status, CampaignStatus.POLICY_DENIED)
-        campaign.stop_reason = f"start approval {status.value.lower()}"
+        campaign.stop_reason = f"{what} {status.value.lower()}"
+        if approval is not None and approval.approval_type == ApprovalType.ENABLE_DEPENDENCY_EGRESS:
+            campaign.stop_reason += (
+                "; remediation: pre-build the application images offline or approve ENABLE_DEPENDENCY_EGRESS"
+                " for this application spec, then start a new campaign"
+            )
         campaign.finished_at = utcnow()
         campaign.pending_approval_id = None
     await session.flush()
     return True
+
+
+#: Campaign statuses from which a running campaign may stop to wait for dependency egress (§11).
+EGRESS_WAIT_FROM = frozenset({CampaignStatus.QUEUED, CampaignStatus.PROVISIONING})
+_APP_SPEC_HASH = re.compile(r"^(?:sha256:)?[0-9a-f]{64}$")
+
+
+def egress_scope(project_id: str, app_spec_hash: str) -> ApprovalScope:
+    """Project-scoped ENABLE_DEPENDENCY_EGRESS for the image builds of one AppSpec (no campaign or case in
+    the scope, so every campaign of the project with the same AppSpec reuses one approval)."""
+    return ApprovalScope(
+        approval_type=ApprovalType.ENABLE_DEPENDENCY_EGRESS,
+        project_id=project_id,
+        spec_hash=app_spec_hash,
+        action="enable_dependency_egress",
+        materials=[],
+        destinations=["package-registries"],
+        expected_effect="image builds of this application spec may download dependencies; execution stays offline",
+    )
+
+
+async def request_dependency_egress(
+    session: AsyncSession,
+    campaign: DiscoveryCampaign,
+    *,
+    app_spec_hash: str,
+    reason: str,
+    requested_by: str | None = None,
+    ttl_seconds: int = approvals.DEFAULT_TTL_SECONDS,
+) -> Approval:
+    """INTERFACES 3: the offline image build of ``campaign`` failed; ask a human for build egress.
+
+    An APPROVED (unexpired) egress approval for the same ``app_spec_hash`` in the project is returned
+    as is and the campaign keeps running (no second approval). Otherwise the campaign moves to
+    WAITING_APPROVAL (from QUEUED or PROVISIONING) and waits on a new or the already pending
+    project-scoped approval; ``approval.decided`` (:func:`reconcile_approval`) queues it again or denies
+    it. The approval covers the build step only, never execution. Services never commit."""
+    if not _APP_SPEC_HASH.fullmatch(app_spec_hash):
+        raise ValidationFailedError("app_spec_hash must be a sha256 digest (sha256:<64 hex>)")
+    scope = egress_scope(campaign.project_id, app_spec_hash)
+    existing = await approvals.find_reusable(
+        session,
+        project_id=campaign.project_id,
+        scope_hash=scope.scope_hash(),
+        approval_type=ApprovalType.ENABLE_DEPENDENCY_EGRESS,
+    )
+    if existing is not None and approvals.effective_status(existing) == ApprovalStatus.APPROVED:
+        return existing
+    if campaign.status == CampaignStatus.WAITING_APPROVAL:
+        current = await session.get(Approval, campaign.pending_approval_id) if campaign.pending_approval_id else None
+        if current is not None and current.scope_hash == scope.scope_hash():
+            return current  # repeated request while waiting on the same approval
+        raise ConflictError(
+            "the campaign already waits on another approval",
+            details={"campaign_id": campaign.id, "approval_id": campaign.pending_approval_id},
+        )
+    if campaign.status not in EGRESS_WAIT_FROM:
+        raise ConflictError(
+            f"a campaign in status {campaign.status.value} cannot wait for dependency egress",
+            details={"campaign_id": campaign.id, "status": campaign.status.value},
+        )
+    approval = existing or await approvals.request(
+        session,
+        scope=scope,
+        requested_by=requested_by or campaign.created_by,
+        ttl_seconds=ttl_seconds,
+        reason=f"discovery campaign {campaign.id}: {reason}" if reason else f"discovery campaign {campaign.id}",
+    )
+    campaign.status = check_campaign_transition(campaign.status, CampaignStatus.WAITING_APPROVAL)
+    campaign.pending_approval_id = approval.id
+    campaign.stop_reason = "waiting for dependency egress approval"
+    session.add(
+        CampaignApproval(
+            id=new_id(),
+            campaign_id=campaign.id,
+            project_id=campaign.project_id,
+            job_class="dependency_egress",
+            owner_id=campaign.created_by,
+            approval_id=approval.id,
+            audit_ref=None,
+            resource_limits=dict(campaign.budget or {}),
+            expires_at=approval.expires_at,
+        )
+    )
+    await session.flush()
+    return approval
 
 
 async def _summary_row(session: AsyncSession, campaign_id: str) -> CoverageSnapshot | None:
@@ -340,9 +443,26 @@ def _decode_summary(rows: Iterable[CoverageSnapshot]) -> dict[str, list[str]]:
     return out
 
 
+def _summary_lists(rows: Iterable[CoverageSnapshot]) -> dict[str, list[str]]:
+    """``unvisited`` / ``unsupported`` / ``note`` of the latest batch: the 0003 columns of the summary row,
+    or the ``kind:value`` exclusions encoding of rows written before them."""
+    rows = list(rows)
+    decoded = _decode_summary(rows)
+    for row in rows:
+        if row.metric_kind != SUMMARY_METRIC:
+            continue
+        if row.unvisited is not None:
+            decoded["unvisited"] = [str(v) for v in row.unvisited]
+        if row.unsupported is not None:
+            decoded["unsupported"] = [str(v) for v in row.unsupported]
+        if row.notes is not None:
+            decoded["note"] = [str(v) for v in row.notes]
+    return decoded
+
+
 async def coverage_report(session: AsyncSession, campaign: DiscoveryCampaign) -> CoverageOut:
     rows = await latest_coverage_rows(session, campaign.id)
-    summary = _decode_summary(rows)
+    summary = _summary_lists(rows)
     metrics = [
         CoverageMetric(
             metric_kind=row.metric_kind,  # type: ignore[arg-type]
@@ -380,6 +500,11 @@ async def campaign_out(session: AsyncSession, campaign: DiscoveryCampaign) -> Ca
     for row in await latest_coverage_rows(session, campaign.id):
         if row.metric_kind != SUMMARY_METRIC:
             coverage_summary[row.metric_kind] = {"numerator": row.numerator, "denominator": row.denominator}
+    pending_type: ApprovalType | None = None
+    if campaign.pending_approval_id is not None:
+        pending_type = (
+            await session.execute(select(Approval.approval_type).where(Approval.id == campaign.pending_approval_id))
+        ).scalar_one_or_none()
     return CampaignOut(
         id=campaign.id,
         project_id=campaign.project_id,
@@ -397,6 +522,8 @@ async def campaign_out(session: AsyncSession, campaign: DiscoveryCampaign) -> Ca
         stop_reason=campaign.stop_reason,
         pending_approval_id=campaign.pending_approval_id,
         coverage_summary=coverage_summary,
+        pending_approval_type=pending_type,
+        llm_calls=campaign.llm_calls,
     )
 
 
@@ -467,7 +594,13 @@ def finding_out(row: DiscoveryFinding) -> FindingOut:
         actions=[dict(a) for a in actions[:200]],
         first_seen_at=row.first_seen_at,
         last_seen_at=row.last_seen_at,
+        reproduction_run_id=_reproduction(row).get("run_id"),
     )
+
+
+def _reproduction(row: DiscoveryFinding) -> dict[str, Any]:
+    value = (row.spec or {}).get("reproduction")
+    return dict(value) if isinstance(value, Mapping) else {}
 
 
 async def get_finding(session: AsyncSession, finding_id: str) -> DiscoveryFinding:
@@ -737,6 +870,40 @@ async def reproduce_finding(
     return Handoff(finding, case.id, plan_id, approval, True)
 
 
+#: ``FindingReproduceOut.status`` values (an open string in the contract).
+REPRODUCE_QUEUED = "QUEUED"
+REPRODUCE_WAITING_APPROVAL = "WAITING_APPROVAL"
+REPRODUCE_DEDUPLICATED = "DEDUPLICATED"
+
+
+def reproduce_out(handoff: Handoff) -> FindingReproduceOut:
+    """``POST /discovery/findings/{id}/reproduce`` answer (BD-17, contracts 0.11 §3).
+
+    ``DEDUPLICATED`` when an earlier request already owns the case (``deduplicated`` true); otherwise
+    ``WAITING_APPROVAL`` while the LAUNCH_PLAN approval of the reproduction plan is undecided and
+    ``QUEUED`` once it is approved (the worker enqueues the verification run on the hand-off event;
+    ``run_id`` is filled as soon as it did)."""
+    reproduction = _reproduction(handoff.finding)
+    approval = handoff.approval
+    if not handoff.created:
+        status = REPRODUCE_DEDUPLICATED
+    elif approval is not None and approvals.effective_status(approval) == ApprovalStatus.PENDING:
+        status = REPRODUCE_WAITING_APPROVAL
+    else:
+        status = REPRODUCE_QUEUED
+    run_id = reproduction.get("run_id")
+    return FindingReproduceOut(
+        finding_id=handoff.finding.id,
+        case_id=handoff.case_id,
+        run_id=run_id if isinstance(run_id, str) else None,
+        approval_id=approval.id if approval is not None else None,
+        status=status,
+        deduplicated=not handoff.created,
+        plan_id=handoff.plan_id,
+        finding=finding_out(handoff.finding),
+    )
+
+
 async def record_reproduction_run(session: AsyncSession, finding: DiscoveryFinding, run_id: str) -> None:
     reproduction = dict((finding.spec or {}).get("reproduction") or {})
     if reproduction.get("run_id") == run_id:
@@ -758,6 +925,7 @@ def invariant_out(row: InvariantSpecRecord) -> InvariantOut:
         created_by=row.created_by,
         created_at=row.created_at,
         approved_by=row.approved_by,
+        approval_id=row.approval_id,
     )
 
 
@@ -1035,8 +1203,21 @@ async def begin_campaign(session: AsyncSession, campaign_id: str) -> DiscoveryCa
     campaign.status = check_campaign_transition(campaign.status, CampaignStatus.PROVISIONING)
     campaign.started_at = campaign.started_at or utcnow()
     campaign.stop_reason = None
+    if campaign.llm_calls is None:
+        campaign.llm_calls = 0  # counting starts with the first worker; see add_llm_calls
     await session.flush()
     return campaign
+
+
+async def add_llm_calls(session: AsyncSession, campaign_id: str, calls: int) -> int:
+    """Worker side: add ``calls`` model calls to the campaign's counter (``CampaignOut.llm_calls``).
+    The discovery engine's deterministic planner makes none; a bound model planner reports here."""
+    if calls < 0:
+        raise ValidationFailedError("calls must be >= 0")
+    campaign = await get_campaign(session, campaign_id, lock=True)
+    campaign.llm_calls = (campaign.llm_calls or 0) + calls
+    await session.flush()
+    return campaign.llm_calls
 
 
 async def move_campaign(
@@ -1333,11 +1514,10 @@ async def record_coverage(
                 created_at=stamp,
             )
         )
+    # The CoverageReport lists live in their own columns (migration 0003); the summary row's exclusions
+    # keep only the resume checkpoint (cells, permission verdicts, states).
     summary = (
-        [f"unvisited:{u}" for u in report.unvisited]
-        + [f"unsupported:{u}" for u in report.unsupported]
-        + [f"note:{n}" for n in report.notes]
-        + [f"cell:{c}" for c in sorted(cells)]
+        [f"cell:{c}" for c in sorted(cells)]
         + [f"perm:{op}|{role}|{verdict}" for (op, role), verdict in sorted((permissions or {}).items())]
         + [f"state:{s}" for s in sorted(states)]
     )
@@ -1354,6 +1534,9 @@ async def record_coverage(
             universe_version="checkpoint",
             path_artifact_ref=None,
             exclusions=summary,
+            unvisited=list(report.unvisited),
+            unsupported=list(report.unsupported),
+            notes=list(report.notes),
             created_at=stamp,
         )
     )

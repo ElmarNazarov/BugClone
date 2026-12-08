@@ -6,7 +6,7 @@ from bugclone_media.archive import ArchiveInventory, inspect_tar, inspect_zip, s
 from bugclone_media.dom import DomElement, parse_dom_snapshot, select_elements
 from bugclone_media.errors import MediaRejectedError, UnsafeArchiveError
 from bugclone_media.images import compare_images, inspect_image, mask_regions
-from bugclone_media.models import Keyframe, KeyframeResult, OcrLine, OcrResult, ValidationReport
+from bugclone_media.models import Keyframe, KeyframeResult, OcrLine, OcrResult, ValidationReport, rejection_class
 from bugclone_media.observations import extract_observations
 from bugclone_media.ocr import ocr_image, parse_tesseract_tsv
 from bugclone_media.parsers import (
@@ -97,6 +97,7 @@ __all__ = [
     "parse_tesseract_tsv",
     "probe_video",
     "refresh_overlays",
+    "rejection_class",
     "render_overlay",
     "run_tool",
     "safe_extract_zip",

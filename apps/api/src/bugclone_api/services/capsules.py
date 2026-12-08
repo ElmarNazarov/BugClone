@@ -4,6 +4,11 @@ The capsule bytes are produced by a worker (``capsule.build`` outbox message -> 
 When the build is recorded, an ``EXPORT_CAPSULE`` approval bound to the manifest hash is requested; the
 capsule artifact can only be downloaded after a human approves it, and the single-use approval is
 consumed by the download (TH-11).
+
+``Capsule.pending_approval_id`` stores the capsule's *current* export approval. ``CapsuleOut`` shows it
+only while that approval is effectively PENDING (contracts 0.11): approved -> ``null`` and downloadable;
+rejected -> ``null`` and a download link answers ``POLICY_DENIED`` with remediation; consumed, expired or
+superseded -> the next download link requests a fresh approval (``APPROVAL_REQUIRED`` naming it).
 """
 
 from __future__ import annotations
@@ -36,7 +41,13 @@ from bugclone_domain.errors import (
     ValidationFailedError,
 )
 from bugclone_domain.ids import new_id
-from bugclone_domain.models.api import CapsuleCreate, CapsuleOut, ReplayRequest, VerifyFixRequest
+from bugclone_domain.models.api import (
+    CapsuleCreate,
+    CapsuleManifestOut,
+    CapsuleOut,
+    ReplayRequest,
+    VerifyFixRequest,
+)
 from bugclone_domain.models.approvals import ApprovalScope
 from bugclone_domain.models.capsule import CapsuleManifest
 from bugclone_domain.models.common import Budgets
@@ -202,6 +213,50 @@ async def check_export_allowed(session: AsyncSession, capsule: Capsule, *, consu
     return approval
 
 
+#: Export approvals in these states are spent; a new download link requests a fresh approval.
+_RENEWABLE = frozenset({ApprovalStatus.CONSUMED, ApprovalStatus.EXPIRED, ApprovalStatus.SUPERSEDED})
+
+
+async def export_approval(
+    session: AsyncSession, capsule: Capsule, *, requested_by: str, ttl_seconds: int
+) -> tuple[Approval, bool]:
+    """The export approval a new download link of ``capsule`` must use; ``(approval, created)``.
+
+    Revoked capsules and capsules blocked by the privacy gate are refused (``POLICY_DENIED``); a rejected
+    export stays rejected (``POLICY_DENIED`` with remediation, no silent re-request); a consumed, expired or
+    superseded approval is replaced by a fresh PENDING one bound to the current manifest."""
+    if capsule.revoked_at is not None:
+        raise PolicyDeniedError("capsule was revoked")
+    if capsule.export_gate == ExportGate.BLOCKED:
+        raise PolicyDeniedError("privacy leak gate blocked this capsule; it cannot be exported")
+    if capsule.pending_approval_id is None:
+        raise ConflictError("capsule export approval has not been requested yet")
+    approval = await approvals.get(session, capsule.pending_approval_id)
+    status = approvals.effective_status(approval)
+    if status == ApprovalStatus.REJECTED:
+        raise PolicyDeniedError(
+            "capsule export was rejected by a reviewer",
+            details={
+                "approval_id": approval.id,
+                "status": status.value,
+                "remediation": "request a new capsule build from the run (POST /api/v1/runs/{run_id}/capsules "
+                "with a new idempotency key) after addressing the reviewer's concerns",
+            },
+        )
+    if status not in _RENEWABLE:
+        return approval, False
+    fresh = await approvals.request(
+        session,
+        scope=export_scope(capsule),
+        requested_by=requested_by,
+        ttl_seconds=ttl_seconds,
+        reason="export repro capsule (renewed)",
+    )
+    capsule.pending_approval_id = fresh.id
+    await session.flush()
+    return fresh, True
+
+
 def _require_built(capsule: Capsule) -> CapsuleManifest:
     if capsule.revoked_at is not None:
         raise PolicyDeniedError("capsule was revoked")
@@ -284,7 +339,26 @@ async def verify_fix(
     )
 
 
-def to_out(capsule: Capsule, *, include_manifest: bool = False) -> CapsuleOut:
+async def capsule_out(session: AsyncSession, capsule: Capsule, *, include_manifest: bool = False) -> CapsuleOut:
+    """``CapsuleOut`` with ``pending_approval_id`` set only while the export approval is undecided."""
+    pending: str | None = None
+    if capsule.pending_approval_id is not None:
+        approval = await session.get(Approval, capsule.pending_approval_id)
+        if approval is not None and approvals.effective_status(approval) == ApprovalStatus.PENDING:
+            pending = approval.id
+    return to_out(capsule, include_manifest=include_manifest, pending_approval_id=pending)
+
+
+def manifest_out(capsule: Capsule) -> CapsuleManifestOut:
+    if capsule.manifest is None or capsule.manifest_hash is None:
+        raise ConflictError("capsule has not been built yet", details={"capsule_id": capsule.id})
+    return CapsuleManifestOut(
+        manifest_hash=capsule.manifest_hash, manifest=CapsuleManifest.model_validate(capsule.manifest)
+    )
+
+
+def to_out(capsule: Capsule, *, include_manifest: bool = False, pending_approval_id: str | None = None) -> CapsuleOut:
+    """Synchronous projection; ``pending_approval_id`` must come from :func:`capsule_out`'s status check."""
     return CapsuleOut(
         id=capsule.id,
         case_id=capsule.case_id,
@@ -296,6 +370,6 @@ def to_out(capsule: Capsule, *, include_manifest: bool = False) -> CapsuleOut:
         export_gate=capsule.export_gate,
         created_at=capsule.created_at,
         manifest=capsule.manifest if include_manifest else None,
-        pending_approval_id=capsule.pending_approval_id,
+        pending_approval_id=pending_approval_id,
         revoked=capsule.revoked_at is not None,
     )

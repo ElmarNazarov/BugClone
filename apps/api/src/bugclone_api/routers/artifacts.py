@@ -164,7 +164,23 @@ async def create_download_link(artifact_id: str, ctx: Ctx = Depends(get_ctx)) ->
     if artifact.role == ArtifactRole.CAPSULE:
         capsule = await capsules.capsule_for_artifact(ctx.session, artifact.id)
         if capsule is not None:
-            await capsules.check_export_allowed(ctx.session, capsule, consume=False)
+            export, renewed = await capsules.export_approval(
+                ctx.session, capsule, requested_by=ctx.principal.id, ttl_seconds=ctx.settings.approval_ttl_seconds
+            )
+            if approvals.effective_status(export) != ApprovalStatus.APPROVED:
+                if renewed:
+                    await ctx.audit(
+                        "capsule.export_approval_requested",
+                        project_id=capsule.project_id,
+                        subject_ref=f"capsule:{capsule.id}",
+                        metadata={"approval_id": export.id},
+                    )
+                    await ctx.commit()
+                raise ApprovalRequiredError(
+                    "capsule export requires an approved EXPORT_CAPSULE approval",
+                    approval_id=export.id,
+                    details={"scope_hash": export.scope_hash},
+                )
     project_access = await access.require_project(ctx.session, ctx.principal, artifact.project_id)
     approval_id: str | None = None
     if governance.needs_download_approval(project_access.project, artifact):
