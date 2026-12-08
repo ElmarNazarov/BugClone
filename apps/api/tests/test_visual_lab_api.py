@@ -651,3 +651,36 @@ async def test_worker_job_ignores_stale_messages_and_rejects_bad_payloads(make_e
             assert record.status == "PENDING" and record.timeline is None
         ports_from_settings = create_handlers(SimpleNamespace(database=env.state.db, settings=env.settings))
         assert visual_lab.BUILD_EVENT in ports_from_settings
+
+
+@pytest.mark.req("FP-09")
+async def test_failed_builds_are_recorded_and_retried_a_bounded_number_of_times(
+    make_env, short_home, stand_ins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_build = visual_lab._run_build
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("synthetic build failure")
+
+    monkeypatch.setattr(visual_lab, "_run_build", broken)
+    async with make_env(real_ports=True, home=short_home) as env:
+        case, _ = await _evidence_case(env, dom=False)
+        url = f"/api/v1/cases/{case['id']}/visual-timeline"
+        handler = _worker(env)[visual_lab.BUILD_EVENT]
+        for attempt in range(1, visual_lab.MAX_BUILD_ATTEMPTS + 1):
+            queued = await env.client.get(url, headers=env.owner.headers)
+            assert queued.json()["status"] == "PENDING", "a read queues the build, or re-queues a failed one"
+            messages = await _build_messages(env, case["id"])
+            assert len(messages) == attempt, "each retry is a new job"
+            await handler(messages[-1])
+        exhausted = await env.client.get(url, headers=env.owner.headers)
+        assert exhausted.json()["status"] == "FAILED"
+        reason = exhausted.json()["reason"]
+        assert "RuntimeError" in reason and "no attempts left" in reason
+        assert "synthetic" not in reason, "exception messages are never stored"
+        assert len(await _build_messages(env, case["id"])) == visual_lab.MAX_BUILD_ATTEMPTS
+
+        monkeypatch.setattr(visual_lab, "_run_build", real_build)
+        await _attach(env, case["project_id"], case["id"], _shot(ACTUAL_LINES), "screenshot", "again.png", "image/png")
+        rebuilt = await _built(env, case["id"])
+        assert rebuilt["status"] == "READY", "new evidence starts a new build"

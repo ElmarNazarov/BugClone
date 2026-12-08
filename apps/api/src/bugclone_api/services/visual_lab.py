@@ -82,6 +82,7 @@ VISUAL_ROLES = (
 )
 USABLE_STATUSES = (ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED)
 MAX_SOURCES = 60
+MAX_BUILD_ATTEMPTS = 3
 MAX_GROUNDINGS = 50
 MAX_OVERLAYS_PER_REQUEST = 50
 MAX_REMEMBERED_REQUESTS = 200
@@ -158,7 +159,8 @@ async def get_record(session: AsyncSession, case_id: str) -> VisualTimelineRecor
 async def ensure_requested(
     session: AsyncSession, *, case: Case, sources: Sequence[Artifact], requested_by: str
 ) -> tuple[VisualTimelineRecord | None, bool]:
-    """Queue a build when ``sources`` differ from the stored timeline's evidence; ``(record, queued)``.
+    """Queue a build when ``sources`` differ from the stored timeline's evidence, or re-queue a ``FAILED`` build
+    of the same evidence (at most ``MAX_BUILD_ATTEMPTS`` builds per evidence set); ``(record, queued)``.
 
     Without visual evidence nothing is created (``NOT_BUILT``); an earlier timeline is kept as it was."""
     record = await get_record(session, case.id)
@@ -166,14 +168,19 @@ async def ensure_requested(
         return record, False
     key = evidence_key(sources)
     if record is not None and record.evidence_key == key:
-        return record, False
-    if record is None:
+        if record.status != FAILED or record.attempts >= MAX_BUILD_ATTEMPTS:
+            return record, False
+        record.attempts += 1
+        record.status = PENDING
+        record.reason = None
+    elif record is None:
         record = VisualTimelineRecord(
             id=new_id(),
             case_id=case.id,
             project_id=case.project_id,
             status=PENDING,
             evidence_key=key,
+            attempts=1,
             requests={},
             requested_by=requested_by,
         )
@@ -182,6 +189,7 @@ async def ensure_requested(
         record.status = PENDING
         record.evidence_key = key
         record.reason = None
+        record.attempts = 1
         record.requested_by = requested_by
     await session.flush()
     await outbox.add(
@@ -189,7 +197,7 @@ async def ensure_requested(
         event_type=BUILD_EVENT,
         aggregate_type="case",
         aggregate_id=case.id,
-        dedup_key=f"{BUILD_EVENT}:{case.id}:{key}",
+        dedup_key=f"{BUILD_EVENT}:{case.id}:{key}:{record.attempts}",
         project_id=case.project_id,
         payload={"case_id": case.id, "evidence_key": key},
     )
@@ -528,10 +536,13 @@ async def build(database: Any, ports: Ports, *, tmp_root: Path, case_id: str, ke
         async with database.transaction() as session:
             record = await get_record(session, case_id)
             if record is not None and record.evidence_key == key:
+                left = MAX_BUILD_ATTEMPTS - record.attempts
                 record.status = FAILED
-                record.reason = (
-                    f"visual timeline build failed ({type(exc).__name__}); check the worker's media tools "
-                    "(python -m bugclone_media doctor) and attach the evidence again to retry"
+                record.reason = f"visual timeline build failed ({type(exc).__name__}); " + (
+                    f"reading the timeline again retries it ({left} attempt(s) left)"
+                    if left > 0
+                    else "no attempts left for this evidence: check the worker's media tools "
+                    "(python -m bugclone_media tools); new or changed visual evidence starts a new build"
                 )
         return FAILED
     async with database.transaction() as session:

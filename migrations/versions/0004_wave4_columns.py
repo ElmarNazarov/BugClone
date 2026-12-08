@@ -43,6 +43,7 @@ def upgrade() -> None:
         sa.Column("timeline", sa.JSON(), nullable=True),
         sa.Column("timeline_artifact_id", sa.String(length=36), nullable=True),
         sa.Column("reason", sa.String(length=1000), nullable=True),
+        sa.Column("attempts", sa.Integer(), nullable=False),
         sa.Column("requests", sa.JSON(), nullable=False),
         sa.Column("requested_by", sa.String(length=36), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),

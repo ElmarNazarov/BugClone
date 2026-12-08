@@ -303,7 +303,7 @@ The API writes these events; the orchestrator dispatches them (`bugclone.worker_
 | `integration.publish` | an APPROVED `PUBLISH_ISSUE` / `CREATE_PULL_REQUEST` decision | `publication_id`, `project_id`, `approval_id` | **this package** (`worker_handlers`): `integrations.perform_publication` |
 | `run.resume` | `POST /runs/{id}/resume` (run in `WAITING_INPUT`) | `run_id`, `case_id`, `requested_by`, `pause_seq`, `reason` (sanitized, ≤500) | orchestrator: continue the paused run (**new in wave 3; not handled yet**) |
 | `integration.webhook.received` | an accepted, verified webhook | `project_id`, `provider`, `receipt_id`, `event` (normalized, sanitized) | **this package** (`worker_handlers`): audit only; webhooks never start runs |
-| `case.visual_timeline.build` | `GET /cases/{id}/visual-timeline` when the case's visual evidence changed (one message per evidence fingerprint) | `case_id`, `evidence_key` | **this package** (`worker_handlers`), run by the orchestrator worker, which carries tesseract and ffmpeg: `visual_lab.build`. A stale key is a no-op; a failed build is stored as `FAILED` with the reason, not retried |
+| `case.visual_timeline.build` | `GET /cases/{id}/visual-timeline` when the case's visual evidence changed (one message per evidence fingerprint) | `case_id`, `evidence_key` | **this package** (`worker_handlers`), run by the orchestrator worker, which carries tesseract and ffmpeg: `visual_lab.build`. A stale key is a no-op; a failed build is stored as `FAILED` with the reason and the next read re-queues it (at most 3 builds per evidence set) |
 | `discovery.campaign.start` | also when an `ENABLE_DEPENDENCY_EGRESS` approval of a `WAITING_APPROVAL` campaign is approved (`discovery.reconcile_approval`) | unchanged | orchestrator: resume the campaign |
 
 Wave 4 payload changes: `experiment.start` adds `fault` (the typed `FaultProfile`, from `fault` or a validated
@@ -437,7 +437,9 @@ Audit operations added in wave 4: `case.conflict.resolve`, `capsule.export_appro
     - `POST .../overlays` renders at most 50 frames per request (a note names the rest) and stores the new
       comparison on the timeline (same id as the worker's comparison of that pair, so it replaces it).
     - Idempotency keys of corrections and overlay requests are kept on the timeline row (latest 200).
-    - A failed build is recorded as `FAILED` with the error type and remediation instead of being retried.
+    - A failed build is recorded as `FAILED` with the error type and remediation; the worker job itself is
+      not retried. The next read re-queues it, at most 3 builds per evidence set (`attempts`), after which it
+      stays `FAILED` until the visual evidence changes.
 - **Adapter validation** never imports plugin code: trust is evaluated on distribution metadata of the `bugclone.adapters` entry point with the same name. Builtin → `supported`; digest-pinned → `supported`; allow-listed but unpinned → `INSTALL_ADAPTER` approval for `?project_id=` (202, `approval_id`), and after approval `experimental` (allowed, never `trusted`); everything else `blocked`. Approvals are recorded per project in `adapter_installations` (`kind = plugin`, `name` = distribution, `manifest.approved_projects`); workers should pass only the run's project approvals to `AdapterRegistry(install_approvals=…)`. A client-supplied `manifest.trusted` is ignored. An invalid trust policy file is a 503 with remediation, never silently ignored.
 
 ## Contract gaps
