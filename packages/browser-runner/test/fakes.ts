@@ -293,6 +293,10 @@ export interface FakeLauncherOptions {
   unavailable?: BrowserName[];
   contextThrows?: Error;
   devices?: Record<string, DeviceDescriptor>;
+  /** Page screenshot bytes per engine (real PNGs for the screenshot-diff tests). */
+  screenshots?: Partial<Record<BrowserName, Buffer>>;
+  /** Version string reported by the engine (default `<name>-fake-1.0`). */
+  versions?: Partial<Record<BrowserName, string>>;
 }
 
 export function fakeLauncher(opts: FakeLauncherOptions = {}): BrowserLauncher & { browsers: Map<BrowserName, FakeBrowser> } {
@@ -303,7 +307,12 @@ export function fakeLauncher(opts: FakeLauncherOptions = {}): BrowserLauncher & 
       if (opts.unavailable?.includes(name)) {
         throw new Error(`browserType.launch: Executable doesn't exist at /ms-playwright/${name}\nLooks like Playwright was just installed`);
       }
-      const b = new FakeBrowser(opts.setup ?? (() => undefined), `${name}-fake-1.0`, opts.contextThrows ?? null);
+      const shot = opts.screenshots?.[name];
+      const setup = (page: FakePage): void => {
+        opts.setup?.(page);
+        if (shot) page.screenshot = async () => shot;
+      };
+      const b = new FakeBrowser(setup, opts.versions?.[name] ?? `${name}-fake-1.0`, opts.contextThrows ?? null);
       browsers.set(name, b);
       return { browser: b as unknown as Browser, version: b.version() };
     },

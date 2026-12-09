@@ -15,12 +15,14 @@
 import type { Browser, BrowserContext, Locator, Page, Request, Route, WebSocketRoute } from "playwright-core";
 
 import {
+  BROWSER_NAMES,
   KNOWN_PLAN_KEYS,
   LIMITS,
   PLAYWRIGHT_VERSION,
   RESULT_SCHEMA_VERSION,
   RUNNER_NAME,
   RUNNER_VERSION,
+  SCREENSHOT_DIFF_THRESHOLD,
   type BrowserName,
   type Phase,
   type SelectorStrategy,
@@ -34,7 +36,9 @@ import {
   type UiStep,
 } from "./contract.js";
 import { POLICY_DIR_ENV, hstsHint, singleLabelHosts, writeChromiumHstsPolicy } from "./hsts.js";
+import { checkEngineVersion, fontProfile } from "./engines.js";
 import { storeArtifact } from "./io.js";
+import { diffPngs, encodePng } from "./png.js";
 import {
   BROWSER_REMEDIATION,
   LAUNCH_REMEDIATION,
@@ -105,6 +109,7 @@ export function newResult(now: number = Date.now()): UiResult {
     console_errors: [],
     failed_requests: [],
     dialogs: [],
+    screenshot_diffs: [],
     notes: [],
     started_at: new Date(now).toISOString(),
     finished_at: new Date(now).toISOString(),
@@ -265,6 +270,18 @@ function emptyOutcome(): StepOutcome {
   };
 }
 
+interface KeptShot {
+  item: UiPlanItem;
+  stepIndex: number;
+  name: string;
+  data: Uint8Array;
+}
+
+/** Steps of actions that differ only in `browser` share a signature, so their screenshots compare. */
+export function comparisonKey(item: UiPlanItem, stepIndex: number): string {
+  return JSON.stringify([item.phase, stepIndex, { ...item.action, browser: null }]);
+}
+
 export class PlanExecutor {
   private readonly now: () => number;
   private readonly result: UiResult;
@@ -272,6 +289,9 @@ export class PlanExecutor {
   private readonly browsers = new Map<BrowserName, BrowserSlot>();
   private readonly sessions = new Map<string, Session>();
   private readonly screenshotNames = new Set<string>();
+  /** Screenshots kept for cross-browser diffs, grouped by browser-independent step signature. */
+  private readonly comparable = new Map<string, KeptShot[]>();
+  private keptBytes = 0;
   private devices: Record<string, DeviceDescriptor> | null = null;
   private readonly runDeadline: number;
   private deadlineReported = false;
@@ -311,6 +331,7 @@ export class PlanExecutor {
     } finally {
       this.opts.signal?.removeEventListener("abort", onAbort);
       await this.closeAll();
+      await this.diffScreenshots();
       const end = this.now();
       this.result.finished_at = new Date(end).toISOString();
       this.result.duration_ms = Math.max(0, end - start);
@@ -413,6 +434,8 @@ export class PlanExecutor {
       );
       slot = { ok: true, launched };
       this.result.browsers[name] = launched.version;
+      const pin = checkEngineVersion(name, launched.version);
+      if (pin.note) addNote(this.result, pin.note);
     } catch (err) {
       const missing = /Executable doesn't exist|executable.*not (found|installed)/i.test(err instanceof Error ? err.message : "");
       const msg = `${name}: ${summarizeLaunchError(err)}; remediation: ${missing ? BROWSER_REMEDIATION : LAUNCH_REMEDIATION}`;
@@ -793,6 +816,7 @@ export class PlanExecutor {
           data = await page.screenshot({ timeout: remaining(), fullPage, animations: "disabled", caret: "hide", scale: "css" });
         }
         out.screenshotRef = await this.saveScreenshot(item, stepIndex, data, false);
+        this.keepForDiff(item, stepIndex, out.screenshotRef, data);
         return out;
       }
       case "wait_for":
@@ -939,7 +963,10 @@ export class PlanExecutor {
 
   // ------------------------------------------------------------------------------------ artifacts
   private screenshotName(item: UiPlanItem, stepIndex: number, failure: boolean): string {
-    const base = `ui-${item.phase}-a${item.action_index}-s${stepIndex}-${item.action.browser}${failure ? "-failure" : ""}`;
+    return this.uniqueName(`ui-${item.phase}-a${item.action_index}-s${stepIndex}-${item.action.browser}${failure ? "-failure" : ""}`);
+  }
+
+  private uniqueName(base: string): string {
     let name = `${base}.png`;
     let n = 2;
     while (this.screenshotNames.has(name)) {
@@ -971,6 +998,68 @@ export class PlanExecutor {
     } catch {
       return null;
     }
+  }
+
+  // ------------------------------------------------------------------------------------ diffs
+  private keepForDiff(item: UiPlanItem, stepIndex: number, name: string, data: Uint8Array): void {
+    const browsers = new Set(this.plan.items.map((i) => i.action.browser));
+    if (browsers.size < 2) return;
+    if (this.keptBytes + data.byteLength > LIMITS.diffBytes) {
+      addNote(this.result, `screenshot diffs: ${name} not compared (in-memory budget of ${LIMITS.diffBytes} bytes reached)`);
+      return;
+    }
+    const key = comparisonKey(item, stepIndex);
+    const group = this.comparable.get(key) ?? [];
+    if (group.some((shot) => shot.item.action.browser === item.action.browser)) return;
+    group.push({ item, stepIndex, name, data });
+    this.comparable.set(key, group);
+    this.keptBytes += data.byteLength;
+  }
+
+  /**
+   * Compare the screenshots of every step that ran in several browsers with the same action: the
+   * first engine (chromium, firefox, webkit order) is the baseline. Same viewport, locale, timezone
+   * and font profile, so the remaining differences are the engines' own rendering.
+   */
+  private async diffScreenshots(): Promise<void> {
+    const fonts = fontProfile();
+    const order = (shot: KeptShot): number => BROWSER_NAMES.indexOf(shot.item.action.browser);
+    for (const group of this.comparable.values()) {
+      const [baseline, ...others] = [...group].sort((a, b) => order(a) - order(b));
+      if (!baseline) continue;
+      for (const other of others) {
+        if (this.result.screenshot_diffs.length >= LIMITS.screenshotDiffs) {
+          addNote(this.result, `screenshot diffs: limited to ${LIMITS.screenshotDiffs} comparisons`);
+          return;
+        }
+        const { diff, mask } = diffPngs(baseline.data, other.data, SCREENSHOT_DIFF_THRESHOLD);
+        let maskName: string | null = null;
+        if (mask && diff.differing_pixels > 0) {
+          const name = this.uniqueName(
+            `ui-diff-${baseline.item.phase}-s${baseline.stepIndex}-a${baseline.item.action_index}-${baseline.item.action.browser}` +
+              `-vs-a${other.item.action_index}-${other.item.action.browser}`,
+          );
+          try {
+            const stored = await storeArtifact(this.plan.artifacts_dir, name, encodePng(mask));
+            this.result.screenshots.push({ name: stored.name, sha256: stored.sha256, path: stored.path });
+            maskName = stored.name;
+          } catch (err) {
+            addNote(this.result, `screenshot diffs: mask ${name} not written: ${sanitizeErrorMessage(err)}`);
+          }
+        }
+        this.result.screenshot_diffs.push({
+          phase: baseline.item.phase,
+          step_index: baseline.stepIndex,
+          baseline: { browser: baseline.item.action.browser, action_index: baseline.item.action_index, name: baseline.name },
+          candidate: { browser: other.item.action.browser, action_index: other.item.action_index, name: other.name },
+          ...diff,
+          mask: maskName,
+          font_profile: fonts,
+        });
+      }
+    }
+    this.comparable.clear();
+    this.keptBytes = 0;
   }
 
   // ------------------------------------------------------------------------------------ cleanup

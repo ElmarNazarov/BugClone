@@ -306,6 +306,18 @@ def test_image_executes_ui_plan_in_all_engines_against_sidecar(runner_image: str
     assert result["infra"]["blocked_egress_attempts"] >= len(BROWSERS)
     assert all(s["service_workers"] == "block" and s["timezone_id"] == "UTC" for s in result["sessions"])
 
+    # FP-07: the same screenshot step in firefox and webkit is diffed against chromium under the fixed
+    # viewport, locale and font profile; the diff is evidence (counts and a mask), never a verdict.
+    diffs = {d["candidate"]["browser"]: d for d in result["screenshot_diffs"]}
+    assert set(diffs) == {"firefox", "webkit"}, result["screenshot_diffs"]
+    for browser, diff in diffs.items():
+        assert diff["baseline"] == {"browser": "chromium", "action_index": 0, "name": "ui-actions-a0-s4-chromium.png"}
+        assert diff["comparable"] is True and (diff["width"], diff["height"]) == (1024, 700), diff
+        assert diff["font_profile"] == "bugclone-fixed-fonts-v1"
+        assert 0 <= diff["ratio"] <= 1 and diff["total_pixels"] == 1024 * 700
+        if diff["differing_pixels"]:
+            assert diff["mask"] in names, (browser, diff)
+
 
 @pytest.mark.req("FR-23", "FR-19")
 def test_image_writes_result_for_invalid_plan(runner_image: str, tmp_path: Path) -> None:
@@ -402,10 +414,14 @@ def test_image_probe_reports_exact_browser_versions_as_non_root(runner_image: st
     assert proc.returncode == 0, proc.stderr[-2000:]
     report = json.loads(proc.stdout)
     assert report["playwright_version"] == "1.66.1"
+    assert report["font_profile"] == "bugclone-fixed-fonts-v1"
     by_name = {b["browser"]: b for b in report["browsers"]}
+    pins = {"chromium": "161.0.8219.4", "firefox": "162.0.1", "webkit": "27.2"}
     for browser in BROWSERS:
         assert by_name[browser]["available"] is True, by_name[browser]
-        assert by_name[browser]["version"]
+        assert by_name[browser]["version"] == pins[browser], by_name[browser]
+        assert by_name[browser]["expected_version"] == pins[browser]
+        assert by_name[browser]["version_matches"] is True
 
 
 @pytest.mark.req("FT-05", "FP-07", "FR-23")
