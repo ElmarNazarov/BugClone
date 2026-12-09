@@ -26,7 +26,11 @@ auth declarations on the launcher host; both are imported lazily and their absen
 | `KubernetesRunner(*, home, executor_id="kubernetes", kubectl=None, context=None, runtime_class=None, ...)` | Cluster profile: namespace per sandbox |
 | `python -m bugclone_runner.sandbox_exec --plan --context --out` | In-sandbox executor (runner image entrypoint) |
 | `python -m bugclone_runner.probe --spec <json>` | HTTP/TCP health probe run from inside the sandbox network |
-| `python -m bugclone_runner images build [--tag] [--no-cache] [--dry-run]` | Builds `bugclone/runner:dev` from the repository root |
+| `python -m bugclone_runner images build [--image runner\|fault-proxy] [--tag] [--no-cache] [--dry-run]` | Builds `bugclone/runner:dev` or `bugclone/fault-proxy:dev` from the repository root |
+| `DockerRunner.attach_fault_proxy(runtime_id, profile) -> FaultProxyHandle` (`bugclone_runner.fault_proxies`) | FP-14: places the sandbox fault proxy in front of `profile.target_service`; the handle has `begin_attempt(n)`, `async events() -> list[FaultEvent]`, `event_log()` and `async detach() -> FaultEventLog` |
+| `DockerRunner.fault_proxy(runtime_id, service)` / `fault_proxies(runtime_id)` | Handles of the proxies attached to a sandbox (also the ones from `LaunchManifest.fault_proxies`) |
+| `DockerRunner.browser_engines(refresh=False) -> EngineReport` (`bugclone_runner.browser_engines`) | FP-07: probes the browser-runner image once per image id; per engine `available`, exact `version`, pinned `expected_version` / `version_matches`, `font_profile`, `image_digest`, `blocked_reason()` |
+| `DockerRunner.image_present(ref)` / `image_digest(ref)` | Local image lookup (never pulls) and the registry digest of a local image, `None` when the engine has none |
 | `python -m bugclone_runner preflight [--backend docker\|kubernetes]` | Capability report as JSON |
 | `python -m bugclone_runner reap [--executor-id ID]` | Cleans expired sandboxes of one executor |
 
@@ -37,9 +41,11 @@ Runner methods (both backends) follow the guide:
 - `reset_database`
 - `load_fixture_sql` (detects seed scripts with their own `BEGIN`/`COMMIT`)
 - `load_seed_plan(runtime_id, plan, *, fixture, schema_sql=None, dataset_schema=None, database=None, reset=None, timeout_s=600)`:
-  loads an app adapter `SeedPlan` (PostgreSQL, MySQL 8, MongoDB) through `bugclone_datastores`
-- `issue_actor_tokens(runtime_id, auth) -> list[str]`: runs the app's token-issue command and keeps
-  the tokens in memory (returns account ids only)
+  loads an app adapter `SeedPlan` (PostgreSQL, MySQL 8, MongoDB) through `bugclone_datastores`,
+  and Redis / Valkey seeds (`redis_commands` or a `bugclone.redis-fixture.v1` document, FP-13)
+- `issue_actor_tokens(runtime_id, auth=None) -> list[str]`: runs the app's token-issue command and
+  keeps the tokens in memory (returns account ids only). Without `auth` it uses the sandbox
+  manifest's `auth` (copied from `AppSpec.auth`)
 - `resolve_actor(runtime_id, actor)`: minted token first, then the static `actor_credentials`
 - `introspect_postgres`
 - `execute`
@@ -47,11 +53,11 @@ Runner methods (both backends) follow the guide:
 - `collect_logs`
 - `cleanup`
 - `reap_expired`
-- `renew_lease`
+- `renew_lease` (same lease id; extends the sandbox expiry and its labels, see Decision 24)
 - `runtime_ref`
 
-Configuration: `BUGCLONE_HOME` (default `~/.bugclone`), `BUGCLONE_RUNNER_IMAGE` and
-`BUGCLONE_BROWSER_IMAGE`.
+Configuration: `BUGCLONE_HOME` (default `~/.bugclone`), `BUGCLONE_RUNNER_IMAGE`,
+`BUGCLONE_BROWSER_IMAGE` and `BUGCLONE_FAULT_PROXY_IMAGE` (default `bugclone/fault-proxy:dev`).
 
 ## Sandbox model (Docker)
 
@@ -132,6 +138,32 @@ Configuration: `BUGCLONE_HOME` (default `~/.bugclone`), `BUGCLONE_RUNNER_IMAGE` 
 - The reaper cleans resources whose `org.bugclone.expires_at` has passed, but only those of its own
   `executor_id`.
 
+## Fault proxies (FP-14)
+
+`attach_fault_proxy(runtime_id, profile)` takes a domain `FaultProfile` (or its dict). It compiles
+the profile with `bugclone_dependencies.faults.compile_fault_profile` and places the stdlib proxy
+of `bugclone_dependencies.sandbox_proxy` in front of exactly `profile.target_service`:
+
+1. The target container is reconnected to the sandbox network under the origin alias
+   `bc-origin-<service>`, without its service-name alias. Existing connections survive when the
+   engine re-assigns the same address. When it does not, `FaultProxyState.readdressed` records it.
+2. A proxy container `<project>-faultproxy-<service>-<hex4>` joins the network with the alias
+   `<service>` and listens on the profile's port. It forwards to `bc-origin-<service>:<port>`.
+   Every other service therefore reaches the target through the proxy, and nothing else changes.
+3. The proxy runs from the locally built, pinned `bugclone/fault-proxy:dev` image
+   (`infrastructure/runner-images/fault-proxy`). It is hardened like every executor:
+   - no egress (sandbox network only), uid 10001, read-only root FS, a `noexec` tmpfs at `/tmp`
+   - `--cap-drop ALL`, `no-new-privileges`, 128 MiB / 0.5 CPU / 64 pids
+   - ownership labels with role `fault-proxy`, so `cleanup` and the reaper remove it with the
+     sandbox
+4. `handle.begin_attempt(n)` marks the attempt that later events belong to. `events()` reads the
+   bounded `FaultEventLog` over the proxy's unix control socket (`docker exec`). `detach()` fetches
+   the final log, removes the proxy and restores the original aliases. A missing image is an
+   `UnsupportedError` with the build command as remediation.
+
+`LaunchManifest.fault_proxies` (approved at compile time) are attached by `provision` after a
+healthy start.
+
 ## Runner image
 
 `infrastructure/runner-images/runner/Dockerfile` builds with the repository root as context.
@@ -171,8 +203,12 @@ uv run pytest workers/runner-launcher -m "not docker" # unit tests only
   - plan execution covering HTTP, SQL, commands (including timeout) and UI, with a merged receipt
   - the hardened browser I/O contract (uid 10001, read-only rootfs, `--timeout-ms`, redacted actor
     headers, artifact sink), via a stand-in image
-  - MySQL 8 and MongoDB seed plans in real `mysql:8.4` / `mongo:7.0` containers
-    (`tests/test_docker_seeding.py`)
+  - MySQL 8 and MongoDB seed plans in real `mysql:8.4` / `mongo:7.0` containers, and Redis seed
+    plans in `redis:7.4-alpine` (`tests/test_docker_seeding.py`)
+  - fault proxies (`tests/test_fault_proxy_docker.py`): an attached proxy delays and fails callers
+    under its seed, logs FaultEvents per attempt and detaches cleanly; manifest proxies are placed at
+    provision and removed with the sandbox; the real browser-runner image probe reports exact
+    engine versions
   - two-sandbox isolation (FR-12)
   - cleanup leaves nothing behind (NFR-13)
   - the reaper
@@ -260,6 +296,40 @@ uv run pytest workers/runner-launcher -m "not docker" # unit tests only
     cannot survive.
 23. MySQL/Mongo client commands read credentials from the service's environment through a
     constant `sh -c` script (argv list, no host shell); passwords never appear in argv or logs.
+24. `renew_lease` keeps the holder's lease id. The new expiry is the lease's `expires_at`, capped
+    at `now + runtime.ttl_seconds` and at `created_at + 24 h` (`MAX_SANDBOX_LIFETIME_SECONDS`). It
+    never moves backwards. Docker container labels are immutable, so the new expiry is written as
+    a labelled lease-marker volume (role `lease`) first, and the reaper reads the latest marker.
+    The state record is updated afterwards, so a crash in between can only make the reaper wait
+    longer. Kubernetes relabels the namespace.
+25. `image_digest(ref)` is the registry content digest from `RepoDigests`: the ref's own digest
+    for `name@sha256:...` refs, otherwise the entry of the ref's repository. A locally built
+    image on the classic image store has none and yields `None`. The local image id is not a
+    portable pin. `image_present` never pulls.
+26. Auth for `issue_actor_tokens` comes from `AppSpec.auth` (copied into the manifest). The
+    `bugclone.app.yaml` declaration is the fallback. Issued accounts must be declared:
+    `parse_token_map` drops undeclared accounts and fails on missing ones. `token_table`, when
+    declared, names the table the command writes, so the oracle can exclude it.
+27. Fault proxies are placed by alias swap (above) rather than by rewriting the compose project,
+    so the application, its environment and its health state stay untouched, and a proxy can be
+    attached to and detached from a running sandbox between experiment attempts.
+28. Compose services get the container hostname `<service>-host` (more `-host` suffixes on a
+    collision). Since Docker 26 the embedded DNS also answers a container's hostname, so a
+    hostname equal to the service name would keep resolving to the target after the alias swap.
+29. The proxy profile is compiled and validated on the host (`compile_fault_profile`), passed to
+    the proxy as JSON argv and fingerprinted. The proxy's decisions depend only on the profile
+    seed, the request order and the attempt number, so a rerun under the same profile makes the
+    same decisions for the same traffic.
+30. Browser engines are probed once per browser-runner image id (`--probe`, no network,
+    hardened) and cached. A missing image or engine is reported per engine with the exact image
+    and remediation; nothing is simulated. The probe also reports the engine build pinned by the
+    Playwright version and the image's font profile, and both are recorded in the engine profile.
+31. Redis seeds (FP-13) run `redis-cli` inside the Redis container. The password, if any, comes
+    from the container's own `REDIS_PASSWORD` environment variable via `REDISCLI_AUTH`. Only `SET`,
+    `HSET`, `RPUSH`, `SADD`, `ZADD` and `PEXPIRE` are accepted. The sandbox's own instance is
+    flushed (`FLUSHALL`) before every load, because Redis has no transactional bulk load that
+    reports per-command errors. A failing command is reported by line and error class, never by
+    key or value.
 
 ## Contract gaps
 
@@ -276,9 +346,15 @@ uv run pytest workers/runner-launcher -m "not docker" # unit tests only
 - `EventPlan` has no transport binding. `EventPlanBinding` / `HttpEventTransport` are local models.
 - The load-result shape of `load_fixture_sql` is a plain dict (see Decision 11); there is no domain
   model.
-- `AppSpec` has no auth field. The token-issue declaration is read from `bugclone.app.yaml` with
-  the adapter SDK's `AppManifest.auth` into the local `AuthDeclaration`
-  (`issue_actor_tokens(runtime_id, manifest_or_declaration)`).
+- Resolved in wave 4: `AppSpec.auth` / `LaunchManifest.auth` carry the token-issue declaration.
+  `bugclone.app.yaml` (`AppManifest.auth`) remains the fallback for older specs.
+- `FaultProxyHandle`, `FaultProxyState` and the per-attempt marker (`begin_attempt`) are local. The
+  domain has `FaultProfile` / `FaultEvent` / `FaultEventLog`, but no runner hook in the `Runner`
+  protocol, so experiments look the hook up with `getattr` and report its absence.
+- `EngineReport` / `BrowserEngine` (browser probe) are local models. The domain has no
+  browser-engine profile; the experiment records `BrowserEngine.profile()` as a dict.
+- `SeedPlan.format` allows `redis_commands`, but there is no domain Redis fixture model. The
+  `bugclone.redis-fixture.v1` document is `bugclone_dependencies.redis_adapter.RedisFixture`.
 - `SeedPlan` names its fixture only by artifact id (`statements_ref`) and its schema by path
   (`schema_sql:<path>`); there is no resolver contract, so `load_seed_plan` takes the content
   (`fixture`, `schema_sql`, `dataset_schema`) from the caller.
@@ -287,6 +363,18 @@ uv run pytest workers/runner-launcher -m "not docker" # unit tests only
   for per-step `details[]`; only `text_truncated` is reflected (`truncated`).
 - The UI plan has no domain field for actor credentials; the browser runner's local `actors` map
   is used.
+
+## Cross-package requests
+
+- `scripts/dev/build_images.py`: also build `bugclone/fault-proxy:dev`
+  (`python -m bugclone_runner images build --image fault-proxy` works today).
+- Root `pyproject.toml` / `uv.lock`: add `bugclone-dependencies` to the `host` extra. The fault-proxy
+  profile compiler and Redis fixture documents are imported lazily from it, and without it they
+  raise `UnsupportedError` with remediation.
+- `bugclone_orchestrator.workflow.target.auth_declaration`: prefer `AppSpec.auth`
+  (`AuthDeclaration.from_app_spec`) over the manifest file.
+- `workers/orchestrator/tests/orch_testkit.FakeRunner`: add `attach_fault_proxy` and
+  `browser_engines` doubles. The experiment unit tests subclass it for now.
 
 ## Known limitations
 
@@ -312,5 +400,11 @@ uv run pytest workers/runner-launcher -m "not docker" # unit tests only
   requirements) and take several minutes; they are marked `slow`.
 - Approved artifacts are not uploaded by the runner itself: without an `artifact_sink` the
   screenshots stay in the sandbox directory until cleanup and the receipt carries content digests.
+- Fault proxies exist only on the Docker backend. The Kubernetes profile refuses manifest
+  `fault_proxies`, and experiments report the missing hook. UDP and TLS interception are not
+  supported. HTTP scenarios need plain HTTP/1.x between the services.
+- A fault proxy is attached per service and port. Traffic to another port of the same service
+  bypasses it.
+- A failed Redis load can leave a partial keyspace until the next load flushes it.
 - `timeout -s KILL` is used only when the service image provides `timeout`. Otherwise a timed-out
   `compose exec` client is killed, and the receipt notes `command_may_still_run:<id>`.

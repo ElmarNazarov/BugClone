@@ -41,3 +41,13 @@ fault_proxy.py ctl health | attempt <n> | events [--control PATH]
 | Resources | `--memory 128m --cpus 0.5 --pids-limit 64` |
 | Network | only the sandbox's internal network (no published ports, no egress) |
 | Labels | the sandbox ownership labels plus `org.bugclone.role=fault-proxy` and `org.bugclone.service=<target>`; `cleanup` and the reaper remove it with the sandbox |
+
+## Decisions
+
+* The proxy program has no dependencies outside the standard library, so the image is the pinned
+  base interpreter plus one read-only file. It builds in seconds from the local sources, and no
+  package index is contacted during the build.
+* The build parses the program and runs `--help` as uid 10001. A broken program fails the image
+  build instead of the first experiment.
+* The runner, not the image, applies the hardening flags, the same way as for every other
+  sandbox executor. The image only fixes the user and the entrypoint.

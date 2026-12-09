@@ -125,15 +125,35 @@ uv run pytest adapters/apps -m "not docker"
   match `^[A-Z][A-Z0-9_]{0,63}$` (the `AppSpec` rule) and are otherwise dropped with a note.
 * For an app without an API, `health_spec` probes the worker before the database, so data-only
   apps report readiness through their tool container (`command` probe).
+* `AppSpec.auth` is filled from the validated `bugclone.app.yaml` auth block
+  (`bugclone_adapters_apps.auth.with_auth`), not by parsing the SDK's note:
+  * `scheme`, `header` and the issue command are copied.
+  * `accounts` always lists the synthetic accounts with a `bearer_token` credential, even when
+    that is every account, so the launcher checks each of them in the command's output.
+  * `token_table` is inferred statically and read-only. It is the table the issue command's
+    Python module inserts into, when the schema DDL creates exactly one such table. Nothing from
+    the snapshot is imported or executed. When the match is ambiguous or missing, the field stays
+    unset and a note says so.
+* The SDK's `auth: bearer tokens minted ...` note looks like a key/value credential to the leak
+  gate. It is replaced by a neutral note that names only the issuing service. The orchestrator
+  keeps its note-based fallback for specs from older adapters.
 
 ## Contract gaps
 
-* `AppSpec` has no auth or token-issuance fields. Manifests with bearer auth keep the information
-  only in notes (see the SDK README).
+* Resolved in wave 4: `AppSpec.auth` (`AuthSpec`, `TokenIssueCommand`) carries the token-issue
+  declaration. The adapter SDK's `app_spec_from_manifest` still only writes a note, so these
+  adapters add the typed field (see Cross-package requests).
 * `AppSpec` cannot say that `DATABASE_URL` is derived from the database service. Such keys are
   runtime-injected, and a note asks the launcher to derive them.
 * `SeedPlan` has no field for the seed-time token command or other fixture hooks, so the launcher
   reads them from the manifest.
+
+## Cross-package requests
+
+* `packages/adapter-sdk`: `app_spec_from_manifest` should fill `AppSpec.auth` itself and stop
+  writing the credential-like `auth: ...` note. `with_auth` would then only infer `token_table`.
+* The `bugclone.app.yaml` schema could declare `auth.token_table` explicitly. Static inference is
+  the fallback until then.
 
 ## Known limitations
 
