@@ -13,6 +13,7 @@ import json
 import secrets
 import time
 from abc import ABC, abstractmethod
+from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -80,7 +81,10 @@ from bugclone_runner.seeding import (
     ENGINE_MONGO,
     ENGINE_MYSQL,
     ENGINE_POSTGRES,
+    ENGINE_REDIS,
+    FORMAT_REDIS_COMMANDS,
     FORMAT_SQL,
+    REDIS_RESET_COMMAND,
     as_json,
     as_text,
     check_format,
@@ -90,6 +94,11 @@ from bugclone_runner.seeding import (
     parse_load_order,
     parse_mongo_error,
     parse_mysql_error,
+    parse_redis_commands,
+    parse_redis_replies,
+    redis_cli_argv,
+    redis_cli_line,
+    redis_fixture_commands,
     service_engine,
     write_file_argv,
 )
@@ -457,6 +466,9 @@ class SandboxRunnerBase(ABC):
           without one, the schema introspected from the sandbox with the adapter's own query;
         * ``json_documents`` / ``fixture_json`` (MongoDB): the database is always reset first (no
           transactions), then loaded with ordered ``insertMany``.
+        * ``redis_commands`` / ``fixture_json`` (Redis, FP-13): the dedicated sandbox instance is
+          flushed first, then the allowlisted commands (strings, hashes, lists, sets, sorted sets,
+          TTLs) run through ``redis-cli`` inside the Redis container.
 
         Returns the :meth:`load_fixture_sql` result plus ``engine``, ``format``, ``store``,
         ``reset``; an invalid fixture is ``loaded: False`` (never row values).
@@ -468,10 +480,15 @@ class SandboxRunnerBase(ABC):
         if engine is None:
             raise UnsupportedError(
                 f"the engine of seed store {plan.store!r} is not supported by the runner",
-                details={"remediation": "seed PostgreSQL, MySQL 8 or MongoDB services"},
+                details={"remediation": "seed PostgreSQL, MySQL 8, MongoDB or Redis services"},
             )
         check_format(engine, plan.format)
         phases = parse_load_order(plan.load_order)
+        if engine == ENGINE_REDIS:
+            if phases.schema_paths:
+                raise ValidationFailedError("a Redis seed plan has no schema phase")
+            loaded = await self._load_redis(record, svc, plan.format, fixture, timeout_s)
+            return {"engine": engine, "format": plan.format, "store": plan.store, "reset": True, **loaded}
         if phases.schema_paths and schema_sql is None:
             raise ValidationFailedError(
                 "the seed plan applies schema SQL first; pass its content as schema_sql",
@@ -507,6 +524,59 @@ class SandboxRunnerBase(ABC):
         return {
             **meta,
             **await self._load_mongo(record, svc, fixture, schema_sql, dataset_schema, database, timeout_s),
+        }
+
+    async def _load_redis(
+        self, record: SandboxRecord, svc: ServiceSpec, fmt: str, fixture: Any, timeout_s: float
+    ) -> dict[str, Any]:
+        """FLUSHALL, then the seed commands, in one redis-cli session inside the Redis container.
+
+        Redis has no transactional bulk load that reports per-command errors, so a failed load can
+        leave a partial keyspace; every load starts from a flushed instance (the sandbox's own).
+        """
+        base: dict[str, Any] = {"sqlstate": None, "error_class": None, "line": None, "own_transaction": False}
+        started = time.monotonic()
+        try:
+            commands = (
+                parse_redis_commands(as_text(fixture) if not isinstance(fixture, Mapping) else "")
+                if fmt == FORMAT_REDIS_COMMANDS
+                else redis_fixture_commands(as_json(fixture))
+            )
+        except PolicyDeniedError as exc:
+            return {**base, "loaded": False, "error_class": "fixture_rejected", "detail": {"reason": exc.message}}
+        except ValidationFailedError as exc:
+            detail = {"reason": exc.message, **(exc.details or {})}
+            return {**base, "loaded": False, "error_class": "fixture_invalid", "detail": detail}
+        script = "".join(redis_cli_line(argv) + "\n" for argv in [REDIS_RESET_COMMAND, *commands])
+        async with self._lock(record.runtime_id):
+            result = await self._exec_service(
+                record,
+                svc.name,
+                redis_cli_argv(svc.healthcheck.port or svc.internal_port or 6379),
+                timeout_s=timeout_s,
+                input_bytes=script.encode("utf-8"),
+                max_output=16 * 1024 * 1024,
+            )
+        base["duration_ms"] = int((time.monotonic() - started) * 1000)
+        if result.timed_out:
+            return {**base, "loaded": False, "error_class": "timeout"}
+        if not result.ok:
+            raise BackendUnavailableError(
+                "redis-cli failed in the Redis service",
+                details={"service": svc.name, "exit_code": result.returncode},
+            )
+        report = parse_redis_replies(result.text(), expected=len(commands) + 1)
+        if report.error_class is not None:
+            # Reply 1 answers FLUSHALL; reply n + 1 answers seed command n.
+            line = report.first_error_line - 1 if report.first_error_line else None
+            return {**base, "loaded": False, "error_class": report.error_class, "line": line}
+        types = Counter(argv[0] for argv in commands)
+        keys = len({argv[1] for argv in commands})
+        return {
+            **base,
+            "loaded": True,
+            "row_counts": {f"redis.{command.lower()}": n for command, n in sorted(types.items())},
+            "total_rows": keys,
         }
 
     async def _render_relational_fixture(
