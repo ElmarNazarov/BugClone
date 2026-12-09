@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -49,10 +49,14 @@ describe("FP-07 engine pins", () => {
   });
 
   test("[FP-07] the image's fontconfig file pins the generic families", () => {
-    const conf = readFileSync(
+    // The repository copy on a host checkout; the installed copy inside the image's test stage.
+    const candidates = [
       path.resolve(import.meta.dirname, "../../../infrastructure/runner-images/browser-runner/fonts.conf"),
-      "utf8",
-    );
+      FONT_PROFILE_FILE,
+    ];
+    const file = candidates.find((candidate) => existsSync(candidate));
+    expect(file, "fonts.conf is neither in the checkout nor installed").toBeDefined();
+    const conf = readFileSync(file!, "utf8");
     for (const [generic, family] of [
       ["sans-serif", "Liberation Sans"],
       ["serif", "Liberation Serif"],
