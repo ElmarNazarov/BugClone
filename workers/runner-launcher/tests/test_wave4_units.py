@@ -641,3 +641,68 @@ async def test_browser_engines_report_exact_versions_and_block_missing_engines(t
     assert not any(report.engine(name).available for name in ("chromium", "firefox", "webkit"))
     assert "bctest/none:1 is not present" in report.engine("firefox").blocked_reason()
     assert "docker build" in (report.engine("firefox").remediation or "")
+
+
+# ------------------------------------------------------------------------------------- FP-13 redis seeds
+@pytest.mark.req("FP-13", "FR-28")
+def test_redis_seed_helpers_quote_validate_and_classify_without_values() -> None:
+    from bugclone_domain.errors import PolicyDeniedError, ValidationFailedError
+    from bugclone_domain.models.app import ServiceSpec
+    from bugclone_runner.seeding import (
+        ENGINE_REDIS,
+        check_format,
+        parse_redis_commands,
+        parse_redis_replies,
+        redis_cli_argv,
+        redis_cli_line,
+        redis_fixture_commands,
+        service_engine,
+    )
+
+    redis = ServiceSpec.model_validate(
+        {"name": "cache", "role": "cache", "image": "redis:7.4-alpine", "internal_port": 6379}
+    )
+    valkey = ServiceSpec.model_validate(
+        {"name": "kv", "role": "cache", "image": "bctest/kv:1", "healthcheck": {"kind": "redis_ready"}}
+    )
+    assert service_engine(redis) == service_engine(valkey) == ENGINE_REDIS
+    check_format(ENGINE_REDIS, "redis_commands")
+    with pytest.raises(ValidationFailedError):
+        check_format(ENGINE_REDIS, "sql")
+
+    assert parse_redis_commands('["set","k","v"]\n\n["PEXPIRE","k","5"]\n') == [
+        ["SET", "k", "v"],
+        ["PEXPIRE", "k", "5"],
+    ]
+    with pytest.raises(PolicyDeniedError, match="line 1: command is not in the seed allowlist"):
+        parse_redis_commands('["FLUSHALL","x"]')
+    with pytest.raises(ValidationFailedError, match="line 2 is not JSON"):
+        parse_redis_commands('["SET","k","v"]\nSET k v')
+    with pytest.raises(ValidationFailedError, match="with a key"):
+        parse_redis_commands('["SET"]')
+
+    assert redis_cli_line(["SET", 'a "b"', "c\\d", "Zoë\n"]) == '"SET" "a \\"b\\"" "c\\\\d" "Zo\\xc3\\xab\\x0a"'
+    assert redis_cli_argv(6380)[-5:] == ["-h", "127.0.0.1", "-p", "6380", "--no-raw"]
+    assert "REDIS_PASSWORD" in redis_cli_argv(6379)[2] and "secret" not in " ".join(redis_cli_argv(6379))
+
+    fixture = {
+        "namespace": "shop:",
+        "keys": [
+            {"key": "shop:b", "type": "set", "value": ["y", "x"], "ttl_ms": 1000},
+            {"key": "shop:a", "type": "string", "value": "v", "ttl_ms": 500},
+        ],
+    }
+    assert redis_fixture_commands(fixture) == [
+        ["SET", "shop:a", "v", "PX", "500"],
+        ["SADD", "shop:b", "x", "y"],
+        ["PEXPIRE", "shop:b", "1000"],
+    ]
+    with pytest.raises(ValidationFailedError) as caught:
+        redis_fixture_commands({"namespace": "shop:", "keys": [{"key": "other:k", "value": "synthetic-secret"}]})
+    assert "synthetic-secret" not in repr(caught.value.details) and "synthetic-secret" not in caught.value.message
+
+    ok = parse_redis_replies("OK\n(integer) 1\n(integer) 1\n", expected=3)
+    assert ok.errors == 0 and ok.error_class is None
+    bad = parse_redis_replies("OK\nOK\n(error) WRONGTYPE Operation against a key holding the wrong kind\n", expected=3)
+    assert (bad.errors, bad.first_error_line, bad.error_class) == (1, 3, "wrongtype")
+    assert parse_redis_replies("OK\n", expected=3).error_class == "reply_count_mismatch"
