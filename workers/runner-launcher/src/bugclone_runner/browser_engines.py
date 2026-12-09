@@ -2,8 +2,10 @@
 
 ``DockerRunner.browser_engines()`` starts the image once with ``--probe`` (hardened, without any
 network) and reports, per engine, whether it launches and its exact version, plus the Playwright
-version and the image digest. A cross-browser experiment judges every engine separately and blocks an
-engine that cannot run with the exact image and reason instead of simulating it.
+version, the image digest, the engine build pinned by that Playwright version (``expected_version``,
+``version_matches``) and the image's fixed font profile. A cross-browser experiment judges every
+engine separately and blocks an engine that cannot run with the exact image and reason instead of
+simulating it.
 """
 
 from __future__ import annotations
@@ -30,13 +32,19 @@ class BrowserEngine:
     image_digest: str | None = None
     error: str | None = None
     remediation: str | None = None
+    expected_version: str | None = None
+    version_matches: bool | None = None
+    font_profile: str | None = None
 
     def profile(self) -> dict[str, Any]:
         """The exact engine profile an arm ran with (recorded next to its verdict)."""
         return {
             "browser": self.name,
             "browser_version": self.version,
+            "expected_version": self.expected_version,
+            "version_matches": self.version_matches,
             "playwright_version": self.playwright_version,
+            "font_profile": self.font_profile,
             "image": self.image,
             "image_digest": self.image_digest,
         }
@@ -89,6 +97,8 @@ def parse_probe(stdout: str, *, image: str, image_digest: str | None) -> EngineR
         return unavailable_report(image, "the browser probe report is malformed", REBUILD)
     playwright = doc.get("playwright_version")
     playwright = str(playwright)[:40] if isinstance(playwright, str) else None
+    fonts = doc.get("font_profile")
+    fonts = str(fonts)[:80] if isinstance(fonts, str) and fonts else None
     engines: dict[str, BrowserEngine] = {}
     for entry in doc["browsers"]:
         if not isinstance(entry, dict) or entry.get("browser") not in ENGINES:
@@ -98,6 +108,8 @@ def parse_probe(stdout: str, *, image: str, image_digest: str | None) -> EngineR
         error = entry.get("error")
         remediation = entry.get("remediation")
         available = entry.get("available") is True and isinstance(version, str) and bool(version)
+        expected = entry.get("expected_version")
+        matches = entry.get("version_matches")
         engines[name] = BrowserEngine(
             name=name,
             image=image,
@@ -107,6 +119,9 @@ def parse_probe(stdout: str, *, image: str, image_digest: str | None) -> EngineR
             image_digest=image_digest,
             error=None if available else (str(error)[:300] if isinstance(error, str) and error else "not available"),
             remediation=None if available else (str(remediation)[:300] if isinstance(remediation, str) else None),
+            expected_version=str(expected)[:60] if isinstance(expected, str) and expected else None,
+            version_matches=matches if isinstance(matches, bool) and available else None,
+            font_profile=fonts,
         )
     return EngineReport(image=image, image_digest=image_digest, playwright_version=playwright, engines=engines)
 

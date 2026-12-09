@@ -578,9 +578,24 @@ async def test_browser_engines_report_exact_versions_and_block_missing_engines(t
     probe = {
         "runner": "@bugclone/browser-runner",
         "playwright_version": "1.66.1",
+        "font_profile": "bugclone-fixed-fonts-v1",
         "browsers": [
-            {"browser": "chromium", "available": True, "version": "161.0.8219.4", "error": None},
-            {"browser": "firefox", "available": True, "version": "162.0.1", "error": None},
+            {
+                "browser": "chromium",
+                "available": True,
+                "version": "161.0.8219.4",
+                "expected_version": "161.0.8219.4",
+                "version_matches": True,
+                "error": None,
+            },
+            {
+                "browser": "firefox",
+                "available": True,
+                "version": "162.0.2",
+                "expected_version": "162.0.1",
+                "version_matches": False,
+                "error": None,
+            },
             {
                 "browser": "webkit",
                 "available": False,
@@ -611,6 +626,10 @@ async def test_browser_engines_report_exact_versions_and_block_missing_engines(t
     chromium, webkit = report.engine("chromium"), report.engine("webkit")
     assert chromium.available and chromium.version == "161.0.8219.4"
     assert chromium.profile()["image_digest"] == digest and chromium.fingerprint().startswith("sha256:")
+    assert chromium.profile()["font_profile"] == "bugclone-fixed-fonts-v1" and chromium.version_matches is True
+    firefox = report.engine("firefox")
+    assert firefox.available and firefox.version_matches is False and firefox.expected_version == "162.0.1"
+    assert firefox.fingerprint() != chromium.fingerprint()
     assert not webkit.available and "bctest/browser:1" in webkit.blocked_reason()
     assert "executable not installed" in webkit.blocked_reason() and webkit.remediation
     probes = len([c for c in docker.calls if c[:2] == ["run", "--rm"]])
