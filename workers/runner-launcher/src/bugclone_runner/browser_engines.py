@@ -50,7 +50,7 @@ class BrowserEngine:
         }
 
     def fingerprint(self) -> str:
-        return content_hash(self.profile())
+        return str(content_hash(self.profile()))
 
     def blocked_reason(self) -> str:
         return f"{self.name} cannot run in {self.image}: {self.error or 'engine unavailable'}"
