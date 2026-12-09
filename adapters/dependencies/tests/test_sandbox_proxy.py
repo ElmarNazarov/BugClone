@@ -396,6 +396,7 @@ async def test_event_log_is_bounded_per_attempt_and_control_ops_are_typed() -> N
     parsed = FaultEventLog.model_validate(log)
     assert [(e.attempt, e.seq) for e in parsed.events] == [(1, 0), (1, 1), (2, 0)]
     assert parsed.dropped == 1 and parsed.truncated
-    assert parsed.profile_fingerprint == FaultProfile.model_validate(
-        profile({"kind": "delay", "delay_ms": 1}, max_events=2)
-    ).fingerprint()
+    assert (
+        parsed.profile_fingerprint
+        == FaultProfile.model_validate(profile({"kind": "delay", "delay_ms": 1}, max_events=2)).fingerprint()
+    )

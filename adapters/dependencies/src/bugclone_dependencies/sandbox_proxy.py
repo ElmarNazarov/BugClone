@@ -932,7 +932,7 @@ async def serve_control(proxy: SandboxFaultProxy, path: str) -> asyncio.Abstract
 
     with contextlib.suppress(FileNotFoundError):
         os.unlink(path)
-    server = await asyncio.start_unix_server(handle, path=path)  # type: ignore[attr-defined,unused-ignore]
+    server: asyncio.AbstractServer = await asyncio.start_unix_server(handle, path=path)  # type: ignore[attr-defined,unused-ignore]
     os.chmod(path, 0o600)
     return server
 
