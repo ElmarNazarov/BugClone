@@ -165,7 +165,12 @@ class LiveApi:
     ports: Ports
     loop: asyncio.AbstractEventLoop
     home: Path
+    app: Any = None
     runner: CliRunner = field(default_factory=CliRunner)
+
+    def serves(self, method: str, path: str) -> bool:
+        """Feature check of the app under test (wave-4 routes land with the API builder's work)."""
+        return method.lower() in self.app.openapi().get("paths", {}).get(path, {})
 
     def run[T](self, factory: Callable[[], Awaitable[T]], timeout: float = 60.0) -> T:
         return asyncio.run_coroutine_threadsafe(_as_coro(factory), self.loop).result(timeout)
@@ -261,6 +266,7 @@ def live(tmp_path: Path, template_db: Path, monkeypatch: pytest.MonkeyPatch) -> 
             ports=ports,
             loop=box["loop"],
             home=tmp_path / "cli-home",
+            app=app,
         )
     finally:
         server.should_exit = True
@@ -360,6 +366,8 @@ def test_project_approval_inbox(live: LiveApi) -> None:
     assert [a["approval_type"] for a in inbox["items"]] == ["LAUNCH_PLAN"]
     by_case = live.json("approval", "list", "--case", case_id, "--status", "pending")
     assert "LAUNCH_PLAN" in {a["approval_type"] for a in by_case["items"]}
+    typed = live.json("approval", "list", "--case", case_id, "--type", "launch-plan", "--all")
+    assert typed["items"] and {a["approval_type"] for a in typed["items"]} == {"LAUNCH_PLAN"}
     assert live.cli("approval", "list").exit_code == 13
 
 
@@ -648,3 +656,66 @@ def test_discovery_commands_against_the_real_routes(live: LiveApi, tmp_path: Pat
     assert isinstance(
         live.json("invariant", "list", "--project", project["id"], "--review-status", "approved")["items"], list
     )
+
+
+# ------------------------------------------------------------------------------------------ wave 4 (contracts 0.11)
+@pytest.mark.req("FR-24", "FR-40", "T-23")
+def test_run_resume_command(live: LiveApi) -> None:
+    _, case_id = _project_and_case(live, "Resume")
+    run = live.json("run", "start", case_id)
+    early = live.cli("run", "resume", run["id"], "--reason", "nothing to resume yet")
+    assert early.exit_code == 13 and "CONFLICT" in early.stderr
+
+    async def pause() -> None:
+        async with live.state.db.transaction() as session:
+            await run_service.transition(session, run["id"], RunStatus.INGESTING)
+            await run_service.transition(session, run["id"], RunStatus.WAITING_INPUT)
+
+    live.run(pause)
+    resumed = live.json("run", "resume", run["id"], "--reason", "uploaded the missing HAR")
+    assert resumed["id"] == run["id"] and resumed["status"] == "WAITING_INPUT"  # the worker moves it on
+
+
+@pytest.mark.req("FP-32", "FR-40", "T-23")
+def test_masked_view_and_retention_commands(live: LiveApi, tmp_path: Path) -> None:
+    project_id, case_id = _project_and_case(live, "Governance")
+    document = tmp_path / "orders.json"
+    document.write_text(json.dumps({"orders": [{"id": 1, "status": "shipped"}]}), encoding="utf-8")
+    attached = live.json("case", "attach", case_id, str(document), "--role", "log")
+    artifact_id = attached.get("artifact", attached).get("id")
+    view = live.json("artifact", "masked-view", artifact_id)
+    assert view["artifact_id"] == artifact_id and view["project_id"] == project_id
+    assert view["mask"] in ("redact", "type_only", "drop")
+    retention = live.json("project", "retention-run", project_id, "--dry-run")
+    assert retention["project_id"] == project_id and retention["dry_run"] is True
+
+
+@pytest.mark.req("TH-12", "FR-36", "T-23")
+def test_signing_key_command(live: LiveApi, tmp_path: Path) -> None:
+    if not live.serves("GET", "/api/v1/capsules/signing-key"):
+        pytest.skip("GET /api/v1/capsules/signing-key is not served by this API build (wave-4 API work not merged)")
+    pinned = tmp_path / "signing-key.json"
+    key = live.json("capsule", "signing-key", "--output", str(pinned))
+    assert key["algorithm"] == "ed25519" and key["key_id"].startswith("sha256:")
+    assert json.loads(pinned.read_text(encoding="utf-8"))["key_id"] == key["key_id"]
+
+
+@pytest.mark.req("FP-09", "FR-16", "T-23")
+def test_visual_timeline_command(live: LiveApi) -> None:
+    if not live.serves("GET", "/api/v1/cases/{case_id}/visual-timeline"):
+        pytest.skip("GET /api/v1/cases/{case_id}/visual-timeline is not served by this API build (wave-4 API work)")
+    _, case_id = _project_and_case(live, "Timeline")
+    timeline = live.json("visual", "timeline", case_id)
+    assert timeline["case_id"] == case_id and timeline["status"] in ("NOT_BUILT", "PENDING", "READY", "FAILED")
+
+
+@pytest.mark.req("FT-06", "FR-40", "T-23")
+def test_conflict_commands(live: LiveApi) -> None:
+    path = "/api/v1/cases/{case_id}/conflicts/{conflict_id}/resolution"
+    if not live.serves("POST", path):
+        pytest.skip(f"POST {path} is not served by this API build (wave-4 API work not merged)")
+    _, case_id = _project_and_case(live, "Conflicts")
+    listed = live.json("conflict", "list", case_id)
+    assert listed["case_id"] == case_id and isinstance(listed["items"], list)
+    missing = live.cli("conflict", "resolve", case_id, "cf-none", "--trust", "machine")
+    assert missing.exit_code == 13 and "NOT_FOUND" in missing.stderr
