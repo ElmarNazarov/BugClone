@@ -21,7 +21,7 @@ from bugclone_domain.errors import ValidationFailedError
 from bugclone_sdk._http import RetryPolicy
 from bugclone_sdk.client import DEFAULT_TIMEOUT, BugCloneClient
 from bugclone_sdk.config import check_transport_security, resolve_api_url
-from bugclone_sdk.models import PageLike
+from bugclone_sdk.models import ListPage, PageLike
 
 T = TypeVar("T")
 
@@ -134,5 +134,26 @@ class SyncClientBase:
             yield from page.items
             if not page.next_cursor or page.next_cursor in seen:
                 return
+            seen.add(page.next_cursor)
+            cursor = page.next_cursor
+
+    def collect(
+        self, fetch: Callable[..., PageLike[T]], *args: Any, max_pages: int | None = None, **kwargs: Any
+    ) -> ListPage[T]:
+        """Read a paginated sync list method into one ``ListPage`` (see ``BugCloneClient.collect``)."""
+        if max_pages is not None and max_pages < 1:
+            raise ValidationFailedError("max_pages must be at least 1")
+        cursor: str | None = kwargs.pop("cursor", None)
+        items: list[T] = []
+        seen: set[str] = set()
+        pages = 0
+        while True:
+            page = fetch(*args, cursor=cursor, **kwargs)
+            items.extend(page.items)
+            pages += 1
+            if not page.next_cursor or page.next_cursor in seen:
+                return ListPage(items, None)
+            if max_pages is not None and pages >= max_pages:
+                return ListPage(items, page.next_cursor)
             seen.add(page.next_cursor)
             cursor = page.next_cursor

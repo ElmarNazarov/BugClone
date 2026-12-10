@@ -24,7 +24,9 @@ from bugclone_domain.models.api import (
     GithubIssuePublish,
     IntegrationConfig,
     InvariantCreate,
+    ManualCorrectionCreate,
     MemberSet,
+    OverlayRequest,
     ProjectPatch,
     ScheduleCreate,
     SourceCreate,
@@ -33,6 +35,7 @@ from bugclone_domain.models.api import (
 from bugclone_domain.models.approvals import ApprovalDecision
 from bugclone_domain.models.capsule import CapsuleManifest
 from bugclone_domain.models.discovery import DiscoverySpec, InvariantSpec
+from bugclone_domain.models.faults import FaultProfile
 from bugclone_domain.models.oracle import TestPlan
 from bugclone_domain.models.platform import AdapterManifest
 from bugclone_sdk import BugCloneClient, IntegrationPublishRequest, IssueCommentTarget
@@ -123,6 +126,15 @@ def cases(P: Any) -> list[Case]:
         ),
         Case("delete_project", lambda c: c.delete_project("p1"), "DELETE", f"{API}/projects/p1", P.approval, 202),
         Case(
+            "run_retention",
+            lambda c: c.run_retention("p1", dry_run=True),
+            "POST",
+            f"{API}/projects/p1/retention-runs",
+            P.retention,
+            200,
+            lambda r: body(r) == {"dry_run": True} or pytest.fail(r.content.decode()),
+        ),
+        Case(
             "set_member",
             lambda c: c.set_member("p1", MemberSet(principal_id="u2", role="developer")),
             "POST",
@@ -152,6 +164,13 @@ def cases(P: Any) -> list[Case]:
             201,
         ),
         Case("get_artifact", lambda c: c.get_artifact("a1"), "GET", f"{API}/artifacts/a1", P.artifact),
+        Case(
+            "get_masked_artifact_view",
+            lambda c: c.get_masked_artifact_view("a1"),
+            "GET",
+            f"{API}/artifacts/a1/masked-view",
+            P.masked_view,
+        ),
         Case(
             "list_project_artifacts",
             lambda c: c.list_project_artifacts("p1", role="screenshot", classification="PROJECT_SANITIZED"),
@@ -240,6 +259,26 @@ def cases(P: Any) -> list[Case]:
         Case("analyze_case", lambda c: c.analyze_case("c1"), "POST", f"{API}/cases/c1/analyze", P.analysis),
         Case("get_analysis", lambda c: c.get_analysis("c1"), "GET", f"{API}/cases/c1/analysis", P.analysis),
         Case(
+            "list_conflicts",
+            lambda c: c.list_conflicts("c1", unresolved_only=True),
+            "GET",
+            f"{API}/cases/c1/analysis",
+            {**P.analysis, "conflicts": [P.conflict]},
+        ),
+        Case(
+            "resolve_conflict",
+            lambda c: c.resolve_conflict("c1", "cf1", trusted="machine", note="HAR is authoritative"),
+            "POST",
+            f"{API}/cases/c1/conflicts/cf1/resolution",
+            P.conflict_resolution,
+            201,
+            lambda r: (
+                (body(r)["trusted"], body(r)["note"], body(r)["idempotency_key"])
+                == ("machine", "HAR is authoritative", r.headers["Idempotency-Key"])
+                or pytest.fail(r.content.decode())
+            ),
+        ),
+        Case(
             "list_observations",
             lambda c: c.list_observations("c1"),
             "GET",
@@ -296,6 +335,15 @@ def cases(P: Any) -> list[Case]:
         ),
         Case("cancel_run", lambda c: c.cancel_run("r1"), "POST", f"{API}/runs/r1/cancel", P.run),
         Case("retry_run", lambda c: c.retry_run("r1", "flaky infra"), "POST", f"{API}/runs/r1/retry", P.run),
+        Case(
+            "resume_run",
+            lambda c: c.resume_run("r1", "uploaded the missing HAR"),
+            "POST",
+            f"{API}/runs/r1/resume",
+            {**P.run, "status": "WAITING_INPUT"},
+            202,
+            lambda r: body(r) == {"reason": "uploaded the missing HAR"} or pytest.fail(r.content.decode()),
+        ),
         Case("get_run_datasets", lambda c: c.get_run_datasets("r1"), "GET", f"{API}/runs/r1/datasets", P.dataset),
         Case(
             "list_oracle_results",
@@ -307,12 +355,15 @@ def cases(P: Any) -> list[Case]:
         Case("get_report", lambda c: c.get_report("r1"), "GET", f"{API}/runs/r1/report", P.report),
         Case(
             "list_case_approvals",
-            lambda c: c.list_case_approvals("c1", limit=5),
+            lambda c: c.list_case_approvals("c1", limit=5, status="pending", approval_type="export_capsule"),
             "GET",
             f"{API}/cases/c1/approvals",
             P.page(P.approval),
             200,
-            lambda r: "status" not in r.url.params or pytest.fail("the route has no status filter"),
+            lambda r: (
+                dict(r.url.params) == {"limit": "5", "status": "PENDING", "approval_type": "EXPORT_CAPSULE"}
+                or pytest.fail(str(r.url))
+            ),
         ),
         Case(
             "list_project_approvals",
@@ -345,6 +396,7 @@ def cases(P: Any) -> list[Case]:
             f"{API}/capsules/cap1/manifest",
             {"manifest_hash": "sha256:" + "1" * 64, "manifest": MANIFEST},
         ),
+        Case("get_signing_key", lambda c: c.get_signing_key(), "GET", f"{API}/capsules/signing-key", P.signing_key),
         Case(
             "replay_capsule",
             lambda c: c.replay_capsule("cap1", source_id="s1"),
@@ -494,6 +546,46 @@ def cases(P: Any) -> list[Case]:
             P.experiment,
             202,
         ),
+        Case(
+            "create_experiment",
+            lambda c: c.create_experiment(
+                "c1",
+                kind="fault_injection",
+                attempts=3,
+                browsers=["chromium"],
+                fault=FaultProfile(target_service="api", scenarios=[{"kind": "delay", "delay_ms": 250}]),
+            ),
+            "POST",
+            f"{API}/cases/c1/experiments",
+            P.experiment,
+            202,
+            lambda r: (
+                (
+                    (body(r)["fault"]["target_service"], body(r)["fault"]["scenarios"][0]["delay_ms"]) == ("api", 250)
+                    and body(r)["browsers"] == ["chromium"]
+                    and not body(r).get("fault_profile")
+                )
+                or pytest.fail(r.content.decode())
+            ),
+        ),
+        Case(
+            "create_experiment",
+            lambda c: c.create_experiment(
+                "c1",
+                kind="version_variant",
+                variants=["api=registry.example.test/api:1.2.3"],
+                baseline_ref="commit:abc1234",
+            ),
+            "POST",
+            f"{API}/cases/c1/experiments",
+            P.experiment,
+            202,
+            lambda r: (
+                (body(r)["variants"], body(r)["baseline_ref"])
+                == (["api=registry.example.test/api:1.2.3"], "commit:abc1234")
+                or pytest.fail(r.content.decode())
+            ),
+        ),
         Case("get_experiment", lambda c: c.get_experiment("x1"), "GET", f"{API}/experiments/x1", P.experiment),
         Case(
             "list_experiments",
@@ -527,6 +619,48 @@ def cases(P: Any) -> list[Case]:
                     == ("a1", "a2", "8")
                 )
                 or pytest.fail(str(r.url))
+            ),
+        ),
+        Case(
+            "get_visual_timeline",
+            lambda c: c.get_visual_timeline("c1"),
+            "GET",
+            f"{API}/cases/c1/visual-timeline",
+            P.visual_timeline,
+        ),
+        Case(
+            "ground_visual",
+            lambda c: c.ground_visual("c1", text="Shipped 18"),
+            "POST",
+            f"{API}/cases/c1/visual-timeline/ground",
+            P.grounding,
+            200,
+            lambda r: body(r) == {"text": "Shipped 18"} or pytest.fail(r.content.decode()),
+        ),
+        Case(
+            "correct_visual_observation",
+            lambda c: c.correct_visual_observation(
+                "c1", ManualCorrectionCreate(observation_id="vo1", action="replace_text", text="Shipped 18")
+            ),
+            "POST",
+            f"{API}/cases/c1/visual-timeline/corrections",
+            {**P.visual_timeline, "status": "PENDING"},
+            200,
+            lambda r: (
+                (body(r)["action"], body(r)["idempotency_key"]) == ("replace_text", r.headers["Idempotency-Key"])
+                or pytest.fail(r.content.decode())
+            ),
+        ),
+        Case(
+            "create_visual_overlays",
+            lambda c: c.create_visual_overlays("c1", OverlayRequest(frame_ids=["f1"], masks=[(0, 0, 0.5, 0.5)])),
+            "POST",
+            f"{API}/cases/c1/visual-timeline/overlays",
+            P.overlay,
+            200,
+            lambda r: (
+                (body(r)["frame_ids"], body(r)["masks"]) == (["f1"], [[0.0, 0.0, 0.5, 0.5]])
+                or pytest.fail(r.content.decode())
             ),
         ),
         Case(
@@ -690,6 +824,8 @@ def cases(P: Any) -> list[Case]:
 #: exercised by dedicated tests (pagination, SSE, waiting, downloads).
 HELPERS = {
     "paginate",
+    "collect",
+    "verify_capsule_signature",
     "aclose",
     "stream_events",
     "events",

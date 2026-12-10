@@ -48,6 +48,8 @@ from bugclone_domain.models.api import (
     CaseCreate,
     CaseOut,
     CasePatch,
+    ConflictResolutionCreate,
+    ConflictResolutionOut,
     CoverageOut,
     DatasetOut,
     DownloadLinkOut,
@@ -55,19 +57,26 @@ from bugclone_domain.models.api import (
     ExperimentOut,
     FindingOut,
     FindingReproduce,
+    FindingReproduceOut,
     FindingReview,
     FixProposalCreate,
     GithubIssueImport,
     GithubIssuePublish,
+    GroundingRequest,
+    GroundingResultOut,
     HealthOut,
     IntegrationConfig,
     IntegrationOut,
     IntegrationTestOut,
     InvariantCreate,
     InvariantOut,
+    ManualCorrectionCreate,
+    MaskedArtifactViewOut,
     MemberOut,
     MemberSet,
     MeOut,
+    OverlayOut,
+    OverlayRequest,
     Page,
     PlanSubmit,
     ProjectCreate,
@@ -76,18 +85,22 @@ from bugclone_domain.models.api import (
     ReadyOut,
     ReplayRequest,
     ReportOut,
+    RetentionRunOut,
     RunCreate,
     RunEventOut,
     RunOut,
+    RunResume,
     RunRetry,
     ScheduleCreate,
     ScheduleOut,
+    SigningKeyOut,
     SourceCreate,
     SourceOut,
     TokenCreate,
     TokenOut,
     VerifyFixRequest,
     VisualComparisonOut,
+    VisualTimelineOut,
     WebhookAck,
     WorkerOut,
     WorkerPoolOut,
@@ -96,7 +109,8 @@ from bugclone_domain.models.approvals import ApprovalDecision
 from bugclone_domain.models.case import PredicateText
 from bugclone_domain.models.common import Budgets
 from bugclone_domain.models.discovery import DiscoverySpec, InvariantSpec
-from bugclone_domain.models.evidence import Hypothesis, Observation
+from bugclone_domain.models.evidence import ConflictTrust, EvidenceConflict, Hypothesis, Observation
+from bugclone_domain.models.faults import FaultProfile
 from bugclone_domain.models.oracle import OracleResult, TestPlan
 from bugclone_domain.models.platform import AdapterManifest
 from bugclone_sdk._sync_base import SyncClientBase
@@ -110,6 +124,7 @@ from bugclone_sdk.models import (
     PublicationOut,
     PullRequestCreate,
 )
+from bugclone_sdk.signing import KeySource, SignatureCheck
 
 
 class BugCloneSyncClient(SyncClientBase):
@@ -175,6 +190,12 @@ class BugCloneSyncClient(SyncClientBase):
     def delete_project(self, project_id: str, *, idempotency_key: str | None = None) -> ApprovalOut:
         """``DELETE /projects/{id}`` → 202 with the DELETE_PROJECT approval a human must decide."""
         return self._call(self._client.delete_project, project_id, idempotency_key=idempotency_key)
+
+    def run_retention(
+        self, project_id: str, *, dry_run: bool = False, idempotency_key: str | None = None
+    ) -> RetentionRunOut:
+        """``POST /projects/{id}/retention-runs`` (project owner): apply the retention policy now (FP-32)."""
+        return self._call(self._client.run_retention, project_id, dry_run=dry_run, idempotency_key=idempotency_key)
 
     def set_member(self, project_id: str, body: MemberSet, *, idempotency_key: str | None = None) -> MemberOut:
         """``POST /projects/{id}/members``."""
@@ -247,6 +268,10 @@ class BugCloneSyncClient(SyncClientBase):
     def get_artifact(self, artifact_id: str) -> ArtifactOut:
         """``GET /artifacts/{id}`` (sanitized metadata)."""
         return self._call(self._client.get_artifact, artifact_id)
+
+    def get_masked_artifact_view(self, artifact_id: str) -> MaskedArtifactViewOut:
+        """``GET /artifacts/{id}/masked-view``: a JSON dataset/evidence artifact as the caller's role may see it."""
+        return self._call(self._client.get_masked_artifact_view, artifact_id)
 
     def create_download_link(self, artifact_id: str, *, idempotency_key: str | None = None) -> DownloadLinkOut:
         """``POST /artifacts/{id}/download-link`` → short-lived signed link."""
@@ -357,6 +382,31 @@ class BugCloneSyncClient(SyncClientBase):
         """``POST /cases/{id}/analyze``: observations, hypotheses, missing inputs and a proposed plan."""
         return self._call(self._client.analyze_case, case_id, idempotency_key=idempotency_key)
 
+    def list_conflicts(self, case_id: str, *, unresolved_only: bool = False) -> list[EvidenceConflict]:
+        """Evidence conflicts of a case (FT-06), read from :meth:`get_analysis` (``AnalysisOut.conflicts``)."""
+        return self._call(self._client.list_conflicts, case_id, unresolved_only=unresolved_only)
+
+    def resolve_conflict(
+        self,
+        case_id: str,
+        conflict_id: str,
+        body: ConflictResolutionCreate | None = None,
+        *,
+        trusted: ConflictTrust | None = None,
+        note: str = "",
+        idempotency_key: str | None = None,
+    ) -> ConflictResolutionOut:
+        """``POST /cases/{id}/conflicts/{conflict_id}/resolution``: a human states which modality to trust"""
+        return self._call(
+            self._client.resolve_conflict,
+            case_id,
+            conflict_id,
+            body,
+            trusted=trusted,
+            note=note,
+            idempotency_key=idempotency_key,
+        )
+
     def get_analysis(self, case_id: str) -> AnalysisOut:
         """``GET /cases/{id}/analysis``."""
         return self._call(self._client.get_analysis, case_id)
@@ -462,6 +512,12 @@ class BugCloneSyncClient(SyncClientBase):
         """``POST /runs/{id}/retry``. ``body`` is a ``RunRetry`` or a reason string."""
         return self._call(self._client.retry_run, run_id, body, idempotency_key=idempotency_key)
 
+    def resume_run(
+        self, run_id: str, body: RunResume | str | None = None, *, idempotency_key: str | None = None
+    ) -> RunOut:
+        """``POST /runs/{id}/resume`` → 202: continue a ``WAITING_INPUT`` run after the missing input was supplied."""
+        return self._call(self._client.resume_run, run_id, body, idempotency_key=idempotency_key)
+
     def get_run_datasets(self, run_id: str) -> DatasetOut:
         """``GET /runs/{id}/datasets``: candidate metrics (never raw values)."""
         return self._call(self._client.get_run_datasets, run_id)
@@ -496,9 +552,17 @@ class BugCloneSyncClient(SyncClientBase):
         status: ApprovalStatus | str | None = None,
         limit: int | None = None,
         cursor: str | None = None,
+        approval_type: ApprovalType | str | None = None,
     ) -> ListPage[ApprovalOut]:
-        """``GET /cases/{id}/approvals``: one page of the case's approvals (newest first, effective status)."""
-        return self._call(self._client.list_case_approvals, case_id, status=status, limit=limit, cursor=cursor)
+        """``GET /cases/{id}/approvals?status=&approval_type=``: one page of the case's (and its runs') approvals."""
+        return self._call(
+            self._client.list_case_approvals,
+            case_id,
+            status=status,
+            limit=limit,
+            cursor=cursor,
+            approval_type=approval_type,
+        )
 
     def list_project_approvals(
         self,
@@ -562,8 +626,16 @@ class BugCloneSyncClient(SyncClientBase):
         """Poll until the capsule has an artifact, is blocked/revoked, or waits for an approval."""
         return self._call(self._client.wait_for_capsule, capsule_id, timeout=timeout, poll_interval=poll_interval)
 
+    def get_signing_key(self) -> SigningKeyOut:
+        """``GET /capsules/signing-key``: the public half of the deployment's capsule signing key."""
+        return self._call(self._client.get_signing_key)
+
+    def verify_capsule_signature(self, capsule_id: str, *, key: KeySource | None = None) -> SignatureCheck:
+        """Check the Ed25519 signature of a capsule's stored manifest against the deployment's signing key."""
+        return self._call(self._client.verify_capsule_signature, capsule_id, key=key)
+
     def download_capsule(self, capsule_id: str, dest: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
-        """Download a ready capsule ``.bcz`` (raises ``ApprovalRequired`` while export approval is pending)."""
+        """Download a capsule ``.bcz`` once its ``EXPORT_CAPSULE`` approval allows it (the download consumes it)."""
         return self._call(self._client.download_capsule, capsule_id, dest, overwrite=overwrite)
 
     def replay_capsule(
@@ -715,6 +787,10 @@ class BugCloneSyncClient(SyncClientBase):
         browsers: Sequence[str] | None = None,
         fault_profile: Mapping[str, Any] | None = None,
         idempotency_key: str | None = None,
+        fault: FaultProfile | Mapping[str, Any] | None = None,
+        variants: Sequence[str] | None = None,
+        baseline_ref: str | None = None,
+        variant_ref: str | None = None,
     ) -> ExperimentOut:
         """``POST /cases/{id}/experiments`` → 202 queued experiment (200 on an idempotent replay)."""
         return self._call(
@@ -727,6 +803,10 @@ class BugCloneSyncClient(SyncClientBase):
             browsers=browsers,
             fault_profile=fault_profile,
             idempotency_key=idempotency_key,
+            fault=fault,
+            variants=variants,
+            baseline_ref=baseline_ref,
+            variant_ref=variant_ref,
         )
 
     def list_experiments(
@@ -772,6 +852,43 @@ class BugCloneSyncClient(SyncClientBase):
             masks=masks,
             threshold=threshold,
         )
+
+    def get_visual_timeline(self, case_id: str) -> VisualTimelineOut:
+        """``GET /cases/{id}/visual-timeline`` (FP-09): ``NOT_BUILT``, ``PENDING``, ``READY`` (with the timeline)"""
+        return self._call(self._client.get_visual_timeline, case_id)
+
+    def ground_visual(
+        self,
+        case_id: str,
+        body: GroundingRequest | None = None,
+        *,
+        text: str | None = None,
+        selector: str | None = None,
+        frame_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> GroundingResultOut:
+        """``POST /cases/{id}/visual-timeline/ground``: locate an expected ``text`` and/or a DOM ``selector``"""
+        return self._call(
+            self._client.ground_visual,
+            case_id,
+            body,
+            text=text,
+            selector=selector,
+            frame_id=frame_id,
+            idempotency_key=idempotency_key,
+        )
+
+    def correct_visual_observation(
+        self, case_id: str, body: ManualCorrectionCreate, *, idempotency_key: str | None = None
+    ) -> VisualTimelineOut:
+        """``POST /cases/{id}/visual-timeline/corrections``: a human correction of one visual observation"""
+        return self._call(self._client.correct_visual_observation, case_id, body, idempotency_key=idempotency_key)
+
+    def create_visual_overlays(
+        self, case_id: str, body: OverlayRequest | None = None, *, idempotency_key: str | None = None
+    ) -> OverlayOut:
+        """``POST /cases/{id}/visual-timeline/overlays``: render overlays of frames (default: every frame) with"""
+        return self._call(self._client.create_visual_overlays, case_id, body, idempotency_key=idempotency_key)
 
     def create_fix_proposal(
         self,
@@ -899,8 +1016,8 @@ class BugCloneSyncClient(SyncClientBase):
 
     def reproduce_finding(
         self, finding_id: str, body: FindingReproduce | None = None, *, idempotency_key: str | None = None
-    ) -> FindingOut:
-        """``POST /discovery/findings/{id}/reproduce`` → 202 the finding with its ``case_id`` (BD-17)."""
+    ) -> FindingReproduceOut:
+        """``POST /discovery/findings/{id}/reproduce`` → 202 the hand-off handle (BD-17, ``FindingReproduceOut``)."""
         return self._call(self._client.reproduce_finding, finding_id, body, idempotency_key=idempotency_key)
 
     def wait_for_campaign(
