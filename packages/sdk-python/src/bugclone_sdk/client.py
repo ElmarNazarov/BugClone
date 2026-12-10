@@ -133,6 +133,7 @@ from bugclone_domain.models.faults import FaultProfile
 from bugclone_domain.models.oracle import OracleResult, TestPlan
 from bugclone_domain.models.platform import AdapterManifest
 from bugclone_domain.state import is_campaign_terminal, is_run_terminal
+from bugclone_sdk import paging
 from bugclone_sdk._http import RetryPolicy, Transport
 from bugclone_sdk.config import API_PREFIX, check_transport_security, resolve_api_url, resolve_link, resolve_token
 from bugclone_sdk.errors import (
@@ -347,18 +348,11 @@ class BugCloneClient:
     ) -> AsyncIterator[T]:
         """Iterate every item of a cursor-paginated list method, e.g. ``paginate(client.list_cases, pid)``.
 
-        Works with every method that accepts ``cursor=`` and returns ``Page[T]`` or :class:`ListPage`.
+        Works with every method that accepts ``cursor=`` and returns ``Page[T]`` or :class:`ListPage`
+        (:func:`bugclone_sdk.paging.paginate`).
         """
-        cursor: str | None = kwargs.pop("cursor", None)
-        seen: set[str] = set()
-        while True:
-            page = await fetch(*args, cursor=cursor, **kwargs)
-            for item in page.items:
-                yield item
-            if not page.next_cursor or page.next_cursor in seen:
-                return
-            seen.add(page.next_cursor)
-            cursor = page.next_cursor
+        async for item in paging.paginate(fetch, *args, **kwargs):
+            yield item
 
     async def collect(
         self, fetch: Callable[..., Awaitable[PageLike[T]]], *args: Any, max_pages: int | None = None, **kwargs: Any
@@ -367,24 +361,10 @@ class BugCloneClient:
 
         Follows ``next_cursor`` from ``cursor=`` (default: the first page) until the last page, or for at most
         ``max_pages`` pages; the result's ``next_cursor`` is then the cursor that continues (``None`` when every
-        page was read). Other keyword arguments (``limit=``, filters) are passed to every call.
+        page was read). Other keyword arguments (``limit=``, filters) are passed to every call
+        (:func:`bugclone_sdk.paging.collect`).
         """
-        if max_pages is not None and max_pages < 1:
-            raise ValidationFailedError("max_pages must be at least 1")
-        cursor: str | None = kwargs.pop("cursor", None)
-        items: list[T] = []
-        seen: set[str] = set()
-        pages = 0
-        while True:
-            page = await fetch(*args, cursor=cursor, **kwargs)
-            items.extend(page.items)
-            pages += 1
-            if not page.next_cursor or page.next_cursor in seen:
-                return ListPage(items, None)
-            if max_pages is not None and pages >= max_pages:
-                return ListPage(items, page.next_cursor)
-            seen.add(page.next_cursor)
-            cursor = page.next_cursor
+        return await paging.collect(fetch, *args, max_pages=max_pages, **kwargs)
 
     async def _poll[R](
         self,
