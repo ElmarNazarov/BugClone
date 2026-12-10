@@ -340,9 +340,7 @@ def approval_list(
     case: Annotated[str | None, typer.Option("--case", help="Case id.")] = None,
     project: Annotated[str | None, typer.Option("--project", "-p", help="Project id, slug or name.")] = None,
     status: Annotated[str | None, typer.Option("--status", help="PENDING | APPROVED | ...")] = None,
-    approval_type: Annotated[
-        str | None, typer.Option("--type", help="Approval type, e.g. LAUNCH_PLAN (project inbox only).")
-    ] = None,
+    approval_type: Annotated[str | None, typer.Option("--type", help="Approval type, e.g. LAUNCH_PLAN.")] = None,
     limit: LimitOpt = None,
     cursor: CursorOpt = None,
     all_: AllOpt = False,
@@ -356,10 +354,14 @@ def approval_list(
 
     async def run(c: BugCloneClient) -> Any:
         if case is not None:
-            if kind is not None:
-                fail("--type is only supported with --project", exit_code=ExitCode.INFRA_OR_CONFIG)
             return await collect_page(
-                c.list_case_approvals, case, status=approval_status, all_items=all_, limit=limit, cursor=cursor
+                c.list_case_approvals,
+                case,
+                status=approval_status,
+                approval_type=kind,
+                all_items=all_,
+                limit=limit,
+                cursor=cursor,
             )
         pid = (await resolve_project(c, project or "")).id
         return await collect_page(

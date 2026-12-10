@@ -13,7 +13,7 @@ from pydantic import BaseModel, ValidationError
 from bugclone_cli.state import fail
 from bugclone_domain.enums import ArtifactRole, DataMode, ExitCode, RunProfile
 from bugclone_domain.models.api import Page, ProjectOut
-from bugclone_sdk import BugCloneClient, NotFound
+from bugclone_sdk import BugCloneClient, NotFound, paging
 from bugclone_sdk.models import PageLike
 
 T = TypeVar("T")
@@ -136,13 +136,5 @@ async def collect_page[T](
     if not all_items:
         page = await fetch(*args, limit=limit, cursor=cursor, **kw)
         return Page[Any](items=list(page.items), next_cursor=page.next_cursor)
-    items: list[T] = []
-    next_cursor = cursor
-    seen: set[str] = set()
-    while True:
-        page = await fetch(*args, limit=limit or page_size, cursor=next_cursor, **kw)
-        items.extend(page.items)
-        if not page.next_cursor or page.next_cursor in seen:
-            return Page[Any](items=items, next_cursor=None)
-        seen.add(page.next_cursor)
-        next_cursor = page.next_cursor
+    everything = await paging.collect(fetch, *args, limit=limit or page_size, cursor=cursor, **kw)
+    return Page[Any](items=list(everything), next_cursor=everything.next_cursor)
