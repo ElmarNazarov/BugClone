@@ -438,3 +438,23 @@ async def test_attach_defaults_role_from_artifact(client: BugCloneClient, payloa
         )
         await client.attach("c1", "a1")
     assert b'"role":"screenshot"' in route.calls.last.request.content.replace(b" ", b"")
+
+
+@pytest.mark.req("FR-40")
+def test_sync_paging_helpers_follow_cursors_and_stop_on_repeats() -> None:
+    from bugclone_sdk.paging import collect_sync, paginate_sync
+
+    pages = {None: ListPage([1, 2], "a"), "a": ListPage([3], "b"), "b": ListPage([4], "a")}
+    calls: list[str | None] = []
+
+    def fetch(*, cursor: str | None = None, limit: int | None = None) -> ListPage[int]:
+        calls.append(cursor)
+        return pages[cursor]
+
+    assert list(paginate_sync(fetch, limit=2)) == [1, 2, 3, 4]
+    assert calls == [None, "a", "b"]
+    first_two = collect_sync(fetch, max_pages=2)
+    assert first_two == [1, 2, 3] and first_two.next_cursor == "b"
+    assert collect_sync(fetch, cursor="b") == [4, 3]  # the start cursor counts as seen
+    with pytest.raises(ValidationFailedError):
+        collect_sync(fetch, max_pages=0)
