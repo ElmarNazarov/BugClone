@@ -281,7 +281,7 @@ def down(
         st.emit({"mode": "compose", "stopped": True})
         return
     home = st.home
-    results = []
+    results: list[dict[str, object]] = []
     for name in reversed(runtime.SERVICES):
         record = runtime.read_record(home, name)
         if record is None:
