@@ -75,22 +75,48 @@ def http_caller(server: Server[Any, Any]) -> Caller:
     )
 
 
-def _host_parts(host_header: str) -> tuple[str, str | None]:
+def _valid_port(port: str) -> bool:
+    return 0 < len(port) <= 5 and port.isascii() and port.isdigit() and 0 < int(port) <= 65535
+
+
+def _host_parts(host_header: str) -> tuple[str, str | None] | None:
+    """Split a ``Host`` header into ``(name, port)``; ``None`` when it is not a well-formed ``host[:port]``.
+
+    IPv6 literals must be bracketed (``[::1]:7462``) and a port must be a decimal number in 1..65535, so
+    garbage such as ``localhost:``, ``127.0.0.1:x`` or ``[::1]junk`` is refused before any allow-list check.
+    """
     value = host_header.strip().lower()
+    port: str | None
     if value.startswith("["):
         end = value.find("]")
         if end == -1:
-            return value, None
+            return None
         name, rest = value[1:end], value[end + 1 :]
-        return name, rest[1:] if rest.startswith(":") else None
-    if value.count(":") == 1:
+        if rest and not rest.startswith(":"):
+            return None
+        port = rest[1:] if rest else None
+    elif value.count(":") > 1:
+        return None  # an unbracketed IPv6 literal is not a valid Host header
+    elif ":" in value:
         name, port = value.split(":", 1)
-        return name, port
-    return value, None
+    else:
+        name, port = value, None
+    if not name or (port is not None and not _valid_port(port)):
+        return None
+    return name, port
 
 
 class OriginHostGuard:
-    """Exact Host/Origin allow-lists (loopback names on any port are always allowed hosts)."""
+    """``Host`` and ``Origin`` allow-lists (DNS-rebinding protection).
+
+    * A loopback name (``localhost``, ``127.0.0.1``, ``[::1]``) is accepted on **any** valid port (documented
+      rule: a published or port-mapped loopback port works without configuration; a DNS-rebinding attacker
+      cannot make a browser send a loopback ``Host``).
+    * Every other ``Host`` must equal an allowed value exactly, port included: the server's own bind address,
+      ``BUGCLONE_PUBLIC_URL`` (with and without its port) and ``BUGCLONE_MCP_ALLOWED_HOSTS`` entries. A listed
+      ``mcp:7462`` does not admit ``mcp:7463``.
+    * ``Origin`` values are always matched exactly (scheme, host and port), loopback included.
+    """
 
     def __init__(self, settings: HttpSettings) -> None:
         self.origins = settings.effective_allowed_origins()
@@ -99,7 +125,10 @@ class OriginHostGuard:
     def host_ok(self, host_header: str | None) -> bool:
         if not host_header:
             return False
-        name, _port = _host_parts(host_header)
+        parts = _host_parts(host_header)
+        if parts is None:
+            return False
+        name, _port = parts
         if name in _LOOPBACK_HOSTNAMES:
             return True
         return host_header.strip().lower() in self.hosts
