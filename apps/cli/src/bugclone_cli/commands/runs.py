@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import enum
+import uuid
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -265,6 +266,23 @@ def run_retry(
 ) -> None:
     st = get_state(ctx, json_)
     st.emit(st.call(lambda c: c.retry_run(run_id, reason)), human=_human_run)
+
+
+@run_app.command("resume", help="Resume a run that waits for input (WAITING_INPUT) once the input was supplied.")
+def run_resume(
+    ctx: typer.Context,
+    run_id: RunArg,
+    reason: Annotated[
+        str, typer.Option("--reason", help="What was supplied (audited, sanitized; at most 500 chars).")
+    ] = "",
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    if len(reason) > 500:
+        fail("--reason is limited to 500 characters", exit_code=ExitCode.INFRA_OR_CONFIG)
+    run = st.call(lambda c: c.resume_run(run_id, reason, idempotency_key=str(uuid.uuid4())))
+    st.progress("resume requested; the worker continues the run asynchronously")
+    st.emit(run, human=_human_run)
 
 
 @run_app.command("datasets", help="Synthetic dataset metrics of a run (never raw values).")

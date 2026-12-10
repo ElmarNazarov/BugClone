@@ -92,6 +92,28 @@ def project_delete(ctx: typer.Context, project: ProjectArg, json_: JsonFlag = Fa
     st.emit(approval)
 
 
+@project_app.command("retention-run", help="Apply the project's retention policy now (owner; --dry-run reports only).")
+def project_retention_run(
+    ctx: typer.Context,
+    project: ProjectArg,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Report what would be deleted; delete nothing.")] = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+
+    async def run(c: BugCloneClient) -> Any:
+        return await c.run_retention((await resolve_project(c, project)).id, dry_run=dry_run)
+
+    def human(value: Any) -> None:
+        mode = "dry run" if value.dry_run else "applied"
+        typer.echo(
+            f"retention {mode} for {value.project_id}: {value.artifacts_deleted} artifacts, "
+            f"{value.bytes_removed} bytes; {value.artifacts_kept_in_use} kept in use by live runs"
+        )
+
+    st.emit(st.call(run), human=human)
+
+
 @member_app.command("list", help="List project members.")
 def member_list(
     ctx: typer.Context,
@@ -278,6 +300,30 @@ def artifact_download(
     st = get_state(ctx, json_)
     path = st.call(lambda c: c.download_artifact_to(artifact_id, output, overwrite=overwrite))
     st.emit({"artifact_id": artifact_id, "path": str(path), "bytes": path.stat().st_size})
+
+
+@artifact_app.command(
+    "masked-view", help="Show a JSON/text artifact as your role may see it (values above your level are masked)."
+)
+def artifact_masked_view(ctx: typer.Context, artifact_id: str, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    view = st.call(lambda c: c.get_masked_artifact_view(artifact_id))
+
+    def human(value: Any) -> None:
+        import json as _json
+
+        typer.echo(
+            f"artifact {value.artifact_id}: role {value.role.value if value.role else '-'}, "
+            f"visible up to {value.max_visible_level.value}, mask {value.mask}"
+            + (" (truncated)" if value.truncated else "")
+        )
+        for field in value.masked_fields:
+            typer.echo(f"  masked {field.table}.{field.column} ({field.level.value}): {field.values_masked} values")
+        for note in value.notes:
+            typer.echo(f"note: {note}")
+        typer.echo(_json.dumps(value.content, indent=2, ensure_ascii=False, sort_keys=True))
+
+    st.emit(view, human=human)
 
 
 @artifact_app.command("link", help="Create a short-lived signed download link (absolute URL on the API origin).")
