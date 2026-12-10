@@ -81,6 +81,39 @@ def test_origin_host_guard() -> None:
     assert not guard.origin_ok("http://localhost:3000")
 
 
+@pytest.mark.req("TH-15", "NFR-25")
+@pytest.mark.security
+def test_host_allow_list_honours_ports_except_for_the_documented_loopback_rule() -> None:
+    guard = OriginHostGuard(
+        HttpSettings(host="0.0.0.0", port=7462, allowed_hosts=("127.0.0.1:7462", "mcp:7462", "bugs.example.test:8443"))
+    )
+    # explicit non-loopback entries are exact, port included
+    assert guard.host_ok("mcp:7462") and guard.host_ok("MCP:7462")
+    assert not guard.host_ok("mcp:7463") and not guard.host_ok("mcp")
+    assert guard.host_ok("bugs.example.test:8443") and not guard.host_ok("bugs.example.test:443")
+    assert not guard.host_ok("bugs.example.test")
+    # documented rule: loopback names are accepted on any valid port (published / port-mapped loopback ports)
+    assert guard.host_ok("127.0.0.1:49152") and guard.host_ok("localhost") and guard.host_ok("[::1]:65535")
+    # malformed values are refused before any allow-list check, loopback included
+    for bad in (
+        "localhost:",
+        "127.0.0.1:x",
+        "127.0.0.1:0",
+        "127.0.0.1:65536",
+        "127.0.0.1:123456",
+        "localhost:7462:1",
+        "[::1]junk",
+        "[::1",
+        "::1",
+        ":7462",
+        "127.0.0.1:\u0667\u0664",
+        "evil.example:7462",
+    ):
+        assert not guard.host_ok(bad), bad
+    bound = OriginHostGuard(HttpSettings(host="10.0.0.5", port=7462))
+    assert bound.host_ok("10.0.0.5:7462") and not bound.host_ok("10.0.0.5:7463") and not bound.host_ok("10.0.0.5")
+
+
 @pytest.mark.req("TH-15")
 def test_failure_limiter_blocks_after_burst() -> None:
     limiter = FailureLimiter(burst=3, window=60)
