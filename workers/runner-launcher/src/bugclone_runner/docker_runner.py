@@ -14,9 +14,11 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import time
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -47,6 +49,7 @@ from bugclone_domain.models.app import (
 from bugclone_domain.models.oracle import ExecutionReceipt, InfraStatus
 from bugclone_domain.models.platform import CapabilityReport
 from bugclone_domain.protocols import ExecutionLimits
+from bugclone_runner.browser_engines import EngineReport, parse_probe, unavailable_report
 from bugclone_runner.build_context import BuildContextError, resolve_inside, stage_build_context
 from bugclone_runner.compose_render import render_compose, runtime_labels
 from bugclone_runner.constants import (
@@ -65,6 +68,7 @@ from bugclone_runner.constants import (
     ROLE_BROWSER,
     ROLE_BUILD,
     ROLE_EXECUTOR,
+    ROLE_LEASE,
     ROLE_PROBE,
     UI_PLAN_PATH,
     UI_RESULT_PATH,
@@ -73,7 +77,8 @@ from bugclone_runner.context import SandboxContext
 from bugclone_runner.docker_cli import DockerCLI
 from bugclone_runner.envs import ActorCredentialSource, EnvValueSource, is_postgres
 from bugclone_runner.evidence import ArtifactSink
-from bugclone_runner.naming import built_image_tag, from_epoch_seconds, network_name, project_name
+from bugclone_runner.fault_proxies import FaultProxyHandle, attach_fault_proxy
+from bugclone_runner.naming import built_image_tag, epoch_seconds, from_epoch_seconds, network_name, project_name
 from bugclone_runner.policy import validate_launch_manifest
 from bugclone_runner.proc import ProcResult
 from bugclone_runner.receipts import infra_error_receipt, parse_ui_result, tail_excerpt, utcnow
@@ -90,7 +95,7 @@ from bugclone_runner.sandbox_state import (
     write_tombstone,
 )
 from bugclone_runner.segments import Segment, ui_plan_document
-from bugclone_runner.settings import default_browser_image, default_runner_image
+from bugclone_runner.settings import default_browser_image, default_fault_proxy_image, default_runner_image
 from bugclone_runner.tario import ArchiveError, build_tar, extract_regular_files, read_single_file
 
 _RUNNING_STATES = {"running"}
@@ -104,6 +109,24 @@ BROWSER_RESULT_EXIT_CODES = (BROWSER_EXIT_OK, BROWSER_EXIT_INFRA)
 BROWSER_MIN_TIMEOUT_MS = 1_000
 BROWSER_MAX_TIMEOUT_MS = 3_600_000
 SCREENSHOT_MEDIA_TYPE = "image/png"
+
+
+_IMAGE_REF = re.compile(r"^[a-z0-9][A-Za-z0-9._/:@\-]{0,254}$")
+_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def _repository(ref: str) -> str:
+    """Repository of an image reference without tag or digest, with Docker Hub's implicit prefixes."""
+    name = ref.split("@", 1)[0]
+    last = name.rsplit("/", 1)[-1]
+    if ":" in last:
+        name = name[: len(name) - len(last)] + last.split(":", 1)[0]
+    first = name.split("/", 1)[0]
+    if "/" not in name:
+        name = f"docker.io/library/{name}"
+    elif "." not in first and ":" not in first and first != "localhost":
+        name = f"docker.io/{name}"
+    return name
 
 
 class DockerRunner(SandboxRunnerBase):
@@ -131,6 +154,7 @@ class DockerRunner(SandboxRunnerBase):
         max_artifact_bytes: int = 64 * 1024 * 1024,
         receipt_log_bytes: int = 16 * 1024,
         artifact_sink: ArtifactSink | None = None,
+        fault_proxy_image: str | None = None,
     ) -> None:
         super().__init__(
             home=home,
@@ -151,6 +175,8 @@ class DockerRunner(SandboxRunnerBase):
         self.browser_shm_mib = browser_shm_mib
         self.max_artifact_bytes = max_artifact_bytes
         self.artifact_sink = artifact_sink
+        self.fault_proxy_image = fault_proxy_image or default_fault_proxy_image()
+        self._engine_reports: dict[str, EngineReport] = {}
 
     # =========================================================================== preflight
     async def preflight(self) -> list[CapabilityReport]:
@@ -204,6 +230,7 @@ class DockerRunner(SandboxRunnerBase):
         for component, image, remediation in (
             ("runner-image", self.runner_image, "python -m bugclone_runner images build"),
             ("browser-image", self.browser_image, "build the browser-runner image (packages/browser-runner)"),
+            ("fault-proxy-image", self.fault_proxy_image, "python -m bugclone_runner images build --image fault-proxy"),
         ):
             present = await self._image_present(image)
             reports.append(
@@ -240,7 +267,42 @@ class DockerRunner(SandboxRunnerBase):
         return reports
 
     async def _image_present(self, image: str) -> bool:
-        return (await self.docker.run(["image", "inspect", "--format", "{{.Id}}", image], timeout_s=30)).ok
+        return await self.image_present(image)
+
+    async def image_present(self, ref: str) -> bool:
+        """Whether the image ``ref`` exists in the local engine (never pulls)."""
+        if not _IMAGE_REF.fullmatch(ref):
+            return False
+        return (await self.docker.run(["image", "inspect", "--format", "{{.Id}}", ref], timeout_s=30)).ok
+
+    async def image_digest(self, ref: str) -> str | None:
+        """Registry content digest (``sha256:<hex>``) of the local image ``ref``, for portable pins.
+
+        A digest-pinned ``ref`` (``name@sha256:...``) yields its own digest when the image is present.
+        Otherwise the ``RepoDigests`` entry of the ref's repository is used (the first entry when none
+        matches). ``None`` when the image is absent or the engine reports no repository digest (the
+        classic image store does not give one to a locally built image; its local id is not a portable
+        reference)."""
+        if not _IMAGE_REF.fullmatch(ref):
+            return None
+        res = await self.docker.run(["image", "inspect", "--format", "{{json .RepoDigests}}", ref], timeout_s=30)
+        if not res.ok:
+            return None
+        if "@" in ref:
+            pinned = ref.rsplit("@", 1)[1]
+            return pinned if _DIGEST.fullmatch(pinned) else None
+        try:
+            entries = json.loads(res.text().strip() or "null") or []
+        except ValueError:
+            return None
+        digests = [str(e) for e in entries if isinstance(e, str) and "@" in e]
+        repository = _repository(ref)
+        ordered = [d for d in digests if _repository(d.split("@", 1)[0]) == repository] + digests
+        for entry in ordered:
+            digest = entry.rsplit("@", 1)[1]
+            if _DIGEST.fullmatch(digest):
+                return digest
+        return None
 
     async def _engine_info(self) -> dict[str, Any]:
         result = await self.docker.run(["info", "--format", "{{json .}}"], timeout_s=30)
@@ -337,6 +399,10 @@ class DockerRunner(SandboxRunnerBase):
             record.status = SandboxState.READY if healthy else SandboxState.UNHEALTHY
             record.endpoints = self._endpoints(m)
             write_record(self.home, record)
+            if healthy:
+                # Approved FP-14 proxies of the launch manifest are placed once the services are up.
+                for proxy in m.fault_proxies:
+                    await self.attach_fault_proxy(runtime_id, proxy)
         except BaseException:
             await asyncio.shield(self.cleanup(runtime_id, "provision_failed"))
             raise
@@ -369,12 +435,12 @@ class DockerRunner(SandboxRunnerBase):
                 return str(runtime_id)
         raise BackendUnavailableError("could not allocate a unique sandbox name")
 
-    def _label_args(self, record: SandboxRecord, role: str) -> list[str]:
+    def _label_args(self, record: SandboxRecord, role: str, *, expires_at: datetime | None = None) -> list[str]:
         labels = runtime_labels(
             record.manifest,
             runtime_id=record.runtime_id,
             executor_id=self.executor_id,
-            expires_at=record.expires_at,
+            expires_at=expires_at or record.expires_at,
             lease_id=record.lease.lease_id if record.lease else None,
         )
         labels[LABEL_ROLE] = role
@@ -681,10 +747,13 @@ class DockerRunner(SandboxRunnerBase):
         input_bytes: bytes | None = None,
         workdir: str | None = None,
         max_output: int = 1024 * 1024,
+        env: Mapping[str, str] | None = None,
     ) -> ProcResult:
         args = ["exec", "-T"]
         if workdir:
             args += ["--workdir", workdir]
+        for key, value in sorted((env or {}).items()):
+            args += ["--env", f"{key}={value}"]
         return await self.docker.compose(
             record.project_name,
             self._compose_path(record),
@@ -693,6 +762,88 @@ class DockerRunner(SandboxRunnerBase):
             timeout_s=timeout_s,
             max_output=max_output,
         )
+
+    async def _service_container_id(self, record: SandboxRecord, service: str) -> str | None:
+        ps = await self.docker.compose(
+            record.project_name, self._compose_path(record), ["ps", "--quiet", service], timeout_s=30
+        )
+        lines = ps.text().strip().splitlines() if ps.ok else []
+        return lines[0].strip() if lines and lines[0].strip() else None
+
+    # =========================================================================== fault proxies (FP-14)
+    async def attach_fault_proxy(self, runtime_id: str, profile: Any) -> FaultProxyHandle:
+        """Put a hardened fault proxy in front of ``profile.target_service`` (callers keep using the
+        service's name and port). ``profile`` is a domain ``FaultProfile`` or its JSON mapping.
+
+        Raises ``UnsupportedError`` when the fault-proxy image is missing (with the build command),
+        ``ConflictError`` when the service already has a proxy, ``ValidationFailedError`` for an
+        invalid profile or a service without a port."""
+        return await attach_fault_proxy(self, runtime_id, profile)
+
+    # ======================================================================= browser engines (FP-07)
+    async def browser_engines(self, *, refresh: bool = False) -> EngineReport:
+        """Which engines of the browser-runner image launch, with their exact versions.
+
+        The image runs once per runner (cached per image digest) with ``--probe``: no network, read-only
+        root filesystem, private ``/tmp``, every capability dropped, uid 10001. A missing image or a
+        failing probe makes every engine unavailable with the exact image and the build command."""
+        image = self.browser_image
+        if not await self.image_present(image):
+            return unavailable_report(
+                image,
+                f"browser image {image} is not present",
+                "build it: docker build -f infrastructure/runner-images/browser-runner/Dockerfile --target runtime "
+                f"-t {image} .",
+            )
+        digest = await self.image_digest(image)
+        identity = await self.docker.run(["image", "inspect", "--format", "{{.Id}}", image], timeout_s=30)
+        key = identity.text().strip() or image
+        cached = self._engine_reports.get(key)
+        if cached is not None and not refresh:
+            return cached
+        probe = await self.docker.run(
+            [
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--read-only",
+                "--tmpfs",
+                f"{CONTAINER_TMP}:rw,nosuid,size=512m",
+                "--shm-size",
+                f"{self.browser_shm_mib}m",
+                "--cap-drop",
+                "ALL",
+                "--security-opt",
+                "no-new-privileges:true",
+                "--user",
+                f"{EXECUTOR_UID}:{EXECUTOR_UID}",
+                "--memory",
+                f"{self.browser_memory_mib}m",
+                "--pids-limit",
+                "1024",
+                "--label",
+                f"{LABEL_EXECUTOR_ID}={self.executor_id}",
+                image,
+                "--probe",
+            ],
+            timeout_s=300,
+            max_output=256 * 1024,
+        )
+        if probe.timed_out:
+            return unavailable_report(image, "the browser probe timed out", "check the Docker engine resources")
+        report = parse_probe(probe.text(), image=image, image_digest=digest)
+        self._engine_reports[key] = report
+        return report
+
+    def fault_proxy(self, runtime_id: str, service: str) -> FaultProxyHandle | None:
+        """Handle of the proxy in front of ``service`` (also after a launcher restart)."""
+        state = self._record(runtime_id).fault_proxies.get(service)
+        return None if state is None else FaultProxyHandle(self, runtime_id, state)
+
+    def fault_proxies(self, runtime_id: str) -> list[FaultProxyHandle]:
+        record = self._record(runtime_id)
+        return [FaultProxyHandle(self, runtime_id, state) for _, state in sorted(record.fault_proxies.items())]
 
     async def _container_workdir(self, record: SandboxRecord, service: str) -> str:
         ps = await self.docker.compose(
@@ -1113,17 +1264,59 @@ class DockerRunner(SandboxRunnerBase):
             )
         return receipt
 
-    async def _labelled_runtimes(self) -> dict[str, datetime]:
-        """runtime_id -> earliest expires_at over every resource owned by this executor."""
-        found: dict[str, datetime] = {}
+    async def _extend_expiry(self, record: SandboxRecord, expires_at: datetime) -> None:
+        """Record a renewed expiry in a labelled lease marker volume (container, network and volume
+        labels cannot change after creation). The reaper honours the latest marker of a runtime; older
+        markers are removed, and cleanup removes the marker with the sandbox's other volumes."""
+        name = f"{record.project_name}-lease-{epoch_seconds(expires_at)}"
+        created = await self.docker.run(
+            ["volume", "create", *self._label_args(record, ROLE_LEASE, expires_at=expires_at), name], timeout_s=60
+        )
+        if not created.ok:
+            raise BackendUnavailableError(
+                "could not record the renewed sandbox expiry",
+                details={"runtime_id": record.runtime_id, "exit_code": created.returncode},
+            )
+        listed = await self.docker.run(
+            [
+                "volume",
+                "ls",
+                "-q",
+                "--filter",
+                f"label={LABEL_RUNTIME_ID}={record.runtime_id}",
+                "--filter",
+                f"label={LABEL_ROLE}={ROLE_LEASE}",
+            ],
+            timeout_s=30,
+        )
+        stale = [v.strip() for v in listed.text().splitlines() if v.strip() and v.strip() != name] if listed.ok else []
+        if stale:
+            await self.docker.run(["volume", "rm", "--force", *stale], timeout_s=60)
 
-        def add(rid: str | None, exp: str | None) -> None:
+    async def _labelled_runtimes(self) -> dict[str, datetime]:
+        """runtime_id -> effective expiry over every resource owned by this executor: the earliest
+        ``expires_at`` of its resources, extended by its latest lease marker (renewed leases)."""
+        found: dict[str, datetime] = {}
+        renewed: dict[str, datetime] = {}
+
+        def add(rid: str | None, exp: str | None, role: str | None = None) -> None:
             if rid and exp and exp.isdigit():
                 moment = from_epoch_seconds(exp)
-                found[rid] = min(found.get(rid, moment), moment)
+                if role == ROLE_LEASE:
+                    renewed[rid] = max(renewed.get(rid, moment), moment)
+                else:
+                    found[rid] = min(found.get(rid, moment), moment)
 
         owner = f"{LABEL_EXECUTOR_ID}={self.executor_id}"
-        fmt = '{{.Label "' + LABEL_RUNTIME_ID + '"}}|{{.Label "' + LABEL_EXPIRES_AT + '"}}'
+        fmt = (
+            '{{.Label "'
+            + LABEL_RUNTIME_ID
+            + '"}}|{{.Label "'
+            + LABEL_EXPIRES_AT
+            + '"}}|{{.Label "'
+            + LABEL_ROLE
+            + '"}}'
+        )
         for args in (
             ["ps", "--all", "--filter", f"label={owner}", "--format", fmt],
             ["network", "ls", "--filter", f"label={owner}", "--format", fmt],
@@ -1132,11 +1325,14 @@ class DockerRunner(SandboxRunnerBase):
             res = await self.docker.run(args, timeout_s=60)
             if res.ok:
                 for line in res.text().splitlines():
-                    rid, _, exp = line.strip().partition("|")
-                    add(rid, exp)
+                    rid, _, rest = line.strip().partition("|")
+                    exp, _, role = rest.partition("|")
+                    add(rid, exp, role)
         for image in await self.docker.ids_by_label("image", owner):
             labels = await self.docker.labels_of("image", image)
-            add(labels.get(LABEL_RUNTIME_ID), labels.get(LABEL_EXPIRES_AT))
+            add(labels.get(LABEL_RUNTIME_ID), labels.get(LABEL_EXPIRES_AT), labels.get(LABEL_ROLE))
+        for rid, moment in renewed.items():
+            found[rid] = max(found.get(rid, moment), moment)
         return found
 
     async def reap_expired(self, *, now: datetime | None = None) -> list[CleanupReceipt]:

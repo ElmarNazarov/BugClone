@@ -17,7 +17,13 @@ reports a fake success.
 ```text
 node dist/cli.js --plan /in/ui-plan.json --out /out/ui-result.json [--timeout-ms N]
 node dist/cli.js --probe [--no-launch]          # which engines are installed / launchable
+node dist/cli.js --diff a.png --against b.png [--threshold 0-255] [--max-ratio 0-1] [--diff-out mask.png]
 ```
+
+`--diff` prints a `bugclone.screenshot-diff.v1` report with the sha256 of both inputs, `comparable`,
+`differing_pixels`, `ratio`, `max_delta`, `bbox`, `within_tolerance` and `font_profile`. It exits
+`0` within the tolerance, `1` when the images differ, and `2` when they cannot be compared
+(unreadable, not a PNG, different sizes).
 
 | Exit code | Meaning |
 |---|---|
@@ -29,8 +35,10 @@ node dist/cli.js --probe [--no-launch]          # which engines are installed / 
 On SIGTERM/SIGINT the runner aborts and closes the browsers. If they have not closed after 5 s, it
 synchronously flushes the partial result with `infra.errors = ["cancelled: ..."]`.
 
-The library API (`src/index.ts`) exposes `main`, `PlanExecutor`, `createPlaywrightLauncher`,
-`probeBrowsers`, the contract schemas and the redaction helpers.
+The library API (`src/index.ts`) exposes `main`, `runDiff`, `PlanExecutor`,
+`createPlaywrightLauncher`, `probeBrowsers`, `ENGINE_PINS` / `checkEngineVersion` /
+`fontProfile`, the PNG helpers (`decodePng`, `encodePng`, `diffImages`, `diffPngs`), the contract
+schemas and the redaction helpers.
 
 ## Input: `ui-plan.json`
 
@@ -103,6 +111,11 @@ The runner adds the following extension keys:
 - `console_errors`, `failed_requests`, `dialogs`
 - `notes`, timing, and the extra infra fields `timed_out`, `runner_ok` and
   `blocked_egress_attempts`
+- `screenshot_diffs[]` (FP-07): for each screenshot step that ran in several engines with an
+  otherwise identical action, a pixel diff against the first engine in chromium, firefox, webkit
+  order. Each entry has `baseline` / `candidate` (browser, action index, artifact name),
+  `comparable`, `reason`, size, `differing_pixels`, `ratio`, `max_delta`, `threshold` (16),
+  `bbox`, `mask` (an extra `ui-diff-*.png` artifact in `screenshots`) and `font_profile`
 
 ## Determinism and isolation
 
@@ -135,6 +148,21 @@ uv run pytest packages/browser-runner -m docker   # builds the image, runs it ag
   `InfraStatus`, the invalid-plan result, SIGTERM partial flush, and a non-root probe.
 - Vitest IDs are carried in `describe` names, e.g. `FR-23`, `FP-07`, `FT-05`, `TH-04`.
 
+## Engine pins
+
+`src/engines.ts` pins each engine build that playwright-core 1.66.1 ships, copied from its
+`browsers.json`:
+
+| Engine | Version | Playwright revision |
+|---|---|---|
+| chromium (Chrome for Testing) | 161.0.8219.4 | 1260 |
+| firefox | 162.0.1 | 1589 |
+| webkit | 27.2 | 2413 |
+
+`test/engines.test.ts` fails when the installed playwright-core reports anything else, so a version
+bump has to update the pins. At run time, a launched version that differs from its pin is added
+to `notes`. The probe reports `expected_version` and `version_matches`.
+
 ## Decisions
 
 - **One page per session key.** Steps of all items with the same `(browser, viewport, actor)`
@@ -164,6 +192,18 @@ uv run pytest packages/browser-runner -m docker   # builds the image, runs it ag
   summary with `expect_visible` only. Reading the text is best effort; visibility is the result.
 - The Docker pytest lives in `integration/`, not `tests/`, to keep pytest discovery out of the
   vitest folders.
+- **Version drift is recorded, not blocking.** The engine version is recorded next to every
+  verdict, so a drifted engine still produces valid evidence for that version. The note and
+  `version_matches: false` make the drift visible, and the pin test stops it at build time.
+- **Screenshot diffs use a stdlib PNG codec** (`node:zlib`), so no image dependency is added to
+  the runner. A pixel differs when any RGBA channel differs by more than the threshold: 16 in
+  plans, 0 by default in `--diff`. Below that is anti-aliasing noise between engines.
+  Interlaced PNGs and images over 40 megapixels are refused rather than guessed.
+- **The first engine in chromium, firefox, webkit order is the diff baseline**, independent of
+  item order, so the same plan always produces the same pairs. Screenshots kept for diffs are
+  bounded (64 MiB, 32 comparisons); anything over the budget is noted and not compared.
+- **The fixed font profile lives in the image** (`fonts.conf`), not in the page. CSS font
+  overrides would change the application under test.
 
 ## Contract gaps
 
@@ -181,6 +221,15 @@ The repo-wide domain contracts were not changed. The runner defines locally:
   hashed in `screenshots[]`. Mapping it to a stored artifact id is the launcher's job.
 - `infra` carries `timed_out`, `runner_ok` and `blocked_egress_attempts`, which are `InfraStatus`
   fields the guide's runner output did not list.
+- `screenshot_diffs` and the probe's `expected_version`, `version_matches` and `font_profile` have
+  no domain contract. They are extension keys, and the Python launcher reads the probe keys
+  tolerantly (`bugclone_runner.browser_engines`).
+
+## Cross-package requests
+
+- `packages/domain`: a `UiResult` model with `screenshot_diffs` and a browser-engine profile
+  (`browser`, `browser_version`, `expected_version`, `font_profile`, `image_digest`) would replace
+  the local mirrors here and in `bugclone_runner.browser_engines`.
 
 ## Known limitations
 
@@ -188,3 +237,6 @@ The repo-wide domain contracts were not changed. The runner defines locally:
   of the action's own service.
 - Chromium device emulation (`is_mobile`) is not supported by Firefox. It is dropped with a note.
 - No video and no trace recording (not in the wave-1 scope).
+- Screenshot diffs compare pixels only. They cannot say whether a difference is a bug or an
+  engine's normal rendering. The per-engine verdicts of a cross-browser experiment come from the
+  oracle's checks, never from a diff.

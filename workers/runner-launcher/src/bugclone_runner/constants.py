@@ -31,14 +31,27 @@ ROLE_EXECUTOR: Final = "executor"
 ROLE_PROBE: Final = "probe"
 ROLE_BROWSER: Final = "browser"
 ROLE_BUILD: Final = "build"
+# Labelled marker volume that carries a renewed sandbox expiry (Docker labels are immutable).
+ROLE_LEASE: Final = "lease"
+# Sandbox fault proxy container (FP-14).
+ROLE_FAULT_PROXY: Final = "fault-proxy"
+
+# A renewed lease extends a sandbox by at most runtime.ttl_seconds from now, and never beyond this
+# total lifetime since provisioning (the reaper's hard bound for a holder that keeps renewing).
+MAX_SANDBOX_LIFETIME_SECONDS: Final = 86_400
 
 ENV_HOME: Final = "BUGCLONE_HOME"
 ENV_RUNNER_IMAGE: Final = "BUGCLONE_RUNNER_IMAGE"
 ENV_BROWSER_IMAGE: Final = "BUGCLONE_BROWSER_IMAGE"
+ENV_FAULT_PROXY_IMAGE: Final = "BUGCLONE_FAULT_PROXY_IMAGE"
 
 DEFAULT_RUNNER_IMAGE: Final = "bugclone/runner:dev"
 DEFAULT_BROWSER_IMAGE: Final = "bugclone/browser-runner:dev"
 RUNNER_DOCKERFILE: Final = "infrastructure/runner-images/runner/Dockerfile"
+DEFAULT_FAULT_PROXY_IMAGE: Final = "bugclone/fault-proxy:dev"
+FAULT_PROXY_DOCKERFILE: Final = "infrastructure/runner-images/fault-proxy/Dockerfile"
+# Path of the stdlib-only proxy program inside the fault-proxy image.
+FAULT_PROXY_PROGRAM: Final = "/opt/bugclone/fault_proxy.py"
 
 HARDENED_OCI_RUNTIME: Final = "runsc"
 

@@ -1,12 +1,15 @@
 """Synthetic actor authentication: the app's seed-time token-issue command and an in-memory vault.
 
-``bugclone.app.yaml`` may declare ``auth.issue_command`` - a trusted command that runs inside a
-named service after the fixture is loaded and prints ``{"<account id>": "<token>"}``. The launcher
-runs it, keeps the tokens in memory only (never on disk, in receipts, specs, logs or exceptions) and
-injects ``<header>: Bearer <token>`` for the ``actor`` of each HTTP request (and UI action).
+The app's typed actor-auth declaration (``AppSpec.auth`` / ``LaunchManifest.auth``, contracts 0.9 and
+0.11) names a trusted ``issue_command`` that runs inside a named service after the fixture is loaded
+and prints ``{"<account id>": "<token>"}``. The launcher runs it, keeps the tokens in memory only (never
+on disk, in receipts, specs, logs or exceptions) and injects ``<header>: Bearer <token>`` for the
+``actor`` of each HTTP request (and UI action).
 
-``AppSpec`` carries no auth declaration (contract gap), so :class:`AuthDeclaration` is a local model
-read from the adapter-SDK manifest model (``bugclone_adapter_sdk.AppManifest.auth``).
+:class:`AuthDeclaration` is the launcher's normalized view of that declaration. It is built from the
+domain ``AuthSpec`` (preferred: :meth:`AuthDeclaration.from_app_spec`, or a ``LaunchManifest``), and -
+as a fallback for snapshots whose ``AppSpec`` predates 0.9 - from the adapter-SDK model of
+``bugclone.app.yaml`` (:meth:`AuthDeclaration.from_snapshot`).
 """
 
 from __future__ import annotations
@@ -37,7 +40,13 @@ class AuthDeclaration(BaseModel):
     argv: list[str] = Field(default_factory=list)
     output: Literal["json_account_token_map"] = "json_account_token_map"
     timeout_s: float = Field(default=60.0, gt=0, le=600)
-    accounts: list[str] = Field(default_factory=list, description="Synthetic account ids declared by the app")
+    accounts: list[str] = Field(
+        default_factory=list, description="Accounts that must receive a token (empty = accept every valid account)"
+    )
+    env: dict[str, str] = Field(
+        default_factory=dict, description="Non-secret literal flags set for the issue command only"
+    )
+    token_table: str | None = Field(default=None, description="Table the issue command writes token rows to")
 
     @property
     def issues_tokens(self) -> bool:
@@ -45,20 +54,31 @@ class AuthDeclaration(BaseModel):
 
     @classmethod
     def coerce(cls, value: Any) -> AuthDeclaration:
-        """Accept an :class:`AuthDeclaration`, an adapter-SDK ``AppManifest`` or ``AuthSpec``, or a mapping."""
+        """Accept an :class:`AuthDeclaration`, a domain ``AppSpec``/``LaunchManifest``/``AuthSpec``, an
+        adapter-SDK ``AppManifest`` or ``AuthSpec``, ``None`` (no auth) or a mapping."""
+        if value is None:
+            return cls()
         if isinstance(value, AuthDeclaration):
             return value
         if hasattr(value, "auth") and hasattr(value, "synthetic_accounts"):
+            accounts = getattr(value, "synthetic_accounts", None) or []
+            if all(isinstance(a, str) for a in accounts):
+                return cls.from_app_spec(value)
             return cls.from_manifest(value)
+        if hasattr(value, "auth") and hasattr(value, "services"):
+            return cls.from_launch_manifest(value)
         if hasattr(value, "issue_command") and hasattr(value, "scheme"):
-            return cls._from_auth_spec(value, accounts=[])
+            return cls._from_auth_spec(value, accounts=getattr(value, "accounts", None) or [])
         if isinstance(value, Mapping):
             return cls.model_validate(dict(value))
         raise ValidationFailedError("unsupported auth declaration")
 
     @classmethod
     def _from_auth_spec(cls, auth: Any, *, accounts: Iterable[str]) -> AuthDeclaration:
+        if auth is None:
+            return cls()
         issue = getattr(auth, "issue_command", None)
+        env = getattr(issue, "env", None) or {}
         return cls(
             scheme=str(getattr(auth, "scheme", "none")),
             header=str(getattr(auth, "header", "Authorization")),
@@ -67,7 +87,31 @@ class AuthDeclaration(BaseModel):
             output="json_account_token_map",
             timeout_s=60.0 if issue is None else float(issue.timeout_s),
             accounts=list(accounts),
+            env={str(k): str(v) for k, v in dict(env).items()},
+            token_table=getattr(auth, "token_table", None),
         )
+
+    @classmethod
+    def from_app_spec(cls, app: Any) -> AuthDeclaration:
+        """From the domain ``AppSpec.auth`` (0.9/0.11): ``auth.accounts``, or every synthetic account."""
+        auth = getattr(app, "auth", None)
+        if auth is None:
+            return cls()
+        accounts = list(getattr(auth, "accounts", None) or []) or [
+            str(a) for a in getattr(app, "synthetic_accounts", None) or []
+        ]
+        return cls._from_auth_spec(auth, accounts=accounts)
+
+    @classmethod
+    def from_launch_manifest(cls, manifest: Any) -> AuthDeclaration:
+        """From ``LaunchManifest.auth`` (copied from ``AppSpec.auth`` by ``compile_launch_manifest``).
+
+        The manifest does not carry ``synthetic_accounts``, so only ``auth.accounts`` are required in
+        the command's output; with an empty list every valid account the command prints is kept."""
+        auth = getattr(manifest, "auth", None)
+        if auth is None:
+            return cls()
+        return cls._from_auth_spec(auth, accounts=list(getattr(auth, "accounts", None) or []))
 
     @classmethod
     def from_manifest(cls, manifest: Any) -> AuthDeclaration:

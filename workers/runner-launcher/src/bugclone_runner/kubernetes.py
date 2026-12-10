@@ -64,7 +64,7 @@ from bugclone_runner.constants import (
 )
 from bugclone_runner.context import SandboxContext
 from bugclone_runner.envs import ActorCredentialSource, EnvValueSource, SyntheticEnv, is_postgres
-from bugclone_runner.naming import from_epoch_seconds, namespace_name, project_name
+from bugclone_runner.naming import epoch_seconds, from_epoch_seconds, namespace_name, project_name
 from bugclone_runner.policy import validate_launch_manifest
 from bugclone_runner.proc import ProcResult, minimal_env, run_process
 from bugclone_runner.receipts import infra_error_receipt, tail_excerpt, utcnow
@@ -635,11 +635,15 @@ class KubernetesRunner(SandboxRunnerBase):
         input_bytes: bytes | None = None,
         workdir: str | None = None,
         max_output: int = 1024 * 1024,
+        env: Mapping[str, str] | None = None,
     ) -> ProcResult:
         args = ["exec", "-n", record.network_name]
         if input_bytes is not None:
             args.append("-i")
         args += [f"deployment/{service}", "-c", service, "--"]
+        if env:
+            # kubectl exec has no --env: env(1) sets the literal flags for this command only.
+            args += ["env", *(f"{key}={value}" for key, value in sorted(env.items()))]
         if workdir:
             # Constant script; the directory and argv are positional parameters (no interpolation).
             args += ["sh", "-c", 'cd "$1" && shift && exec "$@"', "sh", workdir]
@@ -842,6 +846,21 @@ class KubernetesRunner(SandboxRunnerBase):
             duration_ms=int((time.monotonic() - started) * 1000),
             reason=reason,
         )
+
+    async def _extend_expiry(self, record: SandboxRecord, expires_at: datetime) -> None:
+        """Overwrite the namespace's expiry label and annotation (the reaper reads the annotation)."""
+        epoch = str(epoch_seconds(expires_at))
+        ns = record.network_name
+        for args in (
+            ["label", "--overwrite", "namespace", ns, f"{LABEL_EXPIRES_AT}={label_value(epoch)}"],
+            ["annotate", "--overwrite", "namespace", ns, f"{LABEL_EXPIRES_AT}-full={epoch}"],
+        ):
+            res = await self._kubectl(args, timeout_s=60)
+            if not res.ok:
+                raise BackendUnavailableError(
+                    "could not record the renewed sandbox expiry",
+                    details={"runtime_id": record.runtime_id, "exit_code": res.returncode},
+                )
 
     async def reap_expired(self, *, now: datetime | None = None) -> list[CleanupReceipt]:
         moment = now or utcnow()

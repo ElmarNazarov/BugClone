@@ -8,6 +8,7 @@ import { mkdir } from "node:fs/promises";
 import type { Browser } from "playwright-core";
 
 import { BROWSER_NAMES, PLAYWRIGHT_VERSION, type BrowserName } from "./contract.js";
+import { checkEngineVersion, fontProfile } from "./engines.js";
 import { launchOptionsFor, type DeviceDescriptor } from "./profile.js";
 import { sanitizeErrorMessage } from "./redact.js";
 
@@ -82,6 +83,10 @@ export interface ProbeEntry {
   browser: BrowserName;
   available: boolean;
   version: string | null;
+  /** The engine build pinned by playwright-core (see engines.ts). */
+  expected_version: string;
+  /** `null` when the engine did not launch. */
+  version_matches: boolean | null;
   executable_present: boolean;
   error: string | null;
   remediation: string | null;
@@ -90,7 +95,16 @@ export interface ProbeEntry {
 export interface ProbeReport {
   runner: string;
   playwright_version: string;
+  /** The fixed font configuration installed in the image, `null` without it. */
+  font_profile: string | null;
   browsers: ProbeEntry[];
+}
+
+type ProbeFields = Omit<ProbeEntry, "expected_version" | "version_matches">;
+
+function probeEntry(fields: ProbeFields): ProbeEntry {
+  const pin = checkEngineVersion(fields.browser, fields.version);
+  return { ...fields, expected_version: pin.expected, version_matches: pin.matches };
 }
 
 /** Capability probe used by the runner launcher's preflight (`node dist/cli.js --probe`). */
@@ -105,14 +119,16 @@ export async function probeBrowsers(opts: { launch: boolean; timeoutMs?: number 
   }
   for (const name of BROWSER_NAMES) {
     if (!pw) {
-      entries.push({
-        browser: name,
-        available: false,
-        version: null,
-        executable_present: false,
-        error: `playwright_unavailable: ${loadError ?? "unknown"}`,
-        remediation: BROWSER_REMEDIATION,
-      });
+      entries.push(
+        probeEntry({
+          browser: name,
+          available: false,
+          version: null,
+          executable_present: false,
+          error: `playwright_unavailable: ${loadError ?? "unknown"}`,
+          remediation: BROWSER_REMEDIATION,
+        }),
+      );
       continue;
     }
     let executablePresent = false;
@@ -122,35 +138,48 @@ export async function probeBrowsers(opts: { launch: boolean; timeoutMs?: number 
       executablePresent = false;
     }
     if (!executablePresent) {
-      entries.push({
-        browser: name,
-        available: false,
-        version: null,
-        executable_present: false,
-        error: "browser_unavailable: executable not installed",
-        remediation: BROWSER_REMEDIATION,
-      });
+      entries.push(
+        probeEntry({
+          browser: name,
+          available: false,
+          version: null,
+          executable_present: false,
+          error: "browser_unavailable: executable not installed",
+          remediation: BROWSER_REMEDIATION,
+        }),
+      );
       continue;
     }
     if (!opts.launch) {
-      entries.push({ browser: name, available: true, version: null, executable_present: true, error: null, remediation: null });
+      entries.push(
+        probeEntry({ browser: name, available: true, version: null, executable_present: true, error: null, remediation: null }),
+      );
       continue;
     }
     try {
       const browser = await pw[name].launch({ ...launchOptionsFor(name), timeout: opts.timeoutMs ?? 60_000 });
       const version = browser.version();
       await browser.close();
-      entries.push({ browser: name, available: true, version, executable_present: true, error: null, remediation: null });
+      entries.push(
+        probeEntry({ browser: name, available: true, version, executable_present: true, error: null, remediation: null }),
+      );
     } catch (err) {
-      entries.push({
-        browser: name,
-        available: false,
-        version: null,
-        executable_present: true,
-        error: `browser_launch_failed: ${summarizeLaunchError(err)}`,
-        remediation: LAUNCH_REMEDIATION,
-      });
+      entries.push(
+        probeEntry({
+          browser: name,
+          available: false,
+          version: null,
+          executable_present: true,
+          error: `browser_launch_failed: ${summarizeLaunchError(err)}`,
+          remediation: LAUNCH_REMEDIATION,
+        }),
+      );
     }
   }
-  return { runner: "@bugclone/browser-runner", playwright_version: PLAYWRIGHT_VERSION, browsers: entries };
+  return {
+    runner: "@bugclone/browser-runner",
+    playwright_version: PLAYWRIGHT_VERSION,
+    font_profile: fontProfile(),
+    browsers: entries,
+  };
 }

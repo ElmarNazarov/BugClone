@@ -8,7 +8,7 @@ profile. Injected env values live in per-service env files inside the sandbox di
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import Any
 
@@ -64,10 +64,23 @@ def per_service_limits(manifest: LaunchManifest) -> dict[str, Any]:
     }
 
 
+def container_hostname(service: str, taken: Iterable[str] = ()) -> str:
+    """Deterministic hostname of a target container, distinct from every service DNS name.
+
+    The engine's embedded DNS also answers for container hostnames, so a hostname equal to the
+    service name would keep resolving to the target after an FP-14 fault proxy took the name over."""
+    names = set(taken) | {service}
+    host = f"{service}-host"
+    while host in names:
+        host += "-host"
+    return host
+
+
 def _service(
     svc: ServiceSpec,
     *,
     image: str,
+    hostname: str,
     built: bool,
     labels: Mapping[str, str],
     limits: Mapping[str, Any],
@@ -77,7 +90,7 @@ def _service(
     out: dict[str, Any] = {
         "image": image,
         "pull_policy": "never" if built else "missing",
-        "hostname": svc.name,
+        "hostname": hostname,
         "networks": [NETWORK_KEY],
         "labels": {**labels, LABEL_SERVICE: svc.name, LABEL_ROLE: ROLE_TARGET},
         "cpus": limits["cpus"],
@@ -139,6 +152,7 @@ def render_compose(
         services[svc.name] = _service(
             svc,
             image=image,
+            hostname=container_hostname(svc.name, (other.name for other in manifest.services)),
             built=svc.name in built_images,
             labels=labels,
             limits=limits,

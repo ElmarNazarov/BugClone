@@ -180,8 +180,11 @@ promoted into `bugclone-domain`:
    MongoDB index collations). These only appear as notes or `db_type`.
 8. `Fixture` values have no MongoDB-native types. Nested documents are JSON text in `json` columns,
    and ObjectIds are strings.
-9. `StoreSpec.engine` allows `redis`, but `DatasetSchema.engine` does not, and this package has no
-   Redis adapter.
+9. `StoreSpec.engine` allows `redis`, but `DatasetSchema.engine` does not. Redis is a key/value
+   dependency rather than a relational or document dataset, so it has no adapter here. Its seed
+   model is `bugclone_dependencies.redis_adapter.RedisFixture` (`bugclone.redis-fixture.v1`), and
+   the runner loads it with `load_seed_plan` in the `redis_commands` or `fixture_json` format
+   (FP-13).
 
 ## Known limitations
 

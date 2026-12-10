@@ -1,6 +1,7 @@
 # Build context is the repository root; only the browser-runner sources and the contract schemas
 # are sent to the daemon (never .git, .env*, keys, node_modules or local state).
 *
+!infrastructure/runner-images/browser-runner/fonts.conf
 !packages/browser-runner/package.json
 !packages/browser-runner/tsconfig.json
 !packages/browser-runner/tsconfig.build.json
