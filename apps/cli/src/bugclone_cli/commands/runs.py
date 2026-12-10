@@ -15,6 +15,7 @@ from bugclone_cli.exit_codes import Expect, outcome_name, run_outcome
 from bugclone_cli.helpers import collect_page, parse_data_mode, parse_enum, parse_run_profile, resolve_project
 from bugclone_cli.state import CliState, fail, finish, get_state, page_table, render_human
 from bugclone_domain.enums import (
+    ApprovalStatus,
     CapsuleVariant,
     CapsuleVerificationState,
     ExitCode,
@@ -23,7 +24,7 @@ from bugclone_domain.enums import (
     RunKind,
     RunStatus,
 )
-from bugclone_domain.models.api import CapsuleOut, ReportOut, RunEventOut, RunOut
+from bugclone_domain.models.api import ApprovalOut, CapsuleOut, ReportOut, RunEventOut, RunOut
 from bugclone_sdk import BugCloneClient
 
 run_app = sub_app("Runs (`bugclone run <case-id>` starts one).", default="start")
@@ -356,34 +357,46 @@ def export(
     if output.exists() and not overwrite:
         fail(f"{output} exists; pass --overwrite to replace it", exit_code=ExitCode.INFRA_OR_CONFIG)
 
-    async def run(c: BugCloneClient) -> tuple[CapsuleOut, Path | None]:
+    async def run(c: BugCloneClient) -> tuple[CapsuleOut, ApprovalOut | None, Path | None]:
         capsule = await c.request_capsule(run_id, variant=capsule_variant, include_source=include_source)
         st.progress(f"capsule {capsule.id} requested ({capsule.verification_state.value})")
         with anyio.fail_after(timeout):
-            announced = False
-            while True:
-                if capsule.pending_approval_id and not wait_approval:
-                    return capsule, None
-                if capsule.pending_approval_id and not announced:
-                    st.progress(f"waiting for a human: bugclone approval review {capsule.pending_approval_id}")
-                    announced = True
-                if capsule.artifact_id or _export_blocked(capsule):
-                    break
-                await anyio.sleep(2.0)
+            # The capsule settles when it is built (artifact + export approval) or blocked.
+            while not (capsule.artifact_id or capsule.pending_approval_id or _export_blocked(capsule)):
+                await anyio.sleep(_EXPORT_POLL_SECONDS)
                 capsule = await c.get_capsule(capsule.id)
-        if _export_blocked(capsule):
-            return capsule, None
-        return capsule, await c.download_capsule(capsule.id, output, overwrite=overwrite)
+            if _export_blocked(capsule):
+                return capsule, None, None
+            if not capsule.pending_approval_id:
+                # Built without an export approval (an older API): download_capsule reports the precise reason.
+                return capsule, None, await _download(c, capsule)
+            # The approval keeps its id after the decision; its status decides (PENDING waits for a human).
+            approval = await c.get_approval(capsule.pending_approval_id)
+            announced = False
+            while approval.status == ApprovalStatus.PENDING:
+                if not wait_approval:
+                    return capsule, approval, None
+                if not announced:
+                    st.progress(f"waiting for a human: bugclone approval review {approval.id}")
+                    announced = True
+                await anyio.sleep(_EXPORT_POLL_SECONDS)
+                approval = await c.get_approval(approval.id)
+            if not capsule.artifact_id:
+                capsule = await c.get_capsule(capsule.id)
+        return capsule, approval, await _download(c, capsule)
 
-    capsule, path = st.call(run)
+    async def _download(c: BugCloneClient, capsule: CapsuleOut) -> Path:
+        return await c.download_capsule(capsule.id, output, overwrite=overwrite)
+
+    capsule, approval, path = st.call(run)
     if path is None:
-        if capsule.pending_approval_id:
-            st.progress(f"export needs approval: bugclone approval review {capsule.pending_approval_id}")
+        if approval is not None:
+            st.progress(f"export needs approval: bugclone approval review {approval.id}")
         else:
             st.progress(
                 f"export blocked: verification {capsule.verification_state.value}, gate {capsule.export_gate.value}"
             )
-        st.emit({"capsule": capsule, "path": None, "exported": False})
+        st.emit({"capsule": capsule, "approval": approval, "path": None, "exported": False})
         finish(ExitCode.DENIED)
         return
     from bugclone_capsule import verify_capsule
@@ -401,6 +414,10 @@ def export(
         {"capsule": capsule, "path": str(path), "exported": True, "verification": report_.summary()},
         human=lambda v: typer.echo(f"capsule {capsule.id} written to {path} (sha256 {report_.archive_sha256})"),
     )
+
+
+#: Seconds between polls while an export waits for its capsule build or a human decision.
+_EXPORT_POLL_SECONDS = 2.0
 
 
 def _export_blocked(capsule: CapsuleOut) -> bool:

@@ -158,13 +158,75 @@ def test_report_formats(cli: Any, api: respx.MockRouter, payloads: Any, as_json:
 def test_export_pending_approval_is_denied(
     cli: Any, api: respx.MockRouter, payloads: Any, tmp_path: Path, as_json: Any
 ) -> None:
-    pending = {**payloads.capsule, "artifact_id": None, "pending_approval_id": "ap7", "export_gate": "NEEDS_REVIEW"}
+    pending = {**payloads.capsule, "pending_approval_id": "ap7", "export_gate": "NEEDS_REVIEW"}
     api.post("/runs/r1/capsules").mock(return_value=httpx.Response(202, json=pending))
+    api.get("/approvals/ap7").mock(return_value=httpx.Response(200, json={**payloads.approval, "id": "ap7"}))
+    link = api.post("/artifacts/a9/download-link")
     result = cli("export", "r1", "--output", str(tmp_path / "x.bcz"), "--json")
     assert result.exit_code == ExitCode.DENIED
-    assert as_json(result)["exported"] is False
+    data = as_json(result)
+    assert data["exported"] is False and data["approval"]["status"] == "PENDING"
     assert "bugclone approval review ap7" in result.stderr
     assert not (tmp_path / "x.bcz").exists()
+    assert not link.called
+
+
+def _approved(payloads: Any, approval_id: str = "ap9", status: str = "APPROVED") -> dict[str, Any]:
+    return {**payloads.approval, "id": approval_id, "status": status}
+
+
+@pytest.mark.req("FR-36", "T-21")
+def test_export_waits_for_the_human_decision_then_downloads(
+    cli: Any,
+    api: respx.MockRouter,
+    payloads: Any,
+    tmp_path: Path,
+    capsule_bcz: Path,
+    as_json: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from bugclone_capsule import inspect_capsule
+
+    monkeypatch.setattr("bugclone_cli.commands.runs._EXPORT_POLL_SECONDS", 0.01)
+    ready = {**payloads.capsule, "manifest_hash": inspect_capsule(capsule_bcz).manifest_hash}
+    building = {**ready, "artifact_id": None, "pending_approval_id": None}
+    api.post("/runs/r1/capsules").mock(return_value=httpx.Response(202, json=building))
+    api.get("/capsules/cap1").mock(return_value=httpx.Response(200, json=ready))
+    decisions = api.get("/approvals/ap9").mock(
+        side_effect=[
+            httpx.Response(200, json=_approved(payloads, status="PENDING")),
+            httpx.Response(200, json=_approved(payloads, status="PENDING")),
+            httpx.Response(200, json=_approved(payloads)),
+            httpx.Response(200, json=_approved(payloads)),
+        ]
+    )
+    api.post("/artifacts/a9/download-link").mock(
+        return_value=httpx.Response(
+            200, json={"url": "/api/v1/artifacts/a9/download?token=x", "expires_at": "2026-12-20T00:00:00Z"}
+        )
+    )
+    api.get("/artifacts/a9/download").mock(return_value=httpx.Response(200, content=capsule_bcz.read_bytes()))
+    target = tmp_path / "waited.bcz"
+    result = cli("export", "r1", "--output", str(target), "--wait-approval", "--json")
+    assert result.exit_code == 0, result.stderr
+    assert "waiting for a human: bugclone approval review ap9" in result.stderr
+    assert as_json(result)["exported"] is True
+    assert decisions.call_count == 4  # 3 polls + the SDK's status check before the download
+    assert target.read_bytes() == capsule_bcz.read_bytes()
+
+
+@pytest.mark.req("FR-36", "T-21")
+def test_export_with_a_used_approval_is_a_conflict(
+    cli: Any, api: respx.MockRouter, payloads: Any, tmp_path: Path
+) -> None:
+    api.post("/runs/r1/capsules").mock(return_value=httpx.Response(202, json=payloads.capsule))
+    api.get("/capsules/cap1").mock(return_value=httpx.Response(200, json=payloads.capsule))
+    api.get("/approvals/ap9").mock(return_value=httpx.Response(200, json=_approved(payloads, status="CONSUMED")))
+    link = api.post("/artifacts/a9/download-link")
+    result = cli("export", "r1", "--output", str(tmp_path / "x.bcz"))
+    assert result.exit_code != 0
+    assert "already used" in result.stderr
+    assert not link.called
 
 
 @pytest.mark.req("FR-36", "T-16")
@@ -173,6 +235,7 @@ def test_export_verifies_download_and_removes_tampered_file(
 ) -> None:
     api.post("/runs/r1/capsules").mock(return_value=httpx.Response(202, json=payloads.capsule))
     api.get("/capsules/cap1").mock(return_value=httpx.Response(200, json=payloads.capsule))
+    api.get("/approvals/ap9").mock(return_value=httpx.Response(200, json=_approved(payloads)))
     api.post("/artifacts/a9/download-link").mock(
         return_value=httpx.Response(
             200, json={"url": "/api/v1/artifacts/a9/download?token=x", "expires_at": "2026-12-20T00:00:00Z"}
@@ -196,6 +259,7 @@ def test_export_downloads_verified_capsule(
     ready = {**payloads.capsule, "manifest_hash": manifest_hash}
     api.post("/runs/r1/capsules").mock(return_value=httpx.Response(202, json=ready))
     api.get("/capsules/cap1").mock(return_value=httpx.Response(200, json=ready))
+    api.get("/approvals/ap9").mock(return_value=httpx.Response(200, json=_approved(payloads)))
     api.post("/artifacts/a9/download-link").mock(
         return_value=httpx.Response(
             200, json={"url": "/api/v1/artifacts/a9/download?token=x", "expires_at": "2026-12-20T00:00:00Z"}
