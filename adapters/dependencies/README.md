@@ -20,7 +20,8 @@ refuse to touch names or databases outside the namespace they were given.
 | `bugclone_dependencies.recording` | `Recorder`, `RecordedInteraction`, `RecordReport` |
 | `bugclone_dependencies.sanitize` | `sanitize_json`, `sanitize_text`, `sanitize_headers`, `sanitize_query`, `strip_redacted`, `SanitizeReport` |
 | `bugclone_dependencies.egress` | `check_upstream(url, allowlist)` |
-| `bugclone_dependencies.faults` | `FaultSpec`, `FaultProfile` (`bugclone.fault-profile.v1`), `FaultInjector`, `FaultStats` |
+| `bugclone_dependencies.faults` | `FaultSpec`, `FaultProfile` (`bugclone.fault-profile.v1`), `FaultInjector`, `FaultStats`, `compile_fault_profile(domain FaultProfile) -> FaultProfile` (FP-14) |
+| `bugclone_dependencies.sandbox_proxy` | FP-14 sandbox fault proxy, standard library only: `parse_config`, `FaultState`, `SandboxFaultProxy`, `unit_draw`, `control_request`, `main`; CLI `serve --listen --upstream --profile-json [--control]` and `ctl health\|attempt N\|events` (the whole program of `bugclone/fault-proxy`) |
 | `bugclone_dependencies.fault_proxy` | `TcpFaultProxy`, `HttpFaultProxy`, `FaultControlServer`, CLI `python -m bugclone_dependencies.fault_proxy` (script `bugclone-fault-proxy`) |
 | `bugclone_dependencies.redis_adapter` | `RedisFixture`, `RedisKeySeed`, `RedisAdapter`, `render_commands(_text)`, `parse_commands_text`, `store_plan` |
 | `bugclone_dependencies.rabbitmq` | `AmqpTopology`, `AmqpMessage`, `RabbitMqAdapter`, `RabbitMqEventTransport` |
@@ -65,6 +66,32 @@ The default entrypoint runs the stub server on `0.0.0.0:8080` (rules via `BUGCLO
 `BUGCLONE_STUB_RULES_FILE`); the fault proxy runs from the same image with
 `--entrypoint python ... -m bugclone_dependencies.fault_proxy --mode tcp|http --listen ... --upstream ...`.
 
+### Sandbox fault proxy (FP-14)
+
+`sandbox_proxy.py` is the proxy the runner places in front of one sandbox service
+(`DockerRunner.attach_fault_proxy`, see `workers/runner-launcher`). The image
+`infrastructure/runner-images/fault-proxy` contains only the interpreter and this file.
+
+* Input: the domain `FaultProfile` (`target_service`, `port`, `protocol` http|tcp, `direction`,
+  1-16 scenarios, `seed`, `max_events`), compiled by `compile_fault_profile` into the
+  `bugclone.fault-profile.v1` runtime document.
+* Scenarios:
+  * `delay`: fixed delay plus seeded jitter.
+  * `failure`: `reset` (TCP RST), `http_503` or `timeout` (silent hold), with a seeded rate.
+  * `retry`: the first N matching requests per (method, path) and attempt fail with the mode.
+  * `duplicate`: only for the declared `only_methods`, which default to the idempotent methods.
+    The service receives the request twice and the caller sees the first response.
+  * `reorder`: matching requests are held in a bounded window (2-16 requests or `hold_ms`) and
+    delivered one at a time in a seeded permutation.
+  * TCP profiles support `delay` and `reset`/`timeout` failures at connection level, without filters.
+* Every decision is a domain `FaultEvent`: sequence, milliseconds since start, scenario and its
+  index, action, attempt, method, path without the query string, status, bytes and delay. Headers,
+  bodies, query strings and credentials are never recorded. At most `max_events` are kept per
+  attempt; the rest are counted (`dropped`, `truncated`).
+* Control: a unix socket on the container's private tmpfs, never on the network. `ctl health`
+  reports whether the upstream answers, `ctl attempt N` starts attempt N, and `ctl events` returns
+  the `FaultEventLog`.
+
 ### Event plans and the event oracle
 
 `EventPlanRunner(transport).run(plan)` executes a domain `EventPlan` (`publish`, `expect`, `redeliver`,
@@ -91,6 +118,15 @@ interval and per-attempt `AttemptSummary`s.
   record mode and by the HTTP fault proxy.
 * The fault proxy has no UDP support and no TLS interception; `error`/`duplicate` faults and
   method/path filters exist only in HTTP mode.
+* The sandbox proxy (FP-14) speaks HTTP/1.x. Upgraded connections (WebSocket) are relayed, and only
+  inbound faults apply to them. It does not parse HTTP/2, gRPC or TLS: use the `tcp` protocol for
+  those, which supports connection-level delay and failure only.
+* Event plans: the runner executes `publish`, `redeliver`, `delay` and `expect` over its HTTP
+  webhook transport. `drop`, `reorder` and `restart_consumer` run only on the in-process transports
+  of this package (in-memory, RabbitMQ, Kafka, WebSocket); the runner reports them as infra errors.
+* Broker adapters (FP-12) seed and observe namespace-scoped queues and topics. They promise the
+  broker's own delivery semantics (at-least-once with redelivery), never exactly-once for an
+  arbitrary application.
 * Redis: strings, hashes, lists, sets and sorted sets with TTLs. Streams, modules, Lua and cluster mode
   are not supported.
 * Kafka adapter targets a single cluster without SASL/TLS (sandbox brokers); RabbitMQ uses AMQP 0-9-1 via
@@ -106,9 +142,14 @@ These local models are not in `bugclone_domain` yet and are candidates for promo
   `response_headers`, `response_text`, `responses` + `sequence_mode`, `template`, `jitter_ms`,
   `retry_after_s`, `timeout_hold_ms`; `StubSet` (`bugclone.http-stubs.v1`), `JournalEntry`,
   `MismatchEntry`, `NearMiss`, `ClockConfig`.
-* `FaultSpec` / `FaultProfile` (`bugclone.fault-profile.v1`) - the domain has no fault-injection model.
+* `FaultSpec` / `FaultProfile` (`bugclone.fault-profile.v1`) is the proxy's runtime document. Since
+  domain 0.11 the approved declaration is the domain `FaultProfile` with `FaultEvent` /
+  `FaultEventLog`. `compile_fault_profile` maps the declaration onto the runtime document. The
+  runtime extensions (`phase`, `scenario`, `scenario_index`, `match_path_prefix`) stay local.
 * `RedisFixture` / `RedisKeySeed` / `RedisKeyObservation` (`bugclone.redis-fixture.v1`); `StorePlan`
-  with `format="redis_commands"` is produced from it.
+  with `format="redis_commands"` is produced from it. The runner (`load_seed_plan`, FP-13) accepts
+  both the command lines (`render_commands_text`) and the fixture document, with the same command
+  allowlist as `parse_commands_text`.
 * `AmqpTopology`, `AmqpMessage`, `ObservedAmqpMessage`, `KafkaTopicSpec`, `KafkaRecord`,
   `ObservedKafkaRecord`.
 * `ObservedEvent`, `EventRunRecord`, `EventExpectation`, `EventOracleSpec`, `EventOracleResult`,
@@ -141,6 +182,24 @@ These local models are not in `bugclone_domain` yet and are candidates for promo
   sample; crashes of the attempt function become `INFRA_ERROR`. The default interval is Wilson at 95 %.
 * The http-virtualizer image installs from the repository sources (no published wheels yet) and runs as
   uid 10001.
+* The sandbox fault proxy is a separate stdlib-only program, not `fault_proxy.py`. Its image then
+  needs no installed packages, and the runner can pin and build it locally in seconds.
+* Proxy decisions are drawn from `sha256(seed, attempt, scenario index, "<method> <path>", n)`, where n is
+  how many requests with the same method and path the scenario saw earlier in the attempt.
+  Connection timing and concurrency therefore cannot change which request is faulted.
+* A request takes part in at most one reorder window. Requests released from a window are not
+  held again by a later reorder scenario.
+* TCP decisions are logged when the connection is accepted (the decision point), not when it
+  closes.
+* `max_events` bounds every attempt separately, so a noisy attempt cannot hide the events of the
+  next one.
+
+## Cross-package requests
+
+* `scripts/dev/build_images.py` should also build `bugclone/fault-proxy:dev`
+  (`python -m bugclone_runner images build --image fault-proxy`).
+* The runner's `host` extra should depend on `bugclone-dependencies` (root `pyproject.toml` /
+  `uv.lock`): the runner imports `compile_fault_profile` and `RedisFixture` lazily.
 
 ## Tests
 
@@ -148,6 +207,12 @@ These local models are not in `bugclone_domain` yet and are candidates for promo
 uv run pytest adapters/dependencies -q            # unit + in-process + docker-marked
 uv run pytest adapters/dependencies -q -m "not docker"
 ```
+
+`tests/test_sandbox_proxy.py` runs the sandbox proxy in process against a local upstream: every
+scenario, determinism under the seed, per-attempt bounds, privacy of the event log and the control
+socket. The Docker placement of the proxy is tested in `workers/runner-launcher`
+(`tests/test_fault_proxy_docker.py`) and end to end in `workers/orchestrator`
+(`tests/test_e2e_experiments_docker.py`).
 
 Docker tests use `redis:7.4-alpine`, `rabbitmq:4.0-alpine`, `apache/kafka:3.9.0` (KRaft, single node)
 and build the http-virtualizer image; every resource is named `bctest-*`, bound to `127.0.0.1` on

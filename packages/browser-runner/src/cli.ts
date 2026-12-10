@@ -2,30 +2,39 @@
 /**
  * `node dist/cli.js --plan /in/ui-plan.json --out /out/ui-result.json [--timeout-ms N]`
  * `node dist/cli.js --probe [--no-launch]`
+ * `node dist/cli.js --diff a.png --against b.png [--threshold 0-255] [--max-ratio 0-1] [--diff-out mask.png]`
  *
  * The result file is ALWAYS written when `--out` is known: invalid plans, missing browsers,
  * deadlines and termination signals are recorded in `infra.errors`.
  *
  * Exit codes: 0 = executed without infrastructure errors; 2 = result written with infrastructure
- * errors; 3 = the result could not be written; 64 = usage error.
+ * errors; 3 = the result could not be written; 64 = usage error. `--diff` prints a
+ * `bugclone.screenshot-diff.v1` report and exits 0 when the images match within the tolerance,
+ * 1 when they differ, and 2 when they cannot be compared (unreadable, not a PNG, different sizes).
  */
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { UiPlanSchema, describeIssues, type UiResult } from "./contract.js";
 import { addInfraError, executePlan, newResult } from "./executor.js";
 import { writeJsonAtomic, writeJsonAtomicSync } from "./io.js";
+import { fontProfile } from "./engines.js";
 import { BROWSER_REMEDIATION, createPlaywrightLauncher, probeBrowsers, type BrowserLauncher } from "./launcher.js";
+import { diffPngs, encodePng } from "./png.js";
 import { sanitizeErrorMessage } from "./redact.js";
 
 export const EXIT_OK = 0;
+export const EXIT_DIFFERENT = 1;
 export const EXIT_INFRA = 2;
 export const EXIT_WRITE_FAILED = 3;
 export const EXIT_USAGE = 64;
 
 const MAX_PLAN_BYTES = 4 * 1024 * 1024;
+const MAX_PNG_BYTES = 64 * 1024 * 1024;
+export const DIFF_SCHEMA_VERSION = "bugclone.screenshot-diff.v1";
 
 export interface CliDeps {
   launcher?: BrowserLauncher;
@@ -36,12 +45,45 @@ export interface CliDeps {
   onResult?: (result: UiResult, out: string) => void;
 }
 
+interface DiffArgs {
+  baseline: string;
+  candidate: string;
+  threshold: number;
+  maxRatio: number;
+  maskOut: string | null;
+}
+
 interface ParsedArgs {
   plan?: string;
   out?: string;
   timeoutMs: number | null;
   probe: boolean;
   launch: boolean;
+  diff: DiffArgs | null;
+}
+
+function parseDiff(values: Record<string, string | boolean | undefined>): DiffArgs | null {
+  const baseline = values.diff;
+  const candidate = values.against;
+  if (baseline === undefined && candidate === undefined) {
+    for (const flag of ["threshold", "max-ratio", "diff-out"]) {
+      if (values[flag] !== undefined) throw new Error(`--${flag} needs --diff and --against`);
+    }
+    return null;
+  }
+  if (typeof baseline !== "string" || typeof candidate !== "string") {
+    throw new Error("--diff and --against are both required to compare screenshots");
+  }
+  const threshold = values.threshold === undefined ? 0 : Number(values.threshold);
+  if (!Number.isInteger(threshold) || threshold < 0 || threshold > 255) {
+    throw new Error("--threshold must be an integer between 0 and 255");
+  }
+  const maxRatio = values["max-ratio"] === undefined ? 0 : Number(values["max-ratio"]);
+  if (!Number.isFinite(maxRatio) || maxRatio < 0 || maxRatio > 1) {
+    throw new Error("--max-ratio must be a number between 0 and 1");
+  }
+  const maskOut = typeof values["diff-out"] === "string" ? values["diff-out"] : null;
+  return { baseline, candidate, threshold, maxRatio, maskOut };
 }
 
 function parse(argv: string[]): ParsedArgs {
@@ -53,6 +95,11 @@ function parse(argv: string[]): ParsedArgs {
       "timeout-ms": { type: "string" },
       probe: { type: "boolean", default: false },
       "no-launch": { type: "boolean", default: false },
+      diff: { type: "string" },
+      against: { type: "string" },
+      threshold: { type: "string" },
+      "max-ratio": { type: "string" },
+      "diff-out": { type: "string" },
     },
     strict: true,
     allowPositionals: false,
@@ -71,7 +118,58 @@ function parse(argv: string[]): ParsedArgs {
     timeoutMs,
     probe: values.probe ?? false,
     launch: !(values["no-launch"] ?? false),
+    diff: parseDiff(values),
   };
+}
+
+async function readPng(file: string): Promise<Uint8Array> {
+  const info = await stat(file);
+  if (!info.isFile()) throw new Error("not a regular file");
+  if (info.size > MAX_PNG_BYTES) throw new Error(`file exceeds ${MAX_PNG_BYTES} bytes`);
+  return readFile(file);
+}
+
+/** `--diff`: compare two screenshots; the report never contains pixel data, only counts. */
+export async function runDiff(args: DiffArgs, stdout: (s: string) => void, stderr: (s: string) => void): Promise<number> {
+  const inputs: Uint8Array[] = [];
+  for (const [label, file] of [
+    ["--diff", args.baseline],
+    ["--against", args.candidate],
+  ] as const) {
+    try {
+      inputs.push(await readPng(file));
+    } catch (err) {
+      stderr(`bugclone-browser-runner: cannot read ${label} image: ${sanitizeErrorMessage(err)}\n`);
+      return EXIT_INFRA;
+    }
+  }
+  const [a, b] = inputs as [Uint8Array, Uint8Array];
+  const { diff, mask } = diffPngs(a, b, args.threshold);
+  let maskWritten: string | null = null;
+  if (args.maskOut && mask) {
+    try {
+      await writeFile(args.maskOut, encodePng(mask));
+      maskWritten = args.maskOut;
+    } catch (err) {
+      stderr(`bugclone-browser-runner: cannot write the diff mask: ${sanitizeErrorMessage(err)}\n`);
+      return EXIT_INFRA;
+    }
+  }
+  const sha = (data: Uint8Array): string => `sha256:${createHash("sha256").update(data).digest("hex")}`;
+  const within = diff.comparable && diff.ratio <= args.maxRatio;
+  const report = {
+    schema_version: DIFF_SCHEMA_VERSION,
+    baseline: { sha256: sha(a) },
+    candidate: { sha256: sha(b) },
+    ...diff,
+    max_ratio: args.maxRatio,
+    within_tolerance: within,
+    mask: maskWritten,
+    font_profile: fontProfile(),
+  };
+  stdout(JSON.stringify(report, null, 2) + "\n");
+  if (!diff.comparable) return EXIT_INFRA;
+  return within ? EXIT_OK : EXIT_DIFFERENT;
 }
 
 async function loadPlanText(file: string): Promise<string> {
@@ -101,6 +199,9 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
   } catch (err) {
     stderr(`bugclone-browser-runner: ${sanitizeErrorMessage(err)}\n`);
     return EXIT_USAGE;
+  }
+  if (args.diff) {
+    return runDiff(args.diff, stdout, stderr);
   }
   if (args.probe) {
     const report = await probeBrowsers({ launch: args.launch });

@@ -22,12 +22,20 @@ ARG PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.66.1-noble
 # Chrome for Testing reads managed policies from /etc/opt/chrome_for_testing/policies/managed. The
 # directory is a symlink into the runner's writable HOME so the runner can exempt the plan's
 # single-label service hosts (e.g. `web`, an HSTS-preloaded TLD) from forced HTTPS upgrades.
+#
+# fonts.conf is the fixed font profile for comparable screenshots (FP-07): the generic families map
+# to the Liberation fonts of the base image, without hinting or sub-pixel anti-aliasing. The build
+# fails if fontconfig does not resolve them as pinned.
 FROM ${PLAYWRIGHT_IMAGE} AS base
+COPY --chmod=0644 infrastructure/runner-images/browser-runner/fonts.conf /etc/fonts/conf.d/99-bugclone-fixed-fonts.conf
 RUN groupadd --system --gid 10001 bugclone \
     && useradd --system --uid 10001 --gid 10001 --no-create-home --home-dir /tmp/bugclone \
          --shell /usr/sbin/nologin bugclone \
     && mkdir -p /etc/opt/chrome_for_testing/policies \
-    && ln -s /tmp/bugclone/chromium-policies /etc/opt/chrome_for_testing/policies/managed
+    && ln -s /tmp/bugclone/chromium-policies /etc/opt/chrome_for_testing/policies/managed \
+    && test "$(fc-match --format '%{family[0]}' sans-serif)" = "Liberation Sans" \
+    && test "$(fc-match --format '%{family[0]}' serif)" = "Liberation Serif" \
+    && test "$(fc-match --format '%{family[0]}' monospace)" = "Liberation Mono"
 ENV BUGCLONE_CHROMIUM_POLICY_DIR=/tmp/bugclone/chromium-policies
 
 # ------------------------------------------------------------------------------------------ build

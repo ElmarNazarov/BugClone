@@ -22,6 +22,7 @@ from bugclone_adapter_sdk import (
     load_app_manifest,
 )
 from bugclone_adapter_sdk.secrets import is_secret_name
+from bugclone_adapters_apps.auth import with_auth
 from bugclone_adapters_apps.compose import find_compose, parse_compose
 from bugclone_adapters_apps.layout import POSTGRES_IMAGE, Layout, http_health, tcp_health
 from bugclone_adapters_apps.seed import build_seed_plan
@@ -117,13 +118,14 @@ class BaseAppAdapter(AdapterBase):
         if manifest_path is not None:
             manifest = load_app_manifest(manifest_path)
             _check_manifest_paths(reader, manifest)
-            return app_spec_from_manifest(
+            spec = app_spec_from_manifest(
                 manifest,
                 source=lock,
                 adapter_name=self.manifest.name,
                 adapter_version=self.manifest.version,
                 extra_notes=["services from bugclone.app.yaml", *reader.notes],
             )
+            return with_auth(reader, manifest, spec)
         compose_rel = find_compose(reader)
         if compose_rel is not None:
             layout = parse_compose(reader, compose_rel)

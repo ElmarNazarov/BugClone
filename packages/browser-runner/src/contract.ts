@@ -258,6 +258,30 @@ export interface SessionRecord {
 }
 
 /**
+ * Extension: pixel diff of two screenshots taken by the same step of actions that differ only in
+ * the browser (FP-07). Evidence only; never a verdict.
+ */
+export interface ScreenshotDiffRecord {
+  phase: Phase;
+  step_index: number;
+  baseline: { browser: BrowserName; action_index: number; name: string };
+  candidate: { browser: BrowserName; action_index: number; name: string };
+  comparable: boolean;
+  reason: string | null;
+  width: number | null;
+  height: number | null;
+  total_pixels: number;
+  differing_pixels: number;
+  ratio: number;
+  max_delta: number;
+  threshold: number;
+  bbox: [number, number, number, number] | null;
+  /** Artifact name of the diff mask (differing pixels in red), `null` when not comparable. */
+  mask: string | null;
+  font_profile: string | null;
+}
+
+/**
  * `/out/ui-result.json`. `observations`, `infra` and `screenshots` are the binding contract; the
  * remaining keys are extensions. `infra` only uses field names of the domain `InfraStatus`.
  */
@@ -279,6 +303,7 @@ export interface UiResult {
   console_errors: ConsoleErrorRecord[];
   failed_requests: FailedRequestRecord[];
   dialogs: DialogRecord[];
+  screenshot_diffs: ScreenshotDiffRecord[];
   notes: string[];
   started_at: string;
   finished_at: string;
@@ -298,7 +323,13 @@ export const LIMITS = {
   messageChars: 500,
   errorChars: 300,
   notes: 100,
+  screenshotDiffs: 32,
+  /** Screenshot bytes kept in memory for cross-browser diffs. */
+  diffBytes: 64 * 1024 * 1024,
 } as const;
+
+/** Per-channel tolerance of cross-browser screenshot diffs (anti-aliasing noise stays below it). */
+export const SCREENSHOT_DIFF_THRESHOLD = 16;
 
 /** Summarize zod issues without echoing input values (they may contain credentials). */
 export function describeIssues(error: z.ZodError, max = 10): string {

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { UI_OBSERVATION_KEYS, UiPlanSchema, type UiPlan } from "../src/contract.js";
 import { allowedOrigins, classifyError, executePlan, isAllowedUrl, joinServiceUrl } from "../src/executor.js";
+import { decodePng, encodePng, type RgbaImage } from "../src/png.js";
 import { FakeContext, FakePage, TimeoutError, fakeLauncher, firstPage } from "./fakes.js";
 
 let dir: string;
@@ -442,5 +443,81 @@ describe("TH-04 default-deny egress and infra errors", () => {
     expect(classifyError(new Error("Target page, context or browser has been closed")).code).toBe("target_closed");
     expect(classifyError(new Error("net::ERR_NAME_NOT_RESOLVED")).code).toBe("navigation_failed");
     expect(classifyError(new Error("weird")).code).toBe("action_failed");
+  });
+});
+
+describe("FP-07 cross-browser screenshot diffs", () => {
+  const white = (): RgbaImage => {
+    const data = new Uint8Array(8 * 8 * 4).fill(255);
+    return { width: 8, height: 8, data };
+  };
+
+  test("[FP-07] the same step in several engines is diffed against the first engine with a mask artifact", async () => {
+    const shifted = white();
+    for (let x = 0; x < 8; x++) shifted.data.set([0, 0, 0, 255], (3 * 8 + x) * 4);
+    const launcher = fakeLauncher({
+      setup: orderPage,
+      screenshots: {
+        chromium: Buffer.from(encodePng(white())),
+        firefox: Buffer.from(encodePng(white())),
+        webkit: Buffer.from(encodePng(shifted)),
+      },
+    });
+    const steps = [{ action: "goto", url: "/ui/orders/1" }, { action: "screenshot" }];
+    const result = await executePlan(
+      plan([
+        item(steps, { browser: "webkit" }, "observe", 0),
+        item(steps, { browser: "chromium" }, "observe", 1),
+        item(steps, { browser: "firefox" }, "observe", 2),
+        item([{ action: "screenshot" }], { browser: "chromium" }, "observe", 3),
+      ]),
+      { launcher },
+    );
+    expect(result.infra.errors).toEqual([]);
+    expect(result.screenshot_diffs).toHaveLength(2);
+    const [firefox, webkit] = [...result.screenshot_diffs].sort((a, b) => a.candidate.browser.localeCompare(b.candidate.browser));
+    expect(firefox).toMatchObject({
+      phase: "observe",
+      step_index: 1,
+      baseline: { browser: "chromium", action_index: 1, name: "ui-observe-a1-s1-chromium.png" },
+      candidate: { browser: "firefox", action_index: 2 },
+      comparable: true,
+      differing_pixels: 0,
+      mask: null,
+      threshold: 16,
+    });
+    expect(webkit).toMatchObject({ comparable: true, differing_pixels: 8, ratio: 0.125, bbox: [0, 3, 8, 1] });
+    expect(webkit!.mask).toBe("ui-diff-observe-s1-a1-chromium-vs-a0-webkit.png");
+    const mask = result.screenshots.find((s) => s.name === webkit!.mask)!;
+    expect(decodePng(readFileSync(mask.path)).height).toBe(8);
+    expect(mask.sha256).toBe(createHash("sha256").update(readFileSync(mask.path)).digest("hex"));
+  });
+
+  test("[FP-07] single-engine plans keep no diffs and undecodable shots are reported as not comparable", async () => {
+    const single = await executePlan(plan([item([{ action: "goto", url: "/x" }, { action: "screenshot" }])]), {
+      launcher: fakeLauncher({ setup: orderPage }),
+    });
+    expect(single.screenshot_diffs).toEqual([]);
+    const steps = [{ action: "goto", url: "/x" }, { action: "screenshot" }];
+    const fakeBytes = await executePlan(
+      plan([item(steps, { browser: "chromium" }, "actions", 0), item(steps, { browser: "firefox" }, "actions", 1)]),
+      { launcher: fakeLauncher({ setup: orderPage }) },
+    );
+    expect(fakeBytes.screenshot_diffs).toHaveLength(1);
+    expect(fakeBytes.screenshot_diffs[0]).toMatchObject({ comparable: false, mask: null });
+    expect(fakeBytes.screenshot_diffs[0]!.reason).toMatch(/^undecodable screenshot/);
+  });
+
+  test("[FP-07] a launched engine that differs from its pin is recorded as a note", async () => {
+    const launcher = fakeLauncher({ setup: orderPage, versions: { chromium: "161.0.8219.4", firefox: "150.0" } });
+    const steps = [{ action: "goto", url: "/x" }];
+    const result = await executePlan(
+      plan([item(steps, { browser: "chromium" }, "actions", 0), item(steps, { browser: "firefox" }, "actions", 1)]),
+      { launcher },
+    );
+    expect(result.browsers).toEqual({ chromium: "161.0.8219.4", firefox: "150.0" });
+    expect(result.notes.filter((n) => n.includes("differs from the pin"))).toEqual([
+      expect.stringContaining("firefox 150.0 differs from the pin 162.0.1"),
+    ]);
   });
 });

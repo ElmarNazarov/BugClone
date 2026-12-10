@@ -19,6 +19,7 @@ from __future__ import annotations
 import ipaddress
 import posixpath
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
@@ -36,6 +37,7 @@ from bugclone_domain.models.app import (
     ServiceSpec,
 )
 from bugclone_domain.models.common import ResourceLimits
+from bugclone_domain.models.faults import FaultProfile
 from bugclone_domain.models.policy import ProjectPolicy
 from bugclone_runner.constants import (
     HARDENED_OCI_RUNTIME,
@@ -106,6 +108,7 @@ class PolicyRule(StrEnum):
     CLUSTER_BUILD_UNSUPPORTED = "cluster_build_unsupported"
     NETWORK_NOT_ISOLATED = "network_not_isolated"
     RESERVED_LABEL_MISSING = "reserved_label_missing"
+    FAULT_PROXY_INVALID = "fault_proxy_invalid"
 
 
 WARNING_RULES: frozenset[PolicyRule] = frozenset(
@@ -765,8 +768,14 @@ def compile_launch_manifest(
     policy: ProjectPolicy,
     granted: set[ApprovalType],
     now: datetime | None = None,
+    fault_proxies: Sequence[FaultProfile] = (),
 ) -> tuple[LaunchManifest, PolicyDecision]:
     """Compile an AppSpec into a safe LaunchManifest and the policy decision.
+
+    ``AppSpec.auth`` and ``AppSpec.shared_env`` are copied to the manifest (the launcher mints actor
+    tokens and injects shared env values from it). ``fault_proxies`` are the approved FP-14 fault
+    profiles the runner places in front of their target services at provision time; they are part of
+    the manifest id (and so of the launch approval's scope).
 
     The manifest is returned even when denied (for review/preview); callers must check
     ``decision.allowed`` and runners re-validate it before provisioning.
@@ -819,6 +828,9 @@ def compile_launch_manifest(
         if ref is not None and ref not in service_names:
             violations.append(_violation(PolicyRule.UNKNOWN_SERVICE, attr, f"{attr} references an unknown service"))
 
+    proxies, proxy_violations = _check_fault_proxies(app.services, fault_proxies, profile=profile)
+    violations.extend(proxy_violations)
+
     runtime = _clamped_runtime(app.runtime, policy.limits)
     app_spec_hash = content_hash(app)
     has_build = any(s.build_context_ref for s in app.services)
@@ -833,6 +845,7 @@ def compile_launch_manifest(
                 "policy": policy.model_dump(mode="json"),
                 "granted": sorted(g.value for g in granted),
                 "policy_version": POLICY_VERSION,
+                **({"fault_proxies": [p.fingerprint() for p in proxies]} if proxies else {}),
             }
         ).split(":", 1)[1][:32]
     )
@@ -859,8 +872,63 @@ def compile_launch_manifest(
         build_egress_allowed=build_egress,
         labels=labels,
         policy_version=POLICY_VERSION,
+        auth=app.auth.model_copy(deep=True) if app.auth is not None else None,
+        shared_env=[k.model_copy(deep=True) for k in app.shared_env],
+        fault_proxies=proxies,
     )
     return manifest, PolicyDecision(allowed=not violations, violations=violations)
+
+
+def fault_proxy_port(services: Sequence[ServiceSpec], profile: FaultProfile) -> int | None:
+    """The service port a fault proxy forwards to: the profile's ``port`` or the service's ``internal_port``."""
+    if profile.port is not None:
+        return int(profile.port)
+    for svc in services:
+        if svc.name == profile.target_service and svc.internal_port is not None:
+            return int(svc.internal_port)
+    return None
+
+
+def _check_fault_proxies(
+    services: Sequence[ServiceSpec], fault_proxies: Sequence[FaultProfile], *, profile: RunProfile
+) -> tuple[list[FaultProfile], list[PolicyViolation]]:
+    """Approved FP-14 proxies that can be placed: one per known service with a port, never on the
+    cluster profile (the Kubernetes runner has no fault hook). Invalid entries are reported, not kept."""
+    kept: list[FaultProfile] = []
+    violations: list[PolicyViolation] = []
+    names = {s.name for s in services}
+    seen: set[str] = set()
+    for index, proxy in enumerate(fault_proxies):
+        field = f"fault_proxies[{index}]"
+        if profile is RunProfile.CLUSTER:
+            violations.append(
+                _violation(PolicyRule.FAULT_PROXY_INVALID, field, "the cluster profile cannot place fault proxies")
+            )
+            continue
+        if proxy.target_service not in names:
+            violations.append(
+                _violation(
+                    PolicyRule.UNKNOWN_SERVICE, f"{field}.target_service", "fault proxy targets an unknown service"
+                )
+            )
+            continue
+        if proxy.target_service in seen:
+            violations.append(
+                _violation(PolicyRule.FAULT_PROXY_INVALID, field, "at most one fault proxy per target service")
+            )
+            continue
+        if fault_proxy_port(services, proxy) is None:
+            violations.append(
+                _violation(
+                    PolicyRule.FAULT_PROXY_INVALID,
+                    f"{field}.port",
+                    "the target service has no internal_port; the fault profile must name the port",
+                )
+            )
+            continue
+        seen.add(proxy.target_service)
+        kept.append(proxy.model_copy(deep=True))
+    return kept, violations
 
 
 def validate_launch_manifest(manifest: LaunchManifest) -> PolicyDecision:
@@ -877,6 +945,10 @@ def validate_launch_manifest(manifest: LaunchManifest) -> PolicyDecision:
                     "private, loopback, link-local and metadata targets are never allowed",
                 )
             )
+    _, proxy_violations = _check_fault_proxies(
+        manifest.services, manifest.fault_proxies, profile=manifest.runtime.profile
+    )
+    violations.extend(proxy_violations)
     for key in (LABEL_RUN_ID, LABEL_PROJECT_ID):
         if manifest.labels.get(key) is None:
             violations.append(_violation(PolicyRule.RESERVED_LABEL_MISSING, f"labels.{key}", "ownership label missing"))
