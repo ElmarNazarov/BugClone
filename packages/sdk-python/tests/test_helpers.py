@@ -14,7 +14,17 @@ import respx
 
 from bugclone_domain.enums import RunStatus
 from bugclone_domain.errors import ValidationFailedError
-from bugclone_sdk import ApprovalRequired, BugCloneClient, ConnectionFailed, ListPage, RetryPolicy, WaitTimeout
+from bugclone_sdk import (
+    ApprovalInvalid,
+    ApprovalRequired,
+    BugCloneClient,
+    Conflict,
+    ConnectionFailed,
+    ListPage,
+    PolicyDenied,
+    RetryPolicy,
+    WaitTimeout,
+)
 
 BASE = "http://127.0.0.1:7460"
 API = BASE + "/api/v1"
@@ -167,21 +177,92 @@ async def test_download_capsule_reports_pending_approval(client: BugCloneClient,
     pending = {**payloads.capsule, "artifact_id": None, "pending_approval_id": "ap-9", "export_gate": "NEEDS_REVIEW"}
     with respx.mock:
         respx.get(f"{API}/capsules/cap1").mock(return_value=httpx.Response(200, json=pending))
+        respx.get(f"{API}/approvals/ap-9").mock(
+            return_value=httpx.Response(200, json={**payloads.approval, "id": "ap-9"})
+        )
         with pytest.raises(ApprovalRequired) as info:
             await client.download_capsule("cap1", tmp_path / "c.bcz")
     assert info.value.approval_id == "ap-9"
+    assert not (tmp_path / "c.bcz").exists()
 
 
-@pytest.mark.req("FR-36")
-async def test_download_capsule_streams_the_bcz(client: BugCloneClient, payloads: Any, tmp_path: Path) -> None:
+@pytest.mark.req("FR-36", "T-21")
+async def test_download_capsule_streams_the_bcz_once_the_export_is_approved(
+    client: BugCloneClient, payloads: Any, tmp_path: Path
+) -> None:
+    """The API keeps ``pending_approval_id`` after the decision: an APPROVED approval must not block the download."""
+    approved = {**payloads.capsule, "pending_approval_id": "ap1"}
     with respx.mock:
-        respx.get(f"{API}/capsules/cap1").mock(return_value=httpx.Response(200, json=payloads.capsule))
+        respx.get(f"{API}/capsules/cap1").mock(return_value=httpx.Response(200, json=approved))
+        respx.get(f"{API}/approvals/ap1").mock(
+            return_value=httpx.Response(200, json={**payloads.approval, "status": "APPROVED"})
+        )
         respx.post(f"{API}/artifacts/a9/download-link").mock(
             return_value=httpx.Response(200, json={**payloads.link, "url": "/api/v1/artifacts/a9/download?token=z"})
         )
         respx.get(f"{API}/artifacts/a9/download").mock(return_value=httpx.Response(200, content=b"PK\x03\x04"))
         path = await client.download_capsule("cap1", tmp_path / "c.bcz")
     assert path.read_bytes() == b"PK\x03\x04"
+
+
+@pytest.mark.req("FR-36", "T-21", "T-29")
+@pytest.mark.parametrize(
+    ("status", "error", "code"),
+    [
+        ("REJECTED", PolicyDenied, "POLICY_DENIED"),
+        ("EXPIRED", ApprovalInvalid, "APPROVAL_EXPIRED"),
+        ("SUPERSEDED", ApprovalInvalid, "APPROVAL_SCOPE_MISMATCH"),
+        ("CONSUMED", Conflict, "CONFLICT"),
+    ],
+)
+async def test_download_capsule_follows_the_export_approval_status(
+    client: BugCloneClient, payloads: Any, tmp_path: Path, status: str, error: type[Exception], code: str
+) -> None:
+    capsule = {**payloads.capsule, "pending_approval_id": "ap1"}
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(f"{API}/capsules/cap1").mock(return_value=httpx.Response(200, json=capsule))
+        mock.get(f"{API}/approvals/ap1").mock(
+            return_value=httpx.Response(200, json={**payloads.approval, "status": status})
+        )
+        link = mock.post(f"{API}/artifacts/a9/download-link")
+        with pytest.raises(error) as info:
+            await client.download_capsule("cap1", tmp_path / "c.bcz")
+    assert not link.called
+    assert info.value.raw_code == code  # type: ignore[attr-defined]
+    assert info.value.details["approval_status"] == status  # type: ignore[attr-defined]
+
+
+@pytest.mark.req("FR-36", "T-21")
+@pytest.mark.parametrize(
+    ("changes", "error"),
+    [
+        ({"revoked": True, "pending_approval_id": "ap1"}, PolicyDenied),
+        ({"export_gate": "BLOCKED", "pending_approval_id": "ap1"}, PolicyDenied),
+        ({"pending_approval_id": None}, Conflict),
+    ],
+    ids=["revoked", "gate-blocked", "export-not-requested"],
+)
+async def test_download_capsule_refuses_without_contacting_the_approval(
+    client: BugCloneClient, payloads: Any, tmp_path: Path, changes: dict[str, Any], error: type[Exception]
+) -> None:
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(f"{API}/capsules/cap1").mock(return_value=httpx.Response(200, json={**payloads.capsule, **changes}))
+        approval = mock.get(f"{API}/approvals/ap1")
+        with pytest.raises(error):
+            await client.download_capsule("cap1", tmp_path / "c.bcz")
+    assert not approval.called
+
+
+@pytest.mark.req("FR-36", "T-21")
+async def test_download_capsule_needs_a_built_artifact(client: BugCloneClient, payloads: Any, tmp_path: Path) -> None:
+    capsule = {**payloads.capsule, "artifact_id": None, "pending_approval_id": "ap1"}
+    with respx.mock:
+        respx.get(f"{API}/capsules/cap1").mock(return_value=httpx.Response(200, json=capsule))
+        respx.get(f"{API}/approvals/ap1").mock(
+            return_value=httpx.Response(200, json={**payloads.approval, "status": "APPROVED"})
+        )
+        with pytest.raises(Conflict, match="not built"):
+            await client.download_capsule("cap1", tmp_path / "c.bcz")
 
 
 @pytest.mark.req("FR-39")
@@ -257,16 +338,41 @@ async def test_list_pages_stay_lists_and_paginate(client: BugCloneClient, payloa
     assert page == [1, 2] and page.items == [1, 2] and page.next_cursor == "next" and "next" in repr(page)
 
 
-@pytest.mark.req("FR-40")
-async def test_case_approvals_status_is_filtered_client_side(client: BugCloneClient, payloads: Any) -> None:
+@pytest.mark.req("FR-40", "FR-39")
+async def test_case_approvals_filter_on_the_server_and_tolerate_an_older_api(
+    client: BugCloneClient, payloads: Any
+) -> None:
     approved = {**payloads.approval, "id": "ap2", "status": "APPROVED"}
+    plan = {**payloads.approval, "id": "ap3", "approval_type": "LAUNCH_PLAN"}
     with respx.mock:
         route = respx.get(f"{API}/cases/c1/approvals").mock(
-            return_value=httpx.Response(200, json=payloads.page(payloads.approval, approved, next_cursor="k"))
+            return_value=httpx.Response(200, json=payloads.page(payloads.approval, approved, plan, next_cursor="k"))
         )
-        pending = await client.list_case_approvals("c1", status="pending")
+        pending = await client.list_case_approvals("c1", status="pending", approval_type="EXPORT_CAPSULE")
     assert [a.id for a in pending] == ["ap1"] and pending.next_cursor == "k"
-    assert "status" not in route.calls.last.request.url.params
+    params = route.calls.last.request.url.params
+    assert (params["status"], params["approval_type"]) == ("PENDING", "EXPORT_CAPSULE")
+
+
+@pytest.mark.req("FR-40")
+async def test_collect_reads_every_page_or_stops_with_a_cursor(client: BugCloneClient, payloads: Any) -> None:
+    c2, c3 = {**payloads.case, "id": "c2"}, {**payloads.case, "id": "c3"}
+    responses = [
+        httpx.Response(200, json=payloads.page(payloads.case, next_cursor="n1")),
+        httpx.Response(200, json=payloads.page(c2, next_cursor="n2")),
+        httpx.Response(200, json=payloads.page(c3)),
+    ]
+    with respx.mock:
+        route = respx.get(f"{API}/projects/p1/cases").mock(side_effect=responses)
+        everything = await client.collect(client.list_cases, "p1", limit=1)
+    assert [c.id for c in everything] == ["c1", "c2", "c3"] and everything.next_cursor is None
+    assert [call.request.url.params.get("cursor") for call in route.calls] == [None, "n1", "n2"]
+    with respx.mock:
+        respx.get(f"{API}/projects/p1/cases").mock(side_effect=responses[:1])
+        first = await client.collect(client.list_cases, "p1", max_pages=1)
+    assert [c.id for c in first] == ["c1"] and first.next_cursor == "n1"
+    with pytest.raises(ValidationFailedError):
+        await client.collect(client.list_cases, "p1", max_pages=0)
 
 
 @pytest.mark.req("FR-39")
