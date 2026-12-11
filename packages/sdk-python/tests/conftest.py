@@ -203,6 +203,51 @@ class P:
         "confidence": "observation",
     }
     reproduce = {**finding, "case_id": "c2"}
+    reproduce_out = {
+        "finding_id": "fd1",
+        "case_id": "c2",
+        "status": "WAITING_APPROVAL",
+        "approval_id": "ap7",
+        "plan_id": "discovery-fd1",
+        "finding": {**finding, "case_id": "c2"},
+    }
+    signing_key = {
+        "key_id": "sha256:" + "ab" * 32,
+        "algorithm": "ed25519",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA\n-----END PUBLIC KEY-----\n",
+        "fingerprint_sha256": "ab" * 32,
+    }
+    visual_timeline = {"case_id": "c1", "status": "NOT_BUILT", "reason": "no visual evidence yet"}
+    grounding = {"case_id": "c1", "query": {"text": "Shipped 18"}, "status": "NOT_FOUND", "recorded": False}
+    overlay = {"case_id": "c1", "overlays": [], "differences": [], "notes": ["no frames"]}
+    conflict = {
+        "id": "cf1",
+        "fingerprint": "sha256:" + "2" * 64,
+        "subject": "http_status",
+        "kind": "status_mismatch",
+        "severity": "strong",
+        "blocking": True,
+        "summary": "the screenshot shows an error, the HAR shows 200",
+    }
+    conflict_resolution = {
+        "id": "o9",
+        "case_id": "c1",
+        "conflict_id": "cf1",
+        "trusted": "machine",
+        "note": "HAR is authoritative",
+        "author": "u1",
+        "created_at": NOW,
+    }
+    masked_view = {
+        "artifact_id": "a1",
+        "project_id": "p1",
+        "role": "reviewer",
+        "max_visible_level": "internal",
+        "mask": "redact",
+        "content": {"orders": [{"id": 1, "email": "[masked]"}]},
+        "masked_fields": [{"table": "orders", "column": "email", "level": "sensitive", "values_masked": 1}],
+    }
+    retention = {"project_id": "p1", "dry_run": True, "started_at": NOW, "finished_at": NOW}
     webhook_ack = {"status": "accepted", "provider": "github", "delivery_id": "d-1"}
     invariant = {
         "id": "i1",

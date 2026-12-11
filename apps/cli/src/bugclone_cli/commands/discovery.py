@@ -259,26 +259,42 @@ def discover_review(
 
 
 async def reproduction_handoff(c: BugCloneClient, finding_id: str, idempotency_key: str) -> dict[str, Any]:
-    """Hand a finding off for reproduction and find the plan's ``LAUNCH_PLAN`` approval on its case.
+    """Hand a finding off for reproduction and resolve the plan's ``LAUNCH_PLAN`` approval.
 
-    The API answers with the finding (``case_id`` set) and submits the recorded actions as the reviewed plan
-    ``discovery-<finding id>``; the run starts only after a human approves that plan.
+    The API answers with ``FindingReproduceOut`` (case, plan, approval, run and status). An API that predates
+    contracts 0.11 names neither the plan nor the approval: the plan is then ``discovery-<finding id>`` and its
+    approval is looked up among the case's ``LAUNCH_PLAN`` approvals. The run starts only after a human
+    approves that plan.
     """
-    finding = await c.reproduce_finding(finding_id, FindingReproduce(idempotency_key=idempotency_key))
-    plan_id = f"discovery-{finding.id}"[:64]
+    handoff = await c.reproduce_finding(finding_id, FindingReproduce(idempotency_key=idempotency_key))
+    plan_id = handoff.plan_id or f"discovery-{handoff.finding_id}"[:64]
     approval: ApprovalOut | None = None
-    if finding.case_id:
-        async for candidate in c.paginate(c.list_case_approvals, finding.case_id, limit=100):
+    if handoff.approval_id:
+        approval = await c.get_approval(handoff.approval_id)
+    elif handoff.case_id:
+        async for candidate in c.paginate(
+            c.list_case_approvals, handoff.case_id, limit=100, approval_type=ApprovalType.LAUNCH_PLAN
+        ):
             if candidate.approval_type == ApprovalType.LAUNCH_PLAN and plan_id in candidate.scope.materials:
                 approval = candidate
                 break
     if approval is None:
-        status = "handed_off"
+        status = "handed_off" if not handoff.run_id else "queued"
     elif approval.status == ApprovalStatus.PENDING:
         status = "approval_required"
     else:
         status = f"plan_{approval.status.value.lower()}"
-    return {"finding": finding, "case_id": finding.case_id, "plan_id": plan_id, "approval": approval, "status": status}
+    return {
+        "finding": handoff.finding,
+        "finding_id": handoff.finding_id,
+        "case_id": handoff.case_id,
+        "run_id": handoff.run_id,
+        "plan_id": plan_id,
+        "approval": approval,
+        "deduplicated": handoff.deduplicated,
+        "handoff_status": handoff.status,
+        "status": status,
+    }
 
 
 @discover_app.command("reproduce", help="Turn a finding into a case + reviewed plan (deduplicated per finding).")

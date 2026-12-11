@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = ROOT / "src" / "bugclone_sdk" / "client.py"
 TARGET = ROOT / "src" / "bugclone_sdk" / "sync.py"
-SKIP = {"paginate", "aclose"}
+SKIP = {"paginate", "collect", "aclose"}
 _BUILTINS = frozenset(dir(builtins))
 
 HEADER = '''"""Synchronous BugClone client.

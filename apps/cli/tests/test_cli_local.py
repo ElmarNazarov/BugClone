@@ -197,10 +197,16 @@ def test_doctor_reports_capabilities_without_secrets(
         "check_api",
         lambda url, token, home: doctor_mod.Check("api", doctor_mod.SupportLevel.UNSUPPORTED, "down"),
     )
+    monkeypatch.setattr(doctor_mod, "cpu_threads", lambda: 2)
+    monkeypatch.setattr(doctor_mod, "memory_bytes", lambda: 8 * 1024**3)
     result = cli("doctor", "--json")
     assert result.exit_code == 0, result.stdout + result.stderr
     data = as_json(result)
     levels = {c["component"]: c["level"] for c in data["components"]}
+    rows = {c["component"]: c for c in data["components"]}
+    assert (levels["cpu"], levels["memory"]) == ("experimental", "experimental")
+    assert "Linux 8 CPU threads, 32 GiB RAM, 100 GB free disk" in rows["cpu"]["remediation"]
+    assert rows["memory"]["facts"]["memory_bytes"] == 8 * 1024**3
     assert levels["docker"] == "supported"
     assert levels["compose"] == "supported"
     assert levels["engine"] == "unsupported"
@@ -422,3 +428,34 @@ def test_compose_mode_without_compose_file(cli: Any, tmp_path: Path, monkeypatch
     assert "compose file not found" in result.stderr
     monkeypatch.setattr(runtime, "docker_compose_available", lambda: (False, "docker CLI not found on PATH"))
     assert "docker CLI not found" in cli("down", "--compose").stderr
+
+
+@pytest.mark.req("NFR-01")
+@pytest.mark.parametrize(
+    ("threads", "memory", "status", "phrase"),
+    [
+        (2, 8 * 1024**3, "experimental", "below the small profile"),
+        (4, 16 * 1024**3, "supported", "meets the small profile, below the NFR-01 reference profile"),
+        (8, 32 * 1024**3, "supported", "meets the NFR-01 reference profile"),
+        (None, None, "experimental", "could not be determined"),
+    ],
+)
+def test_doctor_checks_cpu_and_memory_against_nfr01(
+    threads: int | None, memory: int | None, status: str, phrase: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor_mod, "cpu_threads", lambda: threads)
+    monkeypatch.setattr(doctor_mod, "memory_bytes", lambda: memory)
+    checks = {c.component: c for c in doctor_mod.check_host_resources()}
+    assert set(checks) == {"cpu", "memory"}
+    for check in checks.values():
+        assert check.level.value == status
+        assert phrase in check.detail
+        assert not check.required  # a small host is a warning, never a failed doctor run
+        assert check.facts["reference_profile"] == {
+            "os": "Linux",
+            "cpu_threads": 8,
+            "memory_bytes": 32 * 1024**3,
+            "free_disk_bytes": 100 * 10**9,
+        }
+        if status == "experimental":
+            assert check.remediation

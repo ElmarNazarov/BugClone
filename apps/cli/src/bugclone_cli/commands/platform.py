@@ -25,6 +25,7 @@ from bugclone_domain.models.api import (
     GithubIssuePublish,
     IntegrationConfig,
 )
+from bugclone_domain.models.faults import FaultProfile
 from bugclone_domain.models.platform import AdapterManifest
 from bugclone_sdk import (
     AdapterValidationOut,
@@ -45,7 +46,9 @@ github_app = sub_app("GitHub issues (publishing always needs approval).")
 TimeoutOpt = Annotated[float, typer.Option("--timeout", min=1, help="Seconds to wait (exit 15 when exceeded).")]
 PollOpt = Annotated[float, typer.Option("--poll", min=0.2, help="Polling interval (seconds).")]
 
-ExperimentKind = Literal["flaky_repeat", "fault_injection", "cross_browser", "event_order", "differential"]
+ExperimentKind = Literal[
+    "flaky_repeat", "fault_injection", "cross_browser", "event_order", "differential", "version_variant"
+]
 Browser = Literal["chromium", "firefox", "webkit"]
 
 
@@ -111,14 +114,41 @@ def experiment_run(
     ctx: typer.Context,
     case_id: str,
     kind: Annotated[
-        str, typer.Option("--kind", help="flaky-repeat | fault-injection | cross-browser | event-order | differential")
+        str,
+        typer.Option(
+            "--kind",
+            help="flaky-repeat | fault-injection | cross-browser | event-order | differential | version-variant",
+        ),
     ],
     attempts: Annotated[int | None, typer.Option("--attempts", min=1)] = None,
     seed: Annotated[list[int] | None, typer.Option("--seed", help="Seed (repeatable).")] = None,
     browser: Annotated[
         list[str] | None, typer.Option("--browser", help="chromium | firefox | webkit (repeatable).")
     ] = None,
-    fault_profile: Annotated[Path | None, typer.Option("--fault-profile", exists=True, dir_okay=False)] = None,
+    fault: Annotated[
+        Path | None,
+        typer.Option(
+            "--fault",
+            exists=True,
+            dir_okay=False,
+            help="Typed FaultProfile (YAML/JSON): target service, scenarios, seed (fault-injection).",
+        ),
+    ] = None,
+    fault_profile: Annotated[
+        Path | None,
+        typer.Option("--fault-profile", exists=True, dir_okay=False, help="Legacy free-form fault profile (JSON)."),
+    ] = None,
+    variant: Annotated[
+        list[str] | None,
+        typer.Option("--variant", help="version-variant arm <service>=<pinned image> (repeatable, at most 8)."),
+    ] = None,
+    baseline_ref: Annotated[
+        str | None,
+        typer.Option("--baseline-ref", help="Pinned baseline: source:<id> | commit:<sha> | snapshot:sha256:<hex>."),
+    ] = None,
+    variant_ref: Annotated[
+        str | None, typer.Option("--variant-ref", help="Pinned revision a differential experiment compares.")
+    ] = None,
     wait: Annotated[
         bool, typer.Option("--wait", help="Wait for the experiment and exit with its status code.")
     ] = False,
@@ -135,12 +165,23 @@ def experiment_run(
         fields["seeds"] = list(seed)
     if browser:
         fields["browsers"] = [cast(Browser, b.strip().lower()) for b in browser]
+    if fault is not None:
+        fields["fault"] = load_model(FaultProfile, fault)
     if fault_profile is not None:
         try:
             fields["fault_profile"] = json.loads(fault_profile.read_text(encoding="utf-8"))
         except ValueError:
             fail(f"{fault_profile} is not valid JSON", exit_code=ExitCode.INFRA_OR_CONFIG)
-    body = ExperimentCreate.model_validate(fields)
+    if variant:
+        fields["variants"] = [v.strip() for v in variant]
+    if baseline_ref:
+        fields["baseline_ref"] = baseline_ref.strip()
+    if variant_ref:
+        fields["variant_ref"] = variant_ref.strip()
+    try:
+        body = ExperimentCreate.model_validate(fields)
+    except ValidationError as exc:
+        fail(f"invalid experiment: {_summary(exc)}", exit_code=ExitCode.INFRA_OR_CONFIG)
 
     async def run(c: BugCloneClient) -> ExperimentOut:
         experiment = await c.create_experiment(case_id, body)

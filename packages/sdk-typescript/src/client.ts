@@ -11,12 +11,14 @@ import {
   resolveToken,
 } from "./config.js";
 import {
+  ApprovalInvalidError,
   ApprovalRequiredError,
   BugCloneApiError,
   ConflictError,
   ConnectionFailedError,
   GoneError,
   InvalidResponseError,
+  PolicyDeniedError,
   ServerError,
   ServerUnavailableError,
   ValidationFailedError,
@@ -34,9 +36,12 @@ import {
   type RetryPolicy,
   type Sleep,
 } from "./http.js";
+import { collect, listPage, paginate, type CollectOptions, type PageFetcher, type PaginateOptions } from "./paging.js";
+import { verifyCapsuleSignature, type KeySource, type SignatureCheck } from "./signing.js";
 import { iterSSE } from "./sse.js";
 import {
   CAMPAIGN_TERMINAL_STATUSES,
+  CONFLICT_TRUST,
   FIX_PROPOSAL_FINAL_STATUSES,
   RUN_TERMINAL_STATUSES,
   type AdapterManifest,
@@ -67,15 +72,20 @@ import {
   type CaseOut,
   type CasePatch,
   type CaseState,
+  type ConflictResolutionCreate,
+  type ConflictResolutionOut,
+  type ConflictTrust,
   type CoverageOut,
   type DataClassification,
   type DatasetOut,
   type DiscoverySpec,
   type DownloadLinkOut,
+  type EvidenceConflict,
   type ExperimentCreate,
   type ExperimentOut,
   type FindingOut,
   type FindingReproduce,
+  type FindingReproduceOut,
   type FindingReview,
   type FindingSeverity,
   type FindingStatus,
@@ -83,6 +93,8 @@ import {
   type FixProposalRecord,
   type GithubIssueImport,
   type GithubIssuePublish,
+  type GroundingRequest,
+  type GroundingResultOut,
   type HealthOut,
   type Hypothesis,
   type IntegrationConfig,
@@ -93,11 +105,15 @@ import {
   type InvariantOut,
   type InvariantReviewStatus,
   type ListPage,
+  type ManualCorrectionCreate,
+  type MaskedArtifactViewOut,
   type MeOut,
   type MemberOut,
   type MemberSet,
   type Observation,
   type OracleResult,
+  type OverlayOut,
+  type OverlayRequest,
   type Page,
   type PageLike,
   type PlanSubmit,
@@ -109,14 +125,17 @@ import {
   type ReadyOut,
   type ReplayRequest,
   type ReportOut,
+  type RetentionRunOut,
   type RunCreate,
   type RunEventOut,
   type RunKind,
   type RunOut,
+  type RunResume,
   type RunRetry,
   type RunStatus,
   type ScheduleCreate,
   type ScheduleOut,
+  type SigningKeyOut,
   type SourceCreate,
   type SourceOut,
   type TestPlan,
@@ -125,6 +144,7 @@ import {
   type VerifyFixRequest,
   type VisualComparisonOut,
   type VisualMask,
+  type VisualTimelineOut,
   type WebhookAck,
   type WithOptionalKey,
   type WorkerOut,
@@ -270,14 +290,6 @@ function maskParam(mask: VisualMask): string {
   return mask.map((value) => String(value)).join(",");
 }
 
-/** Wrap one page as a `ListPage`: an array with non-enumerable `items` and `next_cursor`. */
-export function listPage<T>(items: readonly T[], nextCursor: string | null = null): ListPage<T> {
-  const page = [...items] as T[];
-  Object.defineProperty(page, "next_cursor", { value: nextCursor, enumerable: false });
-  Object.defineProperty(page, "items", { get: () => [...page], enumerable: false });
-  return page as ListPage<T>;
-}
-
 function statusOf(value: unknown): string | undefined {
   if (!isRecord(value)) return undefined;
   const status = value["status"] ?? value["verification_state"];
@@ -296,6 +308,74 @@ function withKey<T extends { idempotency_key?: string | null }>(
 ): [T & { idempotency_key: string }, string] {
   const key = explicit ?? body.idempotency_key ?? newKey();
   return [{ ...body, idempotency_key: key }, key];
+}
+
+const REVISION_REF = /^(?:source:[A-Za-z0-9_-]{1,100}|commit:[0-9a-f]{7,64}|snapshot:sha256:[0-9a-f]{64})$/u;
+const SERVICE_NAME = /^[a-z][a-z0-9-]{0,30}$/u;
+/** `bugclone_domain.models.api.MAX_VARIANTS`. */
+export const MAX_EXPERIMENT_VARIANTS = 8;
+
+function checkVariant(value: string): void {
+  const sep = value.indexOf("=");
+  const service = sep < 0 ? "" : value.slice(0, sep);
+  const image = sep < 0 ? "" : value.slice(sep + 1);
+  if (sep < 0 || !SERVICE_NAME.test(service))
+    throw new ValidationFailedError(`variant must be '<service>=<image>': ${value}`);
+  if (!image || image.length > 300 || /\s/u.test(image) || image.startsWith("-")) {
+    throw new ValidationFailedError(`variant image is not a valid image reference: ${value}`);
+  }
+  if (image.includes("@")) {
+    if (!/^[^@]+@sha256:[0-9a-f]{64}$/u.test(image)) {
+      throw new ValidationFailedError(`variant digest must be @sha256:<64 hex>: ${value}`);
+    }
+    return;
+  }
+  const last = image.slice(image.lastIndexOf("/") + 1);
+  if (!last.includes(":")) throw new ValidationFailedError(`variant image must be pinned by tag or digest: ${value}`);
+  const tag = last.slice(last.lastIndexOf(":") + 1);
+  if (tag === "" || tag === "latest")
+    throw new ValidationFailedError(`variant image must not use the latest tag: ${value}`);
+}
+
+/** The contracts 0.11 rules of `ExperimentCreate` (`fault`, `variants`, `baseline_ref`, `variant_ref`). */
+function checkExperiment(body: WithOptionalKey<ExperimentCreate>): void {
+  const variants = body.variants ?? [];
+  if (variants.length > MAX_EXPERIMENT_VARIANTS) {
+    throw new ValidationFailedError(`at most ${MAX_EXPERIMENT_VARIANTS} variants`);
+  }
+  variants.forEach(checkVariant);
+  if (new Set(variants).size !== variants.length) throw new ValidationFailedError("variants must not repeat");
+  for (const [name, ref] of [
+    ["baseline_ref", body.baseline_ref],
+    ["variant_ref", body.variant_ref],
+  ] as const) {
+    if (ref !== undefined && ref !== null && !REVISION_REF.test(ref)) {
+      throw new ValidationFailedError(`${name} must be source:<id>, commit:<sha> or snapshot:sha256:<hex>`);
+    }
+  }
+  if (body.fault) {
+    if (body.kind !== "fault_injection") {
+      throw new ValidationFailedError("fault is only valid for fault_injection experiments");
+    }
+    if (body.fault_profile && Object.keys(body.fault_profile).length > 0) {
+      throw new ValidationFailedError("give either fault or fault_profile, not both");
+    }
+  }
+  if (variants.length > 0 && body.kind !== "version_variant") {
+    throw new ValidationFailedError("variants are only valid for version_variant experiments");
+  }
+  if (body.kind === "version_variant" && variants.length === 0) {
+    throw new ValidationFailedError("version_variant experiments need at least one variant");
+  }
+  if (body.variant_ref != null && body.kind !== "differential") {
+    throw new ValidationFailedError("variant_ref is only valid for differential experiments");
+  }
+  if (body.baseline_ref != null && body.kind !== "differential" && body.kind !== "version_variant") {
+    throw new ValidationFailedError("baseline_ref is only valid for differential and version_variant experiments");
+  }
+  if (body.baseline_ref != null && body.baseline_ref === body.variant_ref) {
+    throw new ValidationFailedError("baseline_ref and variant_ref must differ");
+  }
 }
 
 export function isRunTerminal(status: RunStatus): boolean {
@@ -419,19 +499,19 @@ export class BugCloneClient {
   // ------------------------------------------------------------------------------- generic helpers
   /**
    * Iterate every item of a cursor-paginated list: `client.paginate((c) => client.listCases(pid, { cursor: c }))`.
-   * Works with every list method that takes `cursor` and returns a `Page` or a `ListPage`.
+   * Works with every list method that takes `cursor` and returns a `Page` or a `ListPage`; stops on the
+   * last page or a repeated cursor. `options.cursor` starts somewhere other than the first page.
    */
-  async *paginate<T>(fetchPage: (cursor: string | undefined) => Promise<PageLike<T>>): AsyncGenerator<T> {
-    let cursor: string | undefined;
-    const seen = new Set<string>();
-    for (;;) {
-      const page = await fetchPage(cursor);
-      yield* page.items;
-      const next = page.next_cursor;
-      if (!next || seen.has(next)) return;
-      seen.add(next);
-      cursor = next;
-    }
+  paginate<T>(fetchPage: PageFetcher<T>, options: PaginateOptions = {}): AsyncGenerator<T> {
+    return paginate(fetchPage, options);
+  }
+
+  /**
+   * Read a cursor-paginated list into one `ListPage`: every page, or at most `options.maxPages` pages
+   * (the result's `next_cursor` then continues; it is `null` once the last page was read).
+   */
+  collect<T>(fetchPage: PageFetcher<T>, options: CollectOptions = {}): Promise<ListPage<T>> {
+    return collect(fetchPage, options);
   }
 
   // ------------------------------------------------------------------------------- health / identity
@@ -514,6 +594,21 @@ export class BugCloneClient {
       signal: options.signal,
     });
     return decode(response, "ApprovalOut");
+  }
+
+  /**
+   * `POST /projects/{id}/retention-runs` (project owner): apply the retention policy now (FP-32).
+   * `dryRun` reports what would be deleted without deleting anything.
+   */
+  async runRetention(projectId: string, options: KeyOptions & { dryRun?: boolean } = {}): Promise<RetentionRunOut> {
+    return decode(
+      await this.post(
+        `${API_PREFIX}/projects/${seg(projectId)}/retention-runs`,
+        { dry_run: options.dryRun ?? false },
+        options,
+      ),
+      "RetentionRunOut",
+    );
   }
 
   /** `POST /projects/{id}/members`. */
@@ -618,6 +713,15 @@ export class BugCloneClient {
   /** `GET /artifacts/{id}` (sanitized metadata). */
   async getArtifact(artifactId: string): Promise<ArtifactOut> {
     return decode(await this.get(`${API_PREFIX}/artifacts/${seg(artifactId)}`), "ArtifactOut");
+  }
+
+  /**
+   * `GET /artifacts/{id}/masked-view`: a JSON dataset/evidence artifact as the caller's role may see it.
+   * Values above the role's `max_visible_level` are masked (never hashed); `secret` values always are.
+   * The read is audited.
+   */
+  async getMaskedArtifactView(artifactId: string): Promise<MaskedArtifactViewOut> {
+    return decode(await this.get(`${API_PREFIX}/artifacts/${seg(artifactId)}/masked-view`), "MaskedArtifactViewOut");
   }
 
   /**
@@ -847,6 +951,41 @@ export class BugCloneClient {
     return decode(await this.get(`${API_PREFIX}/cases/${seg(caseId)}/analysis`), "AnalysisOut");
   }
 
+  /**
+   * Evidence conflicts of a case (FT-06), read from `getAnalysis` (`AnalysisOut.conflicts`).
+   * `unresolvedOnly` keeps the conflicts a human has not resolved yet; `blocking` ones withhold planning.
+   */
+  async listConflicts(caseId: string, options: { unresolvedOnly?: boolean } = {}): Promise<EvidenceConflict[]> {
+    const conflicts = (await this.getAnalysis(caseId)).conflicts ?? [];
+    return options.unresolvedOnly ? conflicts.filter((conflict) => !conflict.resolved) : [...conflicts];
+  }
+
+  /**
+   * `POST /cases/{id}/conflicts/{conflict_id}/resolution`: a human states which modality to trust
+   * (`visual`, `machine`, `reported` or `both`); `body` may be the trust alone. Recorded as a `REPORTED`
+   * observation; it never sets a verdict. Service principals are refused by the server.
+   */
+  async resolveConflict(
+    caseId: string,
+    conflictId: string,
+    body: WithOptionalKey<ConflictResolutionCreate> | ConflictTrust,
+    options: KeyOptions = {},
+  ): Promise<ConflictResolutionOut> {
+    const request = typeof body === "string" ? { trusted: body } : body;
+    if (!(CONFLICT_TRUST as readonly string[]).includes(request.trusted)) {
+      throw new ValidationFailedError(`trusted must be one of ${CONFLICT_TRUST.join(", ")}`);
+    }
+    const [payload, key] = withKey(request, options.idempotencyKey);
+    return decode(
+      await this.post(
+        `${API_PREFIX}/cases/${seg(caseId)}/conflicts/${seg(conflictId)}/resolution`,
+        createBody(payload),
+        { ...options, idempotencyKey: key },
+      ),
+      "ConflictResolutionOut",
+    );
+  }
+
   /** `GET /cases/{id}/observations`. */
   async listObservations(caseId: string, options?: PageOptions): Promise<Page<Observation>> {
     return decodePage(
@@ -1053,6 +1192,19 @@ export class BugCloneClient {
     );
   }
 
+  /**
+   * `POST /runs/{id}/resume` → 202: continue a `WAITING_INPUT` run after the missing input was supplied.
+   * `body` is a `RunResume` or the reason (what was supplied, at most 500 characters; audited). 409
+   * `ConflictError` when the run is not waiting for input; repeating it for the same pause is idempotent.
+   */
+  async resumeRun(runId: string, body: RunResume | string = {}, options: KeyOptions = {}): Promise<RunOut> {
+    const payload: RunResume = typeof body === "string" ? { reason: body } : body;
+    if (payload.reason !== undefined && payload.reason.length > 500) {
+      throw new ValidationFailedError("the resume reason is at most 500 characters");
+    }
+    return decode(await this.post(`${API_PREFIX}/runs/${seg(runId)}/resume`, createBody(payload), options), "RunOut");
+  }
+
   /** `GET /runs/{id}/datasets`: candidate metrics (never raw values). */
   async getRunDatasets(runId: string): Promise<DatasetOut> {
     return decode(await this.get(`${API_PREFIX}/runs/${seg(runId)}/datasets`), "DatasetOut");
@@ -1085,23 +1237,29 @@ export class BugCloneClient {
 
   // ------------------------------------------------------------------------------- approvals
   /**
-   * `GET /cases/{id}/approvals`: one page of the case's approvals (newest first, effective status).
-   * The route has no status filter, so `status` filters the returned page client-side (a page can
-   * then hold fewer than `limit` items while `next_cursor` is still set). For a server-side filter
-   * across a project use `listProjectApprovals`.
+   * `GET /cases/{id}/approvals?status=&approval_type=`: one page of the case's (and its runs') approvals,
+   * newest first. `status` filters on the effective status (expiry applied) and `approvalType` on the
+   * type, both on the server. The page is filtered again locally, so an older API that ignores a filter
+   * still yields only matching items (that page may then hold fewer than `limit` items).
    */
   async listCaseApprovals(
     caseId: string,
-    options: PageOptions & { status?: ApprovalStatus } = {},
+    options: PageOptions & { status?: ApprovalStatus; approvalType?: ApprovalType } = {},
   ): Promise<ListPage<ApprovalOut>> {
+    const status = options.status?.toUpperCase() as ApprovalStatus | undefined;
+    const approvalType = options.approvalType?.toUpperCase() as ApprovalType | undefined;
+    const query = { ...pageQuery(options), status, approval_type: approvalType };
     const page = await decodeListPage<ApprovalOut>(
-      await this.get(`${API_PREFIX}/cases/${seg(caseId)}/approvals`, pageQuery(options)),
+      await this.get(`${API_PREFIX}/cases/${seg(caseId)}/approvals`, query),
       "ApprovalOut",
     );
-    if (options.status === undefined) return page;
-    const wanted = options.status.toUpperCase();
+    if (status === undefined && approvalType === undefined) return page;
     return listPage(
-      page.filter((approval) => approval.status === wanted),
+      page.filter(
+        (approval) =>
+          (status === undefined || approval.status === status) &&
+          (approvalType === undefined || approval.approval_type === approvalType),
+      ),
       page.next_cursor,
     );
   }
@@ -1173,17 +1331,98 @@ export class BugCloneClient {
     );
   }
 
-  /** (Node) Download a ready capsule `.bcz` (throws `ApprovalRequiredError` while export approval is pending). */
+  /**
+   * `GET /capsules/signing-key`: the public half of the deployment's capsule signing key. Keep it to
+   * verify capsules offline (`verifyCapsuleSignature` from this package). An API that predates
+   * contracts 0.11 answers 404 `NotFoundError`.
+   */
+  async getSigningKey(): Promise<SigningKeyOut> {
+    return decode(await this.get(`${API_PREFIX}/capsules/signing-key`), "SigningKeyOut");
+  }
+
+  /**
+   * Check the Ed25519 signature of a capsule's stored manifest against the deployment's signing key.
+   * The manifest is hashed as served (raw JSON text, number literals preserved) and must also match the
+   * capsule's recorded `manifest_hash`. `options.key` is a pinned `SigningKeyOut` (or its JSON / PEM);
+   * without it the key is fetched with `getSigningKey`. Verification runs locally (WebCrypto Ed25519).
+   */
+  async verifyCapsuleSignature(capsuleId: string, options: { key?: KeySource } = {}): Promise<SignatureCheck> {
+    const capsule = await this.getCapsule(capsuleId);
+    const response = await this.get(`${API_PREFIX}/capsules/${seg(capsuleId)}/manifest`);
+    const text = await response.text();
+    let envelope: unknown;
+    try {
+      envelope = JSON.parse(text);
+    } catch {
+      envelope = undefined;
+    }
+    if (!isRecord(envelope) || !isRecord(envelope["manifest"])) {
+      throw mismatch("CapsuleManifestOut ({manifest_hash, manifest})", response);
+    }
+    const key = options.key ?? (await this.getSigningKey());
+    return verifyCapsuleSignature(text, key, { expectedManifestHash: capsule.manifest_hash });
+  }
+
+  /**
+   * (Node) Download a capsule `.bcz` once its `EXPORT_CAPSULE` approval allows it (the download consumes
+   * it). The decision follows the export approval's *status* (the API keeps `pending_approval_id` after
+   * the decision): `PENDING` throws `ApprovalRequiredError` (with `approvalId`), `APPROVED` downloads,
+   * `REJECTED` throws `PolicyDeniedError`, `EXPIRED`/`SUPERSEDED` throw `ApprovalInvalidError` and
+   * `CONSUMED` (the single-use approval was already used) throws `ConflictError`: request a new export
+   * with `requestCapsule`. A revoked or privacy-blocked capsule throws `PolicyDeniedError`; a capsule
+   * without an export request or not built yet throws `ConflictError`.
+   */
   async downloadCapsule(capsuleId: string, dest: string, options: { overwrite?: boolean } = {}): Promise<string> {
     const capsule = await this.getCapsule(capsuleId);
-    if (capsule.pending_approval_id) {
-      throw new ApprovalRequiredError("capsule export requires human approval", {
+    if (capsule.revoked) {
+      throw new PolicyDeniedError("capsule was revoked", { statusCode: 403, details: { capsule_id: capsule.id } });
+    }
+    if (capsule.export_gate === "BLOCKED" || capsule.verification_state === "BLOCKED") {
+      throw new PolicyDeniedError("capsule export is blocked by the privacy/verification gate", {
         statusCode: 403,
-        details: { approval_id: capsule.pending_approval_id },
+        details: {
+          capsule_id: capsule.id,
+          export_gate: capsule.export_gate,
+          verification_state: capsule.verification_state,
+        },
       });
     }
-    if (capsule.revoked) throw new ConflictError("capsule was revoked", { statusCode: 409 });
-    if (!capsule.artifact_id) throw new ConflictError("capsule is not ready yet", { statusCode: 409 });
+    if (!capsule.pending_approval_id) {
+      throw new ConflictError("capsule export has not been requested; call requestCapsule first", {
+        statusCode: 409,
+        details: { capsule_id: capsule.id },
+      });
+    }
+    const approval = await this.getApproval(capsule.pending_approval_id);
+    const details = { approval_id: approval.id, capsule_id: capsule.id, approval_status: approval.status };
+    switch (approval.status) {
+      case "PENDING":
+        throw new ApprovalRequiredError("capsule export requires human approval", { statusCode: 403, details });
+      case "REJECTED":
+        throw new PolicyDeniedError("the capsule export approval was rejected", { statusCode: 403, details });
+      case "EXPIRED":
+        throw new ApprovalInvalidError("the capsule export approval expired; request a new export", {
+          statusCode: 403,
+          code: "APPROVAL_EXPIRED",
+          details,
+        });
+      case "SUPERSEDED":
+        throw new ApprovalInvalidError("the capsule export approval was superseded; request a new export", {
+          statusCode: 403,
+          code: "APPROVAL_SCOPE_MISMATCH",
+          details,
+        });
+      case "CONSUMED":
+        throw new ConflictError("the single-use capsule export approval was already used; request a new export", {
+          statusCode: 409,
+          details,
+        });
+      case "APPROVED":
+        break;
+      default:
+        throw new InvalidResponseError(`unknown export approval status ${String(approval.status)}`, { details });
+    }
+    if (!capsule.artifact_id) throw new ConflictError("capsule is not built yet", { statusCode: 409, details });
     return this.downloadArtifactTo(capsule.artifact_id, dest, options);
   }
 
@@ -1429,13 +1668,17 @@ export class BugCloneClient {
   // ------------------------------------------------------------------------------- experiments / fixes / visual
   /**
    * `POST /cases/{id}/experiments` → 202 queued experiment (200 on an idempotent replay). `kind` is
-   * `flaky_repeat`, `fault_injection`, `cross_browser`, `event_order` or `differential`.
+   * `flaky_repeat`, `fault_injection`, `cross_browser`, `event_order`, `differential` or
+   * `version_variant`. Contracts 0.11 add the typed `fault` (`FaultProfile`; the free-form
+   * `fault_profile` stays accepted), `variants` (`<service>=<pinned image>`, at most 8) and the pinned
+   * `baseline_ref` / `variant_ref` revisions; their rules are checked locally before the request.
    */
   async createExperiment(
     caseId: string,
     body: WithOptionalKey<ExperimentCreate>,
     options: KeyOptions = {},
   ): Promise<ExperimentOut> {
+    checkExperiment(body);
     const [payload, key] = withKey(body, options.idempotencyKey);
     return decode(
       await this.post(`${API_PREFIX}/cases/${seg(caseId)}/experiments`, createBody(payload), {
@@ -1497,6 +1740,63 @@ export class BugCloneClient {
       threshold,
     };
     return decode(await this.get(`${API_PREFIX}/cases/${seg(caseId)}/visual-comparison`, query), "VisualComparisonOut");
+  }
+
+  /**
+   * `GET /cases/{id}/visual-timeline` (FP-09): `NOT_BUILT`, `PENDING`, `READY` (with the timeline) or
+   * `FAILED` (with `reason`). Images are served through the `*artifact_id` fields.
+   */
+  async getVisualTimeline(caseId: string): Promise<VisualTimelineOut> {
+    return decode(await this.get(`${API_PREFIX}/cases/${seg(caseId)}/visual-timeline`), "VisualTimelineOut");
+  }
+
+  /**
+   * `POST /cases/{id}/visual-timeline/ground`: locate an expected `text` and/or a DOM `selector`
+   * (optionally in one `frame_id`). The result is evidence, never a verdict.
+   */
+  async groundVisual(caseId: string, body: GroundingRequest, options: KeyOptions = {}): Promise<GroundingResultOut> {
+    if (!body.text && !body.selector) throw new ValidationFailedError("grounding needs text or a selector");
+    return decode(
+      await this.post(`${API_PREFIX}/cases/${seg(caseId)}/visual-timeline/ground`, createBody(body), options),
+      "GroundingResultOut",
+    );
+  }
+
+  /**
+   * `POST /cases/{id}/visual-timeline/corrections`: a human correction of one visual observation
+   * (`confirm`, `reject`, `replace_text` with `text`, `set_bbox` with `bbox`); returns the updated
+   * timeline. The author is the caller.
+   */
+  async correctVisualObservation(
+    caseId: string,
+    body: ManualCorrectionCreate,
+    options: KeyOptions = {},
+  ): Promise<VisualTimelineOut> {
+    if (body.action === "replace_text" && !body.text) throw new ValidationFailedError("replace_text needs text");
+    if (body.action === "set_bbox" && !body.bbox) throw new ValidationFailedError("set_bbox needs a bbox");
+    const [payload, key] = withKey(body, options.idempotencyKey);
+    return decode(
+      await this.post(`${API_PREFIX}/cases/${seg(caseId)}/visual-timeline/corrections`, createBody(payload), {
+        ...options,
+        idempotencyKey: key,
+      }),
+      "VisualTimelineOut",
+    );
+  }
+
+  /**
+   * `POST /cases/{id}/visual-timeline/overlays`: render overlays of frames (default: every frame) with
+   * masks, optionally after a new expected/actual comparison. Each overlay PNG is an artifact.
+   */
+  async createVisualOverlays(caseId: string, body: OverlayRequest = {}, options: KeyOptions = {}): Promise<OverlayOut> {
+    const [payload, key] = withKey(body, options.idempotencyKey);
+    return decode(
+      await this.post(`${API_PREFIX}/cases/${seg(caseId)}/visual-timeline/overlays`, createBody(payload), {
+        ...options,
+        idempotencyKey: key,
+      }),
+      "OverlayOut",
+    );
   }
 
   /**
@@ -1664,24 +1964,39 @@ export class BugCloneClient {
   }
 
   /**
-   * `POST /discovery/findings/{id}/reproduce` → 202 the finding with its `case_id`. The API creates
-   * (or reuses) one case per finding and submits the recorded actions as a reviewed test plan, which
-   * waits for a human `LAUNCH_PLAN` approval on that case (see `listCaseApprovals`). Findings that
-   * are not reproducible answer 409 `ConflictError`.
+   * `POST /discovery/findings/{id}/reproduce` → 202 the hand-off handle (BD-17, `FindingReproduceOut`).
+   * The API creates (or reuses: `DEDUPLICATED`) one case per finding and submits the recorded action
+   * sequence as test plan `plan_id`; the plan waits for a human `LAUNCH_PLAN` approval (`approval_id`,
+   * status `WAITING_APPROVAL`) before a run is queued. `finding` is the finding after the hand-off. An
+   * API that still answers the bare `FindingOut` (before contracts 0.11) is normalized into the same
+   * shape (`status` `QUEUED`, `finding` set, `plan_id`/`approval_id` unknown). Findings that are not
+   * reproducible answer 409 `ConflictError`.
    */
   async reproduceFinding(
     findingId: string,
     body: WithOptionalKey<FindingReproduce> = {},
     options: KeyOptions = {},
-  ): Promise<FindingOut> {
+  ): Promise<FindingReproduceOut> {
     const [payload, key] = withKey(body, options.idempotencyKey);
-    return decode(
-      await this.post(`${API_PREFIX}/discovery/findings/${seg(findingId)}/reproduce`, createBody(payload), {
-        ...options,
-        idempotencyKey: key,
-      }),
-      "FindingOut",
+    const response = await this.post(
+      `${API_PREFIX}/discovery/findings/${seg(findingId)}/reproduce`,
+      createBody(payload),
+      { ...options, idempotencyKey: key },
     );
+    const handoff = await decode<Record<string, unknown>>(response, "FindingReproduceOut");
+    if (typeof handoff["finding_id"] === "string") return handoff as unknown as FindingReproduceOut;
+    if (typeof handoff["id"] !== "string") throw mismatch("FindingReproduceOut", response);
+    const finding = handoff as unknown as FindingOut;
+    return {
+      finding_id: finding.id,
+      case_id: finding.case_id ?? null,
+      run_id: null,
+      approval_id: null,
+      plan_id: null,
+      status: "QUEUED",
+      deduplicated: false,
+      finding,
+    };
   }
 
   /** Poll until the campaign is terminal, paused or waiting for approval/input. */

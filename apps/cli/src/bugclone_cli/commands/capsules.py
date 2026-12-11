@@ -21,7 +21,9 @@ from bugclone_cli.exit_codes import Expect, apply_expect, outcome_name, status_e
 from bugclone_cli.helpers import parse_enum, parse_run_profile
 from bugclone_cli.state import CliState, fail, finish, get_state, print_table
 from bugclone_domain.enums import CapsuleVariant, ExitCode, RunStatus
-from bugclone_sdk import BugCloneClient
+from bugclone_domain.errors import ValidationFailedError
+from bugclone_sdk import BugCloneClient, SignatureCheck, SignatureVerificationUnavailable, SigningKeyOut
+from bugclone_sdk.signing import load_signing_key, verify_capsule_signature
 
 capsule_app = sub_app("Bug Capsules (.bcz): inspect/verify/extract locally; request/download/replay via the API.")
 
@@ -135,6 +137,105 @@ def capsule_show(ctx: typer.Context, capsule_id: str, json_: JsonFlag = False) -
 def capsule_manifest(ctx: typer.Context, capsule_id: str, json_: JsonFlag = False) -> None:
     st = get_state(ctx, json_)
     st.emit(st.call(lambda c: c.get_capsule_manifest(capsule_id)))
+
+
+@capsule_app.command("signing-key", help="Show (and optionally pin to a file) the deployment's capsule signing key.")
+def capsule_signing_key(
+    ctx: typer.Context,
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="Write the key JSON here to verify capsules offline later.")
+    ] = None,
+    overwrite: Annotated[bool, typer.Option("--overwrite")] = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    if output is not None and output.exists() and not overwrite:
+        fail(f"{output} exists; pass --overwrite to replace it", exit_code=ExitCode.INFRA_OR_CONFIG)
+    key = st.call(lambda c: c.get_signing_key())
+    try:
+        load_signing_key(key)
+    except SignatureVerificationUnavailable as exc:
+        st.progress(f"fingerprint not re-checked locally: {exc.message}")
+    except ValidationFailedError as exc:
+        fail(
+            f"the API served an inconsistent signing key: {exc.message}",
+            exit_code=ExitCode.DENIED,
+            code="INTEGRITY_ERROR",
+        )
+    if output is not None:
+        output.write_text(key.model_dump_json(indent=2) + "\n", encoding="utf-8", newline="\n")
+        st.progress(f"signing key {key.key_id} written to {output}")
+
+    def human(value: Any) -> None:
+        typer.echo(f"key id: {value.key_id} ({value.algorithm})")
+        typer.echo(value.public_key_pem.rstrip())
+
+    st.emit(key, human=human)
+
+
+def _signing_key_file(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        fail(f"cannot read the signing key file {path}", exit_code=ExitCode.INFRA_OR_CONFIG)
+
+
+@capsule_app.command(
+    "verify-signature",
+    help="Verify a capsule manifest signature with the deployment's signing key (offline with --key); exit 14 if "
+    "it does not verify.",
+)
+def capsule_verify_signature(
+    ctx: typer.Context,
+    target: Annotated[str, typer.Argument(help="A .bcz file / extracted directory, or a capsule id (API).")],
+    key: Annotated[
+        Path | None,
+        typer.Option(
+            "--key",
+            exists=True,
+            dir_okay=False,
+            help="Pinned key: JSON from `capsule signing-key -o` or an Ed25519 PEM (default: fetched from the API).",
+        ),
+    ] = None,
+    manifest_hash: ManifestHashOpt = None,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    pinned: str | SigningKeyOut | None = _signing_key_file(key) if key is not None else None
+    path = Path(target)
+    try:
+        if path.exists():
+            if pinned is None:
+                pinned = st.call(lambda c: c.get_signing_key())
+            check = verify_capsule_signature(path, pinned, expected_manifest_hash=manifest_hash)
+        else:
+            if manifest_hash is not None:
+                fail(
+                    "--manifest-hash applies to local capsules; the API's recorded hash is used for ids",
+                    exit_code=ExitCode.INFRA_OR_CONFIG,
+                )
+            check = st.call(lambda c: c.verify_capsule_signature(target, key=pinned))
+    except SignatureVerificationUnavailable as exc:
+        fail(
+            exc.message,
+            exit_code=ExitCode.INFRA_OR_CONFIG,
+            remediation=SignatureVerificationUnavailable.remediation,
+            code="BACKEND_UNAVAILABLE",
+        )
+    except ValidationFailedError as exc:
+        fail(exc.message, exit_code=ExitCode.DENIED, code="INTEGRITY_ERROR")
+    _emit_signature(st, target, check)
+
+
+def _emit_signature(st: CliState, target: str, check: SignatureCheck) -> None:
+    def human(_: Any) -> None:
+        typer.echo(f"{target}: {'SIGNATURE VERIFIED' if check.valid else 'NOT VERIFIED'} ({check.reason})")
+        typer.echo(f"  {check.message}")
+        typer.echo(f"  manifest hash: {check.manifest_hash}")
+        typer.echo(f"  expected key: {check.expected_key_id}")
+
+    st.emit({"target": target, **check.as_dict()}, human=human)
+    finish(ExitCode.OK if check.valid else ExitCode.DENIED)
 
 
 @capsule_app.command("request", help="Request a capsule for a run (may need a human export approval).")
@@ -283,6 +384,11 @@ def local_replay_exit(result: dict[str, Any], expect: Expect | None) -> ExitCode
     return apply_expect(code, expect)
 
 
+#: Keyword arguments of ``replay_capsule`` that change what is replayed: refused (never dropped) when the
+#: installed orchestrator does not accept them.
+_REQUIRED_REPLAY_KWARGS = ("source", "allow_dependency_egress")
+
+
 def replay(
     ctx: typer.Context,
     capsule: Annotated[
@@ -290,7 +396,22 @@ def replay(
     ],
     repetitions: Annotated[int | None, typer.Option("--repetitions", min=1, help="Fresh replays (default 3).")] = None,
     profile: Annotated[str | None, typer.Option("--profile")] = None,
-    source: Annotated[str | None, typer.Option("--source", help="Server replay: approved source id.")] = None,
+    source: Annotated[
+        str | None,
+        typer.Option(
+            "--source",
+            help="Local replay: directory with the application source (workspace-snapshot capsules without a "
+            "source archive); server replay: approved source id.",
+        ),
+    ] = None,
+    allow_dependency_egress: Annotated[
+        bool,
+        typer.Option(
+            "--allow-dependency-egress",
+            help="Local replay only: allow network access for dependency downloads while the application image is "
+            "built (your explicit consent; the replay itself stays offline).",
+        ),
+    ] = False,
     work_dir: Annotated[Path | None, typer.Option("--work-dir", help="Local replay working directory.")] = None,
     public_key: PublicKeyOpt = None,
     require_signature: RequireSigOpt = False,
@@ -303,8 +424,24 @@ def replay(
     if not path.exists():
         if any(sep in capsule for sep in ("/", "\\")) or capsule.endswith(".bcz"):
             fail(f"{capsule} does not exist", exit_code=ExitCode.INFRA_OR_CONFIG)
+        if allow_dependency_egress:
+            fail(
+                "--allow-dependency-egress applies to local replays only",
+                exit_code=ExitCode.INFRA_OR_CONFIG,
+                remediation="server replays get dependency egress only through a human-approved "
+                "ENABLE_DEPENDENCY_EGRESS approval of the project",
+            )
         _remote_replay(st, capsule, source, repetitions, profile, True, timeout, expect)
         return
+    source_dir: Path | None = None
+    if source is not None:
+        source_dir = Path(source)
+        if not source_dir.is_dir():
+            fail(
+                f"--source {source} is not a directory",
+                exit_code=ExitCode.INFRA_OR_CONFIG,
+                remediation="for a local replay pass the directory that holds the application source",
+            )
     report = verify_capsule(
         path, public_key_pem=public_key.read_bytes() if public_key else None, require_signature=require_signature
     )
@@ -318,6 +455,10 @@ def replay(
         )
     fn = _load_replay_fn()
     run_profile = parse_run_profile(profile)
+    requested = {
+        "source": source_dir.resolve() if source_dir is not None else None,
+        "allow_dependency_egress": allow_dependency_egress or None,
+    }
     kwargs = _supported_kwargs(
         fn,
         {
@@ -330,8 +471,20 @@ def replay(
             "public_key_pem": public_key.read_bytes() if public_key else None,
             "require_signature": require_signature or None,
             "expected_manifest_hash": report.manifest_hash,
+            **requested,
         },
     )
+    unsupported = [name for name in _REQUIRED_REPLAY_KWARGS if requested[name] is not None and name not in kwargs]
+    if unsupported:
+        flags = ", ".join("--" + name.replace("_", "-") for name in unsupported)
+        fail(
+            f"the installed bugclone-orchestrator does not support {flags} for local replay",
+            exit_code=ExitCode.INFRA_OR_CONFIG,
+            remediation="upgrade bugclone-orchestrator (uv sync --all-packages in a checkout)",
+            code="BACKEND_UNAVAILABLE",
+        )
+    if allow_dependency_egress:
+        st.progress("dependency egress allowed for the image build of this replay (--allow-dependency-egress)")
     st.progress(f"replaying {path} locally (capsule {report.capsule_id}) ...")
     if inspect.iscoroutinefunction(fn):
         raw = anyio.run(functools.partial(fn, path, **kwargs))
@@ -361,7 +514,14 @@ def replay(
             f"replay of {report.capsule_id}: verdict {verdict or 'unknown'}; "
             f"outcome {payload['outcome']} (exit {int(code)})"
         )
+        if result.get("source"):
+            typer.echo(f"source: {result['source']} (verified: {bool(result.get('source_verified'))})")
 
+    if result.get("blocked") or result.get("error_code"):
+        reason = result.get("message") or result.get("error_code") or "replay blocked"
+        st.progress(f"replay blocked: {reason}" if result.get("blocked") else f"replay failed: {reason}")
+        if result.get("remediation"):
+            st.progress(f"remediation: {result['remediation']}")
     st.emit(payload, human=human)
     finish(code)
 

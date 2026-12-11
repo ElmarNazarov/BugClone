@@ -54,13 +54,15 @@ from bugclone_domain.enums import (
 )
 from bugclone_domain.errors import BackendUnavailableError, NotFoundError
 from bugclone_domain.ids import new_id
-from bugclone_domain.models.api import FindingOut, FindingReview, IntegrationConfig
+from bugclone_domain.models.api import FindingReproduceOut, FindingReview, IntegrationConfig
+from bugclone_domain.models.approvals import ApprovalDecision
 from bugclone_domain.models.discovery import DiscoverySpec
 from bugclone_domain.models.platform import AdapterManifest
 from bugclone_domain.models.policy import UploadLimits
 from bugclone_domain.protocols import ArtifactRef, ScanReceipt
 from bugclone_sdk import (
     AdapterValidationOut,
+    ApprovalRequired,
     BugCloneClient,
     CapsuleManifestOut,
     Conflict,
@@ -369,7 +371,7 @@ async def test_run_events_page_by_sequence_and_project_runs_filter(real: RealApi
 
 # ------------------------------------------------------------------------------------------ approvals / capsules
 @pytest.mark.req("FR-36", "FR-40", "T-21")
-async def test_capsule_manifest_envelope_approvals_and_typed_wait_timeout(real: RealApi) -> None:
+async def test_capsule_manifest_envelope_approvals_and_typed_wait_timeout(real: RealApi, tmp_path: Path) -> None:
     sdk = real.client()
     project = await sdk.create_project(name="Capsules")
     case = await sdk.create_case(project.id, "Capsule case")
@@ -444,6 +446,26 @@ async def test_capsule_manifest_envelope_approvals_and_typed_wait_timeout(real: 
     assert await sdk.list_case_approvals(case.id, status=ApprovalStatus.APPROVED) == []
     inbox = await sdk.list_project_approvals(project.id, status="PENDING", approval_type="EXPORT_CAPSULE")
     assert [a.id for a in inbox.items] == [settled.pending_approval_id]
+    typed = await sdk.list_case_approvals(case.id, approval_type=ApprovalType.EXPORT_CAPSULE)
+    assert [a.id for a in typed] == [settled.pending_approval_id]
+    assert await sdk.list_case_approvals(case.id, approval_type=ApprovalType.LAUNCH_PLAN) == []
+
+    # download_capsule decides on the export approval's status (the API keeps pending_approval_id afterwards)
+    with pytest.raises(ApprovalRequired) as pending_error:
+        await sdk.download_capsule(capsule.id, tmp_path / "pending.bin")
+    assert pending_error.value.approval_id == settled.pending_approval_id
+    approval = await sdk.get_approval(settled.pending_approval_id)
+    decided = await sdk.decide_approval(
+        approval.id, ApprovalDecision(decision="approve", reviewed_scope_hash=approval.scope_hash)
+    )
+    assert decided.status == ApprovalStatus.APPROVED
+    assert (await sdk.get_capsule(capsule.id)).pending_approval_id == approval.id
+    path = await sdk.download_capsule(capsule.id, tmp_path / "capsule.bin")
+    assert path.read_bytes() == b"capsule archive bytes"
+    assert (await sdk.get_approval(approval.id)).status == ApprovalStatus.CONSUMED
+    with pytest.raises(Conflict, match="already used"):
+        await sdk.download_capsule(capsule.id, tmp_path / "again.bin")
+    assert not (tmp_path / "again.bin").exists()
 
 
 @pytest.mark.req("NFR-25", "FR-40", "T-25")
@@ -457,6 +479,85 @@ async def test_download_link_is_absolute_on_the_api_origin(real: RealApi) -> Non
     assert response.status_code == 200 and response.content == b"synthetic log line\n"
     assert await sdk.download_artifact(artifact.id) == b"synthetic log line\n"
     assert await sdk.download_artifact_prefix(artifact.id, 9) == (b"synthetic", True)
+
+
+@pytest.mark.req("FR-39", "FR-40", "T-23")
+async def test_run_resume_continues_only_a_run_waiting_for_input(real: RealApi) -> None:
+    sdk = real.client()
+    project = await sdk.create_project(name="Resume")
+    case = await sdk.create_case(project.id, "Needs a HAR")
+    run = await sdk.start_run(case.id, idempotency_key="run-resume")
+    with pytest.raises(Conflict):
+        await sdk.resume_run(run.id, "nothing to resume yet")
+    async with real.tx() as session:
+        await run_service.transition(session, run.id, RunStatus.INGESTING)
+        await run_service.transition(session, run.id, RunStatus.WAITING_INPUT)
+    resumed = await sdk.resume_run(run.id, "uploaded the missing HAR")
+    assert resumed.id == run.id and resumed.status == RunStatus.WAITING_INPUT  # the worker moves it on
+    again = await sdk.resume_run(run.id)
+    assert again.id == run.id
+    async with real.tx() as session:
+        messages = (
+            await session.execute(
+                text("SELECT COUNT(*) FROM outbox WHERE event_type = 'run.resume' AND aggregate_id = :id"),
+                {"id": run.id},
+            )
+        ).scalar_one()
+    assert messages == 1, "one run.resume message per pause (idempotent)"
+
+
+@pytest.mark.req("FP-32", "FR-40", "T-23")
+async def test_masked_view_and_retention_dry_run(real: RealApi) -> None:
+    sdk = real.client()
+    project = await sdk.create_project(name="Governance")
+    document = json.dumps({"orders": [{"id": 1, "status": "shipped"}]}).encode()
+    artifact = await sdk.upload_artifact(project.id, document, role="log", filename="orders.json")
+    view = await sdk.get_masked_artifact_view(artifact.id)
+    assert view.artifact_id == artifact.id and view.project_id == project.id
+    assert view.mask in ("redact", "type_only", "drop") and view.content is not None
+    retention = await sdk.run_retention(project.id, dry_run=True)
+    assert retention.project_id == project.id and retention.dry_run is True
+    assert retention.finished_at >= retention.started_at
+
+
+def _route_served(real: RealApi, method: str, path: str) -> bool:
+    """Feature check of the app under test (wave-4 routes land with the API builder's work)."""
+    paths = real.app.openapi().get("paths", {})
+    return method.lower() in paths.get(path, {})
+
+
+@pytest.mark.req("TH-12", "FR-36", "T-23")
+async def test_signing_key_route_serves_the_published_key(real: RealApi) -> None:
+    if not _route_served(real, "GET", "/api/v1/capsules/signing-key"):
+        pytest.skip("GET /api/v1/capsules/signing-key is not served by this API build (wave-4 API work not merged)")
+    from bugclone_sdk.signing import load_signing_key
+
+    key = await real.client().get_signing_key()
+    assert key.algorithm == "ed25519" and load_signing_key(key).key_id == key.key_id
+
+
+@pytest.mark.req("FP-09", "FR-16", "T-23")
+async def test_visual_timeline_route(real: RealApi) -> None:
+    if not _route_served(real, "GET", "/api/v1/cases/{case_id}/visual-timeline"):
+        pytest.skip("GET /api/v1/cases/{case_id}/visual-timeline is not served by this API build (wave-4 API work)")
+    sdk = real.client()
+    project = await sdk.create_project(name="Timeline")
+    case = await sdk.create_case(project.id, "Banner")
+    timeline = await sdk.get_visual_timeline(case.id)
+    assert timeline.case_id == case.id and timeline.status in ("NOT_BUILT", "PENDING", "READY", "FAILED")
+
+
+@pytest.mark.req("FT-06", "FR-40", "T-23")
+async def test_conflict_resolution_route(real: RealApi) -> None:
+    path = "/api/v1/cases/{case_id}/conflicts/{conflict_id}/resolution"
+    if not _route_served(real, "POST", path):
+        pytest.skip(f"POST {path} is not served by this API build (wave-4 API work not merged)")
+    sdk = real.client()
+    project = await sdk.create_project(name="Conflicts")
+    case = await sdk.create_case(project.id, "No conflicts")
+    assert await sdk.list_conflicts(case.id) == []
+    with pytest.raises(NotFoundError):
+        await sdk.resolve_conflict(case.id, "missing-conflict", trusted="machine")
 
 
 # ------------------------------------------------------------------------------------------ experiments / visual
@@ -675,11 +776,12 @@ async def test_discovery_campaign_findings_review_and_reproduction(real: RealApi
     assert confirmed.status.value == "CANDIDATE"
 
     handed = await sdk.reproduce_finding(confirmed.id, idempotency_key="repro-1")
-    assert isinstance(handed, FindingOut) and handed.id == confirmed.id and handed.case_id
+    assert isinstance(handed, FindingReproduceOut) and handed.finding_id == confirmed.id and handed.case_id
     again = await sdk.reproduce_finding(confirmed.id, idempotency_key="repro-1")
     assert again.case_id == handed.case_id
     launch = await sdk.list_case_approvals(handed.case_id, status="PENDING")
     assert [a.approval_type for a in launch] == [ApprovalType.LAUNCH_PLAN]
+    assert handed.approval_id in (None, launch[0].id)
 
     bot_id, bot_token = await real.principal("triage-bot", kind=PrincipalKind.SERVICE)
     await real.add_member(project.id, bot_id, Role.DEVELOPER)

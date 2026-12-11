@@ -96,6 +96,7 @@ class P:
         "export_gate": "PASSED",
         "created_at": NOW,
         "artifact_id": "a9",
+        "pending_approval_id": "ap9",
     }
     campaign = {
         "id": "cm1",

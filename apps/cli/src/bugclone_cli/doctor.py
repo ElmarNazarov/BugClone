@@ -1,12 +1,18 @@
-"""``bugclone doctor``: host capability diagnostics (Master spec §10.2, §19.4).
+"""``bugclone doctor``: host capability diagnostics (Master spec §10.2, §19.4, NFR-01).
 
 Every check returns an honest level, ``supported``, ``experimental``, ``unsupported`` or
 ``blocked``, plus remediation. No secrets are read or printed: the token is reported only as
 present or absent.
+
+CPU threads and memory are compared with the NFR-01 profiles: the reference profile (Linux, 8 CPU threads,
+32 GiB RAM, 100 GB free disk) on which the performance targets are measured, and the small profile
+(4 threads, 16 GiB) that is the minimum for the demo. Below the small profile the check warns
+(``experimental``); it never blocks, because a host can still run smaller cases.
 """
 
 from __future__ import annotations
 
+import ctypes
 import os
 import platform
 import shutil
@@ -26,6 +32,21 @@ from bugclone_sdk.errors import BugCloneAPIError
 MIN_FREE_BYTES = 5 * 1024**3
 WARN_FREE_BYTES = 20 * 1024**3
 DEFAULT_PORTS = {"api": 7460, "web": 7461, "mcp": 7462}
+
+#: NFR-01 reference profile (performance targets are measured on it) and the small demo minimum.
+REFERENCE_CPU_THREADS = 8
+REFERENCE_MEMORY_BYTES = 32 * 1024**3
+SMALL_CPU_THREADS = 4
+SMALL_MEMORY_BYTES = 16 * 1024**3
+REFERENCE_PROFILE: dict[str, object] = {
+    "os": "Linux",
+    "cpu_threads": REFERENCE_CPU_THREADS,
+    "memory_bytes": REFERENCE_MEMORY_BYTES,
+    "free_disk_bytes": 100 * 10**9,
+}
+SMALL_PROFILE: dict[str, object] = {"cpu_threads": SMALL_CPU_THREADS, "memory_bytes": SMALL_MEMORY_BYTES}
+REFERENCE_TEXT = "NFR-01 reference profile: Linux 8 CPU threads, 32 GiB RAM, 100 GB free disk"
+SMALL_TEXT = "small profile (demo minimum): 4 CPU threads, 16 GiB RAM"
 
 Runner = Callable[[list[str], float], subprocess.CompletedProcess[str]]
 
@@ -81,6 +102,99 @@ def check_python() -> Check:
         required=True,
         remediation=None if ok else "install Python 3.12 or newer",
     )
+
+
+def cpu_threads() -> int | None:
+    """CPU threads this process may use (affinity-aware where the OS reports it)."""
+    affinity = getattr(os, "sched_getaffinity", None)
+    if affinity is not None:
+        try:
+            return len(affinity(0)) or None
+        except OSError:
+            pass
+    return os.cpu_count()
+
+
+class _MemoryStatusEx(ctypes.Structure):
+    _fields_ = [
+        ("dwLength", ctypes.c_ulong),
+        ("dwMemoryLoad", ctypes.c_ulong),
+        ("ullTotalPhys", ctypes.c_ulonglong),
+        ("ullAvailPhys", ctypes.c_ulonglong),
+        ("ullTotalPageFile", ctypes.c_ulonglong),
+        ("ullAvailPageFile", ctypes.c_ulonglong),
+        ("ullTotalVirtual", ctypes.c_ulonglong),
+        ("ullAvailVirtual", ctypes.c_ulonglong),
+        ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+    ]
+
+
+def memory_bytes() -> int | None:
+    """Physical memory of the host in bytes, or ``None`` when the OS does not report it."""
+    if sys.platform == "win32":
+        status = _MemoryStatusEx()
+        status.dwLength = ctypes.sizeof(_MemoryStatusEx)
+        try:
+            ok = ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+        except (AttributeError, OSError):
+            return None
+        return int(status.ullTotalPhys) if ok else None
+    try:
+        pages = os.sysconf("SC_PHYS_PAGES")
+        page_size = os.sysconf("SC_PAGE_SIZE")
+    except (AttributeError, ValueError, OSError):
+        return None
+    return pages * page_size if pages > 0 and page_size > 0 else None
+
+
+def _gib(value: int) -> str:
+    return f"{value / 1024**3:.1f} GiB"
+
+
+def check_host_resources(threads: int | None = None, memory: int | None = None) -> list[Check]:
+    """CPU threads and memory against the NFR-01 reference and small profiles (warn below the small one)."""
+    threads = cpu_threads() if threads is None else threads
+    memory = memory_bytes() if memory is None else memory
+    common: dict[str, object] = {"reference_profile": REFERENCE_PROFILE, "small_profile": SMALL_PROFILE}
+    out = []
+    for component, value, small, reference, unit in (
+        ("cpu", threads, SMALL_CPU_THREADS, REFERENCE_CPU_THREADS, "threads"),
+        ("memory", memory, SMALL_MEMORY_BYTES, REFERENCE_MEMORY_BYTES, "bytes"),
+    ):
+        shown = "unknown" if value is None else (_gib(value) if unit == "bytes" else f"{value} CPU threads")
+        facts = {**common, component + ("_threads" if unit == "threads" else "_bytes"): value}
+        if value is None:
+            out.append(
+                Check(
+                    component,
+                    SupportLevel.EXPERIMENTAL,
+                    f"{component} size could not be determined; {REFERENCE_TEXT}",
+                    remediation=f"make sure the host meets the {SMALL_TEXT}",
+                    facts=facts,
+                )
+            )
+        elif value < small:
+            out.append(
+                Check(
+                    component,
+                    SupportLevel.EXPERIMENTAL,
+                    f"{shown}: below the {SMALL_TEXT}",
+                    remediation=f"use a host with at least the small profile; {REFERENCE_TEXT}",
+                    facts=facts,
+                )
+            )
+        elif value < reference:
+            out.append(
+                Check(
+                    component,
+                    SupportLevel.SUPPORTED,
+                    f"{shown}: meets the small profile, below the {REFERENCE_TEXT}",
+                    facts=facts,
+                )
+            )
+        else:
+            out.append(Check(component, SupportLevel.SUPPORTED, f"{shown}: meets the {REFERENCE_TEXT}", facts=facts))
+    return out
 
 
 def check_packages() -> list[Check]:
@@ -314,7 +428,7 @@ def check_api(api_url: str | None, token: str | None, home: Path) -> Check:
 
 def run_doctor(home: Path, api_url: str | None, token: str | None, *, runner: Runner | None = None) -> list[Check]:
     run = runner or _default_runner
-    checks = [check_python(), check_home(home), check_disk(home)]
+    checks = [check_python(), check_home(home), check_disk(home), *check_host_resources()]
     docker_checks = check_docker(run)
     checks += docker_checks
     docker_ok = docker_checks[0].level == SupportLevel.SUPPORTED

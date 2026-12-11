@@ -37,6 +37,8 @@ from bugclone_domain.enums import (
     CaseState,
     DataClassification,
     DataMode,
+    ErrorCode,
+    ExportGate,
     FindingStatus,
     InvariantReviewStatus,
     RunEventType,
@@ -64,6 +66,8 @@ from bugclone_domain.models.api import (
     CaseCreate,
     CaseOut,
     CasePatch,
+    ConflictResolutionCreate,
+    ConflictResolutionOut,
     CoverageOut,
     DatasetOut,
     DownloadLinkOut,
@@ -71,19 +75,26 @@ from bugclone_domain.models.api import (
     ExperimentOut,
     FindingOut,
     FindingReproduce,
+    FindingReproduceOut,
     FindingReview,
     FixProposalCreate,
     GithubIssueImport,
     GithubIssuePublish,
+    GroundingRequest,
+    GroundingResultOut,
     HealthOut,
     IntegrationConfig,
     IntegrationOut,
     IntegrationTestOut,
     InvariantCreate,
     InvariantOut,
+    ManualCorrectionCreate,
+    MaskedArtifactViewOut,
     MemberOut,
     MemberSet,
     MeOut,
+    OverlayOut,
+    OverlayRequest,
     Page,
     PlanSubmit,
     ProjectCreate,
@@ -92,18 +103,23 @@ from bugclone_domain.models.api import (
     ReadyOut,
     ReplayRequest,
     ReportOut,
+    RetentionRunCreate,
+    RetentionRunOut,
     RunCreate,
     RunEventOut,
     RunOut,
+    RunResume,
     RunRetry,
     ScheduleCreate,
     ScheduleOut,
+    SigningKeyOut,
     SourceCreate,
     SourceOut,
     TokenCreate,
     TokenOut,
     VerifyFixRequest,
     VisualComparisonOut,
+    VisualTimelineOut,
     WebhookAck,
     WorkerOut,
     WorkerPoolOut,
@@ -112,19 +128,23 @@ from bugclone_domain.models.approvals import ApprovalDecision
 from bugclone_domain.models.case import PredicateText
 from bugclone_domain.models.common import Budgets
 from bugclone_domain.models.discovery import DiscoverySpec, InvariantSpec
-from bugclone_domain.models.evidence import Hypothesis, Observation
+from bugclone_domain.models.evidence import ConflictTrust, EvidenceConflict, Hypothesis, Observation
+from bugclone_domain.models.faults import FaultProfile
 from bugclone_domain.models.oracle import OracleResult, TestPlan
 from bugclone_domain.models.platform import AdapterManifest
 from bugclone_domain.state import is_campaign_terminal, is_run_terminal
+from bugclone_sdk import paging
 from bugclone_sdk._http import RetryPolicy, Transport
 from bugclone_sdk.config import API_PREFIX, check_transport_security, resolve_api_url, resolve_link, resolve_token
 from bugclone_sdk.errors import (
+    ApprovalInvalid,
     ApprovalRequired,
     BugCloneAPIError,
     Conflict,
     ConnectionFailed,
     Gone,
     InvalidResponse,
+    PolicyDenied,
     ServerError,
     ServerUnavailable,
     WaitTimeout,
@@ -140,6 +160,7 @@ from bugclone_sdk.models import (
     PublicationOut,
     PullRequestCreate,
 )
+from bugclone_sdk.signing import KeySource, SignatureCheck, verify_capsule_signature
 from bugclone_sdk.sse import aiter_sse
 
 T = TypeVar("T")
@@ -327,18 +348,23 @@ class BugCloneClient:
     ) -> AsyncIterator[T]:
         """Iterate every item of a cursor-paginated list method, e.g. ``paginate(client.list_cases, pid)``.
 
-        Works with every method that accepts ``cursor=`` and returns ``Page[T]`` or :class:`ListPage`.
+        Works with every method that accepts ``cursor=`` and returns ``Page[T]`` or :class:`ListPage`
+        (:func:`bugclone_sdk.paging.paginate`).
         """
-        cursor: str | None = kwargs.pop("cursor", None)
-        seen: set[str] = set()
-        while True:
-            page = await fetch(*args, cursor=cursor, **kwargs)
-            for item in page.items:
-                yield item
-            if not page.next_cursor or page.next_cursor in seen:
-                return
-            seen.add(page.next_cursor)
-            cursor = page.next_cursor
+        async for item in paging.paginate(fetch, *args, **kwargs):
+            yield item
+
+    async def collect(
+        self, fetch: Callable[..., Awaitable[PageLike[T]]], *args: Any, max_pages: int | None = None, **kwargs: Any
+    ) -> ListPage[T]:
+        """Read a cursor-paginated list into one :class:`ListPage`, e.g. ``collect(client.list_runs, case_id)``.
+
+        Follows ``next_cursor`` from ``cursor=`` (default: the first page) until the last page, or for at most
+        ``max_pages`` pages; the result's ``next_cursor`` is then the cursor that continues (``None`` when every
+        page was read). Other keyword arguments (``limit=``, filters) are passed to every call
+        (:func:`bugclone_sdk.paging.collect`).
+        """
+        return await paging.collect(fetch, *args, max_pages=max_pages, **kwargs)
 
     async def _poll[R](
         self,
@@ -455,6 +481,21 @@ class BugCloneClient:
             "DELETE", f"{API_PREFIX}/projects/{_seg(project_id)}", idempotency_key=idempotency_key
         )
         return _decode(ApprovalOut, response)
+
+    async def run_retention(
+        self, project_id: str, *, dry_run: bool = False, idempotency_key: str | None = None
+    ) -> RetentionRunOut:
+        """``POST /projects/{id}/retention-runs`` (project owner): apply the retention policy now (FP-32).
+
+        ``dry_run=True`` reports what would be deleted without deleting anything.
+        """
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/projects/{_seg(project_id)}/retention-runs",
+            json=_create_body(RetentionRunCreate(dry_run=dry_run)),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(RetentionRunOut, response)
 
     async def set_member(self, project_id: str, body: MemberSet, *, idempotency_key: str | None = None) -> MemberOut:
         """``POST /projects/{id}/members``."""
@@ -601,6 +642,15 @@ class BugCloneClient:
     async def get_artifact(self, artifact_id: str) -> ArtifactOut:
         """``GET /artifacts/{id}`` (sanitized metadata)."""
         return _decode(ArtifactOut, await self._t.request("GET", f"{API_PREFIX}/artifacts/{_seg(artifact_id)}"))
+
+    async def get_masked_artifact_view(self, artifact_id: str) -> MaskedArtifactViewOut:
+        """``GET /artifacts/{id}/masked-view``: a JSON dataset/evidence artifact as the caller's role may see it.
+
+        Values above the role's ``max_visible_level`` are masked (never hashed); ``secret`` values always are.
+        The read is audited.
+        """
+        response = await self._t.request("GET", f"{API_PREFIX}/artifacts/{_seg(artifact_id)}/masked-view")
+        return _decode(MaskedArtifactViewOut, response)
 
     async def create_download_link(self, artifact_id: str, *, idempotency_key: str | None = None) -> DownloadLinkOut:
         """``POST /artifacts/{id}/download-link`` → short-lived signed link.
@@ -822,6 +872,42 @@ class BugCloneClient:
             "POST", f"{API_PREFIX}/cases/{_seg(case_id)}/analyze", idempotency_key=idempotency_key
         )
         return _decode(AnalysisOut, response)
+
+    async def list_conflicts(self, case_id: str, *, unresolved_only: bool = False) -> list[EvidenceConflict]:
+        """Evidence conflicts of a case (FT-06), read from :meth:`get_analysis` (``AnalysisOut.conflicts``).
+
+        ``unresolved_only`` keeps the conflicts a human has not resolved yet; ``blocking`` ones withhold planning.
+        """
+        conflicts = (await self.get_analysis(case_id)).conflicts
+        return [c for c in conflicts if not c.resolved] if unresolved_only else list(conflicts)
+
+    async def resolve_conflict(
+        self,
+        case_id: str,
+        conflict_id: str,
+        body: ConflictResolutionCreate | None = None,
+        *,
+        trusted: ConflictTrust | None = None,
+        note: str = "",
+        idempotency_key: str | None = None,
+    ) -> ConflictResolutionOut:
+        """``POST /cases/{id}/conflicts/{conflict_id}/resolution``: a human states which modality to trust
+        (``visual``, ``machine``, ``reported`` or ``both``). Recorded as a ``REPORTED`` observation; it never
+        sets a verdict. Service principals are refused by the server."""
+        if body is None:
+            if trusted is None:
+                raise ValidationFailedError("trusted is required (visual, machine, reported or both)")
+            body = ConflictResolutionCreate(
+                trusted=trusted, note=note, idempotency_key=idempotency_key or Transport.new_key()
+            )
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/cases/{_seg(case_id)}/conflicts/{_seg(conflict_id)}/resolution",
+            json=_create_body(body),
+            idempotency_key=key,
+        )
+        return _decode(ConflictResolutionOut, response)
 
     async def get_analysis(self, case_id: str) -> AnalysisOut:
         """``GET /cases/{id}/analysis``."""
@@ -1049,6 +1135,23 @@ class BugCloneClient:
         )
         return _decode(RunOut, response)
 
+    async def resume_run(
+        self, run_id: str, body: RunResume | str | None = None, *, idempotency_key: str | None = None
+    ) -> RunOut:
+        """``POST /runs/{id}/resume`` → 202: continue a ``WAITING_INPUT`` run after the missing input was supplied.
+
+        ``body`` is a ``RunResume`` or the reason (what was supplied; audited). 409 ``Conflict`` when the run is
+        not waiting for input; repeating the request for the same pause is idempotent.
+        """
+        request = RunResume(reason=body) if isinstance(body, str) else (body or RunResume())
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/runs/{_seg(run_id)}/resume",
+            json=_create_body(request),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(RunOut, response)
+
     async def get_run_datasets(self, run_id: str) -> DatasetOut:
         """``GET /runs/{id}/datasets``: candidate metrics (never raw values)."""
         return _decode(DatasetOut, await self._t.request("GET", f"{API_PREFIX}/runs/{_seg(run_id)}/datasets"))
@@ -1096,21 +1199,29 @@ class BugCloneClient:
         status: ApprovalStatus | str | None = None,
         limit: int | None = None,
         cursor: str | None = None,
+        approval_type: ApprovalType | str | None = None,
     ) -> ListPage[ApprovalOut]:
-        """``GET /cases/{id}/approvals``: one page of the case's approvals (newest first, effective status).
+        """``GET /cases/{id}/approvals?status=&approval_type=``: one page of the case's (and its runs') approvals.
 
-        The route has no status filter, so ``status`` filters the returned page client-side (a page can then hold
-        fewer than ``limit`` items while ``next_cursor`` is still set). For a server-side filter across a project use
-        :meth:`list_project_approvals`.
+        Newest first; ``status`` filters on the effective status (expiry applied) and ``approval_type`` on the
+        type, both on the server. The page is filtered again locally, so an older API that ignores a filter
+        still yields only matching items (that page may then hold fewer than ``limit`` items).
         """
-        wanted = ApprovalStatus(_enum_value(status).upper()) if status is not None else None
-        response = await self._t.request(
-            "GET", f"{API_PREFIX}/cases/{_seg(case_id)}/approvals", params=_page_params(limit, cursor)
-        )
+        wanted = ApprovalStatus(str(_enum_value(status)).upper()) if status is not None else None
+        kind = ApprovalType(str(_enum_value(approval_type)).upper()) if approval_type is not None else None
+        params = {
+            **_page_params(limit, cursor),
+            "status": wanted.value if wanted else None,
+            "approval_type": kind.value if kind else None,
+        }
+        response = await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}/approvals", params=params)
         page = _decode_list_page(ApprovalOut, response)
-        if wanted is None:
+        if wanted is None and kind is None:
             return page
-        return ListPage([a for a in page if a.status == wanted], page.next_cursor)
+        matching = [
+            a for a in page if (wanted is None or a.status == wanted) and (kind is None or a.approval_type == kind)
+        ]
+        return ListPage(matching, page.next_cursor)
 
     async def list_project_approvals(
         self,
@@ -1207,19 +1318,94 @@ class BugCloneClient:
             "capsule", capsule_id, lambda: self.get_capsule(capsule_id), settled, lambda _: poll_interval, timeout
         )
 
-    async def download_capsule(self, capsule_id: str, dest: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
-        """Download a ready capsule ``.bcz`` (raises ``ApprovalRequired`` while export approval is pending)."""
+    async def get_signing_key(self) -> SigningKeyOut:
+        """``GET /capsules/signing-key``: the public half of the deployment's capsule signing key.
+
+        Keep it to verify capsules offline (:func:`bugclone_sdk.signing.verify_capsule_signature`). An API that
+        predates contracts 0.11 answers 404 ``NotFound``.
+        """
+        return _decode(SigningKeyOut, await self._t.request("GET", f"{API_PREFIX}/capsules/signing-key"))
+
+    async def verify_capsule_signature(self, capsule_id: str, *, key: KeySource | None = None) -> SignatureCheck:
+        """Check the Ed25519 signature of a capsule's stored manifest against the deployment's signing key.
+
+        The manifest is hashed as served (raw JSON, not re-serialized) and must also match the capsule's recorded
+        ``manifest_hash``. ``key`` is a pinned :class:`SigningKeyOut` (or its JSON / PEM); without it the key is
+        fetched with :meth:`get_signing_key`. Verification runs locally (``cryptography`` required).
+        """
         capsule = await self.get_capsule(capsule_id)
-        if capsule.pending_approval_id:
-            raise ApprovalRequired(
-                "capsule export requires human approval",
-                status_code=403,
-                details={"approval_id": capsule.pending_approval_id},
+        response = await self._t.request("GET", f"{API_PREFIX}/capsules/{_seg(capsule_id)}/manifest")
+        envelope = _json(response)
+        if not isinstance(envelope, dict) or not isinstance(envelope.get("manifest"), dict):
+            raise InvalidResponse(
+                "capsule manifest response is not a {manifest_hash, manifest} object",
+                status_code=response.status_code,
+                request_id=response.headers.get("X-Request-ID"),
             )
+        signing_key = key if key is not None else await self.get_signing_key()
+        return verify_capsule_signature(envelope, signing_key, expected_manifest_hash=capsule.manifest_hash)
+
+    async def download_capsule(self, capsule_id: str, dest: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
+        """Download a capsule ``.bcz`` once its ``EXPORT_CAPSULE`` approval allows it (the download consumes it).
+
+        The decision follows the export approval's *status* (the API keeps ``pending_approval_id`` after the
+        decision): ``PENDING`` raises ``ApprovalRequired`` (with ``approval_id``), ``APPROVED`` downloads,
+        ``REJECTED`` raises ``PolicyDenied``, ``EXPIRED``/``SUPERSEDED`` raise ``ApprovalInvalid`` and
+        ``CONSUMED`` (the single-use approval was already used) raises ``Conflict``: request a new export with
+        :meth:`request_capsule`. A revoked or privacy-blocked capsule raises ``PolicyDenied``; a capsule without
+        an export request or not built yet raises ``Conflict``.
+        """
+        capsule = await self.get_capsule(capsule_id)
         if capsule.revoked:
-            raise Conflict("capsule was revoked", status_code=409)
+            raise PolicyDenied("capsule was revoked", status_code=403, details={"capsule_id": capsule.id})
+        if capsule.export_gate == ExportGate.BLOCKED or capsule.verification_state == CapsuleVerificationState.BLOCKED:
+            raise PolicyDenied(
+                "capsule export is blocked by the privacy/verification gate",
+                status_code=403,
+                details={
+                    "capsule_id": capsule.id,
+                    "export_gate": capsule.export_gate.value,
+                    "verification_state": capsule.verification_state.value,
+                },
+            )
+        if not capsule.pending_approval_id:
+            raise Conflict(
+                "capsule export has not been requested; call request_capsule first",
+                status_code=409,
+                details={"capsule_id": capsule.id},
+            )
+        approval = await self.get_approval(capsule.pending_approval_id)
+        details: dict[str, Any] = {
+            "approval_id": approval.id,
+            "capsule_id": capsule.id,
+            "approval_status": approval.status.value,
+        }
+        if approval.status == ApprovalStatus.PENDING:
+            raise ApprovalRequired("capsule export requires human approval", status_code=403, details=details)
+        if approval.status == ApprovalStatus.REJECTED:
+            raise PolicyDenied("the capsule export approval was rejected", status_code=403, details=details)
+        if approval.status == ApprovalStatus.EXPIRED:
+            raise ApprovalInvalid(
+                "the capsule export approval expired; request a new export",
+                status_code=403,
+                code=ErrorCode.APPROVAL_EXPIRED,
+                details=details,
+            )
+        if approval.status == ApprovalStatus.SUPERSEDED:
+            raise ApprovalInvalid(
+                "the capsule export approval was superseded; request a new export",
+                status_code=403,
+                code=ErrorCode.APPROVAL_SCOPE_MISMATCH,
+                details=details,
+            )
+        if approval.status == ApprovalStatus.CONSUMED:
+            raise Conflict(
+                "the single-use capsule export approval was already used; request a new export",
+                status_code=409,
+                details=details,
+            )
         if not capsule.artifact_id:
-            raise Conflict("capsule is not ready yet", status_code=409)
+            raise Conflict("capsule is not built yet", status_code=409, details=details)
         return await self.download_artifact_to(capsule.artifact_id, dest, overwrite=overwrite)
 
     async def replay_capsule(
@@ -1454,11 +1640,18 @@ class BugCloneClient:
         browsers: Sequence[str] | None = None,
         fault_profile: Mapping[str, Any] | None = None,
         idempotency_key: str | None = None,
+        fault: FaultProfile | Mapping[str, Any] | None = None,
+        variants: Sequence[str] | None = None,
+        baseline_ref: str | None = None,
+        variant_ref: str | None = None,
     ) -> ExperimentOut:
         """``POST /cases/{id}/experiments`` → 202 queued experiment (200 on an idempotent replay).
 
         Pass an ``ExperimentCreate`` or ``kind=`` (``flaky_repeat``, ``fault_injection``, ``cross_browser``,
-        ``event_order``, ``differential``) with optional ``attempts``/``seeds``/``browsers``/``fault_profile``.
+        ``event_order``, ``differential``, ``version_variant``) with optional ``attempts``/``seeds``/``browsers``,
+        the typed ``fault`` (:class:`~bugclone_domain.models.faults.FaultProfile`, or the legacy free-form
+        ``fault_profile``), ``variants`` (``<service>=<pinned image>``) and the pinned ``baseline_ref`` /
+        ``variant_ref`` revisions. The request is validated locally against the domain rules first.
         """
         if body is None:
             if not kind:
@@ -1469,6 +1662,10 @@ class BugCloneClient:
                 "seeds": list(seeds) if seeds is not None else None,
                 "browsers": list(browsers) if browsers is not None else None,
                 "fault_profile": dict(fault_profile) if fault_profile is not None else None,
+                "fault": dict(fault) if isinstance(fault, Mapping) else fault,
+                "variants": list(variants) if variants is not None else None,
+                "baseline_ref": baseline_ref,
+                "variant_ref": variant_ref,
                 "idempotency_key": idempotency_key or Transport.new_key(),
             }
             body = ExperimentCreate.model_validate({k: v for k, v in fields.items() if v is not None})
@@ -1548,6 +1745,64 @@ class BugCloneClient:
         params = {"expected": expected, "actual": actual, "mask": encoded or None, "threshold": threshold}
         response = await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}/visual-comparison", params=params)
         return _decode(VisualComparisonOut, response)
+
+    async def get_visual_timeline(self, case_id: str) -> VisualTimelineOut:
+        """``GET /cases/{id}/visual-timeline`` (FP-09): ``NOT_BUILT``, ``PENDING``, ``READY`` (with the timeline)
+        or ``FAILED`` (with ``reason``). Images are served through the ``*artifact_id`` fields."""
+        response = await self._t.request("GET", f"{API_PREFIX}/cases/{_seg(case_id)}/visual-timeline")
+        return _decode(VisualTimelineOut, response)
+
+    async def ground_visual(
+        self,
+        case_id: str,
+        body: GroundingRequest | None = None,
+        *,
+        text: str | None = None,
+        selector: str | None = None,
+        frame_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> GroundingResultOut:
+        """``POST /cases/{id}/visual-timeline/ground``: locate an expected ``text`` and/or a DOM ``selector``
+        (optionally in one ``frame_id``). The result is evidence, never a verdict."""
+        if body is None:
+            fields = {"text": text, "selector": selector, "frame_id": frame_id}
+            body = GroundingRequest.model_validate({k: v for k, v in fields.items() if v is not None})
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/cases/{_seg(case_id)}/visual-timeline/ground",
+            json=_create_body(body),
+            idempotency_key=idempotency_key,
+        )
+        return _decode(GroundingResultOut, response)
+
+    async def correct_visual_observation(
+        self, case_id: str, body: ManualCorrectionCreate, *, idempotency_key: str | None = None
+    ) -> VisualTimelineOut:
+        """``POST /cases/{id}/visual-timeline/corrections``: a human correction of one visual observation
+        (``confirm``, ``reject``, ``replace_text`` with ``text``, ``set_bbox`` with ``bbox``); returns the updated
+        timeline. The author is the caller."""
+        body, key = _with_key(body, idempotency_key)
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/cases/{_seg(case_id)}/visual-timeline/corrections",
+            json=_create_body(body),
+            idempotency_key=key,
+        )
+        return _decode(VisualTimelineOut, response)
+
+    async def create_visual_overlays(
+        self, case_id: str, body: OverlayRequest | None = None, *, idempotency_key: str | None = None
+    ) -> OverlayOut:
+        """``POST /cases/{id}/visual-timeline/overlays``: render overlays of frames (default: every frame) with
+        masks, optionally after a new expected/actual comparison. Each overlay PNG is an artifact."""
+        body, key = _with_key(body or OverlayRequest(), idempotency_key)
+        response = await self._t.request(
+            "POST",
+            f"{API_PREFIX}/cases/{_seg(case_id)}/visual-timeline/overlays",
+            json=_create_body(body),
+            idempotency_key=key,
+        )
+        return _decode(OverlayOut, response)
 
     async def create_fix_proposal(
         self,
@@ -1740,12 +1995,15 @@ class BugCloneClient:
 
     async def reproduce_finding(
         self, finding_id: str, body: FindingReproduce | None = None, *, idempotency_key: str | None = None
-    ) -> FindingOut:
-        """``POST /discovery/findings/{id}/reproduce`` → 202 the finding with its ``case_id`` (BD-17).
+    ) -> FindingReproduceOut:
+        """``POST /discovery/findings/{id}/reproduce`` → 202 the hand-off handle (BD-17, ``FindingReproduceOut``).
 
-        The API creates (or reuses) one case per finding and submits the recorded action sequence as a reviewed
-        test plan; the plan waits for a human ``LAUNCH_PLAN`` approval on that case (see
-        :meth:`list_case_approvals`). Findings that are not reproducible answer 409 ``Conflict``.
+        The API creates (or reuses: ``DEDUPLICATED``) one case per finding and submits the recorded action
+        sequence as test plan ``plan_id``; the plan waits for a human ``LAUNCH_PLAN`` approval (``approval_id``,
+        status ``WAITING_APPROVAL``) before a run is queued. ``finding`` is the finding after the hand-off. An
+        API that still answers the bare ``FindingOut`` (before contracts 0.11) is normalized into the same
+        shape (``status`` ``QUEUED``, ``finding`` set, ``plan_id``/``approval_id`` unknown). Findings that are not
+        reproducible answer 409 ``Conflict``.
         """
         body = body or FindingReproduce(idempotency_key=idempotency_key or Transport.new_key())
         body, key = _with_key(body, idempotency_key)
@@ -1755,7 +2013,11 @@ class BugCloneClient:
             json=_create_body(body),
             idempotency_key=key,
         )
-        return _decode(FindingOut, response)
+        payload = _json(response)
+        if isinstance(payload, dict) and "finding_id" not in payload and "id" in payload:
+            finding: FindingOut = _validate(FindingOut, payload, response)
+            return FindingReproduceOut(finding_id=finding.id, case_id=finding.case_id, finding=finding)
+        return _validate(FindingReproduceOut, payload, response)  # type: ignore[no-any-return]
 
     async def wait_for_campaign(
         self,

@@ -89,7 +89,8 @@ class ApprovalRequired(Forbidden, ApprovalRequiredError):
     def __init__(self, message: str, **kwargs: Any) -> None:
         super().__init__(message, **kwargs)
         approval_id = self.details.get("approval_id")
-        self.approval_id: str | None = str(approval_id) if approval_id is not None else None
+        #: The approval to review; ``""`` when the server did not name one (the domain type is ``str``).
+        self.approval_id = str(approval_id) if approval_id is not None else ""
 
 
 class ApprovalInvalid(Forbidden):
