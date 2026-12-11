@@ -14,7 +14,7 @@ import {
   type CaseCreate,
   type CaseOut,
   type ExperimentOut,
-  type FixProposalRecord,
+  type FixProposalOut,
   type MeOut,
   type ProjectOut,
   type RunOut,
@@ -223,7 +223,7 @@ export class MockApi {
     };
   }
 
-  private proposal(): FixProposalRecord {
+  private proposal(): FixProposalOut {
     return {
       id: FIX_ID,
       case_id: CASE_ID,
