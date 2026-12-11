@@ -23,13 +23,23 @@ import {
   TextField,
 } from "@/components/ui";
 import { ApprovalReview, approvalHref } from "@/features/approvals/approval-review";
+import { CapsuleSignaturePanel } from "@/features/capsules/capsule-signature";
 import { runHref } from "@/features/cases/case-runs";
 import { type MessageKey } from "@/i18n/core";
 import { useI18n } from "@/i18n/provider";
 import { newIdempotencyKey } from "@/lib/api/client";
 import { proxiedDownloadHref, triggerDownload } from "@/lib/api/download";
-import { api } from "@/lib/api/endpoints";
-import { type CapsuleManifest, type CapsuleOut, type CapsuleVariant, type RunOut, type RunProfile } from "@/lib/api/types";
+import { api, asManifestEnvelope } from "@/lib/api/endpoints";
+import {
+  type CapsuleManifest,
+  type CapsuleManifestOut,
+  type CapsuleOut,
+  type CapsulePortability,
+  type CapsuleVariant,
+  type ExperimentSummary,
+  type RunOut,
+  type RunProfile,
+} from "@/lib/api/types";
 import { useResource } from "@/lib/hooks/use-resource";
 import { can } from "@/lib/permissions";
 
@@ -39,6 +49,19 @@ export function capsuleHref(id: string): string {
 
 function isManifest(value: unknown): value is CapsuleManifest {
   return !!value && typeof value === "object" && Array.isArray((value as { files?: unknown }).files);
+}
+
+/**
+ * The manifest to show and the hash it is bound to: the inline `CapsuleOut.manifest` with the record's
+ * `manifest_hash`, otherwise the `GET /capsules/{id}/manifest` envelope. `mismatch` flags an envelope
+ * whose hash differs from the capsule record (the CLI recomputes it; the UI never claims it did).
+ */
+export function resolveManifest(capsule: CapsuleOut, envelope: unknown): { manifest: CapsuleManifest | null; hash: string | null; mismatch: boolean } {
+  if (isManifest(capsule.manifest)) return { manifest: capsule.manifest, hash: capsule.manifest_hash ?? null, mismatch: false };
+  const decoded: CapsuleManifestOut | null = asManifestEnvelope(envelope, capsule.manifest_hash ?? null);
+  if (!decoded) return { manifest: null, hash: capsule.manifest_hash ?? null, mismatch: false };
+  const mismatch = !!capsule.manifest_hash && decoded.manifest_hash !== capsule.manifest_hash;
+  return { manifest: decoded.manifest, hash: decoded.manifest_hash, mismatch };
 }
 
 /** Download through a short-lived link; APPROVAL_REQUIRED surfaces the approval review link. */
@@ -241,7 +264,7 @@ function ManifestView({ manifest }: { manifest: CapsuleManifest }) {
           [t("dataset.seed"), manifest.seed ?? "—"],
           [t("oracle.id"), <ShortId key="o" value={manifest.oracle_sha256} length={16} />],
           [t("report.referenceSignature"), <ShortId key="rs" value={manifest.reference_signature_id} length={16} />],
-          [t("capsule.signature"), manifest.signature ? <Mono key="sig">{JSON.stringify(manifest.signature)}</Mono> : t("capsule.unsigned")],
+          [t("capsule.signature"), manifest.signature ? <ShortId key="sig" value={manifest.signature.key_id} length={23} /> : t("capsule.unsigned")],
           [t("common.version"), <Mono key="tv">{manifest.tool_version}</Mono>],
         ]}
       />
@@ -260,6 +283,13 @@ function ManifestView({ manifest }: { manifest: CapsuleManifest }) {
           </tr>
         ))}
       </DataTable>
+      {manifest.portability ? <PortabilityView portability={manifest.portability} /> : null}
+      {(manifest.experiments ?? []).length > 0 ? <ExperimentSummaries experiments={manifest.experiments ?? []} /> : null}
+      {manifest.negative_control_oracle_path ? (
+        <p className="text-sm">
+          {t("capsule.negativeControlOracle")}: <Mono className="text-xs">{manifest.negative_control_oracle_path}</Mono>
+        </p>
+      ) : null}
       {(manifest.limitations ?? []).length > 0 ? (
         <div>
           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("capsule.limitations")}</h3>
@@ -271,6 +301,66 @@ function ManifestView({ manifest }: { manifest: CapsuleManifest }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** FP-28 portability: what a replay host needs, read from the manifest alone (no model provider). */
+function PortabilityView({ portability }: { portability: CapsulePortability }) {
+  const { t, tEnum } = useI18n();
+  const images = portability.images ?? [];
+  return (
+    <section className="space-y-2">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{t("capsule.portability")}</h3>
+      <KeyValues
+        items={[
+          [t("capsule.supportProfiles"), portability.support_profile_ids.join(", ")],
+          [t("wizard.profile"), tEnum("profile", portability.run_profile)],
+          [t("capsule.adapters"), portability.adapters.map((a) => `${a.name}${a.version ? `@${a.version}` : ""}`).join(", ")],
+          portability.runner_image ? [t("capsule.runnerImage"), <Mono key="ri" className="break-all text-xs">{portability.runner_image}</Mono>] : null,
+          [t("capsule.hostRequirements"), (portability.host_requirements ?? ["docker-engine", "docker-compose"]).join(", ")],
+          [t("capsule.modelProvider"), portability.requires_model_provider ? t("common.yes") : t("capsule.noModelProvider")],
+          (portability.device_prerequisites ?? []).length > 0 ? [t("capsule.devicePrerequisites"), String((portability.device_prerequisites ?? []).length)] : null,
+        ]}
+      />
+      {images.length > 0 ? (
+        <DataTable caption={t("capsule.images")} headers={[t("capsule.col.service"), t("capsule.col.image"), t("capsule.col.pin")]}>
+          {images.map((image) => (
+            <tr key={`${image.service}:${image.ref ?? image.digest ?? image.origin}`}>
+              <Td className="font-mono text-xs">{image.service}</Td>
+              <Td className="break-all font-mono text-xs">{image.ref ?? "—"}</Td>
+              <Td className="text-xs">{image.digest ? <ShortId value={image.digest} length={19} /> : t(`capsule.pin.${image.origin}` as MessageKey)}</Td>
+            </tr>
+          ))}
+        </DataTable>
+      ) : null}
+    </section>
+  );
+}
+
+/** FP-14: experiment metadata packaged with the capsule; per-arm results stay separate (FT-05). */
+function ExperimentSummaries({ experiments }: { experiments: ExperimentSummary[] }) {
+  const { t, tEnum } = useI18n();
+  return (
+    <section className="space-y-2">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{t("capsule.experiments")}</h3>
+      <DataTable
+        caption={t("capsule.experiments")}
+        headers={[t("experiments.kind"), t("experiments.strictVerdict"), t("experiments.matches"), t("experiments.arms"), t("experiments.faultFingerprint"), t("capsule.col.path")]}
+      >
+        {experiments.map((e) => (
+          <tr key={e.experiment_id}>
+            <Td>{tEnum("experimentKind", e.kind)}</Td>
+            <Td>
+              <EnumBadge kind="verdict" value={e.strict_verdict} />
+            </Td>
+            <Td className="tabular-nums">{t("experiments.matchesOf", { matched: e.match_count ?? 0, samples: e.sample_count ?? 0 })}</Td>
+            <Td className="tabular-nums">{(e.variants ?? []).length || "—"}</Td>
+            <Td>{e.fault_profile_fingerprint ? <ShortId value={e.fault_profile_fingerprint} length={19} /> : "—"}</Td>
+            <Td className="break-all font-mono text-xs">{[e.result_path, e.fault_events_path].filter(Boolean).join(", ") || "—"}</Td>
+          </tr>
+        ))}
+      </DataTable>
+    </section>
   );
 }
 
@@ -289,7 +379,8 @@ export function CapsuleView({ capsuleId }: { capsuleId: string }) {
   if (capsule.loading && !capsule.data) return <Loading />;
   if (capsule.error || !capsule.data) return <ErrorView error={capsule.error} onRetry={capsule.reload} />;
   const c = capsule.data;
-  const manifest = isManifest(c.manifest) ? c.manifest : isManifest(manifestRes.data) ? manifestRes.data : null;
+  const resolved = resolveManifest(c, manifestRes.data);
+  const manifest = resolved.manifest;
   const role = project.data?.my_role ?? null;
   const fileName = `bugclone-${c.id}.bcz`;
   const replayCommand = `bugclone replay ./${fileName}`;
@@ -317,6 +408,11 @@ export function CapsuleView({ capsuleId }: { capsuleId: string }) {
           <Panel title={t("capsule.title")}>
             <CapsuleSummary capsule={c} />
           </Panel>
+          {resolved.mismatch ? (
+            <Notice tone="danger" title={t("capsule.hashMismatch")}>
+              {t("capsule.hashMismatchHelp")}
+            </Notice>
+          ) : null}
           <Panel title={t("capsule.files")}>
             {manifest ? (
               <ManifestView manifest={manifest} />
@@ -338,6 +434,9 @@ export function CapsuleView({ capsuleId }: { capsuleId: string }) {
               <code className="min-w-0 flex-1 overflow-x-auto rounded bg-surface-2 px-2 py-1 text-xs">{replayCommand}</code>
               <CopyButton value={replayCommand} label={t("capsule.localReplay")} />
             </div>
+          </Panel>
+          <Panel title={t("signing.title")}>
+            <CapsuleSignaturePanel signature={manifest?.signature} manifestHash={resolved.hash} fileName={fileName} />
           </Panel>
         </div>
       </div>
