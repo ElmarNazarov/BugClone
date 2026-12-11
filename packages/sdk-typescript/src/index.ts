@@ -52,5 +52,21 @@ export {
   type WaitTimeoutOptions,
 } from "./errors.js";
 export { DEFAULT_RETRY, NO_RETRY, SDK_VERSION, type RetryPolicy, type Sleep } from "./http.js";
+export {
+  MAX_MANIFEST_BYTES,
+  SignatureVerificationUnavailableError,
+  canonicalJson,
+  loadSigningKey,
+  manifestHash,
+  publicKeyFingerprint,
+  pythonFloatRepr,
+  readManifestFile,
+  verifyCapsuleSignature,
+  type KeySource,
+  type ManifestSource,
+  type SignatureCheck,
+  type SignatureReason,
+  type VerifySignatureOptions,
+} from "./signing.js";
 export { SSEDecoder, iterSSE, type SSEEvent } from "./sse.js";
 export * from "./types.js";
