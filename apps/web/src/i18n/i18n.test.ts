@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { CAPABILITIES, STRATEGIES } from "@/features/discovery/discovery-view";
 import { interpolate, translate, translateEnum } from "@/i18n/core";
 import { en } from "@/i18n/messages/en";
+import { enWave4 } from "@/i18n/messages/en-wave4";
 import { enWorkflows } from "@/i18n/messages/en-workflows";
 import { ru } from "@/i18n/messages/ru";
 import {
@@ -102,6 +103,12 @@ describe("i18n catalogs (NFR-28 translatable UI, optional Russian)", () => {
     const overlap = Object.keys(enWorkflows).filter((key) => baseKeys.includes(key));
     expect(overlap).toEqual([]);
     expect(new Set(baseKeys).size).toBe(baseKeys.length);
+  });
+
+  it("FP-31: wave-4 strings never silently override an earlier catalog key", () => {
+    const base = readFileSync(join(process.cwd(), "src/i18n/messages/en.ts"), "utf8");
+    const earlier = new Set([...[...base.matchAll(/^ {2}"([^"]+)":/gm)].map((m) => m[1]), ...Object.keys(enWorkflows)]);
+    expect(Object.keys(enWave4).filter((key) => earlier.has(key))).toEqual([]);
   });
 
   it("NFR-28: interpolates variables and leaves unknown placeholders intact", () => {
