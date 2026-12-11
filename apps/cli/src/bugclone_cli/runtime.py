@@ -26,7 +26,7 @@ from typing import Any
 
 SERVICES = ("api", "worker")
 COMPOSE_RELATIVE = Path("infrastructure") / "compose" / "compose.local.yaml"
-_WINDOWS = os.name == "nt"
+# Platform branches test ``sys.platform`` directly so mypy type-checks the Windows and POSIX code on any host.
 
 
 @dataclass(frozen=True)
@@ -64,7 +64,7 @@ def module_available(name: str) -> bool:
 # --------------------------------------------------------------------------------------- processes
 def process_marker(pid: int) -> str | None:
     """An identity marker for a running process (its start time), or None if unknown/not running."""
-    if _WINDOWS:
+    if sys.platform == "win32":
         return _windows_creation_time(pid)
     stat = Path(f"/proc/{pid}/stat")
     try:
@@ -75,10 +75,12 @@ def process_marker(pid: int) -> str | None:
 
 
 def _windows_creation_time(pid: int) -> str | None:
+    if sys.platform != "win32":
+        return None
     import ctypes
     from ctypes import wintypes
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
     if not handle:
         return None
@@ -95,11 +97,11 @@ def _windows_creation_time(pid: int) -> str | None:
 def pid_alive(pid: int) -> bool:
     if pid <= 0:
         return False
-    if _WINDOWS:
+    if sys.platform == "win32":
         import ctypes
         from ctypes import wintypes
 
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         handle = kernel32.OpenProcess(0x1000, False, pid)
         if not handle:
             return False
@@ -137,7 +139,7 @@ def terminate(pid: int, *, timeout: float = 10.0) -> bool:
     """Stop a process tree we started. Returns True when it is gone."""
     if not pid_alive(pid):
         return True
-    if _WINDOWS:
+    if sys.platform == "win32":
         taskkill = shutil.which("taskkill") or str(
             Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
         )
@@ -166,8 +168,8 @@ def spawn(argv: list[str], *, log_file: Path, env: dict[str, str], cwd: Path) ->
     """Start a detached background process with stdout/stderr appended to ``log_file``."""
     log_file.parent.mkdir(parents=True, exist_ok=True)
     kwargs: dict[str, Any] = {}
-    if _WINDOWS:
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
+    if sys.platform == "win32":
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
     else:
         kwargs["start_new_session"] = True
     with open(log_file, "ab") as log:

@@ -18,10 +18,11 @@ import httpx
 from anyio.from_thread import BlockingPortal, start_blocking_portal
 
 from bugclone_domain.errors import ValidationFailedError
+from bugclone_sdk import paging
 from bugclone_sdk._http import RetryPolicy
 from bugclone_sdk.client import DEFAULT_TIMEOUT, BugCloneClient
 from bugclone_sdk.config import check_transport_security, resolve_api_url
-from bugclone_sdk.models import PageLike
+from bugclone_sdk.models import ListPage, PageLike
 
 T = TypeVar("T")
 
@@ -127,12 +128,10 @@ class SyncClientBase:
 
         Works with every method that accepts ``cursor=`` and returns ``Page[T]`` or ``ListPage[T]``.
         """
-        cursor: str | None = kwargs.pop("cursor", None)
-        seen: set[str] = set()
-        while True:
-            page = fetch(*args, cursor=cursor, **kwargs)
-            yield from page.items
-            if not page.next_cursor or page.next_cursor in seen:
-                return
-            seen.add(page.next_cursor)
-            cursor = page.next_cursor
+        return paging.paginate_sync(fetch, *args, **kwargs)
+
+    def collect(
+        self, fetch: Callable[..., PageLike[T]], *args: Any, max_pages: int | None = None, **kwargs: Any
+    ) -> ListPage[T]:
+        """Read a paginated sync list method into one ``ListPage`` (see ``BugCloneClient.collect``)."""
+        return paging.collect_sync(fetch, *args, max_pages=max_pages, **kwargs)

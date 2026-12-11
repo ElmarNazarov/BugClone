@@ -1,31 +1,59 @@
-"""Client-side models for REST shapes that ``bugclone_domain.models.api`` does not publish yet.
+"""SDK-side helpers around the shared ``bugclone_domain`` DTOs.
 
-These mirror what the API actually serves (``apps/api`` routers) and are deliberately tolerant:
-responses are ``LenientModel`` (unknown fields ignored, open strings where the API may add states),
-requests are ``StrictModel`` and the server validates them again. Each one is listed under
-"Contract gaps" in the package README and should be replaced by the shared DTO once the domain
-publishes it.
+Since contracts 0.11 every REST shape the SDK reads or writes is published by ``bugclone_domain.models``;
+this module re-exports the ones the SDK names in its public API (so ``from bugclone_sdk import PublicationOut``
+keeps working) and adds the two client-side containers the REST table does not define: :class:`ListPage`
+(a ``list`` that also carries ``next_cursor``) and the :class:`PageLike` protocol that :func:`paginate`
+accepts. :class:`FixProposalRecord` is the domain ``FixProposalOut`` with an ``is_final`` convenience
+property; it adds no field.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from datetime import datetime
-from typing import Annotated, Any, Literal, Protocol, TypeVar
+from typing import Protocol, TypeVar, get_args
 
-from pydantic import Field
-
-from bugclone_domain.models.api import AdapterOut, FixProposalOut
-from bugclone_domain.models.capsule import CapsuleManifest
-from bugclone_domain.models.common import LenientModel, StrictModel
-from bugclone_domain.models.platform import CapabilityReport
+from bugclone_domain.models.api import (
+    AdapterValidationOut,
+    CapsuleManifestOut,
+    ConflictResolutionCreate,
+    ConflictResolutionOut,
+    FindingReproduceOut,
+    FixProposalOut,
+    GroundingRequest,
+    GroundingResultOut,
+    IntegrationPublishRequest,
+    ManualCorrectionCreate,
+    MaskedArtifactViewOut,
+    OverlayOut,
+    OverlayRequest,
+    PublicationOut,
+    PullRequestCreate,
+    RetentionRunCreate,
+    RetentionRunOut,
+    RunResume,
+    SigningKeyOut,
+    VisualCompareRequest,
+    VisualTimelineOut,
+)
+from bugclone_domain.models.evidence import ConflictResolution, ConflictTrust, EvidenceConflict
+from bugclone_domain.models.faults import FaultProfile
+from bugclone_domain.models.integrations import (
+    ChatMessageTarget,
+    CheckRunTarget,
+    IssueCommentTarget,
+    PublishableTarget,
+)
 
 T_co = TypeVar("T_co", covariant=True)
 
-#: Fix proposal states served by ``/fix-proposals`` (``PENDING`` while queued, ``FAILED`` when the
-#: generator failed). Kept open: the API may add states, and the domain DTO lacks the queue states.
-FIX_PROPOSAL_STATUSES = ("PENDING", "PROPOSED", "NEEDS_INPUT", "REJECTED", "FAILED")
-FIX_PROPOSAL_FINAL = frozenset({"PROPOSED", "NEEDS_INPUT", "REJECTED", "FAILED"})
+#: Every fix proposal state of the domain contract, in lifecycle order (``PENDING`` while queued).
+FIX_PROPOSAL_STATUSES: tuple[str, ...] = tuple(get_args(FixProposalOut.model_fields["status"].annotation))
+#: The states a proposal does not leave on its own (everything but ``PENDING``).
+FIX_PROPOSAL_FINAL = frozenset(s for s in FIX_PROPOSAL_STATUSES if s != "PENDING")
+
+#: Former SDK name of the domain's ``PublishableTarget`` union (kept for existing imports).
+PublishTarget = PublishableTarget
 
 
 class PageLike(Protocol[T_co]):
@@ -58,116 +86,12 @@ class ListPage[T](list[T]):
         return f"ListPage({list.__repr__(self)}, next_cursor={self.next_cursor!r})"
 
 
-class CapsuleManifestOut(LenientModel):
-    """``GET /capsules/{id}/manifest``: the manifest (paths, hashes, verdict, privacy gate) and its hash."""
-
-    manifest_hash: str | None = None
-    manifest: CapsuleManifest
-
-
 class FixProposalRecord(FixProposalOut):
-    """``/fix-proposals`` responses: the shared ``FixProposalOut`` plus the queue fields the API serves.
-
-    ``status`` is an open string (``PENDING``, ``PROPOSED``, ``NEEDS_INPUT``, ``REJECTED``, ``FAILED``): the
-    domain literal lacks the queue states, and a strict literal would make every queued proposal undecodable.
-    """
-
-    status: str  # type: ignore[assignment]
-    files_artifact_id: str | None = None
-    max_context_files: int = 5
-    created_at: datetime | None = None
-    finished_at: datetime | None = None
+    """The domain ``FixProposalOut`` (``/fix-proposals`` responses) with an ``is_final`` property."""
 
     @property
     def is_final(self) -> bool:
         return self.status in FIX_PROPOSAL_FINAL
-
-
-class PullRequestCreate(StrictModel):
-    """``POST /fix-proposals/{id}/pull-request``: a draft PR target (opened only after a human approval)."""
-
-    repo: str = Field(min_length=3, max_length=200, description="GitHub owner/repo")
-    base: str = Field(min_length=1, max_length=250)
-    head_branch: str = Field(min_length=1, max_length=250)
-    title: str | None = Field(default=None, max_length=250)
-    idempotency_key: str = Field(min_length=1, max_length=200)
-
-
-class IssueCommentTarget(StrictModel):
-    """One BugClone comment on an issue or ticket (GitHub, GitLab, Jira, Linear)."""
-
-    kind: Literal["issue_comment"] = "issue_comment"
-    provider: Literal["github", "gitlab", "jira", "linear"]
-    container: str | None = Field(default=None, description="GitHub owner/repo or GitLab project path")
-    item: str = Field(min_length=1, description="Issue number, IID, key or identifier")
-
-
-class CheckRunTarget(StrictModel):
-    """A GitHub check run on a commit."""
-
-    kind: Literal["check_run"] = "check_run"
-    provider: Literal["github"] = "github"
-    repo: str
-    head_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
-    name: str = Field(default="BugClone", min_length=1, max_length=100)
-    conclusion: Literal["success", "failure", "neutral", "action_required", "skipped"] = "neutral"
-    details_url: str | None = Field(default=None, max_length=2048)
-
-
-class ChatMessageTarget(StrictModel):
-    """A Slack message (channel id for ``chat.postMessage``; none means the incoming webhook)."""
-
-    kind: Literal["chat_message"] = "chat_message"
-    provider: Literal["slack"] = "slack"
-    channel: str | None = Field(default=None, pattern=r"^[A-Z0-9]{6,20}$")
-
-
-PublishTarget = Annotated[IssueCommentTarget | CheckRunTarget | ChatMessageTarget, Field(discriminator="kind")]
-
-
-class IntegrationPublishRequest(StrictModel):
-    """``POST /projects/{id}/integrations/{provider}/publish``: publish a terminal run's sanitized report."""
-
-    run_id: str
-    target: PublishTarget
-    capsule_id: str | None = None
-    idempotency_key: str = Field(min_length=1, max_length=200)
-
-
-class PublicationOut(LenientModel):
-    """An outbound publication (report comment, check run, chat message or draft PR) and its state."""
-
-    id: str
-    project_id: str
-    provider: str
-    kind: str
-    destination: str
-    status: str
-    approval_id: str | None = None
-    spec_hash: str
-    case_id: str | None = None
-    run_id: str | None = None
-    subject_ref: str | None = None
-    receipt: dict[str, Any] | None = None
-    error: str | None = None
-    created_at: datetime
-    published_at: datetime | None = None
-
-
-class AdapterValidationOut(AdapterOut):
-    """``POST /adapters/validate``: ``AdapterOut`` plus the trust evidence and a pending ``approval_id``.
-
-    ``approval_id`` is set (HTTP 202) when an allow-listed but unpinned adapter needs an ``INSTALL_ADAPTER``
-    approval for the project; a human decides it.
-    """
-
-    distribution: str | None = None
-    distribution_version: str | None = None
-    trust_verdict: str | None = None
-    trust_reason: str | None = None
-    approval_id: str | None = None
-    problems: list[str] = Field(default_factory=list)
-    reports: list[CapabilityReport] = Field(default_factory=list)
 
 
 __all__ = [
@@ -177,12 +101,32 @@ __all__ = [
     "CapsuleManifestOut",
     "ChatMessageTarget",
     "CheckRunTarget",
+    "ConflictResolution",
+    "ConflictResolutionCreate",
+    "ConflictResolutionOut",
+    "ConflictTrust",
+    "EvidenceConflict",
+    "FaultProfile",
+    "FindingReproduceOut",
     "FixProposalRecord",
+    "GroundingRequest",
+    "GroundingResultOut",
     "IntegrationPublishRequest",
     "IssueCommentTarget",
     "ListPage",
+    "ManualCorrectionCreate",
+    "MaskedArtifactViewOut",
+    "OverlayOut",
+    "OverlayRequest",
     "PageLike",
     "PublicationOut",
     "PublishTarget",
+    "PublishableTarget",
     "PullRequestCreate",
+    "RetentionRunCreate",
+    "RetentionRunOut",
+    "RunResume",
+    "SigningKeyOut",
+    "VisualCompareRequest",
+    "VisualTimelineOut",
 ]

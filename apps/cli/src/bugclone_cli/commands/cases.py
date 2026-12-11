@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
 import yaml
+from pydantic import ValidationError
 
 from bugclone_cli.commands.fixes import create_proposal
 from bugclone_cli.core import AllOpt, CursorOpt, JsonFlag, LimitOpt, sub_app
@@ -19,9 +21,16 @@ from bugclone_cli.helpers import (
     parse_run_profile,
     resolve_project,
 )
-from bugclone_cli.state import CliState, fail, get_state, is_interactive, page_table
+from bugclone_cli.state import CliState, fail, get_state, is_interactive, page_table, print_table
 from bugclone_domain.enums import ApprovalStatus, ApprovalType, ArtifactRole, CaseCategory, CaseState, ExitCode
-from bugclone_domain.models.api import CasePatch, PlanSubmit
+from bugclone_domain.models.api import (
+    CasePatch,
+    ConflictResolutionCreate,
+    ManualCorrectionCreate,
+    OverlayRequest,
+    PlanSubmit,
+    VisualCompareRequest,
+)
 from bugclone_domain.models.approvals import ApprovalDecision
 from bugclone_domain.models.case import PredicateText
 from bugclone_domain.models.oracle import TestPlan
@@ -30,6 +39,8 @@ from bugclone_sdk import BugCloneClient
 case_app = sub_app("Bug cases: create, attach evidence, analyze, compare.")
 plan_app = sub_app("Analysis and test plans (`bugclone plan <case-id>` analyzes).", default="analyze")
 approval_app = sub_app("Human approvals (review is interactive only).")
+visual_app = sub_app("Visual laboratory of a case: timeline, grounding, corrections, overlays (FP-09).")
+conflict_app = sub_app("Evidence conflicts of a case and their human resolution (FT-06).")
 
 CaseArg = Annotated[str, typer.Argument(help="Case id.")]
 
@@ -221,7 +232,7 @@ def case_hypotheses(
     st.emit(page, human=page_table(["id", "statement", "state"]))
 
 
-def _mask(value: str) -> tuple[float, float, float, float]:
+def _mask(value: str, option: str = "--mask") -> tuple[float, float, float, float]:
     parts = [p.strip() for p in value.split(",")]
     try:
         box = tuple(float(p) for p in parts)
@@ -229,7 +240,7 @@ def _mask(value: str) -> tuple[float, float, float, float]:
         box = ()
     if len(box) != 4 or not all(0.0 <= v <= 1.0 for v in box) or box[0] >= box[2] or box[1] >= box[3]:
         fail(
-            f"--mask expects x0,y0,x1,y1 normalized to 0..1 with x0<x1 and y0<y1, got {value!r}",
+            f"{option} expects x0,y0,x1,y1 normalized to 0..1 with x0<x1 and y0<y1, got {value!r}",
             exit_code=ExitCode.INFRA_OR_CONFIG,
         )
     return box
@@ -340,9 +351,7 @@ def approval_list(
     case: Annotated[str | None, typer.Option("--case", help="Case id.")] = None,
     project: Annotated[str | None, typer.Option("--project", "-p", help="Project id, slug or name.")] = None,
     status: Annotated[str | None, typer.Option("--status", help="PENDING | APPROVED | ...")] = None,
-    approval_type: Annotated[
-        str | None, typer.Option("--type", help="Approval type, e.g. LAUNCH_PLAN (project inbox only).")
-    ] = None,
+    approval_type: Annotated[str | None, typer.Option("--type", help="Approval type, e.g. LAUNCH_PLAN.")] = None,
     limit: LimitOpt = None,
     cursor: CursorOpt = None,
     all_: AllOpt = False,
@@ -356,10 +365,14 @@ def approval_list(
 
     async def run(c: BugCloneClient) -> Any:
         if case is not None:
-            if kind is not None:
-                fail("--type is only supported with --project", exit_code=ExitCode.INFRA_OR_CONFIG)
             return await collect_page(
-                c.list_case_approvals, case, status=approval_status, all_items=all_, limit=limit, cursor=cursor
+                c.list_case_approvals,
+                case,
+                status=approval_status,
+                approval_type=kind,
+                all_items=all_,
+                limit=limit,
+                cursor=cursor,
             )
         pid = (await resolve_project(c, project or "")).id
         return await collect_page(
@@ -428,8 +441,186 @@ def approval_review(ctx: typer.Context, approval_id: str) -> None:
     st.emit(st.call(lambda c: c.decide_approval(approval_id, body)))
 
 
+# ------------------------------------------------------------------------------------------- visual laboratory
+def _human_timeline(value: Any) -> None:
+    typer.echo(f"case {value.case_id}: visual timeline {value.status}")
+    if value.reason:
+        typer.echo(f"reason: {value.reason}")
+    timeline = value.timeline
+    if timeline is None:
+        return
+    data = timeline.model_dump(mode="json")
+    for key in ("frames", "observations", "groundings", "corrections"):
+        items = data.get(key)
+        if isinstance(items, list):
+            typer.echo(f"{key}: {len(items)}")
+
+
+@visual_app.command("timeline", help="Show the visual timeline of a case (NOT_BUILT, PENDING, READY or FAILED).")
+def visual_timeline(ctx: typer.Context, case_id: CaseArg, json_: JsonFlag = False) -> None:
+    st = get_state(ctx, json_)
+    st.emit(st.call(lambda c: c.get_visual_timeline(case_id)), human=_human_timeline)
+
+
+@visual_app.command("ground", help="Locate an expected text and/or a DOM selector in the case's frames.")
+def visual_ground(
+    ctx: typer.Context,
+    case_id: CaseArg,
+    text: Annotated[str | None, typer.Option("--text", help="Expected text to find.")] = None,
+    selector: Annotated[str | None, typer.Option("--selector", help="DOM selector to find.")] = None,
+    frame: Annotated[str | None, typer.Option("--frame", help="Only this frame id.")] = None,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    if text is None and selector is None:
+        fail("pass --text and/or --selector", exit_code=ExitCode.INFRA_OR_CONFIG)
+    result = st.call(
+        lambda c: c.ground_visual(
+            case_id, text=text, selector=selector, frame_id=frame, idempotency_key=str(uuid.uuid4())
+        )
+    )
+
+    def human(value: Any) -> None:
+        typer.echo(f"grounding: {value.status} ({len(value.matches)} matches; recorded: {value.recorded})")
+        if value.reason:
+            typer.echo(f"reason: {value.reason}")
+
+    st.emit(result, human=human)
+
+
+@visual_app.command("correct", help="Correct one visual observation (a human correction; the author is you).")
+def visual_correct(
+    ctx: typer.Context,
+    case_id: CaseArg,
+    observation_id: Annotated[str, typer.Argument(help="Visual observation id.")],
+    action: Annotated[str, typer.Option("--action", help="confirm | reject | replace-text | set-bbox")],
+    text: Annotated[str | None, typer.Option("--text", help="Corrected text (replace-text).")] = None,
+    bbox: Annotated[str | None, typer.Option("--bbox", help="x0,y0,x1,y1 normalized to 0..1 (set-bbox).")] = None,
+    reason: Annotated[str, typer.Option("--reason", help="Why (audited).")] = "",
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    fields: dict[str, Any] = {
+        "observation_id": observation_id,
+        "action": action.strip().lower().replace("-", "_"),
+        "text": text,
+        "bbox": _mask(bbox, "--bbox") if bbox is not None else None,
+        "reason": reason,
+    }
+    body = _model(ManualCorrectionCreate, {k: v for k, v in fields.items() if v is not None})
+    key = str(uuid.uuid4())
+    st.emit(st.call(lambda c: c.correct_visual_observation(case_id, body, idempotency_key=key)), human=_human_timeline)
+
+
+@visual_app.command("overlays", help="Render overlays of frames with masks, optionally comparing two frames.")
+def visual_overlays(
+    ctx: typer.Context,
+    case_id: CaseArg,
+    frame: Annotated[list[str] | None, typer.Option("--frame", help="Frame id (repeatable; default all).")] = None,
+    mask: Annotated[
+        list[str] | None, typer.Option("--mask", help="Masked region x0,y0,x1,y1 normalized to 0..1 (repeatable).")
+    ] = None,
+    expected_frame: Annotated[str | None, typer.Option("--expected-frame", help="Compare: reference frame.")] = None,
+    actual_frame: Annotated[str | None, typer.Option("--actual-frame", help="Compare: actual frame.")] = None,
+    threshold: Annotated[int, typer.Option("--threshold", min=0, max=255, help="Per-channel tolerance.")] = 0,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    masks = [_mask(m) for m in mask or []]
+    compare = None
+    if (expected_frame is None) != (actual_frame is None):
+        fail("pass both --expected-frame and --actual-frame to compare", exit_code=ExitCode.INFRA_OR_CONFIG)
+    if expected_frame is not None and actual_frame is not None:
+        compare = _model(
+            VisualCompareRequest,
+            {
+                "expected_frame_id": expected_frame,
+                "actual_frame_id": actual_frame,
+                "masks": masks,
+                "threshold": threshold,
+            },
+        )
+    body = _model(OverlayRequest, {"frame_ids": list(frame or []), "masks": masks, "compare": compare})
+    result = st.call(lambda c: c.create_visual_overlays(case_id, body, idempotency_key=str(uuid.uuid4())))
+
+    def human(value: Any) -> None:
+        typer.echo(f"case {value.case_id}: {len(value.overlays)} overlays, {len(value.differences)} differences")
+        for overlay in value.overlays:
+            data = overlay.model_dump(mode="json")
+            typer.echo(f"  overlay {data.get('frame_id', '-')}: artifact {data.get('artifact_id', '-')}")
+        for note in value.notes:
+            typer.echo(f"note: {note}")
+
+    st.emit(result, human=human)
+
+
+def _model(model: type[Any], data: dict[str, Any]) -> Any:
+    try:
+        return model.model_validate(data)
+    except ValidationError as exc:
+        problems = "; ".join(
+            f"{'.'.join(str(p) for p in e.get('loc', ())) or 'value'}: {e.get('msg', 'invalid')}"
+            for e in exc.errors(include_input=False, include_url=False)[:3]
+        )
+        fail(f"invalid input: {problems}", exit_code=ExitCode.INFRA_OR_CONFIG)
+
+
+# ------------------------------------------------------------------------------------------- conflicts
+@conflict_app.command("list", help="List the evidence conflicts of a case (blocking ones withhold planning).")
+def conflict_list(
+    ctx: typer.Context,
+    case_id: CaseArg,
+    unresolved: Annotated[bool, typer.Option("--unresolved", help="Only conflicts nobody resolved yet.")] = False,
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    conflicts = st.call(lambda c: c.list_conflicts(case_id, unresolved_only=unresolved))
+
+    def human(value: Any) -> None:
+        rows = [
+            {
+                "id": item.id,
+                "subject": item.subject,
+                "kind": item.kind,
+                "severity": item.severity,
+                "blocking": item.blocking,
+                "resolved": item.resolved,
+                "summary": item.summary,
+            }
+            for item in value["items"]
+        ]
+        print_table(rows, ["id", "subject", "kind", "severity", "blocking", "resolved", "summary"])
+
+    st.emit({"case_id": case_id, "items": conflicts}, human=human)
+
+
+@conflict_app.command(
+    "resolve", help="Record which evidence to trust for a conflict (a human decision; it never sets a verdict)."
+)
+def conflict_resolve(
+    ctx: typer.Context,
+    case_id: CaseArg,
+    conflict_id: Annotated[str, typer.Argument(help="Conflict id (see `bugclone conflict list`).")],
+    trust: Annotated[str, typer.Option("--trust", help="visual | machine | reported | both")],
+    note: Annotated[str, typer.Option("--note", help="Why (stored with the case evidence).")] = "",
+    json_: JsonFlag = False,
+) -> None:
+    st = get_state(ctx, json_)
+    body = _model(
+        ConflictResolutionCreate,
+        {"trusted": trust.strip().lower(), "note": note, "idempotency_key": str(uuid.uuid4())},
+    )
+    result = st.call(lambda c: c.resolve_conflict(case_id, conflict_id, body))
+    st.emit(
+        result,
+        human=lambda v: typer.echo(f"conflict {v.conflict_id} resolved: trust {v.trusted} (observation {v.id})"),
+    )
+
+
 def register(app: typer.Typer) -> None:
     app.add_typer(case_app, name="case")
+    app.add_typer(visual_app, name="visual")
+    app.add_typer(conflict_app, name="conflict")
     app.add_typer(plan_app, name="plan")
     app.add_typer(approval_app, name="approval")
     app.add_typer(approval_app, name="approvals", hidden=True)

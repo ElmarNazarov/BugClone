@@ -9,9 +9,9 @@ async with BugCloneClient() as client:            # BUGCLONE_API_URL / BUGCLONE_
     report = await client.get_report(run.id)
 ```
 
-``BugCloneSyncClient`` offers the same methods synchronously. Response DTOs are the shared
-``bugclone_domain.models.api`` contracts; the most used by scripts are re-exported here. Shapes the API
-serves that the domain does not publish yet live in :mod:`bugclone_sdk.models` (see README "Contract gaps").
+``BugCloneSyncClient`` offers the same methods synchronously. Request and response DTOs are the shared
+``bugclone_domain.models`` contracts; the most used by scripts are re-exported here (and from
+:mod:`bugclone_sdk.models`). :mod:`bugclone_sdk.signing` verifies capsule signatures offline.
 """
 
 from bugclone_domain.models.api import AuditExportOut, FindingReproduceOut, MeOut, WebhookAck
@@ -47,13 +47,28 @@ from bugclone_sdk.models import (
     CapsuleManifestOut,
     ChatMessageTarget,
     CheckRunTarget,
+    ConflictResolutionCreate,
+    ConflictResolutionOut,
+    EvidenceConflict,
+    FaultProfile,
     FixProposalRecord,
+    GroundingRequest,
+    GroundingResultOut,
     IntegrationPublishRequest,
     IssueCommentTarget,
     ListPage,
+    ManualCorrectionCreate,
+    MaskedArtifactViewOut,
+    OverlayOut,
+    OverlayRequest,
     PublicationOut,
     PullRequestCreate,
+    RetentionRunOut,
+    RunResume,
+    SigningKeyOut,
+    VisualTimelineOut,
 )
+from bugclone_sdk.signing import SignatureCheck, SignatureVerificationUnavailable, verify_capsule_signature
 from bugclone_sdk.sse import SSEDecoder, SSEEvent
 from bugclone_sdk.sync import BugCloneSyncClient
 
@@ -73,36 +88,53 @@ __all__ = [
     "ChatMessageTarget",
     "CheckRunTarget",
     "Conflict",
+    "ConflictResolutionCreate",
+    "ConflictResolutionOut",
     "ConnectionFailed",
+    "EvidenceConflict",
+    "FaultProfile",
     "FindingReproduceOut",
     "FixProposalRecord",
     "Forbidden",
     "Gone",
+    "GroundingRequest",
+    "GroundingResultOut",
     "IdempotencyConflict",
     "IntegrationPublishRequest",
     "InvalidResponse",
     "IssueCommentTarget",
     "ListPage",
+    "ManualCorrectionCreate",
+    "MaskedArtifactViewOut",
     "MeOut",
     "NotFound",
+    "OverlayOut",
+    "OverlayRequest",
     "PayloadTooLarge",
     "PolicyDenied",
     "PublicationOut",
     "PullRequestCreate",
     "RateLimited",
+    "RetentionRunOut",
     "RetryPolicy",
+    "RunResume",
     "SSEDecoder",
     "SSEEvent",
     "ServerError",
     "ServerUnavailable",
+    "SignatureCheck",
+    "SignatureVerificationUnavailable",
+    "SigningKeyOut",
     "Unauthenticated",
     "UnsupportedMedia",
     "ValidationFailed",
     "VersionConflict",
+    "VisualTimelineOut",
     "WaitTimeout",
     "WebhookAck",
     "bugclone_home",
     "resolve_api_url",
     "resolve_link",
     "resolve_token",
+    "verify_capsule_signature",
 ]

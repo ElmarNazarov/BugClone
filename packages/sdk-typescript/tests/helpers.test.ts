@@ -4,13 +4,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  ApprovalInvalidError,
   ApprovalRequiredError,
   ConflictError,
   FIX_PROPOSAL_FINAL_STATUSES,
+  InvalidResponseError,
+  PolicyDeniedError,
   ValidationFailedError,
   WaitTimeoutError,
+  collect,
   listPage,
+  paginate,
   resolveLink,
+  type PageLike,
 } from "../src/index.js";
 import { BASE, FakeFetch, P, json, makeClient, sleeps } from "./helpers.js";
 
@@ -179,20 +185,63 @@ describe("downloads", () => {
     expect(await readdir(join(dir, "nested"))).toEqual(["out.bin"]);
   });
 
-  it("downloadCapsule refuses pending approvals and revoked capsules", async () => {
+  it("[FR-36] [T-21] downloadCapsule decides on the export approval's status, not on pending_approval_id", async () => {
     const fake = new FakeFetch();
-    fake.on("GET", "/api/v1/capsules/cap1", json({ ...P.capsule, artifact_id: null, pending_approval_id: "ap7" }));
+    const exported = { ...P.capsule, pending_approval_id: "ap7" };
+    fake.on("GET", "/api/v1/capsules/cap1", json(exported));
+    const approval = fake.on("GET", "/api/v1/approvals/ap7", json({ ...P.approval, id: "ap7", status: "PENDING" }));
     const client = makeClient(fake);
-    const error = await client.downloadCapsule("cap1", join(dir, "x.bcz")).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(ApprovalRequiredError);
-    expect((error as ApprovalRequiredError).approvalId).toBe("ap7");
-    fake.on("GET", "/api/v1/capsules/cap1", json({ ...P.capsule, revoked: true }));
-    await expect(client.downloadCapsule("cap1", join(dir, "x.bcz"))).rejects.toBeInstanceOf(ConflictError);
-    fake.on("GET", "/api/v1/capsules/cap1", json(P.capsule));
+    const dest = join(dir, "x.bcz");
+    const pending = await client.downloadCapsule("cap1", dest).catch((e: unknown) => e);
+    expect(pending).toBeInstanceOf(ApprovalRequiredError);
+    expect((pending as ApprovalRequiredError).approvalId).toBe("ap7");
+    expect((pending as ApprovalRequiredError).details).toMatchObject({
+      capsule_id: "cap1",
+      approval_status: "PENDING",
+    });
+
+    const refusals: Array<[string, new (...args: never[]) => Error, string | undefined]> = [
+      ["REJECTED", PolicyDeniedError, "POLICY_DENIED"],
+      ["EXPIRED", ApprovalInvalidError, "APPROVAL_EXPIRED"],
+      ["SUPERSEDED", ApprovalInvalidError, "APPROVAL_SCOPE_MISMATCH"],
+      ["CONSUMED", ConflictError, "CONFLICT"],
+    ];
+    for (const [status, type, code] of refusals) {
+      fake.on("GET", "/api/v1/approvals/ap7", json({ ...P.approval, id: "ap7", status }));
+      const error = await client.downloadCapsule("cap1", dest).catch((e: unknown) => e);
+      expect(error, status).toBeInstanceOf(type);
+      expect((error as ConflictError).code, status).toBe(code);
+    }
+    expect(approval.calls).toHaveLength(1);
+
+    fake.on("GET", "/api/v1/approvals/ap7", json({ ...P.approval, id: "ap7", status: "APPROVED" }));
     fake.on("POST", "/api/v1/artifacts/a9/download-link", link("/api/v1/artifacts/a9/download?token=z"));
     fake.on("GET", "/api/v1/artifacts/a9/download", new Response("PK"));
-    const path = await client.downloadCapsule("cap1", join(dir, "x.bcz"));
-    expect(await readFile(path, "utf8")).toBe("PK");
+    expect(await readFile(await client.downloadCapsule("cap1", dest), "utf8")).toBe("PK");
+    await expect(client.downloadCapsule("cap1", dest)).rejects.toBeInstanceOf(ValidationFailedError);
+
+    fake.on("GET", "/api/v1/capsules/cap1", json({ ...exported, artifact_id: null }));
+    await expect(client.downloadCapsule("cap1", join(dir, "y.bcz"))).rejects.toThrow(/not built yet/u);
+    fake.on("GET", "/api/v1/approvals/ap7", json({ ...P.approval, id: "ap7", status: "UNKNOWN" }));
+    await expect(client.downloadCapsule("cap1", join(dir, "y.bcz"))).rejects.toBeInstanceOf(InvalidResponseError);
+  });
+
+  it("[FR-36] [TH-12] downloadCapsule refuses revoked, blocked and never-exported capsules without asking", async () => {
+    const fake = new FakeFetch();
+    const approval = fake.on("GET", /\/api\/v1\/approvals\/.+/u, json(P.approval));
+    const client = makeClient(fake);
+    const dest = join(dir, "x.bcz");
+    fake.on("GET", "/api/v1/capsules/cap1", json({ ...P.capsule, revoked: true, pending_approval_id: "ap1" }));
+    await expect(client.downloadCapsule("cap1", dest)).rejects.toBeInstanceOf(PolicyDeniedError);
+    fake.on("GET", "/api/v1/capsules/cap1", json({ ...P.capsule, export_gate: "BLOCKED", pending_approval_id: null }));
+    const blocked = await client.downloadCapsule("cap1", dest).catch((e: unknown) => e);
+    expect(blocked).toBeInstanceOf(PolicyDeniedError);
+    expect((blocked as PolicyDeniedError).details).toMatchObject({ export_gate: "BLOCKED" });
+    fake.on("GET", "/api/v1/capsules/cap1", json({ ...P.capsule, verification_state: "BLOCKED" }));
+    await expect(client.downloadCapsule("cap1", dest)).rejects.toBeInstanceOf(PolicyDeniedError);
+    fake.on("GET", "/api/v1/capsules/cap1", json(P.capsule));
+    await expect(client.downloadCapsule("cap1", dest)).rejects.toThrow(/requestCapsule first/u);
+    expect(approval.calls).toHaveLength(0);
   });
 });
 
@@ -234,18 +283,64 @@ describe("list pages", () => {
     await expect(client.listRunEvents("r1", { cursor: "abc" })).rejects.toThrow(/sequence number/u);
   });
 
-  it("[FR-40] [T-21] listCaseApprovals filters a page client-side (the route has no status filter)", async () => {
+  it("[FR-40] [T-21] listCaseApprovals filters on the server and again locally (older APIs ignore filters)", async () => {
     const fake = new FakeFetch();
     const approved = { ...P.approval, id: "ap2", status: "APPROVED" };
+    const plan = { ...approved, id: "ap3", approval_type: "LAUNCH_PLAN" };
     const route = fake.on(
       "GET",
       "/api/v1/cases/c1/approvals",
-      json({ items: [P.approval, approved], next_cursor: "k" }),
+      json({ items: [P.approval, approved, plan], next_cursor: "k" }),
     );
-    const page = await makeClient(fake).listCaseApprovals("c1", { status: "APPROVED", limit: 2 });
-    expect(page.map((approval) => approval.id)).toEqual(["ap2"]);
+    const client = makeClient(fake);
+    const page = await client.listCaseApprovals("c1", { status: "approved" as never, limit: 3 });
+    expect(page.map((approval) => approval.id)).toEqual(["ap2", "ap3"]);
     expect(page.next_cursor).toBe("k");
-    expect(route.calls[0]!.url.searchParams.has("status")).toBe(false);
+    expect(route.calls[0]!.url.searchParams.get("status")).toBe("APPROVED");
+    expect(route.calls[0]!.url.searchParams.has("approval_type")).toBe(false);
+    const typed = await client.listCaseApprovals("c1", { status: "APPROVED", approvalType: "EXPORT_CAPSULE" });
+    expect(typed.map((approval) => approval.id)).toEqual(["ap2"]);
+    expect(route.calls[1]!.url.searchParams.get("approval_type")).toBe("EXPORT_CAPSULE");
+    const all = await client.listCaseApprovals("c1");
+    expect(all).toHaveLength(3);
+  });
+
+  it("[FR-40] [T-23] collect reads every page, honours maxPages and a starting cursor", async () => {
+    const fake = new FakeFetch();
+    const route = fake.on("GET", "/api/v1/projects", (req) => {
+      const cursor = req.url.searchParams.get("cursor");
+      const pages: Record<string, unknown> = {
+        "": { items: [{ ...P.project, id: "p1" }], next_cursor: "a" },
+        a: { items: [{ ...P.project, id: "p2" }], next_cursor: "b" },
+        b: { items: [{ ...P.project, id: "p3" }], next_cursor: null },
+      };
+      return json(pages[cursor ?? ""]);
+    });
+    const client = makeClient(fake);
+    const read = (cursor: string | undefined): Promise<PageLike<{ id: string }>> =>
+      client.listProjects(cursor ? { cursor } : {});
+    const every = await client.collect(read);
+    expect(every.map((p) => p.id)).toEqual(["p1", "p2", "p3"]);
+    expect(every.next_cursor).toBeNull();
+    const first = await collect(read, { maxPages: 2 });
+    expect([first.map((p) => p.id), first.next_cursor]).toEqual([["p1", "p2"], "b"]);
+    const rest = await collect(read, { cursor: first.next_cursor });
+    expect([rest.map((p) => p.id), rest.next_cursor]).toEqual([["p3"], null]);
+    const walked: string[] = [];
+    for await (const project of paginate(read, { cursor: "a" })) walked.push(project.id);
+    expect(walked).toEqual(["p2", "p3"]);
+    expect(route.calls.length).toBe(8);
+    await expect(collect(read, { maxPages: 0 })).rejects.toBeInstanceOf(ValidationFailedError);
+  });
+
+  it("[FR-40] [T-23] collect stops on a repeated cursor and counts the starting cursor as seen", async () => {
+    const pages: Record<string, PageLike<number>> = {
+      start: { items: [1], next_cursor: "x" },
+      x: { items: [2], next_cursor: "start" },
+    };
+    const fetchPage = async (cursor: string | undefined): Promise<PageLike<number>> => pages[cursor ?? "start"]!;
+    expect([...(await collect(fetchPage, { cursor: "start" }))]).toEqual([1, 2]);
+    expect([...(await collect(fetchPage))]).toEqual([1, 2, 1]);
   });
 });
 

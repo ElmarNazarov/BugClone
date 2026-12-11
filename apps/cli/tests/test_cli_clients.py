@@ -204,4 +204,7 @@ def test_paging_options_reach_the_api(cli: Any, api: respx.MockRouter, payloads:
     api.get("/projects/p1").mock(return_value=httpx.Response(200, json=payloads.project))
     assert cli("approval", "list", "--project", "p1", "--type", "export-capsule", "--json").exit_code == 0
     assert approvals.calls.last.request.url.params["approval_type"] == "EXPORT_CAPSULE"
-    assert cli("approval", "list", "--case", "c1", "--type", "export-capsule").exit_code == ExitCode.INFRA_OR_CONFIG
+    case_approvals = api.get("/cases/c1/approvals").mock(return_value=httpx.Response(200, json=payloads.page()))
+    assert cli("approval", "list", "--case", "c1", "--type", "export-capsule", "--status", "pending").exit_code == 0
+    sent = case_approvals.calls.last.request.url.params
+    assert (sent["status"], sent["approval_type"]) == ("PENDING", "EXPORT_CAPSULE")

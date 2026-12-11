@@ -36,7 +36,7 @@ class RootGroup(TyperGroup):
             state = ctx.obj if isinstance(ctx.obj, CliState) else CliState()
             raise typer.Exit(state.report_error(exc)) from None
 
-    def main(  # type: ignore[override]
+    def main(
         self,
         args: Sequence[str] | None = None,
         prog_name: str | None = None,
