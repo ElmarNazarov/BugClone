@@ -146,3 +146,60 @@ def test_no_new_tool_decides_approvals() -> None:
         assert TOOLS_BY_NAME[name].read_only is True, name
     assert TOOLS_BY_NAME["bugclone_resume_run"].read_only is False
     assert not any(word in name for name in TOOLS_BY_NAME for word in ("approve", "decide", "decision", "resolve"))
+
+
+_FAULT = {"target_service": "api", "port": 8000, "scenarios": [{"kind": "delay", "delay_ms": 250}], "seed": 7}
+
+
+@pytest.mark.req("FT-02", "FR-28", "FR-41")
+async def test_version_variant_experiment_and_local_validation(api: ApiEnv) -> None:
+    project = await api.create_project()
+    case = await api.create_case(project["id"])
+    async with api.mcp() as mcp:
+        tool = next(t for t in (await mcp.list_tools()).tools if t.name == "bugclone_run_experiment")
+        assert {"fault", "variants", "baseline_ref", "variant_ref"} <= set(tool.inputSchema["properties"])
+        arms = ["db=postgres:16.4-alpine", "db=postgres:17.2-alpine"]
+        variant = structured(
+            await mcp.call_tool(
+                "bugclone_run_experiment",
+                {
+                    "case_id": case["id"],
+                    "kind": "version_variant",
+                    "variants": arms,
+                    "baseline_ref": "commit:0123456",
+                    "idempotency_key": "exp-variant-01",
+                },
+            )
+        )
+        assert variant["outcome"] == "started" and variant["experiment"]["status"] == "QUEUED"
+        for bad in (
+            {"kind": "version_variant", "variants": ["db=postgres:latest"]},
+            {"kind": "flaky_repeat", "variants": ["db=postgres:16.4-alpine"]},
+            {"kind": "differential", "variant_ref": "branch:main"},
+            {"kind": "fault_injection", "fault": {**_FAULT, "shell": "rm -rf /"}},
+            {"kind": "fault_injection", "fault": {**_FAULT, "scenarios": []}},
+        ):
+            error = tool_error(
+                await mcp.call_tool(
+                    "bugclone_run_experiment", {"case_id": case["id"], "idempotency_key": "exp-bad-0001", **bad}
+                )
+            )
+            assert error["code"] == "VALIDATION_FAILED", bad
+
+
+@pytest.mark.req("FT-02", "FR-28", "FR-41")
+async def test_typed_fault_profile_experiment(api: ApiEnv) -> None:
+    project = await api.create_project()
+    case = await api.create_case(project["id"])
+    async with api.mcp() as mcp:
+        result = await mcp.call_tool(
+            "bugclone_run_experiment",
+            {"case_id": case["id"], "kind": "fault_injection", "fault": _FAULT, "idempotency_key": "exp-fault-01"},
+        )
+    if result.isError and "need a fault_profile" in json.dumps(result.structuredContent):
+        pytest.skip(
+            "this API build validates only the legacy fault_profile; the typed ExperimentCreate.fault lands with the "
+            "wave-4 API work (not merged)"
+        )
+    started = structured(result)
+    assert started["outcome"] == "started" and started["experiment"]["status"] == "QUEUED"

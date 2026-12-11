@@ -1375,6 +1375,10 @@ async def run_experiment(ctx: ToolContext, inp: RunExperimentInput) -> ToolResul
             browsers=inp.browsers,
             fault_profile=inp.fault_profile,
             idempotency_key=inp.idempotency_key,
+            fault=inp.fault,
+            variants=inp.variants or None,
+            baseline_ref=inp.baseline_ref,
+            variant_ref=inp.variant_ref,
         )
     except ApprovalRequired as exc:
         handle = await _handle_from_error(ctx, exc)
@@ -1859,7 +1863,8 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         "bugclone_run_experiment",
         "Run experiment",
-        "Queue an experiment on a case (flaky_repeat, fault_injection, cross_browser, event_order, differential). "
+        "Queue an experiment on a case (flaky_repeat, fault_injection with a typed fault profile, cross_browser, "
+        "event_order, differential, version_variant with pinned images). "
         "Same idempotency_key returns the same experiment. Results separate statistics from the strict verdict.",
         RunExperimentInput,
         ExperimentOutput,

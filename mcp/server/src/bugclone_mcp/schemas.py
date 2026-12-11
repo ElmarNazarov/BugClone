@@ -24,7 +24,9 @@ from bugclone_domain.enums import (
     FindingStatus,
     RunProfile,
 )
+from bugclone_domain.models.api import REVISION_REF_PATTERN
 from bugclone_domain.models.discovery import DiscoverySpec
+from bugclone_domain.models.faults import FaultProfile
 from bugclone_domain.models.oracle import TestPlan
 
 TOOL_CONTRACT_VERSION = "1"
@@ -265,7 +267,18 @@ class VisualComparisonInput(ToolInput):
     threshold: int = Field(default=0, ge=0, le=255, description="Per-channel tolerance (0 = exact)")
 
 
-ExperimentKind = Literal["flaky_repeat", "fault_injection", "cross_browser", "event_order", "differential"]
+ExperimentKind = Literal[
+    "flaky_repeat", "fault_injection", "cross_browser", "event_order", "differential", "version_variant"
+]
+RevisionRef = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=200,
+        pattern=REVISION_REF_PATTERN,
+        description="Pinned revision: source:<id> | commit:<sha> | snapshot:sha256:<hex>",
+    ),
+]
 
 
 class RunExperimentInput(ToolInput):
@@ -280,8 +293,16 @@ class RunExperimentInput(ToolInput):
     fault_profile: dict[str, Any] = Field(
         default_factory=dict,
         max_length=64,
-        description="Fault profile for fault_injection only (test network faults; validated by the API)",
+        description="Legacy free-form fault profile for fault_injection (prefer the typed 'fault')",
     )
+    fault: FaultProfile | None = Field(
+        default=None, description="Typed fault profile for fault_injection: target service, scenarios, seed"
+    )
+    variants: list[Annotated[str, Field(min_length=3, max_length=300)]] = Field(
+        default_factory=list, max_length=8, description="version_variant arms: <service>=<pinned image> (no latest)"
+    )
+    baseline_ref: RevisionRef | None = Field(default=None, description="differential / version_variant baseline")
+    variant_ref: RevisionRef | None = Field(default=None, description="differential: the revision compared")
 
 
 class ExperimentIdInput(ToolInput):
