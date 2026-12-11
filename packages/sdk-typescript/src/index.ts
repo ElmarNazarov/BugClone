@@ -3,9 +3,9 @@ export {
   DEFAULT_MAX_DOWNLOAD_BYTES,
   DEFAULT_TIMEOUT_MS,
   MAX_EVENT_PAGE,
+  MAX_EXPERIMENT_VARIANTS,
   isCampaignTerminal,
   isRunTerminal,
-  listPage,
   type ClientOptions,
   type KeyOptions,
   type PageOptions,
@@ -52,6 +52,7 @@ export {
   type WaitTimeoutOptions,
 } from "./errors.js";
 export { DEFAULT_RETRY, NO_RETRY, SDK_VERSION, type RetryPolicy, type Sleep } from "./http.js";
+export { collect, listPage, paginate, type CollectOptions, type PageFetcher, type PaginateOptions } from "./paging.js";
 export {
   MAX_MANIFEST_BYTES,
   SignatureVerificationUnavailableError,
