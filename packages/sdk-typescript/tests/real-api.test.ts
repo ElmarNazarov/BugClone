@@ -5,15 +5,21 @@
  * API's own services in the API process. Synthetic data only; no Docker. When the uv workspace is
  * not available the suite is reported as skipped, never as passed.
  */
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  ApprovalRequiredError,
   ConflictError,
   ForbiddenError,
+  NotFoundError,
   WaitTimeoutError,
+  loadSigningKey,
   type BugCloneClient,
   type CampaignOut,
   type DiscoverySpec,
-  type FindingOut,
+  type FindingReproduceOut,
   type FindingSeverity,
   type RunEventOut,
 } from "../src/index.js";
@@ -39,6 +45,14 @@ async function completedRun(client: BugCloneClient, caseId: string, key: string)
   const run = await client.startRun(caseId, {}, { idempotencyKey: key });
   await api().completeRun(run.id);
   return run.id;
+}
+
+/** Feature check of the API under test: wave-4 routes land with the API builder's work (not merged here). */
+async function unserved(method: string, path: string): Promise<string | undefined> {
+  if (await api().op<boolean>("serves", { method, path })) return undefined;
+  const reason = `${method} ${path} is not served by this API build (wave-4 API work not merged)`;
+  console.warn(`[real-api] skipped: ${reason}`);
+  return reason;
 }
 
 async function rejection(promise: Promise<unknown>): Promise<unknown> {
@@ -168,6 +182,108 @@ describe.skipIf(!live)("real bugclone_api", () => {
       const inbox = await client.listProjectApprovals(projectId, { status: "PENDING", approvalType: "EXPORT_CAPSULE" });
       expect(inbox.items.map((approval) => approval.id)).toEqual([settled.pending_approval_id]);
       expect((await client.listProjectApprovals(projectId, { approvalType: "LAUNCH_PLAN" })).items).toEqual([]);
+      const typed = await client.listCaseApprovals(caseId, { approvalType: "EXPORT_CAPSULE" });
+      expect(typed.map((approval) => approval.id)).toEqual([settled.pending_approval_id]);
+      expect(await client.listCaseApprovals(caseId, { approvalType: "LAUNCH_PLAN" })).toEqual([]);
+
+      // downloadCapsule decides on the export approval's status (the API keeps pending_approval_id afterwards).
+      const dir = await mkdtemp(join(tmpdir(), "bctest-ts-capsule-"));
+      try {
+        const pendingError = await rejection(client.downloadCapsule(capsule.id, join(dir, "pending.bin")));
+        expect(pendingError).toBeInstanceOf(ApprovalRequiredError);
+        expect((pendingError as ApprovalRequiredError).approvalId).toBe(settled.pending_approval_id);
+        const approval = await client.getApproval(settled.pending_approval_id!);
+        const decided = await client.decideApproval(approval.id, {
+          decision: "approve",
+          reviewed_scope_hash: approval.scope_hash,
+        });
+        expect(decided.status).toBe("APPROVED");
+        expect((await client.getCapsule(capsule.id)).pending_approval_id).toBe(approval.id);
+        const path = await client.downloadCapsule(capsule.id, join(dir, "capsule.bin"));
+        expect(await readFile(path, "utf8")).toBe("capsule archive bytes");
+        expect((await client.getApproval(approval.id)).status).toBe("CONSUMED");
+        const again = await rejection(client.downloadCapsule(capsule.id, join(dir, "again.bin")));
+        expect(again).toBeInstanceOf(ConflictError);
+        expect((again as ConflictError).message).toMatch(/already used/u);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "[FR-24] [FR-39] [FR-40] [T-23] run resume continues only a run waiting for input, once per pause",
+    async () => {
+      const client = api().client();
+      const { caseId } = await projectAndCase(client, "Resume");
+      const run = await client.startRun(caseId, {}, { idempotencyKey: "run-resume" });
+      expect(await rejection(client.resumeRun(run.id, "nothing to resume yet"))).toBeInstanceOf(ConflictError);
+      await api().op("wait_input", { run_id: run.id });
+      const resumed = await client.resumeRun(run.id, "uploaded the missing HAR");
+      expect([resumed.id, resumed.status]).toEqual([run.id, "WAITING_INPUT"]);
+      expect((await client.resumeRun(run.id)).id).toBe(run.id);
+      const messages = await api().op<number>("outbox_count", { event_type: "run.resume", aggregate_id: run.id });
+      expect(messages).toBe(1);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "[FP-32] [FR-40] [T-23] masked artifact view and a retention dry run",
+    async () => {
+      const client = api().client();
+      const project = await client.createProject({ name: "Governance" });
+      const document = new TextEncoder().encode(JSON.stringify({ orders: [{ id: 1, status: "shipped" }] }));
+      const artifact = await client.uploadArtifact(project.id, document, { role: "log", filename: "orders.json" });
+      const view = await client.getMaskedArtifactView(artifact.id);
+      expect([view.artifact_id, view.project_id]).toEqual([artifact.id, project.id]);
+      expect(["redact", "type_only", "drop"]).toContain(view.mask);
+      expect(view.content).toBeDefined();
+      const retention = await client.runRetention(project.id, { dryRun: true });
+      expect([retention.project_id, retention.dry_run]).toEqual([project.id, true]);
+      expect(Date.parse(retention.finished_at)).toBeGreaterThanOrEqual(Date.parse(retention.started_at));
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "[TH-12] [FR-36] [T-23] the signing-key route serves a consistent Ed25519 key",
+    async (ctx) => {
+      const reason = await unserved("GET", "/api/v1/capsules/signing-key");
+      if (reason) return ctx.skip(reason);
+      const key = await api().client().getSigningKey();
+      expect(key.algorithm ?? "ed25519").toBe("ed25519");
+      expect((await loadSigningKey(key)).key_id).toBe(key.key_id);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "[FP-09] [FR-16] [T-23] the visual timeline of a new case is not built yet",
+    async (ctx) => {
+      const reason = await unserved("GET", "/api/v1/cases/{case_id}/visual-timeline");
+      if (reason) return ctx.skip(reason);
+      const client = api().client();
+      const { caseId } = await projectAndCase(client, "Timeline");
+      const timeline = await client.getVisualTimeline(caseId);
+      expect(timeline.case_id).toBe(caseId);
+      expect(["NOT_BUILT", "PENDING", "READY", "FAILED"]).toContain(timeline.status);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "[FT-06] [FR-40] [T-23] conflicts are read from the analysis; an unknown conflict cannot be resolved",
+    async (ctx) => {
+      const reason = await unserved("POST", "/api/v1/cases/{case_id}/conflicts/{conflict_id}/resolution");
+      if (reason) return ctx.skip(reason);
+      const client = api().client();
+      const { caseId } = await projectAndCase(client, "Conflicts");
+      expect(await client.listConflicts(caseId)).toEqual([]);
+      expect(await rejection(client.resolveConflict(caseId, "missing-conflict", "machine"))).toBeInstanceOf(
+        NotFoundError,
+      );
     },
     TIMEOUT,
   );
@@ -196,7 +312,7 @@ describe.skipIf(!live)("real bugclone_api", () => {
   );
 
   it(
-    "[FP-13] [FR-33] [T-23] experiments are listed, waited on with a typed timeout and cancelled",
+    "[FP-13] [FR-33] [BD-12] [T-23] experiments are listed, waited on with a typed timeout and cancelled",
     async () => {
       const client = api().client();
       const { caseId } = await projectAndCase(client, "Experiments");
@@ -217,6 +333,14 @@ describe.skipIf(!live)("real bugclone_api", () => {
         expect((await client.waitForExperiment(created.id, { timeoutMs: 5000 })).status).toBe("CANCELLED");
       }
       expect((await client.getExperiment(created.id)).id).toBe(created.id);
+
+      const variant = await client.createExperiment(
+        caseId,
+        { kind: "version_variant", attempts: 2, variants: ["api=registry.example.test/shop/api:1.4.2"] },
+        { idempotencyKey: "e-variant" },
+      );
+      expect(variant.status).toBe("QUEUED");
+      expect(variant.id).not.toBe(created.id);
     },
     TIMEOUT,
   );
@@ -415,9 +539,14 @@ describe.skipIf(!live)("real bugclone_api", () => {
       const confirmed = await client.reviewFinding(target.id, { decision: "confirm_rule" });
       expect(confirmed.status).toBe("CANDIDATE");
 
-      const handed: FindingOut = await client.reproduceFinding(confirmed.id, {}, { idempotencyKey: "repro-1" });
-      expect(handed.id).toBe(confirmed.id);
+      const handed: FindingReproduceOut = await client.reproduceFinding(
+        confirmed.id,
+        {},
+        { idempotencyKey: "repro-1" },
+      );
+      expect(handed.finding_id).toBe(confirmed.id);
       expect(handed.case_id).toBeTruthy();
+      expect(handed.finding?.id).toBe(confirmed.id);
       const again = await client.reproduceFinding(confirmed.id, {}, { idempotencyKey: "repro-1" });
       expect(again.case_id).toBe(handed.case_id);
       const launch = await client.listCaseApprovals(handed.case_id!, { status: "PENDING" });

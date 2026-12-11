@@ -204,6 +204,9 @@ class Harness:
             "source": self.source,
             "discover": self.discover,
             "principal": self.principal,
+            "serves": self.serves,
+            "wait_input": self.wait_input,
+            "outbox_count": self.outbox_count,
         }
 
     async def start(self) -> tuple[uvicorn.Server, socket.socket, str]:
@@ -412,6 +415,23 @@ class Harness:
                     )
                 )
         return {"id": str(principal.id), "token": issued.plaintext}
+
+    async def serves(self, args: dict[str, Any]) -> bool:
+        """Feature check of the app under test: wave-4 routes land with the API builder's work."""
+        return str(args["method"]).lower() in self.app.openapi().get("paths", {}).get(args["path"], {})
+
+    async def wait_input(self, args: dict[str, Any]) -> None:
+        async with self.state.db.transaction() as session:
+            await run_service.transition(session, args["run_id"], RunStatus.INGESTING)
+            await run_service.transition(session, args["run_id"], RunStatus.WAITING_INPUT)
+
+    async def outbox_count(self, args: dict[str, Any]) -> int:
+        async with self.state.db.transaction() as session:
+            result = await session.execute(
+                text("SELECT COUNT(*) FROM outbox WHERE event_type = :event AND aggregate_id = :id"),
+                {"event": args["event_type"], "id": args["aggregate_id"]},
+            )
+            return int(result.scalar_one())
 
     # ------------------------------------------------------------------------------------- control loop
     async def control(self, server: uvicorn.Server) -> None:
