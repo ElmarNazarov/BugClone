@@ -34,7 +34,7 @@ import { useI18n } from "@/i18n/provider";
 import { newIdempotencyKey } from "@/lib/api/client";
 import { fetchArtifactText, type ArtifactText } from "@/lib/api/download";
 import { api } from "@/lib/api/endpoints";
-import { FIX_PROPOSAL_STATUSES, type ApprovalOut, type FixProposalRecord, type FixProposalStatus } from "@/lib/api/types";
+import { FIX_PROPOSAL_STATUSES, type ApprovalOut, type FixProposalOut, type FixProposalStatus } from "@/lib/api/types";
 import { useInterval } from "@/lib/hooks/use-interval";
 import { usePaged, useResource } from "@/lib/hooks/use-resource";
 
@@ -48,7 +48,7 @@ const MAX_CONTEXT_FILES = 50;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const GIT_REF_RE = /^(?!-)(?!\/)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\/$)(?!.*\.lock$)(?!.*\.$)[A-Za-z0-9._/-]{1,200}$/;
 
-export function isPendingProposal(proposal: Pick<FixProposalRecord, "status">): boolean {
+export function isPendingProposal(proposal: Pick<FixProposalOut, "status">): boolean {
   return proposal.status === "PENDING";
 }
 
@@ -131,7 +131,7 @@ export function RequestFixProposal({ caseId }: { caseId: string }) {
   );
 }
 
-export function FixProposalsTable({ proposals, caption }: { proposals: FixProposalRecord[]; caption: string }) {
+export function FixProposalsTable({ proposals, caption }: { proposals: FixProposalOut[]; caption: string }) {
   const { t, formatDateTime } = useI18n();
   return (
     <DataTable
@@ -242,7 +242,7 @@ export function DiffView({ text }: { text: string }) {
 }
 
 /** Loads the PROJECT_RESTRICTED diff artifact on request (the download link is audited). */
-function ProposalDiff({ proposal }: { proposal: FixProposalRecord }) {
+function ProposalDiff({ proposal }: { proposal: FixProposalOut }) {
   const { t, formatBytes } = useI18n();
   const [diff, setDiff] = useState<ArtifactText | null>(null);
   const [busy, setBusy] = useState(false);
@@ -298,7 +298,7 @@ export function validatePullRequest(draft: PullRequestDraft, t: ReturnType<typeo
 }
 
 /** Request a draft pull request; it is created only after a human approves the CREATE_PULL_REQUEST scope. */
-function PullRequestRequest({ proposal }: { proposal: FixProposalRecord }) {
+function PullRequestRequest({ proposal }: { proposal: FixProposalOut }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<PullRequestDraft>({
     repo: "",

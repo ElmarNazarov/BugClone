@@ -35,7 +35,7 @@ import type {
   FindingReproduceOut,
   FindingReview,
   FixProposalCreate,
-  FixProposalRecord,
+  FixProposalOut,
   GithubIssueImport,
   HealthOut,
   Hypothesis,
@@ -210,15 +210,15 @@ export const api = {
 
   // ---------------------------------------------------------------- fix proposals (FP-17)
   createFixProposal: (caseId: string, body: FixProposalCreate) =>
-    apiRequest<FixProposalRecord>(`cases/${seg(caseId)}/fix-proposals`, {
+    apiRequest<FixProposalOut>(`cases/${seg(caseId)}/fix-proposals`, {
       method: "POST",
       json: body,
       idempotencyKey: body.idempotency_key,
     }),
   listFixProposals: (caseId: string, q: PageQuery & { status?: string } = {}) =>
-    page<FixProposalRecord>(`cases/${seg(caseId)}/fix-proposals`, q, { status: q.status || undefined }),
-  getFixProposal: (id: string, o: Opts = {}) => apiRequest<FixProposalRecord>(`fix-proposals/${seg(id)}`, o),
-  rejectFixProposal: (id: string) => apiRequest<FixProposalRecord>(`fix-proposals/${seg(id)}/reject`, { method: "POST" }),
+    page<FixProposalOut>(`cases/${seg(caseId)}/fix-proposals`, q, { status: q.status || undefined }),
+  getFixProposal: (id: string, o: Opts = {}) => apiRequest<FixProposalOut>(`fix-proposals/${seg(id)}`, o),
+  rejectFixProposal: (id: string) => apiRequest<FixProposalOut>(`fix-proposals/${seg(id)}/reject`, { method: "POST" }),
   requestPullRequest: (id: string, body: PullRequestCreate) =>
     apiRequest<ApprovalOut>(`fix-proposals/${seg(id)}/pull-request`, {
       method: "POST",

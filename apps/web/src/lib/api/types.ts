@@ -1,78 +1,38 @@
 /**
- * Public API types for the UI: the generated DTOs plus a few local contracts that are not (yet)
- * exported to /schemas/api. Every local type is listed under "Contract gaps" in the README.
+ * Public API types for the UI: the DTOs generated from /schemas/api (contracts 0.11) plus runtime
+ * lists of their enum values, so the UI can iterate options and the i18n tests can check labels.
+ * Nothing here redefines a contract shape; `Page<T>` only narrows the generated `Page.items`.
  */
 export * from "@/lib/api/types.gen";
 
 import type {
-  AdapterOut,
   ApprovalStatus,
   ApprovalType,
   ArtifactRole,
   ArtifactStatus,
   CampaignStatus,
-  CapabilityReport,
   DataClassification,
+  DelayScenario,
   ExperimentCreate,
+  ExperimentVariantResult,
+  FaultProfile,
   FindingStatus,
   FixProposalOut,
+  IntegrationPublishRequest,
   InvariantReviewStatus,
   OracleOutcome,
+  Page as GeneratedPage,
   RunEventType,
   RunKind,
   RunStatus,
   Stage,
   Verdict,
+  VisualTimelineOut,
 } from "@/lib/api/types.gen";
 
-/** Cursor page (`bugclone_domain.models.api.Page[T]`; generic, therefore not exported as a schema). */
-export interface Page<T> {
+/** Cursor page (`schemas/api/Page.json`): `items` holds the DTO the route names, `next_cursor` is opaque. */
+export interface Page<T> extends Omit<GeneratedPage, "items"> {
   items: T[];
-  next_cursor?: string | null;
-}
-
-/** `bugclone_domain.enums.ErrorCode` (contract gap: ErrorEnvelope is not exported to schemas/api). */
-export type ErrorCode =
-  | "INVALID_REQUEST"
-  | "UNAUTHENTICATED"
-  | "FORBIDDEN"
-  | "POLICY_DENIED"
-  | "NOT_FOUND"
-  | "CONFLICT"
-  | "IDEMPOTENCY_CONFLICT"
-  | "VERSION_CONFLICT"
-  | "PAYLOAD_TOO_LARGE"
-  | "VALIDATION_FAILED"
-  | "UNSUPPORTED_MEDIA"
-  | "QUOTA_EXCEEDED"
-  | "BACKEND_UNAVAILABLE"
-  | "APPROVAL_REQUIRED"
-  | "APPROVAL_EXPIRED"
-  | "APPROVAL_SCOPE_MISMATCH"
-  | "UNSUPPORTED_CONSTRAINT"
-  | "UNSUPPORTED_PROFILE"
-  | "BUDGET_EXHAUSTED"
-  | "DEPENDENCY_MISMATCH"
-  | "INTEGRITY_ERROR"
-  | "ENGINE_ERROR"
-  | "SCHEMA_MISMATCH"
-  | "INTERNAL";
-
-/** `bugclone_domain.errors.ErrorEnvelope`. */
-export interface ErrorEnvelope {
-  error: {
-    code: ErrorCode;
-    message: string;
-    request_id?: string | null;
-    details?: Record<string, unknown>;
-  };
-}
-
-/** `bugclone_domain.models.approvals.ApprovalDecision` (request body of POST /approvals/{id}/decide). */
-export interface ApprovalDecision {
-  decision: "approve" | "reject";
-  reviewed_scope_hash: string;
-  comment?: string | null;
 }
 
 /** Every enum value is re-exported as a runtime list so the UI can iterate options. */
@@ -275,35 +235,35 @@ export const EXPERIMENT_KINDS: readonly ExperimentKind[] = [
   "cross_browser",
   "event_order",
   "differential",
+  "version_variant",
 ];
 export type BrowserEngine = NonNullable<ExperimentCreate["browsers"]>[number];
 export const BROWSER_ENGINES: readonly BrowserEngine[] = ["chromium", "firefox", "webkit"];
 
+/** Arm kinds of `ExperimentVariantResult` (FP-07, BD-13: arms are judged separately, never pooled). */
+export type VariantArmKind = NonNullable<ExperimentVariantResult["kind"]>;
+export const VARIANT_ARM_KINDS: readonly VariantArmKind[] = ["baseline", "browser", "revision", "variant"];
+
+// ------------------------------------------------------------------------------------------ fault profiles (FP-14)
+export type FaultScenario = FaultProfile["scenarios"][number];
+export type FaultScenarioKind = NonNullable<FaultScenario["kind"]>;
+export const FAULT_SCENARIO_KINDS: readonly FaultScenarioKind[] = ["delay", "failure", "retry", "duplicate", "reorder"];
+export type HttpMethod = NonNullable<DelayScenario["methods"]>[number];
+export const HTTP_METHODS: readonly HttpMethod[] = ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"];
+export type FailureMode = "reset" | "http_503" | "timeout";
+export const FAILURE_MODES: readonly FailureMode[] = ["reset", "http_503", "timeout"];
+export type FaultProtocol = NonNullable<FaultProfile["protocol"]>;
+export const FAULT_PROTOCOLS: readonly FaultProtocol[] = ["http", "tcp"];
+export type FaultDirection = NonNullable<FaultProfile["direction"]>;
+export const FAULT_DIRECTIONS: readonly FaultDirection[] = ["outbound", "inbound"];
+
+// ------------------------------------------------------------------------------------------ visual lab (FP-09)
+export type VisualTimelineStatus = VisualTimelineOut["status"];
+export const VISUAL_TIMELINE_STATUSES: readonly VisualTimelineStatus[] = ["NOT_BUILT", "PENDING", "READY", "FAILED"];
+
 // ------------------------------------------------------------------------------------------ fix proposals
-/**
- * `GET/POST /cases/{id}/fix-proposals` answer `FixProposalRecordOut` (apps/api): the domain
- * `FixProposalOut` plus the queue states PENDING/FAILED and a few metadata fields (contract gap).
- */
-export type FixProposalStatus = "PENDING" | "PROPOSED" | "NEEDS_INPUT" | "REJECTED" | "FAILED";
+export type FixProposalStatus = FixProposalOut["status"];
 export const FIX_PROPOSAL_STATUSES: readonly FixProposalStatus[] = ["PENDING", "PROPOSED", "NEEDS_INPUT", "REJECTED", "FAILED"];
-
-export interface FixProposalRecord extends Omit<FixProposalOut, "status"> {
-  /** Unknown future values are rendered verbatim. */
-  status: FixProposalStatus | (string & {});
-  files_artifact_id?: string | null;
-  max_context_files?: number;
-  created_at?: string | null;
-  finished_at?: string | null;
-}
-
-/** `POST /fix-proposals/{id}/pull-request` body (apps/api `PullRequestCreate`, contract gap). */
-export interface PullRequestCreate {
-  repo: string;
-  base: string;
-  head_branch: string;
-  title?: string | null;
-  idempotency_key: string;
-}
 
 // ------------------------------------------------------------------------------------------ integrations
 /** Providers known to `bugclone_integrations.get_integration` (unknown names answer 404). */
@@ -313,66 +273,11 @@ export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number];
 /** Secret references only (`env:NAME`, `file:path`, `keyring:name`); pasted secrets are rejected by the API. */
 export const SECRET_REF_PATTERN = /^(env|file|keyring):\S+$/;
 
-export interface IssueCommentTarget {
-  kind: "issue_comment";
-  provider: "github" | "gitlab" | "jira" | "linear";
-  container?: string | null;
-  item: string;
-}
-export interface CheckRunTarget {
-  kind: "check_run";
-  provider: "github";
-  repo: string;
-  head_sha: string;
-  name?: string;
-  conclusion?: "success" | "failure" | "neutral" | "action_required" | "skipped";
-  details_url?: string | null;
-}
-export interface ChatMessageTarget {
-  kind: "chat_message";
-  provider: "slack";
-  channel?: string | null;
-}
-export type PublishTarget = IssueCommentTarget | CheckRunTarget | ChatMessageTarget;
+/** `PublishableTarget` of the domain (discriminated by `kind`). */
+export type PublishTarget = IntegrationPublishRequest["target"];
 
-/** `POST /projects/{id}/integrations/{provider}/publish` (apps/api `IntegrationPublishRequest`, contract gap). */
-export interface IntegrationPublishRequest {
-  run_id: string;
-  target: PublishTarget;
-  capsule_id?: string | null;
-  idempotency_key: string;
-}
-
-/** Publication states of apps/api `services/integrations.py` (unknown values render verbatim). */
+/**
+ * Publication states apps/api `services/integrations.py` stores (`PublicationOut.status` is an open
+ * string; unknown values render verbatim).
+ */
 export const PUBLICATION_STATUSES = ["AWAITING_APPROVAL", "QUEUED", "PUBLISHED", "FAILED", "REJECTED", "EXPIRED"] as const;
-
-/** An outbound publication (apps/api `PublicationOut`, contract gap). */
-export interface PublicationOut {
-  id: string;
-  project_id: string;
-  provider: string;
-  kind: string;
-  destination: string;
-  status: string;
-  approval_id?: string | null;
-  spec_hash: string;
-  case_id?: string | null;
-  run_id?: string | null;
-  subject_ref?: string | null;
-  receipt?: Record<string, unknown> | null;
-  error?: string | null;
-  created_at: string;
-  published_at?: string | null;
-}
-
-// ------------------------------------------------------------------------------------------ adapters
-/** `POST /adapters/validate` answer: `AdapterOut` plus the trust evidence (apps/api, contract gap). */
-export interface AdapterValidationOut extends AdapterOut {
-  distribution?: string | null;
-  distribution_version?: string | null;
-  trust_verdict?: string | null;
-  trust_reason?: string | null;
-  approval_id?: string | null;
-  problems?: string[];
-  reports?: CapabilityReport[];
-}
