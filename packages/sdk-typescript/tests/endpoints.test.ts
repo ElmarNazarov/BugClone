@@ -69,6 +69,33 @@ const publication = {
   created_at: NOW,
 };
 
+const signingKey = {
+  key_id: `sha256:${"1".repeat(64)}`,
+  algorithm: "ed25519",
+  public_key_pem: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA\n-----END PUBLIC KEY-----\n",
+  fingerprint_sha256: "1".repeat(64),
+};
+const conflict = {
+  id: "cf1",
+  fingerprint: "sha256:cf",
+  kind: "status_mismatch",
+  severity: "strong",
+  subject: "order status",
+  summary: "the screenshot shows shipped, the API answered pending",
+  resolved: false,
+};
+const timeline = { case_id: "c1", status: "NOT_BUILT", timeline: null, reason: null };
+const handoff = {
+  finding_id: "f1",
+  case_id: "c9",
+  run_id: null,
+  approval_id: "ap4",
+  status: "WAITING_APPROVAL",
+  deduplicated: false,
+  plan_id: "pl1",
+  finding: { ...finding, case_id: "c9" },
+};
+
 const CASES: Case[] = [
   { name: "healthz", call: (c) => c.healthz(), method: "GET", path: "/healthz", reply: { status: "ok" } },
   { name: "me", call: (c) => c.me(), method: "GET", path: "/api/v1/me", reply: { id: "u1", kind: "user" } },
@@ -117,6 +144,14 @@ const CASES: Case[] = [
     body: { name: "renamed" },
   },
   {
+    name: "runRetention",
+    call: (c) => c.runRetention("p1", { dryRun: true }),
+    method: "POST",
+    path: "/api/v1/projects/p1/retention-runs",
+    reply: { project_id: "p1", dry_run: true, started_at: NOW, finished_at: NOW, artifacts_deleted: 0 },
+    body: { dry_run: true },
+  },
+  {
     name: "deleteProject",
     call: (c) => c.deleteProject("p1"),
     method: "DELETE",
@@ -163,6 +198,22 @@ const CASES: Case[] = [
     reply: P.page(source),
   },
   { name: "getSource", call: (c) => c.getSource("s1"), method: "GET", path: "/api/v1/sources/s1", reply: source },
+  {
+    name: "getMaskedArtifactView",
+    call: (c) => c.getMaskedArtifactView("a1"),
+    method: "GET",
+    path: "/api/v1/artifacts/a1/masked-view",
+    reply: {
+      artifact_id: "a1",
+      project_id: "p1",
+      role: "viewer",
+      max_visible_level: "public",
+      mask: "redact",
+      content: { orders: [{ id: 1, email: "[masked]" }] },
+      masked_fields: [{ table: "orders", column: "email", level: "pii", values_masked: 1 }],
+      truncated: false,
+    },
+  },
   {
     name: "getArtifact",
     call: (c) => c.getArtifact("a1"),
@@ -248,6 +299,24 @@ const CASES: Case[] = [
     reply: { case_id: "c1" },
   },
   {
+    name: "listConflicts",
+    call: (c) => c.listConflicts("c1", { unresolvedOnly: true }),
+    method: "GET",
+    path: "/api/v1/cases/c1/analysis",
+    reply: { case_id: "c1", conflicts: [conflict, { ...conflict, id: "cf2", resolved: true }] },
+    expected: [conflict],
+  },
+  {
+    name: "resolveConflict",
+    call: (c) => c.resolveConflict("c1", "cf1", { trusted: "visual", note: "the screenshot is newer" }),
+    method: "POST",
+    path: "/api/v1/cases/c1/conflicts/cf1/resolution",
+    status: 201,
+    reply: { id: "res1", case_id: "c1", conflict_id: "cf1", trusted: "visual", author: "u1", created_at: NOW },
+    body: { trusted: "visual", note: "the screenshot is newer" },
+    keyInBody: true,
+  },
+  {
     name: "getAnalysis",
     call: (c) => c.getAnalysis("c1"),
     method: "GET",
@@ -306,6 +375,15 @@ const CASES: Case[] = [
   },
   { name: "cancelRun", call: (c) => c.cancelRun("r1"), method: "POST", path: "/api/v1/runs/r1/cancel", reply: P.run },
   {
+    name: "resumeRun",
+    call: (c) => c.resumeRun("r1", "uploaded the missing HAR"),
+    method: "POST",
+    path: "/api/v1/runs/r1/resume",
+    status: 202,
+    reply: { ...P.run, status: "WAITING_INPUT" },
+    body: { reason: "uploaded the missing HAR" },
+  },
+  {
     name: "retryRun",
     call: (c) => c.retryRun("r1", "flaky infra"),
     method: "POST",
@@ -338,11 +416,11 @@ const CASES: Case[] = [
   },
   {
     name: "listCaseApprovals",
-    call: (c) => c.listCaseApprovals("c1", { limit: 10 }),
+    call: (c) => c.listCaseApprovals("c1", { limit: 10, status: "PENDING", approvalType: "EXPORT_CAPSULE" }),
     method: "GET",
     path: "/api/v1/cases/c1/approvals",
     reply: [P.approval],
-    query: { limit: "10" },
+    query: { limit: "10", status: "PENDING", approval_type: "EXPORT_CAPSULE" },
   },
   {
     name: "listProjectApprovals",
@@ -390,6 +468,13 @@ const CASES: Case[] = [
     method: "GET",
     path: "/api/v1/capsules/cap1/manifest",
     reply: { manifest_hash: "sha256:9f", manifest: { schema_version: "bugclone.capsule.v1", capsule_id: "cap1" } },
+  },
+  {
+    name: "getSigningKey",
+    call: (c) => c.getSigningKey(),
+    method: "GET",
+    path: "/api/v1/capsules/signing-key",
+    reply: signingKey,
   },
   {
     name: "replayCapsule",
@@ -513,6 +598,36 @@ const CASES: Case[] = [
     keyInBody: true,
   },
   {
+    name: "createExperiment (typed fault)",
+    call: (c) =>
+      c.createExperiment("c1", {
+        kind: "fault_injection",
+        attempts: 3,
+        fault: { target_service: "api", scenarios: [{ kind: "delay", delay_ms: 250 }] },
+      }),
+    method: "POST",
+    path: "/api/v1/cases/c1/experiments",
+    status: 202,
+    reply: experiment,
+    body: { kind: "fault_injection", attempts: 3, fault: { target_service: "api" } },
+    keyInBody: true,
+  },
+  {
+    name: "createExperiment (version variants)",
+    call: (c) =>
+      c.createExperiment("c1", {
+        kind: "version_variant",
+        variants: ["api=registry.example.test/shop/api:1.4.2"],
+        baseline_ref: `commit:${"a".repeat(40)}`,
+      }),
+    method: "POST",
+    path: "/api/v1/cases/c1/experiments",
+    status: 202,
+    reply: experiment,
+    body: { kind: "version_variant", variants: ["api=registry.example.test/shop/api:1.4.2"] },
+    keyInBody: true,
+  },
+  {
     name: "listExperiments",
     call: (c) => c.listExperiments("c1", { status: "QUEUED" }),
     method: "GET",
@@ -541,6 +656,39 @@ const CASES: Case[] = [
     path: "/api/v1/cases/c1/visual-comparison",
     reply: { case_id: "c1", conclusion: "SAME" },
     query: { expected: "a1", actual: "a2", mask: "0,0,0.5,0.5", threshold: "8" },
+  },
+  {
+    name: "getVisualTimeline",
+    call: (c) => c.getVisualTimeline("c1"),
+    method: "GET",
+    path: "/api/v1/cases/c1/visual-timeline",
+    reply: timeline,
+  },
+  {
+    name: "groundVisual",
+    call: (c) => c.groundVisual("c1", { text: "Shipped", frame_id: "fr1" }),
+    method: "POST",
+    path: "/api/v1/cases/c1/visual-timeline/ground",
+    reply: { case_id: "c1", status: "FOUND", query: { text: "Shipped", frame_id: "fr1" }, matches: [] },
+    body: { text: "Shipped", frame_id: "fr1" },
+  },
+  {
+    name: "correctVisualObservation",
+    call: (c) => c.correctVisualObservation("c1", { observation_id: "ob1", action: "replace_text", text: "Paid" }),
+    method: "POST",
+    path: "/api/v1/cases/c1/visual-timeline/corrections",
+    reply: { ...timeline, status: "READY" },
+    body: { observation_id: "ob1", action: "replace_text", text: "Paid" },
+    keyInBody: true,
+  },
+  {
+    name: "createVisualOverlays",
+    call: (c) => c.createVisualOverlays("c1", { frame_ids: ["fr1"], masks: [[0, 0, 0.2, 0.1]] }),
+    method: "POST",
+    path: "/api/v1/cases/c1/visual-timeline/overlays",
+    reply: { case_id: "c1", overlays: [], differences: [], notes: [] },
+    body: { frame_ids: ["fr1"], masks: [[0, 0, 0.2, 0.1]] },
+    keyInBody: true,
   },
   {
     name: "createFixProposal",
@@ -716,7 +864,7 @@ const CASES: Case[] = [
     method: "POST",
     path: "/api/v1/discovery/findings/f1/reproduce",
     status: 202,
-    reply: { ...finding, case_id: "c9" },
+    reply: handoff,
     body: {},
     keyInBody: true,
   },
@@ -760,6 +908,8 @@ const SPECIAL = new Set([
   "constructor",
   "toString",
   "paginate",
+  "collect",
+  "verifyCapsuleSignature",
   "readyz",
   "uploadArtifact",
   "downloadArtifact",
@@ -826,9 +976,9 @@ describe("REST endpoints (guide §7)", () => {
       (name) =>
         !["get", "post", "poll", "campaignCommand", "downloadResponse", "downloadStream", "eventsAfter"].includes(name),
     );
-    const covered = new Set([...CASES.map((c) => c.name), ...SPECIAL]);
+    const covered = new Set([...CASES.map((c) => c.name.split(" ")[0]!), ...SPECIAL]);
     expect(publicMethods.filter((name) => !covered.has(name))).toEqual([]);
-    expect(publicMethods.length).toBeGreaterThanOrEqual(104);
+    expect(publicMethods.length).toBeGreaterThanOrEqual(117);
   });
 
   it("uses the If-Match header for optimistic concurrency", async () => {
