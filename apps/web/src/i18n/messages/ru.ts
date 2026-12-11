@@ -1,4 +1,5 @@
 import type { Messages } from "@/i18n/messages/en";
+import { ruWave4 } from "@/i18n/messages/ru-wave4";
 import { ruWorkflows } from "@/i18n/messages/ru-workflows";
 
 /** Russian UI strings. Typed as `Messages`, so a missing or extra key is a compile error. */
@@ -1082,4 +1083,5 @@ export const ru: Messages = {
   "discoveryCapability.fault_scenarios": "Сценарии сбоев",
   "discoveryCapability.device_actions": "Действия на устройстве",
   ...ruWorkflows,
+  ...ruWave4,
 };
