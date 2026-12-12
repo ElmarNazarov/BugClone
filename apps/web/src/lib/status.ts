@@ -37,9 +37,12 @@ export type EnumKind =
   | "fixStatus"
   | "publicationStatus"
   | "invariantStatus"
-  | "trustVerdict";
+  | "trustVerdict"
+  | "negativeControl";
 
 const TONES: Partial<Record<EnumKind, Record<string, Tone>>> = {
+  // A passing negative control means the control arm did NOT fail (the oracle is discriminating).
+  negativeControl: { PASS: "ok", FAIL: "danger", NOT_RUN: "neutral" },
   runStatus: {
     DRAFT: "neutral",
     QUEUED: "info",
