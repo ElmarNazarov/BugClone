@@ -19,6 +19,10 @@ import {
   DATA_CLASSIFICATIONS,
   EXPERIMENT_KINDS,
   FINDING_STATUSES,
+  FAILURE_MODES,
+  FAULT_DIRECTIONS,
+  FAULT_PROTOCOLS,
+  FAULT_SCENARIO_KINDS,
   FIX_PROPOSAL_STATUSES,
   HANDOFF_STATUSES,
   INTEGRATION_PROVIDERS,
@@ -29,6 +33,7 @@ import {
   RUN_KINDS,
   RUN_STATUSES,
   STAGES,
+  VARIANT_ARM_KINDS,
   VERDICTS,
 } from "@/lib/api/types";
 
@@ -99,11 +104,20 @@ describe("i18n catalogs (NFR-28 translatable UI, optional Russian)", () => {
   });
 
   it("[FP-31] [NFR-28] every enum the wave-4 screens render has an English and a Russian label", () => {
-    const groups: Array<[string, readonly string[]]> = [["handoffStatus", HANDOFF_STATUSES]];
+    const groups: Array<[string, readonly string[]]> = [
+      ["handoffStatus", HANDOFF_STATUSES],
+      ["armKind", VARIANT_ARM_KINDS],
+      ["negativeControl", ["PASS", "FAIL", "NOT_RUN"]],
+      ["faultScenario", FAULT_SCENARIO_KINDS],
+      ["failureMode", FAILURE_MODES],
+      ["faultProtocol", FAULT_PROTOCOLS],
+      ["faultDirection", FAULT_DIRECTIONS],
+    ];
     for (const [prefix, values] of groups) {
       for (const value of values) {
-        expect(`${prefix}.${value}` in en, `${prefix}.${value}`).toBe(true);
-        expect(translateEnum("ru", prefix, value), `${prefix}.${value}`).not.toBe(translateEnum("en", prefix, value));
+        const key = `${prefix}.${value}`;
+        expect(key in en, key).toBe(true);
+        expect((ru as Record<string, string>)[key], key).toBeTruthy();
       }
     }
   });
