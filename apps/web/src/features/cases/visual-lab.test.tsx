@@ -9,7 +9,7 @@ import { translate } from "@/i18n/core";
 import { type Observation } from "@/lib/api/types";
 import { makeArtifact } from "@/test/fixtures";
 import { renderUi } from "@/test/render";
-import { api, http, HttpResponse, page, server } from "@/test/server";
+import { api, envelope, http, HttpResponse, page, server } from "@/test/server";
 
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => translate("en", key, params);
 
@@ -46,8 +46,10 @@ const observations: Observation[] = [
   }),
 ];
 
+/** An API before contracts 0.11: no visual-timeline route, so the lab falls back to observations. */
 function labHandlers(extra: Observation[] = []) {
   return [
+    http.get(api("cases/case_1/visual-timeline"), () => envelope(404, "NOT_FOUND", "Not Found")),
     http.get(api("cases/case_1/artifacts"), () =>
       page([
         { case_id: "case_1", role: "screenshot", artifact: shot },
@@ -99,11 +101,12 @@ describe("visual laboratory (FP-09, FT-06)", () => {
     ]);
   });
 
-  it("FP-09: timeline, grounded OCR regions with evidence links, and DOM correlation", async () => {
+  it("FP-09: without the timeline route the lab falls back to observations: regions with evidence links and DOM correlation", async () => {
     server.use(...labHandlers());
     const user = userEvent.setup();
     renderUi(<VisualLab caseId="case_1" />);
     const timeline = await screen.findByRole("list", { name: t("lab.timeline") });
+    expect(screen.getByText(t("lab.timelineUnavailable"))).toBeInTheDocument();
     const items = within(timeline).getAllByRole("button");
     expect(items.map((b) => b.textContent)).toEqual([
       expect.stringContaining("Reference screenshot"),

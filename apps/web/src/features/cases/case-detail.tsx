@@ -73,7 +73,7 @@ export function CaseDetail({ caseId, initialTab }: { caseId: string; initialTab?
           { id: "experiments", label: t("case.tab.experiments"), content: <CaseExperiments caseId={caseId} canRun={can(role, "run:write")} /> },
           { id: "fixes", label: t("case.tab.fixes"), content: <CaseFixProposals caseId={caseId} canRequest={can(role, "run:write")} /> },
           { id: "approvals", label: t("case.tab.approvals"), content: <CaseApprovals caseId={caseId} /> },
-          { id: "visual", label: t("case.tab.visual"), content: <VisualLab caseId={caseId} analysis={analysis.data} /> },
+          { id: "visual", label: t("case.tab.visual"), content: <VisualLab caseId={caseId} analysis={analysis.data} canWrite={canWrite} onAnalysisChange={analysis.reload} /> },
         ]}
       />
     </div>
