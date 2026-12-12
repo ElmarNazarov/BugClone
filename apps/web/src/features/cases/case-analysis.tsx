@@ -14,7 +14,7 @@ import { type Resource } from "@/lib/hooks/use-resource";
 
 export { describeLocator } from "@/features/cases/locator";
 
-function AnalysisTables({ analysis }: { analysis: AnalysisOut }) {
+function AnalysisTables({ analysis, canWrite, onResolved }: { analysis: AnalysisOut; canWrite: boolean; onResolved: () => void }) {
   const { t } = useI18n();
   const observations = analysis.observations ?? [];
   const hypotheses = analysis.hypotheses ?? [];
@@ -23,7 +23,7 @@ function AnalysisTables({ analysis }: { analysis: AnalysisOut }) {
   const conflicting = analysisReportsConflict(analysis);
   return (
     <div className="space-y-4">
-      <EvidenceConflicts analysis={analysis} />
+      <EvidenceConflicts analysis={analysis} caseId={analysis.case_id} canResolve={canWrite} onResolved={onResolved} />
       {(analysis.warnings ?? []).length > 0 ? (
         <Notice tone="warn" title={t("analysis.warnings")}>
           <ul className="list-disc pl-5">
@@ -199,7 +199,7 @@ export function CaseAnalysis({
       {analysis.loading && !analysis.data ? <Loading /> : null}
       {notFound && !analysis.data ? <EmptyState>{t("analysis.empty")}</EmptyState> : null}
       {analysis.error && !notFound ? <ErrorView error={analysis.error} onRetry={analysis.reload} /> : null}
-      {analysis.data ? <AnalysisTables analysis={analysis.data} /> : null}
+      {analysis.data ? <AnalysisTables analysis={analysis.data} canWrite={canWrite} onResolved={analysis.reload} /> : null}
     </div>
   );
 }

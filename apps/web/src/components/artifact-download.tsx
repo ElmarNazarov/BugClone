@@ -17,10 +17,13 @@ export function ArtifactDownloadButton({
   label,
   variant = "secondary",
   compact = false,
+  ariaLabel,
 }: {
   artifactId: string;
   fileName?: string;
   label?: string;
+  /** Distinct accessible name when several buttons share a visible label (it must start with it). */
+  ariaLabel?: string;
   variant?: "primary" | "secondary" | "ghost";
   compact?: boolean;
 }) {
@@ -50,6 +53,7 @@ export function ArtifactDownloadButton({
         onClick={download}
         busy={busy}
         disabled={busy}
+        aria-label={ariaLabel}
       >
         {label ?? t("common.download")}
       </Button>
