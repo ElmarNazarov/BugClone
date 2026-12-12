@@ -4,6 +4,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { CHECK_OUTCOMES, CONFIDENCE_IMPACTS, CONFLICT_KINDS, MODALITIES } from "@/features/cases/evidence-conflicts";
+import {
+  CORRECTION_ACTIONS,
+  DOM_MATCH_KINDS,
+  FRAME_KINDS,
+  GROUNDING_STATUSES,
+  OBSERVATION_STATUSES,
+  OCR_STATUSES,
+  TEXT_DIFFERENCE_KINDS,
+} from "@/features/cases/visual-model";
 import { CAPABILITIES, STRATEGIES } from "@/features/discovery/discovery-view";
 import { interpolate, translate, translateEnum } from "@/i18n/core";
 import { en } from "@/i18n/messages/en";
@@ -36,6 +45,7 @@ import {
   STAGES,
   VARIANT_ARM_KINDS,
   VERDICTS,
+  VISUAL_TIMELINE_STATUSES,
 } from "@/lib/api/types";
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -119,6 +129,15 @@ describe("i18n catalogs (NFR-28 translatable UI, optional Russian)", () => {
       ["conflictKind", CONFLICT_KINDS],
       ["confidenceImpact", CONFIDENCE_IMPACTS],
       ["checkOutcome", CHECK_OUTCOMES],
+      ["visualStatus", VISUAL_TIMELINE_STATUSES],
+      ["frameKind", FRAME_KINDS],
+      ["ocrStatus", OCR_STATUSES],
+      ["observationStatus", OBSERVATION_STATUSES],
+      ["visualObservationKind", ["ocr_text", "dom_element"]],
+      ["correctionAction", CORRECTION_ACTIONS],
+      ["groundingStatus", GROUNDING_STATUSES],
+      ["domMatch", DOM_MATCH_KINDS],
+      ["textDifference", TEXT_DIFFERENCE_KINDS],
     ];
     for (const [prefix, values] of groups) {
       for (const value of values) {
