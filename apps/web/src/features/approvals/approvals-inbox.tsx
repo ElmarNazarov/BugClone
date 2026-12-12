@@ -178,8 +178,60 @@ async function loadInbox(projectId: string, filters: InboxFilters, cursor: strin
   return { items, next_cursor: null, aggregated: true };
 }
 
-export function ApprovalsInbox({ initialFilters }: { initialFilters?: InboxFilters }) {
+/** Status (effective: a lapsed PENDING reads EXPIRED) and type filters, applied by the API. */
+export function ApprovalFilterBar({ filters, onChange }: { filters: InboxFilters; onChange: (next: InboxFilters) => void }) {
   const { t, tEnum } = useI18n();
+  return (
+    <FilterBar legend={t("approvals.filters")} columns={2}>
+      <SelectField
+        label={t("approvals.filter.status")}
+        value={filters.status}
+        onChange={(e) => onChange({ ...filters, status: e.target.value as InboxStatus })}
+        options={[
+          ...APPROVAL_STATUSES.map((s) => ({ value: s, label: tEnum("approvalStatus", s) })),
+          { value: "all", label: t("common.all") },
+        ]}
+      />
+      <SelectField
+        label={t("approvals.filter.type")}
+        value={filters.type}
+        onChange={(e) => onChange({ ...filters, type: e.target.value as InboxFilters["type"] })}
+        options={[{ value: "", label: t("common.all") }, ...APPROVAL_TYPES.map((a) => ({ value: a, label: tEnum("approvalType", a) }))]}
+      />
+    </FilterBar>
+  );
+}
+
+/**
+ * Approvals of one case (`GET /cases/{id}/approvals?status=&approval_type=`): the whole history by
+ * default, narrowed with the same filters as the project inbox.
+ */
+export function CaseApprovals({ caseId }: { caseId: string }) {
+  const { t } = useI18n();
+  const [filters, setFilters] = useState<InboxFilters>({ status: "all", type: "" });
+  const approvals = usePaged(`case-approvals:${caseId}:${filters.status}:${filters.type}`, (cursor, signal) =>
+    api.listCaseApprovals(caseId, {
+      cursor,
+      signal,
+      status: filters.status === "all" ? undefined : filters.status,
+      approvalType: filters.type || undefined,
+    }),
+  );
+  return (
+    <div className="space-y-3">
+      <ApprovalFilterBar filters={filters} onChange={setFilters} />
+      <LiveStatus message={approvals.loading ? t("common.loading") : t("approvals.count", { count: approvals.items.length })} />
+      {approvals.loading && approvals.items.length === 0 ? <Loading /> : null}
+      {approvals.error ? <ErrorView error={approvals.error} onRetry={approvals.reload} /> : null}
+      {!approvals.loading && !approvals.error && approvals.items.length === 0 ? <EmptyState>{t("approvals.empty")}</EmptyState> : null}
+      {approvals.items.length > 0 ? <ApprovalsTable approvals={approvals.items} caption={t("case.tab.approvals")} /> : null}
+      <LoadMore hasMore={approvals.hasMore} loading={approvals.loading} onClick={approvals.loadMore} />
+    </div>
+  );
+}
+
+export function ApprovalsInbox({ initialFilters }: { initialFilters?: InboxFilters }) {
+  const { t } = useI18n();
   const { project } = useProject();
   const router = useRouter();
   const [filters, setFilters] = useState<InboxFilters>(initialFilters ?? { status: "PENDING", type: "" });
@@ -208,23 +260,7 @@ export function ApprovalsInbox({ initialFilters }: { initialFilters?: InboxFilte
           </Button>
         }
       />
-      <FilterBar legend={t("approvals.filters")} columns={2}>
-        <SelectField
-          label={t("approvals.filter.status")}
-          value={filters.status}
-          onChange={(e) => change({ ...filters, status: e.target.value as InboxStatus })}
-          options={[
-            ...APPROVAL_STATUSES.map((s) => ({ value: s, label: tEnum("approvalStatus", s) })),
-            { value: "all", label: t("common.all") },
-          ]}
-        />
-        <SelectField
-          label={t("approvals.filter.type")}
-          value={filters.type}
-          onChange={(e) => change({ ...filters, type: e.target.value as InboxFilters["type"] })}
-          options={[{ value: "", label: t("common.all") }, ...APPROVAL_TYPES.map((a) => ({ value: a, label: tEnum("approvalType", a) }))]}
-        />
-      </FilterBar>
+      <ApprovalFilterBar filters={filters} onChange={change} />
       <LiveStatus message={inbox.loading ? t("common.loading") : t("approvals.count", { count: inbox.items.length })} />
       {aggregated ? <Notice tone="neutral">{t("approvals.aggregated")}</Notice> : null}
       {inbox.loading && inbox.items.length === 0 ? <Loading /> : null}

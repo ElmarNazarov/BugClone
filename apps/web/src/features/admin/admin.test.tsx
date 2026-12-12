@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { CapabilitiesView } from "@/features/admin/capabilities-view";
 import { TokensView } from "@/features/admin/tokens-view";
 import { WorkersView } from "@/features/admin/workers-view";
-import { ApprovalsInbox } from "@/features/approvals/approvals-inbox";
+import { ApprovalsInbox, CaseApprovals } from "@/features/approvals/approvals-inbox";
 import { inboxFiltersFrom } from "@/lib/list-filters";
 import { AuditLog, localToIso } from "@/features/audit/audit-log";
 import { ProjectSettings, splitList } from "@/features/settings/project-settings";
@@ -85,6 +85,37 @@ describe("approvals inbox (TH-11, FR-26)", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: t("approvals.filter.type") }), "PUBLISH_ISSUE");
     await waitFor(() => expect(queries.at(-1)).toContain("approval_type=PUBLISH_ISSUE"));
     expect(navigation.router.replace).toHaveBeenLastCalledWith("/projects/prj_demo/approvals?type=PUBLISH_ISSUE", { scroll: false });
+  });
+
+  it("[TH-11] [FR-26] a case lists its whole approval history and narrows it with server-side filters", async () => {
+    const queries: string[] = [];
+    server.use(
+      http.get(api("cases/case_1/approvals"), ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        queries.push(query.toString());
+        const all = [
+          makeApproval({ id: "apr_1" }),
+          makeApproval({ id: "apr_2", status: "REJECTED", approval_type: "EXPORT_CAPSULE" }),
+        ];
+        return page(all.filter((a) => (!query.get("status") || a.status === query.get("status")) && (!query.get("approval_type") || a.approval_type === query.get("approval_type"))));
+      }),
+    );
+    const user = userEvent.setup();
+    renderUi(<CaseApprovals caseId="case_1" />);
+    const table = await screen.findByRole("table", { name: t("case.tab.approvals") });
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    expect(queries[0]).not.toContain("status=");
+    const status = screen.getByRole("combobox", { name: t("approvals.filter.status") });
+    expect(status).toHaveValue("all");
+    // keyboard: the filters are native selects reachable with Tab
+    await user.tab();
+    expect(status).toHaveFocus();
+    await user.selectOptions(screen.getByRole("combobox", { name: t("approvals.filter.type") }), "EXPORT_CAPSULE");
+    await waitFor(() => expect(queries.at(-1)).toContain("approval_type=EXPORT_CAPSULE"));
+    await waitFor(() => expect(within(screen.getByRole("table", { name: t("case.tab.approvals") })).getAllByRole("row")).toHaveLength(2));
+    await user.selectOptions(status, "PENDING");
+    expect(await screen.findByText(t("approvals.empty"))).toBeInTheDocument();
+    expect(queries.at(-1)).toContain("status=PENDING&approval_type=EXPORT_CAPSULE");
   });
 
   it("TH-11: reads the inbox filters from the URL (missing status means PENDING)", () => {

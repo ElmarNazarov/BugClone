@@ -262,8 +262,9 @@ export const FAULT_DIRECTIONS: readonly FaultDirection[] = ["outbound", "inbound
 export type VisualTimelineStatus = VisualTimelineOut["status"];
 export const VISUAL_TIMELINE_STATUSES: readonly VisualTimelineStatus[] = ["NOT_BUILT", "PENDING", "READY", "FAILED"];
 
-export type HandoffStatus = FindingReproduceOut["status"];
-export const HANDOFF_STATUSES: readonly HandoffStatus[] = ["QUEUED", "WAITING_APPROVAL", "DEDUPLICATED"];
+/** `FindingReproduceOut.status` is an open string in the contract; these are the documented values. */
+export const HANDOFF_STATUSES = ["QUEUED", "WAITING_APPROVAL", "DEDUPLICATED"] as const satisfies readonly NonNullable<FindingReproduceOut["status"]>[];
+export type HandoffStatus = (typeof HANDOFF_STATUSES)[number];
 
 // ------------------------------------------------------------------------------------------ fix proposals
 export type FixProposalStatus = FixProposalOut["status"];

@@ -251,7 +251,7 @@ describe("discovery review and hand-off (FR-39, FR-44, FR-49)", () => {
   });
 
   it("[FR-44] [NFR-27] reproducing a finding links the plan approval, the plan and the case instead of navigating away", async () => {
-    const handedOff = finding({ status: "REPRODUCING", case_id: "case_9" });
+    const handedOff = finding({ case_id: "case_9" });
     server.use(
       http.get(api("discovery/findings/fnd_1"), () => HttpResponse.json(finding())),
       http.get(api("discovery/campaigns/cmp_1"), () => HttpResponse.json(campaign())),
@@ -301,7 +301,7 @@ describe("discovery review and hand-off (FR-39, FR-44, FR-49)", () => {
             approval_id: null,
             status: "QUEUED",
             deduplicated: false,
-            finding: finding({ status: "REPRODUCING", case_id: "case_9", reproduction_run_id: "run_9" }),
+            finding: finding({ case_id: "case_9", reproduction_run_id: "run_9" }),
           },
           { status: 202 },
         ),
