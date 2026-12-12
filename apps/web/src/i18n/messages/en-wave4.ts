@@ -53,4 +53,18 @@ export const enWave4 = {
   "capsule.experiments": "Packaged experiments",
   "experiments.arms": "Arms",
   "experiments.faultFingerprint": "Fault profile",
+  // ------------------------------------- finding hand-off and campaign
+  "finding.reviewApproval": "Review the plan approval",
+  "finding.reviewPlan": "Review the test plan",
+  "finding.openRun": "Open the reproduction run",
+  "finding.handoffReused": "The existing case and its reproduction are reused; nothing new was started.",
+  "finding.plan": "Test plan",
+  "finding.reproductionRun": "Reproduction run",
+  "handoffStatus.QUEUED": "Reproduction queued",
+  "handoffStatus.WAITING_APPROVAL": "Waiting for plan approval",
+  "handoffStatus.DEDUPLICATED": "Already handed off",
+  "campaign.pendingApprovalType": "The campaign waits for: {type}.",
+  "campaign.llmCalls": "Model calls",
+  "campaign.llmCallsOf": "{used} of {max}",
+  "campaign.llmCallsUncounted": "Not counted by this API",
 } as const;

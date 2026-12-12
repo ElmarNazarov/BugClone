@@ -16,6 +16,7 @@ import { projectHref } from "@/features/projects/project-context";
 import { useI18n } from "@/i18n/provider";
 import { api } from "@/lib/api/endpoints";
 import { usePaged, useResource } from "@/lib/hooks/use-resource";
+import { type CaseTab } from "@/lib/list-filters";
 import { can } from "@/lib/permissions";
 
 function CaseApprovals({ caseId }: { caseId: string }) {
@@ -27,7 +28,7 @@ function CaseApprovals({ caseId }: { caseId: string }) {
   return <ApprovalsTable approvals={approvals.items} caption={t("case.tab.approvals")} />;
 }
 
-export function CaseDetail({ caseId }: { caseId: string }) {
+export function CaseDetail({ caseId, initialTab }: { caseId: string; initialTab?: CaseTab }) {
   const { t, tEnum } = useI18n();
   const caseRes = useResource(`case:${caseId}`, (signal) => api.getCase(caseId, { signal }));
   const projectId = caseRes.data?.project_id ?? null;
@@ -63,6 +64,7 @@ export function CaseDetail({ caseId }: { caseId: string }) {
       {value.state === "DRAFT" && !value.expected ? <Notice tone="warn">{t("case.draftNotice")}</Notice> : null}
       <Tabs
         label={t("case.tabs")}
+        initial={initialTab}
         items={[
           {
             id: "overview",

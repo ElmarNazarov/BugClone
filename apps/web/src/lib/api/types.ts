@@ -16,6 +16,7 @@ import type {
   ExperimentCreate,
   ExperimentVariantResult,
   FaultProfile,
+  FindingReproduceOut,
   FindingStatus,
   FixProposalOut,
   IntegrationPublishRequest,
@@ -260,6 +261,9 @@ export const FAULT_DIRECTIONS: readonly FaultDirection[] = ["outbound", "inbound
 // ------------------------------------------------------------------------------------------ visual lab (FP-09)
 export type VisualTimelineStatus = VisualTimelineOut["status"];
 export const VISUAL_TIMELINE_STATUSES: readonly VisualTimelineStatus[] = ["NOT_BUILT", "PENDING", "READY", "FAILED"];
+
+export type HandoffStatus = FindingReproduceOut["status"];
+export const HANDOFF_STATUSES: readonly HandoffStatus[] = ["QUEUED", "WAITING_APPROVAL", "DEDUPLICATED"];
 
 // ------------------------------------------------------------------------------------------ fix proposals
 export type FixProposalStatus = FixProposalOut["status"];

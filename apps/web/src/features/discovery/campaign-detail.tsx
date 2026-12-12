@@ -26,6 +26,7 @@ import {
   TextField,
 } from "@/components/ui";
 import { approvalHref } from "@/features/approvals/approval-review";
+import { caseTabHref } from "@/lib/list-filters";
 import { campaignHref, findingHref } from "@/features/discovery/discovery-view";
 import { type MessageKey } from "@/i18n/core";
 import { useI18n } from "@/i18n/provider";
@@ -222,6 +223,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
       <LiveStatus message={announcement} />
       {c.pending_approval_id ? (
         <Notice tone="warn" title={t("error.approvalRequired")}>
+          {c.pending_approval_type ? <p>{t("campaign.pendingApprovalType", { type: tEnum("approvalType", c.pending_approval_type) })}</p> : null}
           <AppLink href={approvalHref(c.pending_approval_id)}>{t("error.reviewApproval")}</AppLink>
         </Notice>
       ) : null}
@@ -249,6 +251,12 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
                 [t("discovery.col.actions"), c.actions_done ?? 0],
                 [t("discovery.col.findings"), c.findings_count ?? 0],
                 [t("discovery.col.verified"), c.verified_findings ?? 0],
+                [
+                  t("campaign.llmCalls"),
+                  typeof c.llm_calls === "number"
+                    ? t("campaign.llmCallsOf", { used: c.llm_calls, max: c.spec.budget?.max_llm_calls ?? 10 })
+                    : t("campaign.llmCallsUncounted"),
+                ],
                 [t("discovery.sourceRef"), <Mono key="s">{c.spec.source_ref}</Mono>],
                 [t("discovery.strategies"), (c.spec.strategies ?? []).map((x) => tEnum("strategy", x)).join(", ") || "—"],
                 [t("approval.specHash"), <ShortId key="h" value={c.spec_hash} length={16} />],
@@ -327,31 +335,82 @@ function ReviewFinding({ finding, onChange }: { finding: FindingOut; onChange: (
   );
 }
 
-/** Case/plan/approval handle of a reproduction hand-off (tolerates FindingOut and FindingReproduceOut). */
-export function handoffOf(result: FindingHandoff, findingId: string): { caseId: string | null; approvalId: string | null; status: string; deduplicated: boolean } {
-  const caseId = typeof result.case_id === "string" ? result.case_id : null;
-  const approvalId = typeof result.approval_id === "string" ? result.approval_id : null;
-  const status = typeof result.status === "string" && !("fingerprint" in result) ? result.status : approvalId ? "WAITING_APPROVAL" : "QUEUED";
-  return { caseId: caseId ?? (result.id && result.id !== findingId ? result.id : null), approvalId, status, deduplicated: result.deduplicated === true };
+export interface Handoff {
+  caseId: string | null;
+  runId: string | null;
+  planId: string | null;
+  approvalId: string | null;
+  /** `QUEUED | WAITING_APPROVAL | DEDUPLICATED` (an open string: unknown values render verbatim). */
+  status: string;
+  deduplicated: boolean;
+  /** The finding after the hand-off, when the API returns it. */
+  finding: FindingOut | null;
 }
 
-function HandoffNotice({ handoff }: { handoff: ReturnType<typeof handoffOf> }) {
-  const { t } = useI18n();
-  const caseLink = useRef<HTMLAnchorElement>(null);
+function str(value: unknown): string | null {
+  return typeof value === "string" && value ? value : null;
+}
+
+function isFinding(value: unknown): value is FindingOut {
+  return !!value && typeof value === "object" && typeof (value as { fingerprint?: unknown }).fingerprint === "string";
+}
+
+/**
+ * Case, run, plan and approval handles of a reproduction hand-off. `FindingReproduceOut` (contracts
+ * 0.11) carries all of them plus the updated finding; an API from before wave 4 answered the
+ * `FindingOut` itself, from which only the case and the latest reproduction run can be read.
+ */
+export function handoffOf(result: FindingHandoff, findingId: string): Handoff {
+  const legacy = isFinding(result);
+  const approvalId = str(result.approval_id);
+  const caseId = str(result.case_id) ?? (!legacy && result.id && result.id !== findingId ? result.id : null);
+  const status = !legacy && str(result.status) ? (result.status as string) : approvalId ? "WAITING_APPROVAL" : "QUEUED";
+  const finding = legacy ? result : isFinding(result.finding) ? result.finding : null;
+  return {
+    caseId,
+    runId: str(result.run_id) ?? str(result.reproduction_run_id) ?? finding?.reproduction_run_id ?? null,
+    planId: str(result.plan_id),
+    approvalId,
+    status,
+    deduplicated: result.deduplicated === true || status === "DEDUPLICATED",
+    finding,
+  };
+}
+
+function HandoffNotice({ handoff }: { handoff: Handoff }) {
+  const { t, tEnum } = useI18n();
+  const firstLink = useRef<HTMLAnchorElement>(null);
+  // Focus moves to the first hand-off link so keyboard users continue from the result (NFR-27).
   useEffect(() => {
-    caseLink.current?.focus();
+    firstLink.current?.focus();
   }, []);
+  const waiting = !!handoff.approvalId || handoff.status === "WAITING_APPROVAL";
+  const links: Array<{ href: string; label: string }> = [];
+  if (handoff.approvalId) links.push({ href: approvalHref(handoff.approvalId), label: t("finding.reviewApproval") });
+  if (handoff.caseId && handoff.planId) links.push({ href: caseTabHref(handoff.caseId, "plan"), label: t("finding.reviewPlan") });
+  if (handoff.runId) links.push({ href: `/runs/${encodeURIComponent(handoff.runId)}`, label: t("finding.openRun") });
+  if (handoff.caseId) links.push({ href: caseTabHref(handoff.caseId), label: t("finding.openCase") });
   return (
     <Notice tone="ok" live title={handoff.deduplicated ? t("finding.handoffDeduplicated") : t("finding.reproduceRequested")}>
-      <p>{handoff.approvalId || handoff.status === "WAITING_APPROVAL" ? t("finding.handoffNeedsApproval") : t("finding.handoffQueued")}</p>
-      <p className="mt-1 flex flex-wrap gap-3">
-        {handoff.caseId ? (
-          <AppLink ref={caseLink} href={`/cases/${encodeURIComponent(handoff.caseId)}`}>
-            {t("finding.openCase")}
-          </AppLink>
-        ) : null}
-        {handoff.approvalId ? <AppLink href={approvalHref(handoff.approvalId)}>{t("error.reviewApproval")}</AppLink> : null}
-      </p>
+      <p>{waiting ? t("finding.handoffNeedsApproval") : handoff.deduplicated ? t("finding.handoffReused") : t("finding.handoffQueued")}</p>
+      <KeyValues
+        items={[
+          [t("common.status"), tEnum("handoffStatus", handoff.status)],
+          handoff.planId ? [t("finding.plan"), <ShortId key="p" value={handoff.planId} />] : null,
+          handoff.runId ? [t("finding.reproductionRun"), <ShortId key="r" value={handoff.runId} />] : null,
+        ]}
+      />
+      {links.length > 0 ? (
+        <ul className="mt-1 flex flex-wrap gap-3">
+          {links.map((link, index) => (
+            <li key={link.href}>
+              <AppLink ref={index === 0 ? firstLink : undefined} href={link.href}>
+                {link.label}
+              </AppLink>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </Notice>
   );
 }
@@ -393,7 +452,7 @@ export function FindingDetail({ findingId }: { findingId: string }) {
   const campaign = useResource(campaignId ? `campaign:${campaignId}` : null, (signal) => api.getCampaign(campaignId as string, { signal }));
   const projectId = campaign.data?.project_id ?? null;
   const project = useResource(projectId ? `project:${projectId}` : null, (signal) => api.getProject(projectId as string, { signal }));
-  const [handoff, setHandoff] = useState<ReturnType<typeof handoffOf> | null>(null);
+  const [handoff, setHandoff] = useState<Handoff | null>(null);
 
   if (finding.loading && !finding.data) return <Loading />;
   if (isNotFound(finding.error)) return <FeatureUnavailable message={t("discovery.unavailable")} />;
@@ -428,6 +487,9 @@ export function FindingDetail({ findingId }: { findingId: string }) {
                 [t("common.updated"), formatDateTime(f.last_seen_at)],
                 f.duplicate_of ? [t("finding.duplicateOf"), <AppLink key="d" href={findingHref(f.duplicate_of)}><ShortId value={f.duplicate_of} /></AppLink>] : null,
                 f.case_id ? [t("finding.case"), <AppLink key="c" href={`/cases/${encodeURIComponent(f.case_id)}`}><ShortId value={f.case_id} /></AppLink>] : null,
+                f.reproduction_run_id
+                  ? [t("finding.reproductionRun"), <AppLink key="rr" href={`/runs/${encodeURIComponent(f.reproduction_run_id)}`}><ShortId value={f.reproduction_run_id} /></AppLink>]
+                  : null,
                 [t("finding.fingerprint"), <ShortId key="fp" value={f.fingerprint} length={16} />],
               ]}
             />
@@ -467,8 +529,8 @@ export function FindingDetail({ findingId }: { findingId: string }) {
                   onHandoff={(result) => {
                     const next = handoffOf(result, f.id);
                     setHandoff(next);
-                    if ("fingerprint" in result && typeof result.fingerprint === "string") finding.setData(result as FindingOut);
-                    else if (next.caseId) finding.setData({ ...f, case_id: next.caseId });
+                    if (next.finding) finding.setData(next.finding);
+                    else if (next.caseId) finding.setData({ ...f, case_id: next.caseId, reproduction_run_id: next.runId ?? f.reproduction_run_id ?? null });
                   }}
                 />
               )}

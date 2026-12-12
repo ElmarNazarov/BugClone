@@ -50,4 +50,18 @@ export const ruWave4: Record<keyof typeof enWave4, string> = {
   "capsule.experiments": "Эксперименты в капсуле",
   "experiments.arms": "Ветви",
   "experiments.faultFingerprint": "Профиль сбоев",
+  // ------------------------------------- finding hand-off and campaign
+  "finding.reviewApproval": "Проверить одобрение плана",
+  "finding.reviewPlan": "Проверить тест-план",
+  "finding.openRun": "Открыть запуск воспроизведения",
+  "finding.handoffReused": "Используются существующий кейс и его воспроизведение; ничего нового не запущено.",
+  "finding.plan": "Тест-план",
+  "finding.reproductionRun": "Запуск воспроизведения",
+  "handoffStatus.QUEUED": "Воспроизведение в очереди",
+  "handoffStatus.WAITING_APPROVAL": "Ждёт одобрения плана",
+  "handoffStatus.DEDUPLICATED": "Уже передана",
+  "campaign.pendingApprovalType": "Кампания ждёт: {type}.",
+  "campaign.llmCalls": "Вызовы модели",
+  "campaign.llmCallsOf": "{used} из {max}",
+  "campaign.llmCallsUncounted": "Этот API их не считает",
 };

@@ -20,6 +20,7 @@ import {
   EXPERIMENT_KINDS,
   FINDING_STATUSES,
   FIX_PROPOSAL_STATUSES,
+  HANDOFF_STATUSES,
   INTEGRATION_PROVIDERS,
   INVARIANT_REVIEW_STATUSES,
   ORACLE_OUTCOMES,
@@ -93,6 +94,16 @@ describe("i18n catalogs (NFR-28 translatable UI, optional Russian)", () => {
       for (const value of values) {
         expect(`${prefix}.${value}` in en, `${prefix}.${value}`).toBe(true);
         expect(translateEnum("ru", prefix, value)).not.toBe(value);
+      }
+    }
+  });
+
+  it("[FP-31] [NFR-28] every enum the wave-4 screens render has an English and a Russian label", () => {
+    const groups: Array<[string, readonly string[]]> = [["handoffStatus", HANDOFF_STATUSES]];
+    for (const [prefix, values] of groups) {
+      for (const value of values) {
+        expect(`${prefix}.${value}` in en, `${prefix}.${value}`).toBe(true);
+        expect(translateEnum("ru", prefix, value), `${prefix}.${value}`).not.toBe(translateEnum("en", prefix, value));
       }
     }
   });
