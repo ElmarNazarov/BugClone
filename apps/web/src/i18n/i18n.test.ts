@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { CHECK_OUTCOMES, CONFIDENCE_IMPACTS, CONFLICT_KINDS, MODALITIES } from "@/features/cases/evidence-conflicts";
 import { CAPABILITIES, STRATEGIES } from "@/features/discovery/discovery-view";
 import { interpolate, translate, translateEnum } from "@/i18n/core";
 import { en } from "@/i18n/messages/en";
@@ -112,6 +113,12 @@ describe("i18n catalogs (NFR-28 translatable UI, optional Russian)", () => {
       ["failureMode", FAILURE_MODES],
       ["faultProtocol", FAULT_PROTOCOLS],
       ["faultDirection", FAULT_DIRECTIONS],
+      ["modality", MODALITIES],
+      ["trusted", [...MODALITIES, "both"]],
+      ["conflictSeverity", ["strong", "weak"]],
+      ["conflictKind", CONFLICT_KINDS],
+      ["confidenceImpact", CONFIDENCE_IMPACTS],
+      ["checkOutcome", CHECK_OUTCOMES],
     ];
     for (const [prefix, values] of groups) {
       for (const value of values) {
