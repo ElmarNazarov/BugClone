@@ -218,6 +218,8 @@ export function ResumeRun({ run, onChange }: { run: RunOut; onChange: (r: RunOut
 export function RunDetail({ runId, eventSourceFactory }: { runId: string; eventSourceFactory?: EventSourceFactory | null }) {
   const { t, tEnum, formatDateTime } = useI18n();
   const { run, events, stream } = useLiveRun(runId, eventSourceFactory);
+  // The resume form disappears once the run leaves WAITING_INPUT; the confirmation must not.
+  const [resumed, setResumed] = useState(false);
   const caseId = run.data?.case_id ?? null;
   const projectId = run.data?.project_id ?? null;
   const caseRes = useResource(caseId ? `case:${caseId}` : null, (signal) => api.getCase(caseId as string, { signal }));
@@ -269,8 +271,20 @@ export function RunDetail({ runId, eventSourceFactory }: { runId: string; eventS
       {r.waiting_reason ? <Notice tone="info">{t("run.waiting", { reason: r.waiting_reason })}</Notice> : null}
       {r.status === "WAITING_INPUT" && can(role, "run:write") ? (
         <Panel title={t("run.resume")}>
-          <ResumeRun key={r.id} run={r} onChange={(next) => run.setData(next)} />
+          <ResumeRun
+            key={r.id}
+            run={r}
+            onChange={(next) => {
+              setResumed(true);
+              run.setData(next);
+            }}
+          />
         </Panel>
+      ) : null}
+      {resumed && r.status !== "WAITING_INPUT" ? (
+        <Notice tone="info" live>
+          {t("run.resumeRequested")}
+        </Notice>
       ) : null}
 
       <Tabs
