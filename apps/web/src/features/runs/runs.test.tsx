@@ -136,6 +136,22 @@ describe("run timeline (FR-39, T-22, NFR-27)", () => {
     expect(bodies).toEqual([{ reason: "attached the order export" }]);
   });
 
+  it("[FR-39] the resume confirmation stays when the API already reports the run back at work", async () => {
+    let current = makeRun({ status: "WAITING_INPUT", waiting_reason: "expected value missing" });
+    mockRun(() => current);
+    server.use(
+      http.post(api("runs/run_1/resume"), () => {
+        current = makeRun({ status: "SEARCHING", version: 2 });
+        return HttpResponse.json(current, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRun();
+    await user.click(await screen.findByRole("button", { name: t("run.resume") }));
+    expect(await screen.findByText(t("run.resumeRequested"))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("run.resume") })).toBeNull();
+  });
+
   it("[FR-39] the resume action is offered only for WAITING_INPUT runs and surfaces a 409", async () => {
     mockRun(() => makeRun({ status: "WAITING_INPUT" }));
     server.use(http.post(api("runs/run_1/resume"), () => envelope(409, "CONFLICT", "only runs waiting for input can be resumed (status QUEUED)")));
