@@ -161,10 +161,65 @@ function RetryRun({ run }: { run: RunOut }) {
 }
 
 const RETRYABLE = new Set(["FAILED", "CANCELLED", "BUDGET_EXHAUSTED"]);
+/** `RunResume.reason` limit (domain: at most 500 characters). */
+export const MAX_RESUME_REASON = 500;
+
+/**
+ * Continue a WAITING_INPUT run (`POST /runs/{id}/resume`, 202): the API queues `run.resume` and the
+ * worker moves the run back to work. The answer is the run as the API sees it right now; the live
+ * view follows the transition. Repeating the request for the same pause is idempotent server side.
+ */
+export function ResumeRun({ run, onChange }: { run: RunOut; onChange: (r: RunOut) => void }) {
+  const { t } = useI18n();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [done, setDone] = useState(false);
+  const tooLong = reason.length > MAX_RESUME_REASON;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (tooLong) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await api.resumeRun(run.id, { reason: reason.trim() }));
+      setDone(true);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={submit} className="space-y-2" noValidate>
+      <p className="text-sm">{t("run.resumeHelp")}</p>
+      <TextField
+        label={t("run.resumeReason")}
+        help={t("run.resumeReasonHelp", { max: MAX_RESUME_REASON })}
+        multiline
+        rows={2}
+        value={reason}
+        error={tooLong ? t("run.resumeReasonTooLong", { max: MAX_RESUME_REASON }) : undefined}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      <Button type="submit" variant="primary" busy={busy} disabled={busy || done || tooLong}>
+        {busy ? t("run.resuming") : t("run.resume")}
+      </Button>
+      {done ? (
+        <Notice tone="info" live>
+          {t("run.resumeRequested")}
+        </Notice>
+      ) : null}
+      {error ? <ErrorView error={error} /> : null}
+    </form>
+  );
+}
 
 export function RunDetail({ runId, eventSourceFactory }: { runId: string; eventSourceFactory?: EventSourceFactory | null }) {
   const { t, tEnum, formatDateTime } = useI18n();
   const { run, events, stream } = useLiveRun(runId, eventSourceFactory);
+  // The resume form disappears once the run leaves WAITING_INPUT; the confirmation must not.
+  const [resumed, setResumed] = useState(false);
   const caseId = run.data?.case_id ?? null;
   const projectId = run.data?.project_id ?? null;
   const caseRes = useResource(caseId ? `case:${caseId}` : null, (signal) => api.getCase(caseId as string, { signal }));
@@ -214,6 +269,23 @@ export function RunDetail({ runId, eventSourceFactory }: { runId: string; eventS
         </Notice>
       ) : null}
       {r.waiting_reason ? <Notice tone="info">{t("run.waiting", { reason: r.waiting_reason })}</Notice> : null}
+      {r.status === "WAITING_INPUT" && can(role, "run:write") ? (
+        <Panel title={t("run.resume")}>
+          <ResumeRun
+            key={r.id}
+            run={r}
+            onChange={(next) => {
+              setResumed(true);
+              run.setData(next);
+            }}
+          />
+        </Panel>
+      ) : null}
+      {resumed && r.status !== "WAITING_INPUT" ? (
+        <Notice tone="info" live>
+          {t("run.resumeRequested")}
+        </Notice>
+      ) : null}
 
       <Tabs
         label={t("run.tabs")}

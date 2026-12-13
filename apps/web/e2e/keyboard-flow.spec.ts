@@ -6,7 +6,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { CAPSULE_BYTES, CAPSULE_ID, CASE_ID, MockApi, PLAN_APPROVAL_ID, PROJECT_ID, RUN_ID } from "./mock-api";
+import { CAPSULE_BYTES, CAPSULE_ID, CASE_ID, CONFLICT_ID, MockApi, PLAN_APPROVAL_ID, PROJECT_ID, RUN_ID } from "./mock-api";
 import { expectVisibleFocus, tabTo } from "./keyboard";
 
 test.describe("keyboard-first main workflow (T-26, FT-26, NFR-27)", () => {
@@ -102,6 +102,99 @@ test.describe("keyboard-first main workflow (T-26, FT-26, NFR-27)", () => {
     expect(Buffer.concat(chunks).toString("utf8")).toBe(CAPSULE_BYTES);
     await expect(page.getByRole("status").filter({ hasText: "Download started." })).toBeVisible();
 
+    expect(mock.unhandled, "requests without a mock").toEqual([]);
+  });
+
+  test("[FP-09] [FT-06] [NFR-27] resolve an evidence conflict, correct an OCR text and ground a region with the keyboard only", async ({ page, baseURL }) => {
+    const mock = new MockApi({ caseExists: true });
+    await mock.install(page, baseURL!);
+    await page.goto(`/cases/${CASE_ID}?tab=visual`);
+    await expect(page.getByRole("tab", { name: "Visual lab" })).toHaveAttribute("aria-selected", "true");
+
+    // ---------------------------------------------------------------- resolve the evidence conflict
+    const visual = page.getByRole("radio", { name: "Visual evidence" });
+    await tabTo(page, visual);
+    await expectVisibleFocus(visual);
+    await page.keyboard.press("ArrowDown");
+    const machine = page.getByRole("radio", { name: "Machine evidence" });
+    await expect(machine).toBeFocused();
+    await expect(machine).toBeChecked();
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("The order log is written by the server after the total is computed.");
+    const resolve = page.getByRole("button", { name: "Record resolution" });
+    await tabTo(page, resolve);
+    await page.keyboard.press("Enter");
+    // the analysis is read again: the conflict is resolved and no longer blocks
+    await expect(page.getByText("Evidence conflicts resolved")).toBeVisible();
+    const resolutions = mock.callsTo("POST", `cases/${CASE_ID}/conflicts/${CONFLICT_ID}/resolution`);
+    expect(resolutions).toHaveLength(1);
+    expect(resolutions[0]!.body).toMatchObject({ trusted: "machine", note: "The order log is written by the server after the total is computed." });
+    expect(resolutions[0]!.idempotencyKey).toBeTruthy();
+
+    // ---------------------------------------------------------------- pick the screenshot and correct its OCR text
+    const shot = page.getByRole("list", { name: "Evidence timeline" }).getByRole("button", { name: /checkout\.png/ });
+    await tabTo(page, shot);
+    await expectVisibleFocus(shot);
+    await page.keyboard.press("Enter");
+    await expect(shot).toHaveAttribute("aria-pressed", "true");
+    const correct = page.getByRole("button", { name: "Correct observation 1" });
+    await tabTo(page, correct);
+    await page.keyboard.press("Enter");
+    const action = page.getByRole("combobox", { name: "Correction" });
+    await expect(action).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(action).toBeHidden();
+    await expect(correct).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(action).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(action).toHaveValue("replace_text");
+    const text = page.getByRole("textbox", { name: /^Correct text/ });
+    await tabTo(page, text);
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.type("Total 86.00");
+    const save = page.getByRole("button", { name: "Save correction" });
+    await tabTo(page, save);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("status").filter({ hasText: "Correction saved; the timeline was updated." })).toBeAttached();
+    const corrections = mock.callsTo("POST", `cases/${CASE_ID}/visual-timeline/corrections`);
+    expect(corrections).toHaveLength(1);
+    expect(corrections[0]!.body).toMatchObject({ observation_id: "vob_total_e2e", action: "replace_text", text: "Total 86.00" });
+    expect(corrections[0]!.idempotencyKey).toBeTruthy();
+    await expect(page.getByRole("table", { name: "Observations in this evidence" }).getByText("Total 86.00")).toBeVisible();
+
+    // ---------------------------------------------------------------- ground a text and show the match on its frame
+    const query = page.getByRole("textbox", { name: /^Text to find/ });
+    await tabTo(page, query);
+    await page.keyboard.type("Total 9");
+    const find = page.getByRole("button", { name: "Find", exact: true });
+    await tabTo(page, find);
+    await page.keyboard.press("Enter");
+    const show = page.getByRole("table", { name: "Matches" }).getByRole("button", { name: "Show on frame: match G1" });
+    await tabTo(page, show);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: /^Evidence: expected\.png/ })).toBeVisible();
+    expect(mock.callsTo("POST", `cases/${CASE_ID}/visual-timeline/ground`)[0]!.body).toEqual({ text: "Total 9" });
+
+    expect(mock.unhandled, "requests without a mock").toEqual([]);
+  });
+
+  test("[FR-39] [NFR-27] a run that waits for input is resumed with the keyboard only", async ({ page, baseURL }) => {
+    const mock = new MockApi({ runWaiting: true });
+    await mock.install(page, baseURL!);
+    await page.goto(`/runs/${RUN_ID}`);
+    const reason = page.getByRole("textbox", { name: /^What was supplied/ });
+    await tabTo(page, reason);
+    await expectVisibleFocus(reason);
+    await page.keyboard.type("Attached the missing order log");
+    const resume = page.getByRole("button", { name: "Resume run" });
+    await tabTo(page, resume);
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Resume requested. The run continues when the worker picks it up.").first()).toBeVisible();
+    const calls = mock.callsTo("POST", `runs/${RUN_ID}/resume`);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body).toEqual({ reason: "Attached the missing order log" });
     expect(mock.unhandled, "requests without a mock").toEqual([]);
   });
 

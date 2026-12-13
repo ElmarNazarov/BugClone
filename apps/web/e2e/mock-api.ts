@@ -13,11 +13,22 @@ import {
   type CapsuleOut,
   type CaseCreate,
   type CaseOut,
+  type ConflictResolutionCreate,
+  type ConflictResolutionOut,
+  type EvidenceConflict,
   type ExperimentOut,
-  type FixProposalRecord,
+  type FixProposalOut,
+  type GroundingRequest,
+  type GroundingResult,
+  type ManualCorrectionCreate,
   type MeOut,
+  type OverlayRequest,
   type ProjectOut,
   type RunOut,
+  type SigningKeyOut,
+  type VisualDifference,
+  type VisualTimeline,
+  type VisualTimelineOut,
 } from "@/lib/api/types";
 import { makeApproval, makeArtifact, makeCase, makeOracle, makePlan, makeProject, makeRun } from "@/test/fixtures";
 
@@ -28,6 +39,11 @@ export const RUN_ID = "run_e2e";
 export const CAPSULE_ID = "cap_e2e";
 export const CAPSULE_ARTIFACT_ID = "art_cap_e2e";
 export const EXPERIMENT_ID = "exp_e2e";
+/** A cross-browser experiment with per-browser arms. */
+export const ARMS_EXPERIMENT_ID = "exp_e2e_browsers";
+/** A fault-injection experiment with a fault events log. */
+export const FAULT_EXPERIMENT_ID = "exp_e2e_faults";
+export const CONFLICT_ID = "cfl_total_e2e";
 export const FIX_ID = "fix_e2e";
 /** Synthetic capsule bytes served for the download step (a real capsule is a signed archive). */
 export const CAPSULE_BYTES = "BUGCLONE-E2E-SYNTHETIC-CAPSULE\n";
@@ -62,6 +78,10 @@ export interface Scenario {
   caseExists?: boolean;
   /** Start with a reproduction run in progress on that case. */
   runActive?: boolean;
+  /** The run waits for an input (`WAITING_INPUT`) instead of searching. */
+  runWaiting?: boolean;
+  /** An API before contracts 0.11: no visual-timeline routes (the lab falls back to observations). */
+  legacyVisual?: boolean;
 }
 
 function notFound(what: string): Reply {
@@ -90,12 +110,15 @@ export class MockApi {
   approval: ApprovalOut;
   runs: RunOut[] = [];
   capsule: CapsuleOut;
+  timeline: VisualTimeline;
+  conflictResolution: ConflictResolutionOut | null = null;
   private readonly handlers: Array<[string, RegExp, Handler]>;
 
   constructor(private readonly scenario: Scenario = {}) {
-    this.caseRecord = scenario.caseExists || scenario.runActive ? this.makeCase({ title: "Checkout total doubles the discount" }) : null;
-    if (scenario.runActive) {
-      this.runs = [makeRun({ id: RUN_ID, case_id: CASE_ID, project_id: PROJECT_ID, status: "SEARCHING", created_by: this.me.id })];
+    const runStarted = scenario.runActive || scenario.runWaiting;
+    this.caseRecord = scenario.caseExists || runStarted ? this.makeCase({ title: "Checkout total doubles the discount" }) : null;
+    if (runStarted) {
+      this.runs = [makeRun({ id: RUN_ID, case_id: CASE_ID, project_id: PROJECT_ID, status: scenario.runWaiting ? "WAITING_INPUT" : "SEARCHING", created_by: this.me.id })];
       if (this.caseRecord) this.caseRecord = { ...this.caseRecord, latest_run_id: RUN_ID, state: "IN_PROGRESS" };
     }
     this.approval = makeApproval({
@@ -137,9 +160,208 @@ export class MockApi {
           { path: "data/synthetic.sql", role: "dataset", bytes: 2048, sha256: "9".repeat(64) },
         ],
         limitations: ["Source code is referenced, not included."],
+        // synthetic signature naming the deployment key below (the browser never verifies it)
+        signature: { algorithm: "ed25519", key_id: `sha256:${"e".repeat(64)}`, value: "U1lOVEhFVElDLUUyRS1TSUdOQVRVUkU=" },
       },
     };
+    this.timeline = this.makeTimeline();
     this.handlers = this.routes();
+  }
+
+  /** A READY visual timeline: a screenshot and a reference frame, ffmpeg BLOCKED on the media host. */
+  private makeTimeline(): VisualTimeline {
+    const totalBox: [number, number, number, number] = [0.55, 0.62, 0.92, 0.7];
+    const element = { index: 4, line: 31, path: "html>body>main>section>p", selector: "#order-total", tag: "p", testid: "order-total", text_sanitized: "Total 80.00" };
+    return {
+      case_id: CASE_ID,
+      frames: [
+        {
+          id: "frm_ref_e2e",
+          kind: "reference",
+          label: "expected.png",
+          artifact_id: "art_ref_e2e",
+          image_artifact_id: "art_ref_e2e",
+          image_path: "frames/expected.png",
+          width: 1280,
+          height: 720,
+          time_ms: 0,
+          ocr_status: "OK",
+          evidence: { artifact_id: "art_ref_e2e", role: "reference_screenshot", locator: { artifact_id: "art_ref_e2e", kind: "whole" } },
+        },
+        {
+          id: "frm_shot_e2e",
+          kind: "screenshot",
+          label: "checkout.png",
+          artifact_id: "art_shot_e2e",
+          image_artifact_id: "art_shot_e2e",
+          image_path: "frames/checkout.png",
+          width: 1280,
+          height: 720,
+          time_ms: 0,
+          ocr_status: "OK",
+          evidence: { artifact_id: "art_shot_e2e", role: "screenshot", locator: { artifact_id: "art_shot_e2e", kind: "whole" } },
+        },
+      ],
+      observations: [
+        {
+          id: "vob_total_e2e",
+          frame_id: "frm_shot_e2e",
+          kind: "ocr_text",
+          text_sanitized: "Total 80.00",
+          bbox: totalBox,
+          confidence: 93,
+          confidence_class: "UNCERTAIN",
+          status: "auto",
+          word_boxes: [
+            { text: "Total", bbox: [0.55, 0.62, 0.7, 0.7], confidence: 95 },
+            { text: "80.00", bbox: [0.72, 0.62, 0.92, 0.7], confidence: 91 },
+          ],
+          evidence: { artifact_id: "art_shot_e2e", role: "screenshot", locator: { artifact_id: "art_shot_e2e", kind: "bbox", bbox: totalBox } },
+        },
+        {
+          id: "vob_ref_e2e",
+          frame_id: "frm_ref_e2e",
+          kind: "ocr_text",
+          text_sanitized: "Total 90.00",
+          bbox: totalBox,
+          confidence: 94,
+          confidence_class: "UNCERTAIN",
+          status: "auto",
+          evidence: { artifact_id: "art_ref_e2e", role: "reference_screenshot", locator: { artifact_id: "art_ref_e2e", kind: "bbox", bbox: totalBox } },
+        },
+      ],
+      dom_artifact_id: "art_dom_e2e",
+      dom_elements: [element],
+      dom_matches: [
+        {
+          observation_id: "vob_total_e2e",
+          element,
+          match: "exact",
+          score: 1,
+          evidence: { artifact_id: "art_dom_e2e", role: "dom_snapshot", locator: { artifact_id: "art_dom_e2e", kind: "line", line: 31 } },
+        },
+      ],
+      capabilities: [
+        { component: "tesseract", level: "supported", version: "5.3.4" },
+        { component: "ffmpeg", level: "blocked", detail: "ffmpeg is not installed in the media image", remediation: "set BUGCLONE_MEDIA_IMAGE to an image with ffmpeg" },
+      ],
+      differences: [this.difference([])],
+      groundings: [],
+      overlays: [],
+      corrections: [],
+      notes: ["session.mp4: keyframes not extracted (ffmpeg unavailable)"],
+      truncated: false,
+    };
+  }
+
+  private difference(masks: Array<[number, number, number, number]>, threshold = 0): VisualDifference {
+    return {
+      id: `vdf_e2e_${masks.length}_${threshold}`,
+      expected_frame_id: "frm_ref_e2e",
+      actual_frame_id: "frm_shot_e2e",
+      expected: { artifact_id: "art_ref_e2e", role: "reference_screenshot", locator: { artifact_id: "art_ref_e2e", kind: "whole" } },
+      actual: { artifact_id: "art_shot_e2e", role: "screenshot", locator: { artifact_id: "art_shot_e2e", kind: "whole" } },
+      comparable: true,
+      identical: false,
+      diff_ratio: 0.0042,
+      differing_pixels: 3871,
+      compared_pixels: 921600,
+      threshold,
+      masks,
+      regions: [[0.72, 0.62, 0.92, 0.7]],
+      diff_artifact_id: "art_diffimg_e2e",
+      text_differences: [{ kind: "changed", expected: "Total 90.00", actual: "Total 80.00", expected_bbox: [0.55, 0.62, 0.92, 0.7], actual_bbox: [0.55, 0.62, 0.92, 0.7] }],
+    };
+  }
+
+  private timelineOut(): VisualTimelineOut {
+    return { case_id: CASE_ID, status: "READY", timeline: this.timeline, timeline_artifact_id: "art_timeline_e2e", reason: null, updated_at: NOW };
+  }
+
+  private ground(query: GroundingRequest): GroundingResult {
+    const needle = (query.text ?? "").trim().toLowerCase();
+    const frames = query.frame_id ? this.timeline.frames!.filter((f) => f.id === query.frame_id) : this.timeline.frames!;
+    const hits = (this.timeline.observations ?? []).filter((o) => frames.some((f) => f.id === o.frame_id) && needle !== "" && o.text_sanitized.toLowerCase().includes(needle));
+    return {
+      query,
+      status: hits.length === 0 ? "NOT_FOUND" : hits.length === 1 ? "FOUND" : "AMBIGUOUS",
+      reason: hits.length === 0 ? "no OCR text on the searched frames contains the query" : null,
+      matches: hits.map((o) => ({ frame_id: o.frame_id, bbox: o.bbox!, matched_text: o.text_sanitized, score: 0.96, observation_ids: [o.id], evidence: o.evidence })),
+    };
+  }
+
+  private correct(body: ManualCorrectionCreate): Reply {
+    const observation = (this.timeline.observations ?? []).find((o) => o.id === body.observation_id);
+    if (!observation) return notFound("observation");
+    const next = { ...observation };
+    if (body.action === "confirm") next.status = "confirmed";
+    if (body.action === "reject") next.status = "rejected";
+    if (body.action === "replace_text") Object.assign(next, { status: "corrected", text_sanitized: body.text ?? next.text_sanitized });
+    if (body.action === "set_bbox") Object.assign(next, { status: "corrected", bbox: body.bbox ?? next.bbox });
+    this.timeline = {
+      ...this.timeline,
+      observations: (this.timeline.observations ?? []).map((o) => (o.id === next.id ? next : o)),
+      corrections: [...(this.timeline.corrections ?? []), { observation_id: next.id, action: body.action, text: body.text ?? null, bbox: body.bbox ?? null, reason: body.reason ?? "", author: this.me.id }],
+    };
+    return { json: this.timelineOut() };
+  }
+
+  private overlays(body: OverlayRequest): Reply {
+    const ids = body.frame_ids && body.frame_ids.length > 0 ? body.frame_ids : this.timeline.frames!.map((f) => f.id);
+    const overlays = ids.map((id) => ({ frame_id: id, boxes: 2, legend: { ocr: "OCR text", difference: "changed pixels" }, path: `overlays/${id}.png`, artifact_id: `art_ovl_${id}` }));
+    const differences = body.compare ? [this.difference((body.compare.masks ?? []) as Array<[number, number, number, number]>, body.compare.threshold ?? 0)] : [];
+    return { json: { case_id: CASE_ID, overlays, differences, notes: [] } };
+  }
+
+  private conflict(): EvidenceConflict {
+    const resolved = this.conflictResolution !== null;
+    return {
+      id: CONFLICT_ID,
+      fingerprint: "c".repeat(64),
+      kind: "value_mismatch",
+      severity: "strong",
+      blocking: !resolved,
+      resolved,
+      confidence_impact: resolved ? "none" : "all_hypotheses",
+      subject: "order total",
+      summary: "The screenshot shows a total of 80.00 while the order log records 90.00.",
+      question: "Which total did the customer see at checkout?",
+      sides: [
+        {
+          observation_id: "obs_total",
+          modality: "visual",
+          claim: "Total shows 80.00",
+          confidence: "LIKELY",
+          extractor: "tesseract 5.3.4",
+          source_artifact_id: "art_shot_e2e",
+          locator: { artifact_id: "art_shot_e2e", kind: "bbox", bbox: [0.55, 0.62, 0.92, 0.7] },
+          values: [80],
+        },
+        {
+          observation_id: "obs_log_total",
+          modality: "machine",
+          claim: "order.total = 90.00",
+          confidence: "CONFIRMED",
+          extractor: "log-parser",
+          source_artifact_id: "art_log_e2e",
+          locator: { artifact_id: "art_log_e2e", kind: "line", line: 42 },
+          values: [90],
+        },
+      ],
+      diff: {
+        expected: "total == 90.00 for a 10.00 coupon on 100.00",
+        comparisons: ["total == 90"],
+        reference_values: { total: [90] },
+        differences: [{ field: "total", left: "visual", left_values: [80], right: "machine", right_values: [90], delta: -10 }],
+        sides: [
+          { modality: "visual", values: { total: [80] }, checks: [{ comparison: "total == 90", outcome: "violated", detail: "80 != 90" }] },
+          { modality: "machine", values: { total: [90] }, checks: [{ comparison: "total == 90", outcome: "holds" }] },
+        ],
+      },
+      resolution: this.conflictResolution
+        ? { conflict_id: CONFLICT_ID, author: this.conflictResolution.author, trusted: this.conflictResolution.trusted, note: this.conflictResolution.note ?? "", created_at: NOW, observation_id: this.conflictResolution.id }
+        : null,
+    };
   }
 
   private makeCase(overrides: Partial<CaseOut>): CaseOut {
@@ -176,6 +398,7 @@ export class MockApi {
       code_refs: [{ path: "shop/checkout.py", line: 88, commit: "abc1234", symbol: "apply_coupon", verified: true }],
       plan: makePlan({ case_id: CASE_ID, oracle: makeOracle({ oracle_id: "oracle_discount" }) }),
       plan_approval_id: PLAN_APPROVAL_ID,
+      conflicts: [this.conflict()],
     };
   }
 
@@ -223,7 +446,69 @@ export class MockApi {
     };
   }
 
-  private proposal(): FixProposalRecord {
+  private armsExperiment(): ExperimentOut {
+    const fingerprint = `sha256:${"b".repeat(64)}`;
+    return {
+      id: ARMS_EXPERIMENT_ID,
+      case_id: CASE_ID,
+      created_at: NOW,
+      status: "COMPLETED",
+      kind: "cross_browser",
+      result: {
+        experiment_id: ARMS_EXPERIMENT_ID,
+        case_id: CASE_ID,
+        kind: "cross_browser",
+        strict_verdict: "NOT_EVALUATED",
+        match_count: 3,
+        sample_count: 6,
+        profile_fingerprint: fingerprint,
+        parameters: { confidence_level: 0.95, interval_method: "wilson" },
+        blocked_reasons: [],
+        run_ids: ["run_arm_chromium_e2e", "run_arm_firefox_e2e"],
+        variants: [
+          { name: "chromium", kind: "browser", match_count: 3, sample_count: 3, confidence_interval: [0.4385, 1], negative_control: "PASS", strict_verdict: "NOT_EVALUATED", run_ids: ["run_arm_chromium_e2e"], profile_fingerprint: fingerprint },
+          { name: "firefox", kind: "browser", match_count: 0, sample_count: 3, confidence_interval: [0, 0.5615], negative_control: "NOT_RUN", strict_verdict: "NOT_EVALUATED", run_ids: ["run_arm_firefox_e2e"], blocked_reasons: ["firefox: negative control skipped after 3 non-matching attempts"] },
+        ],
+      },
+    };
+  }
+
+  private faultExperiment(): ExperimentOut {
+    return {
+      id: FAULT_EXPERIMENT_ID,
+      case_id: CASE_ID,
+      created_at: NOW,
+      status: "COMPLETED",
+      kind: "fault_injection",
+      result: {
+        experiment_id: FAULT_EXPERIMENT_ID,
+        case_id: CASE_ID,
+        kind: "fault_injection",
+        strict_verdict: "FLAKY",
+        match_count: 2,
+        sample_count: 4,
+        confidence_interval: [0.15, 0.85],
+        profile_fingerprint: `sha256:${"d".repeat(64)}`,
+        parameters: { confidence_level: 0.95, interval_method: "wilson" },
+        fault_events_artifact_id: "art_fault_events_e2e",
+        blocked_reasons: [],
+        run_ids: ["run_fault_e2e"],
+      },
+    };
+  }
+
+  private signingKey(): SigningKeyOut {
+    const fingerprint = "e".repeat(64);
+    return {
+      algorithm: "ed25519",
+      key_id: `sha256:${fingerprint}`,
+      fingerprint_sha256: fingerprint,
+      // synthetic placeholder PEM (not a real key)
+      public_key_pem: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAU1lOVEhFVElDLUUyRS1LRVktTk9ULVJFQUwtMDAwMDAwMA==\n-----END PUBLIC KEY-----\n",
+    };
+  }
+
+  private proposal(): FixProposalOut {
     return {
       id: FIX_ID,
       case_id: CASE_ID,
@@ -275,11 +560,43 @@ export class MockApi {
       ["GET", /^cases\/case_e2e\/analysis$/, () => caseOr404(() => ({ json: this.analysis() }))],
       ["GET", /^cases\/case_e2e\/artifacts$/, () => pageOf(this.artifacts().map((artifact) => ({ case_id: CASE_ID, role: artifact.role, artifact })))],
       ["GET", /^cases\/case_e2e\/observations$/, () => pageOf(this.analysis().observations ?? [])],
-      ["GET", /^cases\/case_e2e\/approvals$/, () => pageOf([this.approval])],
+      [
+        "GET",
+        /^cases\/case_e2e\/approvals$/,
+        (_m, _request, query) => {
+          const status = query.get("status");
+          const type = query.get("approval_type");
+          const matches = (!status || status === this.approval.status) && (!type || type === this.approval.scope.approval_type);
+          return pageOf(matches ? [this.approval] : []);
+        },
+      ],
       ["GET", /^cases\/case_e2e\/runs$/, () => pageOf(this.runs)],
-      ["GET", /^cases\/case_e2e\/experiments$/, () => pageOf([this.experiment()])],
+      ["GET", /^cases\/case_e2e\/experiments$/, () => pageOf([this.experiment(), this.armsExperiment(), this.faultExperiment()])],
       ["GET", /^cases\/case_e2e\/fix-proposals$/, () => pageOf([this.proposal()])],
       ["GET", /^cases\/case_e2e\/visual-comparison$/, () => notFound("visual comparison")],
+      ["GET", /^cases\/case_e2e\/visual-timeline$/, () => (this.scenario.legacyVisual ? notFound("route") : caseOr404(() => ({ json: this.timelineOut() })))],
+      [
+        "POST",
+        /^cases\/case_e2e\/visual-timeline\/ground$/,
+        (_m, request) => {
+          const query = request.postDataJSON() as GroundingRequest;
+          const result = this.ground(query);
+          this.timeline = { ...this.timeline, groundings: [...(this.timeline.groundings ?? []), result] };
+          return { json: { ...result, case_id: CASE_ID, recorded: true } };
+        },
+      ],
+      ["POST", /^cases\/case_e2e\/visual-timeline\/corrections$/, (_m, request) => this.correct(request.postDataJSON() as ManualCorrectionCreate)],
+      ["POST", /^cases\/case_e2e\/visual-timeline\/overlays$/, (_m, request) => this.overlays(request.postDataJSON() as OverlayRequest)],
+      [
+        "POST",
+        /^cases\/case_e2e\/conflicts\/([^/]+)\/resolution$/,
+        (m, request) => {
+          if (m[1] !== CONFLICT_ID) return notFound("conflict");
+          const body = request.postDataJSON() as ConflictResolutionCreate;
+          this.conflictResolution = { id: "obs_resolution_e2e", case_id: CASE_ID, conflict_id: CONFLICT_ID, author: this.me.id, trusted: body.trusted, note: body.note ?? "", created_at: NOW, fingerprint: "c".repeat(64) };
+          return { status: 201, json: this.conflictResolution };
+        },
+      ],
       ["GET", /^approvals\/apr_plan_e2e$/, () => ({ json: this.approval })],
       [
         "POST",
@@ -315,11 +632,24 @@ export class MockApi {
           return { status: 202, json: cancelled };
         },
       ],
+      [
+        "POST",
+        /^runs\/run_e2e\/resume$/,
+        () => {
+          const current = this.runs[0];
+          if (!current) return notFound("run");
+          if (current.status !== "WAITING_INPUT") return { status: 409, json: { error: { code: "CONFLICT", message: "run is not waiting for input", request_id: "req-e2e", details: {} } } };
+          const resumed: RunOut = { ...current, status: "SEARCHING", version: (current.version ?? 1) + 1 };
+          this.runs = [resumed, ...this.runs.slice(1)];
+          return { status: 202, json: resumed };
+        },
+      ],
       ["GET", /^runs\/run_e2e\/events$/, (_m, request) => (request.headers()["accept"]?.includes("text/event-stream") ? notFound("event stream") : pageOf([]))],
       ["GET", /^runs\/[^/]+\/(datasets|report)$/, () => notFound("run output")],
       ["GET", /^runs\/[^/]+\/oracle-results$/, () => pageOf([])],
       ["GET", /^capsules\/cap_e2e$/, () => ({ json: this.capsule })],
-      ["GET", /^capsules\/cap_e2e\/manifest$/, () => ({ json: this.capsule.manifest })],
+      ["GET", /^capsules\/signing-key$/, () => ({ json: this.signingKey() })],
+      ["GET", /^capsules\/cap_e2e\/manifest$/, () => ({ json: { manifest: this.capsule.manifest, manifest_hash: this.capsule.manifest_hash } })],
       [
         "POST",
         /^artifacts\/([^/]+)\/download-link$/,
@@ -330,9 +660,16 @@ export class MockApi {
         /^artifacts\/art_shot_e2e\/download$/,
         (_m, _request, query) => (query.get("token") === SIGNED_TOKEN ? { body: SYNTHETIC_PNG, headers: { "content-type": "image/png" } } : notFound("artifact")),
       ],
+      [
+        "GET",
+        /^artifacts\/(art_ref_e2e|art_diffimg_e2e|art_ovl_[^/]+)\/download$/,
+        (_m, _request, query) => (query.get("token") === SIGNED_TOKEN ? { body: SYNTHETIC_PNG, headers: { "content-type": "image/png" } } : notFound("artifact")),
+      ],
       // the synthetic video has no media bytes: the player shows its own error state
       ["GET", /^artifacts\/art_vid_e2e\/download$/, () => notFound("video bytes")],
       ["GET", /^experiments\/exp_e2e$/, () => ({ json: this.experiment() })],
+      ["GET", /^experiments\/exp_e2e_browsers$/, () => ({ json: this.armsExperiment() })],
+      ["GET", /^experiments\/exp_e2e_faults$/, () => ({ json: this.faultExperiment() })],
       ["GET", /^fix-proposals\/fix_e2e$/, () => ({ json: this.proposal() })],
     ];
   }

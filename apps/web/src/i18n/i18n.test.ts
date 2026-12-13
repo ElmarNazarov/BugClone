@@ -3,9 +3,20 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { CHECK_OUTCOMES, CONFIDENCE_IMPACTS, CONFLICT_KINDS, MODALITIES } from "@/features/cases/evidence-conflicts";
+import {
+  CORRECTION_ACTIONS,
+  DOM_MATCH_KINDS,
+  FRAME_KINDS,
+  GROUNDING_STATUSES,
+  OBSERVATION_STATUSES,
+  OCR_STATUSES,
+  TEXT_DIFFERENCE_KINDS,
+} from "@/features/cases/visual-model";
 import { CAPABILITIES, STRATEGIES } from "@/features/discovery/discovery-view";
 import { interpolate, translate, translateEnum } from "@/i18n/core";
 import { en } from "@/i18n/messages/en";
+import { enWave4 } from "@/i18n/messages/en-wave4";
 import { enWorkflows } from "@/i18n/messages/en-workflows";
 import { ru } from "@/i18n/messages/ru";
 import {
@@ -18,7 +29,12 @@ import {
   DATA_CLASSIFICATIONS,
   EXPERIMENT_KINDS,
   FINDING_STATUSES,
+  FAILURE_MODES,
+  FAULT_DIRECTIONS,
+  FAULT_PROTOCOLS,
+  FAULT_SCENARIO_KINDS,
   FIX_PROPOSAL_STATUSES,
+  HANDOFF_STATUSES,
   INTEGRATION_PROVIDERS,
   INVARIANT_REVIEW_STATUSES,
   ORACLE_OUTCOMES,
@@ -27,7 +43,9 @@ import {
   RUN_KINDS,
   RUN_STATUSES,
   STAGES,
+  VARIANT_ARM_KINDS,
   VERDICTS,
+  VISUAL_TIMELINE_STATUSES,
 } from "@/lib/api/types";
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -96,12 +114,52 @@ describe("i18n catalogs (NFR-28 translatable UI, optional Russian)", () => {
     }
   });
 
+  it("[FP-31] [NFR-28] every enum the wave-4 screens render has an English and a Russian label", () => {
+    const groups: Array<[string, readonly string[]]> = [
+      ["handoffStatus", HANDOFF_STATUSES],
+      ["armKind", VARIANT_ARM_KINDS],
+      ["negativeControl", ["PASS", "FAIL", "NOT_RUN"]],
+      ["faultScenario", FAULT_SCENARIO_KINDS],
+      ["failureMode", FAILURE_MODES],
+      ["faultProtocol", FAULT_PROTOCOLS],
+      ["faultDirection", FAULT_DIRECTIONS],
+      ["modality", MODALITIES],
+      ["trusted", [...MODALITIES, "both"]],
+      ["conflictSeverity", ["strong", "weak"]],
+      ["conflictKind", CONFLICT_KINDS],
+      ["confidenceImpact", CONFIDENCE_IMPACTS],
+      ["checkOutcome", CHECK_OUTCOMES],
+      ["visualStatus", VISUAL_TIMELINE_STATUSES],
+      ["frameKind", FRAME_KINDS],
+      ["ocrStatus", OCR_STATUSES],
+      ["observationStatus", OBSERVATION_STATUSES],
+      ["visualObservationKind", ["ocr_text", "dom_element"]],
+      ["correctionAction", CORRECTION_ACTIONS],
+      ["groundingStatus", GROUNDING_STATUSES],
+      ["domMatch", DOM_MATCH_KINDS],
+      ["textDifference", TEXT_DIFFERENCE_KINDS],
+    ];
+    for (const [prefix, values] of groups) {
+      for (const value of values) {
+        const key = `${prefix}.${value}`;
+        expect(key in en, key).toBe(true);
+        expect((ru as Record<string, string>)[key], key).toBeTruthy();
+      }
+    }
+  });
+
   it("FP-31: workflow strings never silently override a base catalog key", () => {
     const base = readFileSync(join(process.cwd(), "src/i18n/messages/en.ts"), "utf8");
     const baseKeys = [...base.matchAll(/^ {2}"([^"]+)":/gm)].map((m) => m[1]);
     const overlap = Object.keys(enWorkflows).filter((key) => baseKeys.includes(key));
     expect(overlap).toEqual([]);
     expect(new Set(baseKeys).size).toBe(baseKeys.length);
+  });
+
+  it("FP-31: wave-4 strings never silently override an earlier catalog key", () => {
+    const base = readFileSync(join(process.cwd(), "src/i18n/messages/en.ts"), "utf8");
+    const earlier = new Set([...[...base.matchAll(/^ {2}"([^"]+)":/gm)].map((m) => m[1]), ...Object.keys(enWorkflows)]);
+    expect(Object.keys(enWave4).filter((key) => earlier.has(key))).toEqual([]);
   });
 
   it("NFR-28: interpolates variables and leaves unknown placeholders intact", () => {

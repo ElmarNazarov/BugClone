@@ -90,8 +90,9 @@ browser ──(same origin)──▶ Next.js server :7461 ──(Bearer token)�
   + PKCE S256, state, nonce, issuer/audience/expiry checks).
 - `src/proxy.ts` — Next 16 request proxy: page requests without a session cookie are redirected
   to `/login?next=…`.
-- `src/lib/api/` — `types.gen.ts` (generated from `/schemas/api`), `types.ts` (hand-written
-  contract additions and runtime enum lists), `client.ts` (typed fetch wrapper: error envelope →
+- `src/lib/api/` — `types.gen.ts` (generated from `/schemas/api`, contracts 0.11), `types.ts`
+  (re-exports the generated DTOs plus runtime lists of their enum values; it defines no contract
+  shape of its own), `client.ts` (typed fetch wrapper: error envelope →
   `ApiError`, `APPROVAL_REQUIRED` → `approvalId`, idempotency keys, `If-Match`, cursor pages),
   `endpoints.ts` (one function per REST route), `events.ts` (SSE with Last-Event-ID resume,
   in-order exactly-once delivery and JSON polling fallback), `download.ts` (short-lived download
@@ -112,9 +113,11 @@ browser ──(same origin)──▶ Next.js server :7461 ──(Bearer token)�
   project settings (policy, members, deletion), API tokens, workers/pools, capabilities/adapters,
   Discovery Lab (campaigns with live status, coverage, findings review and reproduction
   hand-off, invariants, schedules), project runs/artifacts/approvals listings with filters,
-  experiments, fix proposals (diff, PR request behind approval), integrations and publications
-  (secret references only), adapter validation, the visual lab (timeline, grounded regions,
-  OCR/DOM correlation, masks, expected/actual/difference) and onboarding for an empty install.
+  experiments (typed fault scenarios, browser/revision/variant arms), fix proposals (diff, PR
+  request behind approval), integrations and publications (secret references only), adapter
+  validation, typed evidence conflicts with their resolution, the visual lab on the
+  visual-timeline routes (frames, OCR boxes, grounding, DOM correlation, corrections, masks,
+  expected/actual/difference, overlays) and onboarding for an empty install.
 - `src/lib/list-filters.ts` — URL-query filter parsers shared by server pages and client views
   (kept out of `"use client"` modules; `src/app/server-boundary.test.ts` enforces it).
 - `src/app/` — thin App Router pages (server components) that await route params and render a
@@ -145,11 +148,16 @@ browser ──(same origin)──▶ Next.js server :7461 ──(Bearer token)�
   visible focus rings, accessible names that start with the visible label, 24 px targets,
   content that reflows at a 390 px phone width (tables scroll inside their own region), contrast-checked
   tokens in both light and dark themes, `prefers-reduced-motion` respected.
-- The axe gate (`e2e/accessibility.spec.ts`, tags wcag2a/aa, wcag21a/aa, wcag22aa) scans 22
-  screens in light and dark, the main screens in Russian on a 390×844 viewport (including a
-  horizontal-overflow check) and the BLOCKED capability notice. `e2e/keyboard-flow.spec.ts`
-  (T-26) creates a case, reviews and approves the plan, starts and cancels a run and downloads a
-  capsule using the keyboard only.
+- The axe gate (`e2e/accessibility.spec.ts`, tags wcag2a/aa, wcag21a/aa, wcag22aa) scans 32
+  screens in light and dark (including the visual timeline lab with an open correction form, a
+  grounding result and a comparison, the observation fallback, an evidence conflict with its
+  resolution form, a run waiting for input, the fault profile editor, per-browser arms, fault
+  events, filtered case approvals and the capsule signing key), the main screens in Russian on a
+  390×844 viewport (including a horizontal-overflow check) and the BLOCKED media tool notices.
+  `e2e/keyboard-flow.spec.ts` (T-26) creates a case, reviews and approves the plan, starts and
+  cancels a run and downloads a capsule; resolves an evidence conflict, corrects an OCR text
+  (opened, closed with Escape, saved) and grounds a region on its frame; and resumes a run that
+  waits for input, all with the keyboard only.
 - BLOCKED states name the missing component, the reason and the remediation reported by the
   API; they are never shown as success (FT-26).
 - English is the default; every UI string exists in English and a complete Russian catalog
@@ -160,12 +168,12 @@ browser ──(same origin)──▶ Next.js server :7461 ──(Bearer token)�
 
 ## Tests
 
-`pnpm --filter @bugclone/web test` runs 156 tests in 23 files; `test:e2e` runs 48 Playwright
+`pnpm --filter @bugclone/web test` runs 185 tests in 25 files; `test:e2e` runs 69 Playwright
 tests in 2 files. Test names carry requirement IDs (FR-/FP-/FT-/NFR-/TH-/T-). Server routes run
 in the Node environment with injected `fetch`/config (ephemeral, non-7460–7462 URLs); pages run
 in jsdom against an MSW mock API (`onUnhandledFrame: "error"`, so any unmocked request fails the
-test). The run timeline uses a controllable fake `EventSource`. Evidence of the last full run:
-`docs/evidence/web-accessibility-e2e.md`.
+test). The run timeline uses a controllable fake `EventSource`. Evidence of the last full runs:
+`docs/evidence/web-accessibility-e2e.md` and `docs/evidence/wave4-web-accessibility-e2e.md`.
 
 ## Decisions
 
@@ -204,26 +212,70 @@ test). The run timeline uses a controllable fake `EventSource`. Evidence of the 
 - **Local replay hint**: the capsule page shows `bugclone replay ./bugclone-{id}.bcz`, matching
   the download file name.
 - **Finding reproduction**: `POST /discovery/findings/{id}/reproduce` is followed by an in-place
-  hand-off notice (status, deduplication, links to the case, the run and a pending approval) that
-  receives focus. The UI does not navigate away by itself, so the reviewer keeps the finding in
-  view and screen readers announce the result. The response is decoded tolerantly (`FindingOut`
-  today, `FindingReproduceOut` per contract).
+  hand-off notice (status `QUEUED`/`WAITING_APPROVAL`/`DEDUPLICATED`, links to the approval to
+  review, the plan tab of the case, the run and the case) that receives focus. The UI does not
+  navigate away by itself, so the reviewer keeps the finding in view and screen readers announce
+  the result. The response is decoded tolerantly (`FindingReproduceOut` per contract, `FindingOut`
+  from an API that has not switched yet); a finding shows its `reproduction_run_id`.
+- **Case deep links**: `/cases/{id}?tab=plan` (any case tab id) opens that tab, so hand-offs and
+  approvals can link to the plan review directly.
 - **Campaign live status**: a running campaign is re-fetched every 5 s while the tab is visible
   (paused in background tabs) and its findings are reloaded when `findings_count` changes; the
   status change is announced in a polite live region.
-- **Visual lab (FP-09, FT-06)**: the case's visual tab lists every observation on a timeline of
-  its screenshots/videos. Regions are drawn from `Locator.bbox` (normalized `x0,y0,x1,y1`; pixel
-  boxes are normalized with the artifact viewport), OCR text is correlated with DOM observations
-  and offered as WebVTT captions on videos. Every observation row links to its evidence. The
-  expected/actual/difference comparison loads the default pair on open (no extra click); a
-  manual comparison accepts another pair, a tolerance (0–255) and up to 16 normalized masks,
-  which can be taken from a reported difference region. Missing capabilities and host media
-  tools are shown as BLOCKED with the remediation; empty evidence says so. Observations are read
-  in pages of 100, up to 2 000, and a truncation note is shown beyond that.
-- **Conflicting evidence (FT-06)**: observations of kind `CONFLICT` (and analyses whose status
-  reports conflicting evidence) are shown as a warning that lists each side with its source and
-  locator and states that no root cause was chosen. The UI never derives a root cause or verdict
-  of its own.
+- **Visual lab (FP-09, FT-26)**: the case's visual tab reads `GET /cases/{id}/visual-timeline`.
+  `PENDING` is polled every 3 s; `NOT_BUILT` and `FAILED` show the API's reason (or a generic
+  next step) with a refresh button — there is no build route, the media worker builds the
+  timeline. A `READY` timeline shows: every `blocked`/`unsupported` media tool with its exact
+  detail and remediation, notes and truncation; frames in time order (reference, screenshot,
+  video keyframe) with their OCR status; the selected frame's stored image (`image_artifact_id`,
+  otherwise a link to the source evidence) with numbered OCR boxes, optional word boxes and the
+  focused grounding match; the frame's OCR/DOM observations with confidence, review status,
+  word count and an evidence link each; region grounding (`POST .../ground`, text and/or
+  selector, optional frame; BLOCKED answers show the reason and the OCR remediation; recorded
+  queries refresh the timeline; a match can be shown on its frame, which moves focus to the
+  viewer and is announced); DOM correlation (`dom_matches`) with the snapshot link; recorded
+  differences and a new expected/actual comparison through `POST .../overlays` (pair, tolerance
+  0–255, up to 32 normalized masks; images loaded on demand; "evidence, never a verdict");
+  overlay images (latest per frame) and the correction history. Manual corrections (`confirm`,
+  `reject`, `replace_text`, `set_bbox` with normalized edges, optional reason) are validated
+  like the API, keep their idempotency key across retries and replace the timeline with the
+  API's answer; the form is opened by a button with `aria-expanded`, takes focus and closes with
+  Escape, returning focus. Corrections need `case:write`. Against an API without the timeline
+  route (404/405) the lab says so and falls back to the observation-based lab (timeline of
+  artifacts, `Locator.bbox` regions, WebVTT captions, `GET .../visual-comparison`).
+- **Evidence conflicts (FT-06)**: typed `AnalysisOut.conflicts` (or the `conflict` payload of a
+  `CONFLICT` observation) are shown per conflict: kind, severity, blocking, the lowered
+  confidence (`confidence_impact`, derived from severity/resolution when absent), the question,
+  each side (modality, claim, values/statuses, confidence, extractor, excerpt, evidence link),
+  the expected/actual diff (field differences with delta, predicate checks, reference values,
+  visual difference refs) and the recorded resolution. Members with `case:write` resolve a conflict
+  by choosing which evidence to trust (only the modalities present, or "both") with an optional
+  note (≤ 2 000 characters); the analysis is read again afterwards. The UI never derives a root
+  cause or verdict of its own; untyped `CONFLICT` observations from older analyses are still
+  listed with their sides.
+- **Run resume**: a `WAITING_INPUT` run offers "Resume run" (`run:write`) with an optional audited
+  reason (≤ 500 characters); the confirmation stays when the API already reports the run back at
+  work.
+- **Capsule signing (FR-36)**: the capsule page shows the key the manifest was signed with and the
+  deployment key from `GET /capsules/signing-key` (key id, fingerprint, PEM, save as
+  `bugclone-capsule-key.pem`) and the offline `bugclone capsule verify` command with
+  `--public-key … --require-signature --manifest-hash …`. Comparing key ids is a hint only: the
+  page says it did not verify the signature itself, flags a key whose id does not match its
+  fingerprint, and flags a manifest hash that differs between the capsule and its manifest
+  envelope. Portability and experiment summaries of the manifest are shown.
+- **Experiments**: the free-form `fault_profile` JSON editor was replaced by a structured
+  `FaultProfile` editor (target service, port, protocol, direction, seed, max events and 1–16
+  typed scenarios: delay, failure — reset, HTTP 503 or timeout —, retry, duplicate delivery and
+  reorder, with their methods/path filters), validated with the domain's bounds before submission
+  and sent as `fault`. The seed is
+  limited to `Number.MAX_SAFE_INTEGER` because a browser number cannot represent the full
+  64-bit range. Revision refs follow `source:<id>`, `commit:<sha>` or `snapshot:sha256:<hex>`;
+  `differential` requires a variant ref and `version_variant` takes up to 8 `<service>=<image>`
+  arms pinned by digest or an explicit tag other than `latest`, checked client-side. Results show one row per arm (kind,
+  ref, matches/samples, interval, negative control, strict verdict — `NOT_EVALUATED` stays
+  neutral) and the fault events download.
+- **Case approvals**: the case's approvals tab uses the server-side `status`/`approval_type`
+  filters and shows all statuses by default (the project inbox keeps pending-only).
 - **Onboarding (FP-31)**: an empty install shows the numbered steps to the first reproduction,
   the environment check from `GET /capabilities` (each blocked/unsupported component with its
   reason and remediation) and a reminder to use synthetic data. An empty project shows the next
@@ -245,39 +297,41 @@ test). The run timeline uses a controllable fake `EventSource`. Evidence of the 
 
 ## Contract gaps
 
-Shapes the web UI needed that `/schemas/api` does not (yet) define; they are typed locally in
-`src/lib/api/types.ts` and handled defensively:
+Every DTO now comes from `types.gen.ts` (contracts 0.11); the UI no longer types API shapes
+locally. Remaining gaps, handled defensively:
 
-- `ErrorEnvelope` (`{error:{code,message,request_id,details}}`) and `ApprovalDecision` are not
-  exported as API schemas.
-- The generic cursor page `Page<T>` (`{items,next_cursor}`) is not exported; list endpoints are
-  also accepted as bare arrays.
-- `GET /me` returns `PrincipalOut` "+ roles"; the role/scope shape is unspecified.
+- `POST /discovery/findings/{id}/reproduce` still declares `response_model=FindingOut` in the API
+  (`apps/api/.../routers/discovery.py`), while the contract defines `FindingReproduceOut`. The UI
+  accepts both (`FindingHandoff` in `endpoints.ts`).
+- `FindingReproduceOut.status` is an open `string`; the UI labels the documented values
+  `QUEUED`, `WAITING_APPROVAL`, `DEDUPLICATED` and shows any other value verbatim.
+- `PublicationOut.status` is documented as `PENDING_APPROVAL | QUEUED | …`, but the API answers
+  `AWAITING_APPROVAL`; the UI follows the API and shows any other value verbatim.
+- `TimelineFrame.ocr_status` is an open `string`; the UI labels `OK`, `BLOCKED`, `FAILED`,
+  `TIMEOUT`, `SKIPPED` and shows others verbatim.
+- There is no route to (re)build a visual timeline: a `NOT_BUILT` or `FAILED` timeline can only
+  be refreshed.
+- The visual-timeline routes, `POST /cases/{id}/conflicts/{conflict_id}/resolution` and
+  `GET /capsules/signing-key` are part of contracts 0.11 but not served by the API in this
+  branch; the UI falls back (observation lab), shows the API error (resolution) or says the key
+  is not published, and the e2e suite exercises them against the mock only.
 - `DatasetOut.graph`, `VisualComparisonOut.regions`, `RunEventOut.payload` keys (`message`,
   `approval_id`) and the audit export response are free-form objects.
-- `POST /discovery/findings/{id}/reproduce` answers `FindingOut` (202), while the domain
-  contract defines `FindingReproduceOut` (`finding_id`, `case_id`, `run_id`, `approval_id`,
-  `status`, `deduplicated`). The UI accepts both (`FindingHandoff` in `endpoints.ts`).
-- The fix-proposal record, publications, the publish request, the pull-request request and the
-  adapter validation response are not exported under `/schemas/api`; they are typed locally
-  (`FixProposalRecord`, `PublicationOut`, `IntegrationPublishRequest`, `PullRequestCreate`,
-  `AdapterValidationOut`) from the API routes and decoded tolerantly.
-- `AnalysisOut.status` is optional and its values are not enumerated, so conflicting evidence is
-  detected from observations (`fact_kind: CONFLICT`) as well as from the status.
-- No producer emits DOM-snapshot or `CONFLICT` observations yet; the visual lab and the conflict
-  view are covered by component tests with synthetic observations.
-- Video keyframes are not stored as artifacts; the lab seeks the video to the keyframe time
-  instead of showing a separate image.
+- `AnalysisOut.status` is optional and its values are not enumerated, so legacy conflicting
+  evidence is also detected from the status.
 - `DownloadLinkOut.url` form (absolute vs. relative) is unspecified; both are accepted when they
   point at `/api/v1/artifacts/{id}/download`.
-- `CapsuleOut.manifest` is a free-form object; it is typed via `schemas/capsule.v1.json`.
 
 ## Known limitations
 
 - Images in the visual lab and comparison are fetched through short-lived links on demand; they
   expire with the link and must be reloaded afterwards.
-- The visual lab reads at most 2 000 observations per case (20 pages of 100) and says so when
-  more exist.
+- The observation fallback of the visual lab reads at most 2 000 observations per case (20 pages
+  of 100) and says so when more exist; the timeline view shows what the API returns and its
+  `truncated` flag.
+- Boxes in the visual lab are edited as numeric edges (0–1), not by dragging on the image.
+- The fault seed is limited to `Number.MAX_SAFE_INTEGER` (2^53 − 1) instead of the domain's
+  64-bit maximum.
 - The e2e `host` network mode (default on Linux) has not been exercised on a Linux host yet; it
   was verified with Docker Desktop on Windows (`bridge`).
 - The e2e suite uses a mocked API; a full-stack browser run against the real API and workers is
@@ -285,8 +339,15 @@ Shapes the web UI needed that `/schemas/api` does not (yet) define; they are typ
 
 ## Cross-package requests
 
-- Root: commit the `pnpm-lock.yaml` update for the new `apps/web` devDependencies
-  `@playwright/test@1.66.1` and `@axe-core/playwright@4.14.1` (run `pnpm install`; this package
-  does not own the lockfile).
-- API: return `FindingReproduceOut` from `POST /discovery/findings/{id}/reproduce` and export the
-  locally typed shapes listed under "Contract gaps" as API schemas.
+- API: declare `response_model=FindingReproduceOut` on `POST /discovery/findings/{id}/reproduce`;
+  serve `GET /cases/{id}/visual-timeline` (+ `/ground`, `/corrections`, `/overlays`),
+  `POST /cases/{id}/conflicts/{conflict_id}/resolution` and `GET /capsules/signing-key` as
+  specified in contracts 0.11 (the UI already consumes them).
+- Domain: align the `PublicationOut.status` description with the API (`AWAITING_APPROVAL`) and
+  consider enumerating `FindingReproduceOut.status` and `TimelineFrame.ocr_status`.
+- Domain/API: a route to request a (re)build of the visual timeline, so the UI can offer it for
+  `NOT_BUILT`/`FAILED` timelines.
+- Specs: add `apps/web` to the `test_selectors` of FR-08, FR-26, FR-36, FR-39, FR-44, FP-14,
+  FP-15, FP-28, FT-11, BD-12, BD-13, DT-07, NFR-28, T-16 and TH-11 in `specs/traceability.yaml`;
+  `scripts/spec/check_traceability.py` passes but warns that the web tests carrying these IDs are
+  outside the declared selectors.

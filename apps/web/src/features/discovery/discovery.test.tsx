@@ -250,33 +250,109 @@ describe("discovery review and hand-off (FR-39, FR-44, FR-49)", () => {
     }
   });
 
-  it("FR-44: reproducing a finding links the created case and the plan approval instead of navigating away", async () => {
+  it("[FR-44] [NFR-27] reproducing a finding links the plan approval, the plan and the case instead of navigating away", async () => {
+    const handedOff = finding({ case_id: "case_9" });
     server.use(
       http.get(api("discovery/findings/fnd_1"), () => HttpResponse.json(finding())),
       http.get(api("discovery/campaigns/cmp_1"), () => HttpResponse.json(campaign())),
       http.get(api("projects/prj_demo"), () => HttpResponse.json(makeProject())),
       http.post(api("discovery/findings/fnd_1/reproduce"), () =>
-        HttpResponse.json({ finding_id: "fnd_1", case_id: "case_9", approval_id: "apr_9", status: "WAITING_APPROVAL", deduplicated: false }, { status: 202 }),
+        HttpResponse.json(
+          {
+            finding_id: "fnd_1",
+            case_id: "case_9",
+            run_id: null,
+            plan_id: "plan_9",
+            approval_id: "apr_9",
+            status: "WAITING_APPROVAL",
+            deduplicated: false,
+            finding: handedOff,
+          },
+          { status: 202 },
+        ),
       ),
     );
     const user = userEvent.setup();
     renderUi(<FindingDetail findingId="fnd_1" />);
     await user.click(await screen.findByRole("button", { name: "Reproduce as case" }));
     expect(await screen.findByText("A case and its test plan were created. Review and approve the plan to start reproduction.")).toBeInTheDocument();
-    const open = screen.getByRole("link", { name: "Open the case" });
-    expect(open).toHaveAttribute("href", "/cases/case_9");
-    expect(open).toHaveFocus();
-    expect(screen.getByRole("link", { name: "Review approval" })).toHaveAttribute("href", "/approvals/apr_9");
+    const approval = screen.getByRole("link", { name: "Review the plan approval" });
+    expect(approval).toHaveAttribute("href", "/approvals/apr_9");
+    expect(approval).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Review the test plan" })).toHaveAttribute("href", "/cases/case_9?tab=plan");
+    expect(screen.getByRole("link", { name: "Open the case" })).toHaveAttribute("href", "/cases/case_9");
+    expect(screen.getByText("Waiting for plan approval")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open the reproduction run" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reproduce as case" })).not.toBeInTheDocument();
   });
 
-  it("FR-44: decodes both hand-off shapes tolerantly", () => {
-    expect(handoffOf({ ...finding({ case_id: "case_1" }) }, "fnd_1")).toEqual({ caseId: "case_1", approvalId: null, status: "QUEUED", deduplicated: false });
-    expect(handoffOf({ finding_id: "fnd_1", case_id: "case_2", status: "DEDUPLICATED", deduplicated: true }, "fnd_1")).toEqual({
+  it("[FR-44] a queued hand-off links its reproduction run, and the finding shows it afterwards", async () => {
+    server.use(
+      http.get(api("discovery/findings/fnd_1"), () => HttpResponse.json(finding())),
+      http.get(api("discovery/campaigns/cmp_1"), () => HttpResponse.json(campaign())),
+      http.get(api("projects/prj_demo"), () => HttpResponse.json(makeProject())),
+      http.post(api("discovery/findings/fnd_1/reproduce"), () =>
+        HttpResponse.json(
+          {
+            finding_id: "fnd_1",
+            case_id: "case_9",
+            run_id: "run_9",
+            plan_id: "plan_9",
+            approval_id: null,
+            status: "QUEUED",
+            deduplicated: false,
+            finding: finding({ case_id: "case_9", reproduction_run_id: "run_9" }),
+          },
+          { status: 202 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderUi(<FindingDetail findingId="fnd_1" />);
+    await user.click(await screen.findByRole("button", { name: "Reproduce as case" }));
+    const run = await screen.findByRole("link", { name: "Open the reproduction run" });
+    expect(run).toHaveAttribute("href", "/runs/run_9");
+    expect(screen.getByRole("link", { name: "Review the test plan" })).toHaveFocus();
+    expect(screen.getByText("A case was created and reproduction is queued.")).toBeInTheDocument();
+    // the finding's own details now carry the reproduction run
+    expect(screen.getAllByRole("link", { name: /run_9/ }).some((link) => link.getAttribute("href") === "/runs/run_9")).toBe(true);
+  });
+
+  it("[FR-44] decodes both hand-off shapes tolerantly", () => {
+    expect(handoffOf({ ...finding({ case_id: "case_1", reproduction_run_id: "run_1" }) }, "fnd_1")).toMatchObject({
+      caseId: "case_1",
+      runId: "run_1",
+      planId: null,
+      approvalId: null,
+      status: "QUEUED",
+      deduplicated: false,
+    });
+    expect(handoffOf({ finding_id: "fnd_1", case_id: "case_2", status: "DEDUPLICATED", deduplicated: true }, "fnd_1")).toMatchObject({
       caseId: "case_2",
+      runId: null,
       approvalId: null,
       status: "DEDUPLICATED",
       deduplicated: true,
+      finding: null,
     });
+    // an older API that answered with the case id only still yields a case link
+    expect(handoffOf({ id: "case_3" }, "fnd_1")).toMatchObject({ caseId: "case_3", status: "QUEUED" });
+  });
+
+  it("[FR-44] [FR-39] a campaign waiting for approval names the approval type and counts its model calls", async () => {
+    server.use(
+      http.get(api("discovery/campaigns/cmp_1"), () =>
+        HttpResponse.json(
+          campaign({ status: "WAITING_APPROVAL", pending_approval_id: "apr_c", pending_approval_type: "ENABLE_DEPENDENCY_EGRESS", llm_calls: 3 }),
+        ),
+      ),
+      http.get(api("projects/prj_demo"), () => HttpResponse.json(makeProject())),
+      http.get(api("discovery/campaigns/cmp_1/coverage"), () => envelope(404, "NOT_FOUND", "no coverage")),
+      http.get(api("discovery/campaigns/cmp_1/findings"), () => page([])),
+    );
+    renderUi(<CampaignDetail campaignId="cmp_1" />);
+    expect(await screen.findByText("The campaign waits for: Enable dependency egress.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review approval" })).toHaveAttribute("href", "/approvals/apr_c");
+    expect(screen.getByText(/^3 of \d+$/)).toBeInTheDocument();
   });
 });

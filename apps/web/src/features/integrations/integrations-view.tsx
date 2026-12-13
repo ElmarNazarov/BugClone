@@ -424,7 +424,7 @@ function ImportGithubIssue() {
   );
 }
 
-type TargetKind = PublishTarget["kind"];
+type TargetKind = NonNullable<PublishTarget["kind"]>;
 
 const TARGETS_BY_PROVIDER: Record<string, TargetKind[]> = {
   github: ["issue_comment", "check_run"],

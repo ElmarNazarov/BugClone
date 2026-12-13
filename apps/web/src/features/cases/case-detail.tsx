@@ -2,8 +2,8 @@
 
 import { ErrorView } from "@/components/error-view";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { EmptyState, EnumBadge, Loading, Notice, Tabs } from "@/components/ui";
-import { ApprovalsTable } from "@/features/approvals/approvals-inbox";
+import { EnumBadge, Loading, Notice, Tabs } from "@/components/ui";
+import { CaseApprovals } from "@/features/approvals/approvals-inbox";
 import { CaseAnalysis } from "@/features/cases/case-analysis";
 import { CaseEvidence } from "@/features/cases/case-evidence";
 import { CaseOverview } from "@/features/cases/case-overview";
@@ -15,19 +15,11 @@ import { CaseFixProposals } from "@/features/fix-proposals/fix-proposals";
 import { projectHref } from "@/features/projects/project-context";
 import { useI18n } from "@/i18n/provider";
 import { api } from "@/lib/api/endpoints";
-import { usePaged, useResource } from "@/lib/hooks/use-resource";
+import { useResource } from "@/lib/hooks/use-resource";
+import { type CaseTab } from "@/lib/list-filters";
 import { can } from "@/lib/permissions";
 
-function CaseApprovals({ caseId }: { caseId: string }) {
-  const { t } = useI18n();
-  const approvals = usePaged(`case-approvals:${caseId}`, (cursor, signal) => api.listCaseApprovals(caseId, { cursor, signal }));
-  if (approvals.loading && approvals.items.length === 0) return <Loading />;
-  if (approvals.error) return <ErrorView error={approvals.error} onRetry={approvals.reload} />;
-  if (approvals.items.length === 0) return <EmptyState>{t("approvals.empty")}</EmptyState>;
-  return <ApprovalsTable approvals={approvals.items} caption={t("case.tab.approvals")} />;
-}
-
-export function CaseDetail({ caseId }: { caseId: string }) {
+export function CaseDetail({ caseId, initialTab }: { caseId: string; initialTab?: CaseTab }) {
   const { t, tEnum } = useI18n();
   const caseRes = useResource(`case:${caseId}`, (signal) => api.getCase(caseId, { signal }));
   const projectId = caseRes.data?.project_id ?? null;
@@ -63,6 +55,7 @@ export function CaseDetail({ caseId }: { caseId: string }) {
       {value.state === "DRAFT" && !value.expected ? <Notice tone="warn">{t("case.draftNotice")}</Notice> : null}
       <Tabs
         label={t("case.tabs")}
+        initial={initialTab}
         items={[
           {
             id: "overview",
@@ -80,7 +73,7 @@ export function CaseDetail({ caseId }: { caseId: string }) {
           { id: "experiments", label: t("case.tab.experiments"), content: <CaseExperiments caseId={caseId} canRun={can(role, "run:write")} /> },
           { id: "fixes", label: t("case.tab.fixes"), content: <CaseFixProposals caseId={caseId} canRequest={can(role, "run:write")} /> },
           { id: "approvals", label: t("case.tab.approvals"), content: <CaseApprovals caseId={caseId} /> },
-          { id: "visual", label: t("case.tab.visual"), content: <VisualLab caseId={caseId} analysis={analysis.data} /> },
+          { id: "visual", label: t("case.tab.visual"), content: <VisualLab caseId={caseId} analysis={analysis.data} canWrite={canWrite} onAnalysisChange={analysis.reload} /> },
         ]}
       />
     </div>
