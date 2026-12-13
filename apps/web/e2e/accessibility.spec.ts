@@ -6,7 +6,19 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { CAPSULE_ID, CASE_ID, EXPERIMENT_ID, FIX_ID, MockApi, PLAN_APPROVAL_ID, PROJECT_ID, RUN_ID, type Scenario } from "./mock-api";
+import {
+  ARMS_EXPERIMENT_ID,
+  CAPSULE_ID,
+  CASE_ID,
+  EXPERIMENT_ID,
+  FAULT_EXPERIMENT_ID,
+  FIX_ID,
+  MockApi,
+  PLAN_APPROVAL_ID,
+  PROJECT_ID,
+  RUN_ID,
+  type Scenario,
+} from "./mock-api";
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -34,11 +46,44 @@ const SCREENS: Screen[] = [
   { name: "case overview", path: `/cases/${CASE_ID}`, scenario: { caseExists: true }, ready: heading("Checkout total doubles the discount") },
   { name: "case analysis", path: `/cases/${CASE_ID}`, scenario: { caseExists: true }, tab: "Analysis", ready: async (page) => expect(page.getByText("The coupon is applied twice on re-entry")).toBeVisible() },
   { name: "case plan review", path: `/cases/${CASE_ID}`, scenario: { caseExists: true }, tab: "Plan review", ready: async (page) => expect(page.getByRole("button", { name: "Approve" })).toBeVisible() },
-  { name: "case visual lab", path: `/cases/${CASE_ID}`, scenario: { caseExists: true }, tab: "Visual lab", ready: async (page) => expect(page.getByRole("list", { name: "Evidence timeline" })).toBeVisible() },
   {
-    name: "case visual lab with a grounded screenshot",
+    name: "case analysis with an evidence conflict",
     path: `/cases/${CASE_ID}`,
     scenario: { caseExists: true },
+    tab: "Analysis",
+    ready: async (page) => expect(page.getByRole("button", { name: "Record resolution" })).toBeVisible(),
+  },
+  {
+    name: "case visual lab (visual timeline)",
+    path: `/cases/${CASE_ID}`,
+    scenario: { caseExists: true },
+    tab: "Visual lab",
+    ready: async (page) => {
+      await expect(page.getByRole("img", { name: /^expected\.png/ })).toBeVisible();
+      await expect(page.getByRole("table", { name: "DOM correlation" })).toBeVisible();
+    },
+  },
+  {
+    name: "case visual lab with a correction form, a grounding result and a comparison",
+    path: `/cases/${CASE_ID}`,
+    scenario: { caseExists: true },
+    tab: "Visual lab",
+    prepare: async (page) => {
+      await page.getByRole("list", { name: "Evidence timeline" }).getByRole("button", { name: /checkout\.png/ }).click();
+      await page.getByRole("button", { name: "Correct observation 1" }).click();
+      await page.getByRole("combobox", { name: "Correction" }).selectOption("set_bbox");
+      await page.getByRole("textbox", { name: /^Text to find/ }).fill("Total");
+      await page.getByRole("button", { name: "Find", exact: true }).click();
+      await expect(page.getByRole("table", { name: "Matches" })).toBeVisible();
+      await page.getByRole("button", { name: "Compare", exact: true }).click();
+    },
+    ready: async (page) => expect(page.getByText("A visual difference is evidence for review, never a verdict.").first()).toBeVisible(),
+  },
+  { name: "case visual lab (observation fallback)", path: `/cases/${CASE_ID}`, scenario: { caseExists: true, legacyVisual: true }, tab: "Visual lab", ready: async (page) => expect(page.getByRole("list", { name: "Evidence timeline" })).toBeVisible() },
+  {
+    name: "case visual lab fallback with a grounded screenshot",
+    path: `/cases/${CASE_ID}`,
+    scenario: { caseExists: true, legacyVisual: true },
     tab: "Visual lab",
     prepare: async (page) => {
       await page.getByRole("list", { name: "Evidence timeline" }).getByRole("button").first().click();
@@ -47,7 +92,27 @@ const SCREENS: Screen[] = [
     ready: async (page) => expect(page.getByRole("button", { name: /^Show in evidence: observation obs_total/ })).toBeVisible(),
   },
   { name: "case experiments", path: `/cases/${CASE_ID}`, scenario: { caseExists: true }, tab: "Experiments", ready: async (page) => expect(page.getByRole("link", { name: new RegExp(EXPERIMENT_ID) }).first()).toBeVisible() },
+  {
+    name: "case experiments with the fault profile editor",
+    path: `/cases/${CASE_ID}`,
+    scenario: { caseExists: true },
+    tab: "Experiments",
+    prepare: async (page) => {
+      await page.getByRole("combobox", { name: "Experiment kind" }).selectOption("fault_injection");
+      await page.getByRole("button", { name: "Add scenario" }).click();
+      await page.getByRole("button", { name: "Start experiment" }).click();
+    },
+    ready: async (page) => expect(page.getByRole("group", { name: /^Scenario 2/ })).toBeVisible(),
+  },
+  {
+    name: "case approvals with filters",
+    path: `/cases/${CASE_ID}`,
+    scenario: { caseExists: true },
+    tab: "Approvals",
+    ready: async (page) => expect(page.getByRole("link", { name: new RegExp(PLAN_APPROVAL_ID) }).first()).toBeVisible(),
+  },
   { name: "run in progress", path: `/runs/${RUN_ID}`, scenario: { runActive: true }, ready: async (page) => expect(page.getByRole("button", { name: "Cancel run" })).toBeVisible() },
+  { name: "run waiting for input", path: `/runs/${RUN_ID}`, scenario: { runWaiting: true }, ready: async (page) => expect(page.getByRole("button", { name: "Resume run" })).toBeVisible() },
   { name: "approvals inbox", path: `/projects/${PROJECT_ID}/approvals`, scenario: { caseExists: true }, ready: heading("Approvals") },
   { name: "approval review", path: `/approvals/${PLAN_APPROVAL_ID}`, scenario: { caseExists: true }, ready: async (page) => expect(page.getByRole("button", { name: "Approve" })).toBeVisible() },
   { name: "project runs", path: `/projects/${PROJECT_ID}/runs`, scenario: { caseExists: true }, ready: heading("Runs") },
@@ -55,8 +120,19 @@ const SCREENS: Screen[] = [
   { name: "integrations", path: `/projects/${PROJECT_ID}/integrations`, ready: heading("Integrations") },
   { name: "discovery", path: `/projects/${PROJECT_ID}/discovery`, ready: heading("Discovery") },
   { name: "experiment results", path: `/experiments/${EXPERIMENT_ID}`, scenario: { caseExists: true }, ready: async (page) => expect(page.getByText("3 of 5 valid samples")).toBeVisible() },
+  { name: "experiment arms per browser", path: `/experiments/${ARMS_EXPERIMENT_ID}`, scenario: { caseExists: true }, ready: heading("Arms") },
+  { name: "experiment fault events", path: `/experiments/${FAULT_EXPERIMENT_ID}`, scenario: { caseExists: true }, ready: heading("Fault events") },
   { name: "fix proposal", path: `/fix-proposals/${FIX_ID}`, scenario: { caseExists: true }, ready: async (page) => expect(page.getByText("The coupon handler runs again when the code is re-entered.")).toBeVisible() },
   { name: "capsule", path: `/capsules/${CAPSULE_ID}`, scenario: { caseExists: true }, ready: async (page) => expect(page.getByRole("button", { name: "Download .bcz" })).toBeVisible() },
+  {
+    name: "capsule signing key and verification command",
+    path: `/capsules/${CAPSULE_ID}`,
+    scenario: { caseExists: true },
+    prepare: async (page) => {
+      await page.getByText("Show the public key").click();
+    },
+    ready: async (page) => expect(page.getByText("-----BEGIN PUBLIC KEY-----", { exact: false })).toBeVisible(),
+  },
   { name: "capabilities", path: "/capabilities", ready: async (page) => expect(page.getByText("media-tools:ffmpeg").first()).toBeVisible() },
 ];
 
@@ -113,8 +189,15 @@ test.describe("axe accessibility gate (NFR-27, FP-31, T-26)", () => {
 
   test("[FT-26] a BLOCKED media tool is shown with its exact reason and remediation", async ({ page, baseURL }) => {
     await open(page, baseURL!, { name: "visual lab", path: `/cases/${CASE_ID}`, scenario: { caseExists: true }, tab: "Visual lab", ready: async () => undefined });
+    await expect(page.getByText("Media tool unavailable: ffmpeg", { exact: true })).toBeVisible();
+    await expect(page.getByText("ffmpeg is not installed in the media image").first()).toBeVisible();
+    await expect(page.getByText("set BUGCLONE_MEDIA_IMAGE to an image with ffmpeg").first()).toBeVisible();
+  });
+
+  test("[FT-26] [FP-09] the observation fallback shows the BLOCKED host tool with its exact reason and remediation", async ({ page, baseURL }) => {
+    await open(page, baseURL!, { name: "visual lab", path: `/cases/${CASE_ID}`, scenario: { caseExists: true, legacyVisual: true }, tab: "Visual lab", ready: async () => undefined });
+    await expect(page.getByText("This API does not serve the visual timeline yet; the lab below is built from the case's observations.")).toBeVisible();
     await expect(page.getByText("Media tool unavailable: media-tools:ffmpeg")).toBeVisible();
-    await expect(page.getByText("ffmpeg is not installed in the media image")).toBeVisible();
     await expect(page.getByText("set BUGCLONE_MEDIA_IMAGE to an image with ffmpeg").first()).toBeVisible();
   });
 });
