@@ -7,7 +7,11 @@ ENV NODE_ENV=production \
 
 WORKDIR /srv
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+# `npm ping` fails within seconds when the build has no network (BugClone builds offline first and
+# asks for dependency egress only when that fails); `npm ci` alone retries every package for minutes.
+RUN npm ping --fetch-retries=0 --fetch-timeout=15000 \
+    && npm ci --omit=dev --ignore-scripts \
+    && npm cache clean --force
 COPY openapi.json ./
 COPY src ./src
 
