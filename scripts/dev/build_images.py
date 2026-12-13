@@ -18,13 +18,16 @@ worker          infrastructure/docker/worker.Dockerfile                 bugclone
 web             infrastructure/docker/web.Dockerfile                    bugclone/web:<tag>
 mcp             infrastructure/docker/mcp.Dockerfile                    bugclone/mcp:<tag>
 media-tools     infrastructure/docker/media-tools.Dockerfile            bugclone/media-tools:<tag>
+fault-proxy     infrastructure/runner-images/fault-proxy/Dockerfile     bugclone/fault-proxy:<tag>
 ==============  ======================================================  ===================================
 
 The stack images (runner .. mcp) are always listed: a Dockerfile that does not exist yet is skipped
-with a ``SKIP`` note (its owner has not delivered it). ``engine`` and ``media-tools`` are optional
-images: they are built when their Dockerfile exists and otherwise reported with a ``NOTE``. The
-engine image runs the Rust engine on hosts without a native build (``BUGCLONE_ENGINE_IMAGE``); the
-media-tools image runs ffmpeg/tesseract where they are not installed (``BUGCLONE_MEDIA_IMAGE``).
+with a ``SKIP`` note (its owner has not delivered it). ``engine``, ``media-tools`` and
+``fault-proxy`` are optional images: they are built when their Dockerfile exists and otherwise
+reported with a ``NOTE``. The engine image runs the Rust engine on hosts without a native build
+(``BUGCLONE_ENGINE_IMAGE``); the media-tools image runs ffmpeg/tesseract where they are not
+installed (``BUGCLONE_MEDIA_IMAGE``); the fault-proxy image is the FP-14 proxy the runner places in
+a sandbox network for an approved fault profile (``BUGCLONE_FAULT_PROXY_IMAGE``).
 The script never pushes images.
 """
 
@@ -65,6 +68,9 @@ IMAGES: tuple[ImageSpec, ...] = (
     ImageSpec("web", "infrastructure/docker/web.Dockerfile", "bugclone/web"),
     ImageSpec("mcp", "infrastructure/docker/mcp.Dockerfile", "bugclone/mcp"),
     ImageSpec("media-tools", "infrastructure/docker/media-tools.Dockerfile", "bugclone/media-tools", optional=True),
+    ImageSpec(
+        "fault-proxy", "infrastructure/runner-images/fault-proxy/Dockerfile", "bugclone/fault-proxy", optional=True
+    ),
 )
 
 _TAG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
