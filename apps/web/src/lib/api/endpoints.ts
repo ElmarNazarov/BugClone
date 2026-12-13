@@ -17,6 +17,7 @@ import type {
   CampaignOut,
   CapabilitiesOut,
   CapsuleCreate,
+  CapsuleManifestOut,
   CapsuleOut,
   CaseArtifactOut,
   CaseAttach,
@@ -24,6 +25,8 @@ import type {
   CaseOut,
   CasePatch,
   CaseState,
+  ConflictResolutionCreate,
+  ConflictResolutionOut,
   CoverageOut,
   DataClassification,
   DatasetOut,
@@ -35,8 +38,10 @@ import type {
   FindingReproduceOut,
   FindingReview,
   FixProposalCreate,
-  FixProposalRecord,
+  FixProposalOut,
   GithubIssueImport,
+  GroundingRequest,
+  GroundingResultOut,
   HealthOut,
   Hypothesis,
   IntegrationConfig,
@@ -45,11 +50,14 @@ import type {
   IntegrationTestOut,
   InvariantCreate,
   InvariantOut,
+  ManualCorrectionCreate,
   MemberOut,
   MemberSet,
   MeOut,
   Observation,
   OracleResult,
+  OverlayOut,
+  OverlayRequest,
   Page,
   PlanSubmit,
   PublicationOut,
@@ -63,16 +71,19 @@ import type {
   RunEventOut,
   RunOut,
   RunKind,
+  RunResume,
   RunRetry,
   RunStatus,
   ScheduleCreate,
   ScheduleOut,
+  SigningKeyOut,
   SourceCreate,
   SourceOut,
   TokenCreate,
   TokenOut,
   VerifyFixRequest,
   VisualComparisonOut,
+  VisualTimelineOut,
   WorkerOut,
   WorkerPoolOut,
 } from "@/lib/api/types";
@@ -101,8 +112,37 @@ export function maskParam(box: readonly [number, number, number, number]): strin
   return box.map((n) => Number(n.toFixed(4))).join(",");
 }
 
-/** `reproduce` answers `FindingOut` (current API) or `FindingReproduceOut` (contract); both carry `case_id`. */
+/**
+ * `reproduce` answers `FindingReproduceOut` (contracts 0.11); an API from before wave 4 answered the
+ * updated `FindingOut`. Both carry `case_id`, so the hand-off is decoded from either shape.
+ */
 export type FindingHandoff = Omit<Partial<FindingOut>, "status"> & Omit<Partial<FindingReproduceOut>, "status"> & { status?: string };
+
+/** Approval list filters (`?status=&approval_type=`, effective status: lapsed PENDING reads EXPIRED). */
+export interface ApprovalQuery extends PageQuery {
+  status?: string;
+  approvalType?: string;
+}
+
+const approvalFilters = (q: ApprovalQuery) => ({ status: q.status || undefined, approval_type: q.approvalType || undefined });
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * `GET /capsules/{id}/manifest` answers `CapsuleManifestOut` (`{manifest_hash, manifest}`). A bare
+ * manifest (no envelope) is wrapped with the hash the capsule record carries, so a tampered or
+ * unexpected answer is still compared against `CapsuleOut.manifest_hash` by the caller.
+ */
+export function asManifestEnvelope(value: unknown, fallbackHash: string | null = null): CapsuleManifestOut | null {
+  if (!isRecord(value)) return null;
+  if (isRecord(value.manifest) && Array.isArray(value.manifest.files) && typeof value.manifest_hash === "string") {
+    return value as unknown as CapsuleManifestOut;
+  }
+  if (Array.isArray(value.files) && fallbackHash) return { manifest_hash: fallbackHash, manifest: value as unknown as CapsuleManifestOut["manifest"] };
+  return null;
+}
 
 export const api = {
   // ---------------------------------------------------------------- identity / health
@@ -185,6 +225,29 @@ export const api = {
   listHypotheses: (caseId: string, q: PageQuery = {}) => page<Hypothesis>(`cases/${seg(caseId)}/hypotheses`, q),
   submitPlan: (caseId: string, body: PlanSubmit) =>
     apiRequest<AnalysisOut>(`cases/${seg(caseId)}/plans`, { method: "POST", json: body }),
+  // ---------------------------------------------------------------- visual laboratory (FP-09)
+  getVisualTimeline: (caseId: string, o: Opts = {}) => apiRequest<VisualTimelineOut>(`cases/${seg(caseId)}/visual-timeline`, o),
+  groundVisual: (caseId: string, body: GroundingRequest) =>
+    apiRequest<GroundingResultOut>(`cases/${seg(caseId)}/visual-timeline/ground`, { method: "POST", json: body }),
+  correctVisualObservation: (caseId: string, body: ManualCorrectionCreate) =>
+    apiRequest<VisualTimelineOut>(`cases/${seg(caseId)}/visual-timeline/corrections`, {
+      method: "POST",
+      json: body,
+      idempotencyKey: body.idempotency_key ?? undefined,
+    }),
+  createVisualOverlays: (caseId: string, body: OverlayRequest) =>
+    apiRequest<OverlayOut>(`cases/${seg(caseId)}/visual-timeline/overlays`, {
+      method: "POST",
+      json: body,
+      idempotencyKey: body.idempotency_key ?? undefined,
+    }),
+  /** FT-06: a human records which evidence to trust; it never sets a verdict. */
+  resolveConflict: (caseId: string, conflictId: string, body: ConflictResolutionCreate) =>
+    apiRequest<ConflictResolutionOut>(`cases/${seg(caseId)}/conflicts/${seg(conflictId)}/resolution`, {
+      method: "POST",
+      json: body,
+      idempotencyKey: body.idempotency_key,
+    }),
   getVisualComparison: (caseId: string, q: VisualComparisonQuery = {}) =>
     apiRequest<VisualComparisonOut>(`cases/${seg(caseId)}/visual-comparison`, {
       signal: q.signal,
@@ -210,15 +273,15 @@ export const api = {
 
   // ---------------------------------------------------------------- fix proposals (FP-17)
   createFixProposal: (caseId: string, body: FixProposalCreate) =>
-    apiRequest<FixProposalRecord>(`cases/${seg(caseId)}/fix-proposals`, {
+    apiRequest<FixProposalOut>(`cases/${seg(caseId)}/fix-proposals`, {
       method: "POST",
       json: body,
       idempotencyKey: body.idempotency_key,
     }),
   listFixProposals: (caseId: string, q: PageQuery & { status?: string } = {}) =>
-    page<FixProposalRecord>(`cases/${seg(caseId)}/fix-proposals`, q, { status: q.status || undefined }),
-  getFixProposal: (id: string, o: Opts = {}) => apiRequest<FixProposalRecord>(`fix-proposals/${seg(id)}`, o),
-  rejectFixProposal: (id: string) => apiRequest<FixProposalRecord>(`fix-proposals/${seg(id)}/reject`, { method: "POST" }),
+    page<FixProposalOut>(`cases/${seg(caseId)}/fix-proposals`, q, { status: q.status || undefined }),
+  getFixProposal: (id: string, o: Opts = {}) => apiRequest<FixProposalOut>(`fix-proposals/${seg(id)}`, o),
+  rejectFixProposal: (id: string) => apiRequest<FixProposalOut>(`fix-proposals/${seg(id)}/reject`, { method: "POST" }),
   requestPullRequest: (id: string, body: PullRequestCreate) =>
     apiRequest<ApprovalOut>(`fix-proposals/${seg(id)}/pull-request`, {
       method: "POST",
@@ -235,6 +298,8 @@ export const api = {
     apiRequest<RunOut>(`runs/${seg(id)}/cancel`, { method: "POST", idempotencyKey }),
   retryRun: (id: string, body: RunRetry) =>
     apiRequest<RunOut>(`runs/${seg(id)}/retry`, { method: "POST", json: body, idempotencyKey: body.idempotency_key }),
+  /** Continues a WAITING_INPUT run; repeating it for the same pause is idempotent on the server. */
+  resumeRun: (id: string, body: RunResume) => apiRequest<RunOut>(`runs/${seg(id)}/resume`, { method: "POST", json: body }),
   listProjectRuns: (projectId: string, q: PageQuery & { status?: RunStatus | ""; kind?: RunKind | "" } = {}) =>
     page<RunOut>(`projects/${seg(projectId)}/runs`, q, { status: q.status || undefined, kind: q.kind || undefined }),
   listRunEvents: async (id: string, after: number, o: Opts = {}) =>
@@ -244,12 +309,9 @@ export const api = {
   getReport: (id: string, o: Opts = {}) => apiRequest<ReportOut>(`runs/${seg(id)}/report`, o),
 
   // ---------------------------------------------------------------- approvals
-  listCaseApprovals: (caseId: string, q: PageQuery = {}) => page<ApprovalOut>(`cases/${seg(caseId)}/approvals`, q),
-  listProjectApprovals: (projectId: string, q: PageQuery & { status?: string; approvalType?: string } = {}) =>
-    page<ApprovalOut>(`projects/${seg(projectId)}/approvals`, q, {
-      status: q.status || undefined,
-      approval_type: q.approvalType || undefined,
-    }),
+  listCaseApprovals: (caseId: string, q: ApprovalQuery = {}) => page<ApprovalOut>(`cases/${seg(caseId)}/approvals`, q, approvalFilters(q)),
+  listProjectApprovals: (projectId: string, q: ApprovalQuery = {}) =>
+    page<ApprovalOut>(`projects/${seg(projectId)}/approvals`, q, approvalFilters(q)),
   getApproval: (id: string, o: Opts = {}) => apiRequest<ApprovalOut>(`approvals/${seg(id)}`, o),
   decideApproval: (id: string, body: ApprovalDecision) =>
     apiRequest<ApprovalOut>(`approvals/${seg(id)}/decide`, { method: "POST", json: body }),
@@ -262,8 +324,9 @@ export const api = {
       idempotencyKey: body.idempotency_key,
     }),
   getCapsule: (id: string, o: Opts = {}) => apiRequest<CapsuleOut>(`capsules/${seg(id)}`, o),
-  getCapsuleManifest: (id: string, o: Opts = {}) =>
-    apiRequest<Record<string, unknown>>(`capsules/${seg(id)}/manifest`, o),
+  getCapsuleManifest: (id: string, o: Opts = {}) => apiRequest<CapsuleManifestOut>(`capsules/${seg(id)}/manifest`, o),
+  /** Deployment-wide public half of the capsule signing key (Ed25519, SubjectPublicKeyInfo PEM). */
+  getSigningKey: (o: Opts = {}) => apiRequest<SigningKeyOut>("capsules/signing-key", o),
   replayCapsule: (id: string, body: ReplayRequest) =>
     apiRequest<RunOut>(`capsules/${seg(id)}/replays`, { method: "POST", json: body, idempotencyKey: body.idempotency_key }),
   verifyFix: (id: string, body: VerifyFixRequest) =>

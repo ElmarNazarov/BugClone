@@ -23,7 +23,7 @@ function isUnit(n: unknown): n is number {
   return typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1;
 }
 
-function fromEdges(edges: readonly number[]): Box | null {
+export function fromEdges(edges: readonly number[]): Box | null {
   const [x0, y0, x1, y1] = edges;
   if (![x0, y0, x1, y1].every(isUnit)) return null;
   return { x: x0!, y: y0!, w: Math.max(0, x1! - x0!), h: Math.max(0, y1! - y0!) };
@@ -61,7 +61,7 @@ export function boxEdges(box: Box): NormalizedBox {
 export interface Overlay {
   box: Box;
   label: string;
-  tone: "region" | "mask" | "observation" | "active";
+  tone: "region" | "mask" | "observation" | "active" | "word";
 }
 
 const OVERLAY_CLASS: Record<Overlay["tone"], string> = {
@@ -69,6 +69,7 @@ const OVERLAY_CLASS: Record<Overlay["tone"], string> = {
   mask: "border-2 border-dashed border-warn-solid bg-warn-bg/40",
   observation: "border border-accent",
   active: "border-[3px] border-accent bg-accent-bg/30",
+  word: "border border-dotted border-accent",
 };
 
 /** Numbered overlays drawn over an image; the numbers match the accessible lists next to it. */
@@ -82,7 +83,7 @@ export function OverlayLayer({ overlays }: { overlays: Overlay[] }) {
           className={cx("pointer-events-none absolute", OVERLAY_CLASS[overlay.tone])}
           style={{ left: `${overlay.box.x * 100}%`, top: `${overlay.box.y * 100}%`, width: `${overlay.box.w * 100}%`, height: `${overlay.box.h * 100}%` }}
         >
-          <span className="absolute -top-px left-0 -translate-y-full rounded-t bg-fg px-1 text-[10px] leading-4 text-bg">{overlay.label}</span>
+          {overlay.label ? <span className="absolute -top-px left-0 -translate-y-full rounded-t bg-fg px-1 text-[10px] leading-4 text-bg">{overlay.label}</span> : null}
         </span>
       ))}
     </>
@@ -227,7 +228,17 @@ export function parseMasks(drafts: readonly MaskDraft[]): { masks: NormalizedBox
   return { masks, invalid };
 }
 
-function MaskEditor({ masks, onChange, invalid }: { masks: MaskDraft[]; onChange: (next: MaskDraft[]) => void; invalid: readonly number[] }) {
+export function MaskEditor({
+  masks,
+  onChange,
+  invalid,
+  max = MAX_MASKS,
+}: {
+  masks: MaskDraft[];
+  onChange: (next: MaskDraft[]) => void;
+  invalid: readonly number[];
+  max?: number;
+}) {
   const { t } = useI18n();
   const set = (index: number, patch: Partial<MaskDraft>) => onChange(masks.map((m, i) => (i === index ? { ...m, ...patch } : m)));
   return (
@@ -267,7 +278,7 @@ function MaskEditor({ masks, onChange, invalid }: { masks: MaskDraft[]; onChange
           </li>
         ))}
       </ol>
-      <Button onClick={() => onChange([...masks, { x0: "0", y0: "0", x1: "0.1", y1: "0.1" }])} disabled={masks.length >= MAX_MASKS}>
+      <Button onClick={() => onChange([...masks, { x0: "0", y0: "0", x1: "0.1", y1: "0.1" }])} disabled={masks.length >= max}>
         {t("visual.addMask")}
       </Button>
     </fieldset>

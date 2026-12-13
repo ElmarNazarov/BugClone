@@ -107,6 +107,67 @@ describe("run timeline (FR-39, T-22, NFR-27)", () => {
     expect(screen.getByRole("link", { name: t("common.open") })).toHaveAttribute("href", "/runs/run_2");
     expect(retryBody).toMatchObject({ reason: "flaky network" });
   });
+
+  it("[FR-39] [NFR-27] a run waiting for input is resumed with an audited reason", async () => {
+    let current = makeRun({ status: "WAITING_INPUT", waiting_reason: "expected value missing" });
+    const bodies: unknown[] = [];
+    mockRun(() => current);
+    server.use(
+      http.post(api("runs/run_1/resume"), async ({ request }) => {
+        bodies.push(await request.json());
+        current = makeRun({ status: "WAITING_INPUT", version: 2, waiting_reason: "expected value missing" });
+        return HttpResponse.json(current, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRun();
+    expect(await screen.findByText("Waiting: expected value missing")).toBeInTheDocument();
+    const field = screen.getByLabelText(new RegExp(t("run.resumeReason")));
+    await user.type(field, "x".repeat(501));
+    expect(screen.getByText(t("run.resumeReasonTooLong", { max: 500 }))).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t("run.resume") })).toBeDisabled();
+    await user.clear(field);
+    await user.type(field, "attached the order export");
+    // keyboard only: Enter in the single-line flow is not used (multiline), the button is reached by Tab
+    await user.tab();
+    expect(screen.getByRole("button", { name: t("run.resume") })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText(t("run.resumeRequested"))).toBeInTheDocument();
+    expect(bodies).toEqual([{ reason: "attached the order export" }]);
+  });
+
+  it("[FR-39] the resume confirmation stays when the API already reports the run back at work", async () => {
+    let current = makeRun({ status: "WAITING_INPUT", waiting_reason: "expected value missing" });
+    mockRun(() => current);
+    server.use(
+      http.post(api("runs/run_1/resume"), () => {
+        current = makeRun({ status: "SEARCHING", version: 2 });
+        return HttpResponse.json(current, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRun();
+    await user.click(await screen.findByRole("button", { name: t("run.resume") }));
+    expect(await screen.findByText(t("run.resumeRequested"))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("run.resume") })).toBeNull();
+  });
+
+  it("[FR-39] the resume action is offered only for WAITING_INPUT runs and surfaces a 409", async () => {
+    mockRun(() => makeRun({ status: "WAITING_INPUT" }));
+    server.use(http.post(api("runs/run_1/resume"), () => envelope(409, "CONFLICT", "only runs waiting for input can be resumed (status QUEUED)")));
+    const user = userEvent.setup();
+    renderRun();
+    await user.click(await screen.findByRole("button", { name: t("run.resume") }));
+    expect(await screen.findByText("only runs waiting for input can be resumed (status QUEUED)")).toBeInTheDocument();
+    expect(screen.queryByText(t("run.resumeRequested"))).not.toBeInTheDocument();
+  });
+
+  it("[FR-39] a searching run has no resume action", async () => {
+    mockRun(() => makeRun({ status: "SEARCHING" }));
+    renderRun();
+    expect(await screen.findByRole("button", { name: t("run.cancel") })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("run.resume") })).not.toBeInTheDocument();
+  });
 });
 
 describe("verification gate (T-13, T-14, TH-17)", () => {

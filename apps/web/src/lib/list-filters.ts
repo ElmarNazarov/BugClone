@@ -58,3 +58,16 @@ export function inboxFiltersFrom(search: SearchParams): InboxFilters {
   const status: InboxStatus = raw === "all" ? "all" : pickEnum(raw, APPROVAL_STATUSES) || "PENDING";
   return { status, type: pickEnum(search.type, APPROVAL_TYPES) };
 }
+
+/** Tabs of the case page; `?tab=` deep links (hand-offs link to the plan review, the visual lab…). */
+export const CASE_TABS = ["overview", "evidence", "analysis", "plan", "runs", "experiments", "fixes", "approvals", "visual"] as const;
+export type CaseTab = (typeof CASE_TABS)[number];
+
+export function caseTabFrom(search: SearchParams): CaseTab | "" {
+  return pickEnum(search.tab, CASE_TABS);
+}
+
+/** `/cases/{id}` or `/cases/{id}?tab=plan`. */
+export function caseTabHref(caseId: string, tab?: CaseTab): string {
+  return `/cases/${encodeURIComponent(caseId)}${tab && tab !== "overview" ? `?tab=${tab}` : ""}`;
+}

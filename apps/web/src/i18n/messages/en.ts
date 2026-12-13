@@ -1,3 +1,4 @@
+import { enWave4 } from "@/i18n/messages/en-wave4";
 import { enWorkflows } from "@/i18n/messages/en-workflows";
 
 /** English UI strings (source catalog). Every key must exist in every other locale (type-checked). */
@@ -1079,6 +1080,7 @@ export const en = {
   "discoveryCapability.fault_scenarios": "Fault scenarios",
   "discoveryCapability.device_actions": "Device actions",
   ...enWorkflows,
+  ...enWave4,
 } as const;
 
 export type MessageKey = keyof typeof en;

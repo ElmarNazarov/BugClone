@@ -2,11 +2,12 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { CapsuleView } from "@/features/capsules/capsule-view";
+import { SIGNING_KEY_FILE, signatureMatch, signingKeyConsistent, verifyCommand } from "@/features/capsules/capsule-signature";
+import { CapsuleView, resolveManifest } from "@/features/capsules/capsule-view";
 import { CaseRuns } from "@/features/cases/case-runs";
 import { SourcesView } from "@/features/sources/sources-view";
 import { translate } from "@/i18n/core";
-import { type CapsuleOut, type ReplayRequest, type RunCreate, type SourceCreate } from "@/lib/api/types";
+import { type CapsuleManifest, type CapsuleOut, type ReplayRequest, type RunCreate, type SigningKeyOut, type SourceCreate } from "@/lib/api/types";
 import { makeApproval, makeCase, makeProject, makeRun } from "@/test/fixtures";
 import { navigation } from "@/test/navigation";
 import { renderInProject, renderUi } from "@/test/render";
@@ -34,6 +35,15 @@ const capsule: CapsuleOut = {
     files: [{ path: "oracle/oracle.json", role: "oracle", bytes: 512, sha256: "a".repeat(64) }],
     limitations: ["Source code is referenced, not included."],
   },
+};
+
+/** Synthetic Ed25519 key material (not a real key pair). */
+const FINGERPRINT = "f0".repeat(32);
+const signingKey: SigningKeyOut = {
+  key_id: `sha256:${FINGERPRINT}`,
+  algorithm: "ed25519",
+  fingerprint_sha256: FINGERPRINT,
+  public_key_pem: `-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA${"A".repeat(43)}=\n-----END PUBLIC KEY-----\n`,
 };
 
 describe("sources (FR-07)", () => {
@@ -97,8 +107,9 @@ describe("runs on a case (FR-39, T-20, NFR-15)", () => {
 });
 
 describe("capsule page (FR-36, FR-37)", () => {
-  function mockCapsule(overrides: Partial<CapsuleOut> = {}) {
+  function mockCapsule(overrides: Partial<CapsuleOut> = {}, key: SigningKeyOut | null = signingKey) {
     server.use(
+      http.get(api("capsules/signing-key"), () => (key ? HttpResponse.json(key) : envelope(404, "NOT_FOUND", "no signing key"))),
       http.get(api("capsules/cap_1"), () => HttpResponse.json({ ...capsule, ...overrides })),
       http.get(api("cases/case_1"), () => HttpResponse.json(makeCase())),
       http.get(api("projects/prj_demo"), () => HttpResponse.json(makeProject())),
@@ -136,6 +147,7 @@ describe("capsule page (FR-36, FR-37)", () => {
   it("FR-36: an export awaiting approval is reviewed in place and the download appears once approved", async () => {
     let approved = false;
     server.use(
+      http.get(api("capsules/signing-key"), () => HttpResponse.json(signingKey)),
       http.get(api("capsules/cap_1"), () =>
         HttpResponse.json(approved ? capsule : { ...capsule, pending_approval_id: "apr_exp", artifact_id: null }),
       ),
@@ -175,5 +187,88 @@ describe("capsule page (FR-36, FR-37)", () => {
     await user.click(within(pending).getByRole("button", { name: t("approval.approve") }));
     expect(await screen.findByRole("button", { name: t("capsule.download") })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: t("capsule.pendingApproval") })).not.toBeInTheDocument();
+  });
+
+  it("[FR-36] [FP-28] shows the signing key, whether the capsule names it, and the offline verification command", async () => {
+    const manifest: CapsuleManifest = {
+      ...(capsule.manifest as unknown as CapsuleManifest),
+      signature: { algorithm: "ed25519", key_id: signingKey.key_id, value: "c2lnbmF0dXJl" },
+      negative_control_oracle_path: "tests/negative-control/oracle.json",
+      portability: {
+        support_profile_ids: ["linux-docker-compose"],
+        run_profile: "local_trusted",
+        adapters: [{ kind: "app", name: "demo-shop", version: "1.2.0" }],
+        dependency_graph: { services: [], lockfiles: [] },
+        source: { kind: "git_revision", commit: "abc1234" },
+        images: [{ service: "api", ref: "registry.example.test/shop-api:1.4.2", origin: "digest", digest: `sha256:${"d".repeat(64)}` }],
+        runner_image: "bugclone/runner:dev",
+      } as unknown as CapsuleManifest["portability"],
+      experiments: [
+        {
+          experiment_id: "exp_1",
+          kind: "fault_injection",
+          strict_verdict: "VERIFIED_REPRODUCTION",
+          match_count: 3,
+          sample_count: 3,
+          profile_fingerprint: `sha256:${"e".repeat(64)}`,
+          fault_profile_fingerprint: `sha256:${"9".repeat(64)}`,
+          result_path: "experiments/exp_1/result.json",
+          fault_events_path: "experiments/exp_1/fault-events.json",
+        },
+      ],
+    };
+    mockCapsule({ manifest: manifest as unknown as CapsuleOut["manifest"] });
+    const user = userEvent.setup();
+    renderUi(<CapsuleView capsuleId="cap_1" />);
+    const panel = await screen.findByRole("region", { name: t("signing.title") });
+    expect(await within(panel).findByText(t("signing.matchesDeployment"))).toBeInTheDocument();
+    expect(within(panel).getByText(signingKey.key_id)).toBeInTheDocument();
+    expect(within(panel).getByText(FINGERPRINT)).toBeInTheDocument();
+    const command = `bugclone capsule verify ./bugclone-cap_1.bcz --public-key ${SIGNING_KEY_FILE} --require-signature --manifest-hash ${"m".repeat(64)}`;
+    expect(within(panel).getByText(command)).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: `Copy ${t("signing.verifyTitle")}` })).toBeInTheDocument();
+    // the PEM sits in a native disclosure (keyboard operable by the browser)
+    const summary = within(panel).getByText(t("signing.showPem"));
+    await user.click(summary);
+    expect(summary.closest("details")).toHaveAttribute("open");
+    expect(within(panel).getByText(/BEGIN PUBLIC KEY/)).toBeInTheDocument();
+    expect(screen.getByText("linux-docker-compose")).toBeInTheDocument();
+    expect(screen.getByText("registry.example.test/shop-api:1.4.2")).toBeInTheDocument();
+    expect(screen.getByText(t("capsule.noModelProvider"))).toBeInTheDocument();
+    expect(screen.getByText("tests/negative-control/oracle.json")).toBeInTheDocument();
+    const experiments = screen.getByRole("table", { name: t("capsule.experiments") });
+    expect(within(experiments).getByText("3 of 3 valid samples")).toBeInTheDocument();
+    expect(within(experiments).getByText("experiments/exp_1/result.json, experiments/exp_1/fault-events.json")).toBeInTheDocument();
+  });
+
+  it("[FR-36] never claims a signature it cannot attribute: other keys, unsigned capsules and inconsistent keys", async () => {
+    expect(signingKeyConsistent(signingKey)).toBe(true);
+    expect(signingKeyConsistent({ ...signingKey, key_id: `sha256:${"0".repeat(64)}` })).toBe(false);
+    expect(signatureMatch(null, signingKey)).toBe("unsigned");
+    expect(signatureMatch({ key_id: signingKey.key_id, value: "x" }, signingKey)).toBe("deployment_key");
+    expect(signatureMatch({ key_id: `sha256:${"1".repeat(64)}`, value: "x" }, signingKey)).toBe("other_key");
+    expect(signatureMatch({ key_id: signingKey.key_id, value: "x" }, { ...signingKey, fingerprint_sha256: "1".repeat(64) })).toBe("unknown");
+    expect(signatureMatch({ key_id: signingKey.key_id, value: "x" }, null)).toBe("unknown");
+    expect(verifyCommand("bugclone-cap_1.bcz", null, false)).toBe("bugclone capsule verify ./bugclone-cap_1.bcz");
+
+    mockCapsule({}, { ...signingKey, key_id: `sha256:${"2".repeat(64)}` });
+    renderUi(<CapsuleView capsuleId="cap_1" />);
+    const panel = await screen.findByRole("region", { name: t("signing.title") });
+    expect(within(panel).getByText(t("signing.unsigned"))).toBeInTheDocument();
+    expect(await within(panel).findByText(t("signing.inconsistent"))).toBeInTheDocument();
+    expect(within(panel).getByText(t("signing.verifyHelpUnsigned"))).toBeInTheDocument();
+  });
+
+  it("[FR-36] [T-16] a manifest envelope bound to another hash than the capsule record is flagged", async () => {
+    const envelopeHash = "x".repeat(64);
+    expect(resolveManifest({ ...capsule, manifest: null }, { manifest_hash: envelopeHash, manifest: capsule.manifest }).mismatch).toBe(true);
+    expect(resolveManifest({ ...capsule, manifest: null }, capsule.manifest)).toMatchObject({ hash: "m".repeat(64), mismatch: false });
+    expect(resolveManifest({ ...capsule, manifest: null }, { unexpected: true }).manifest).toBeNull();
+    mockCapsule({ manifest: null }, null);
+    server.use(http.get(api("capsules/cap_1/manifest"), () => HttpResponse.json({ manifest_hash: envelopeHash, manifest: capsule.manifest })));
+    renderUi(<CapsuleView capsuleId="cap_1" />);
+    expect(await screen.findByText(t("capsule.hashMismatch"))).toBeInTheDocument();
+    expect(screen.getByText("oracle/oracle.json")).toBeInTheDocument();
+    expect(await screen.findByText(t("signing.unavailable"))).toBeInTheDocument();
   });
 });

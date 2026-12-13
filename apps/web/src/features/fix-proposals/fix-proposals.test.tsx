@@ -9,7 +9,7 @@ import {
   validatePullRequest,
 } from "@/features/fix-proposals/fix-proposals";
 import { translate } from "@/i18n/core";
-import { type FixProposalRecord } from "@/lib/api/types";
+import { type FixProposalOut } from "@/lib/api/types";
 import { makeApproval, makeCase, makeProject, makeRun } from "@/test/fixtures";
 import { navigation } from "@/test/navigation";
 import { renderUi } from "@/test/render";
@@ -17,7 +17,7 @@ import { api, envelope, http, HttpResponse, page, server } from "@/test/server";
 
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => translate("en", key, params);
 
-function makeProposal(overrides: Partial<FixProposalRecord> = {}): FixProposalRecord {
+function makeProposal(overrides: Partial<FixProposalOut> = {}): FixProposalOut {
   return {
     id: "fix_1",
     case_id: "case_1",
@@ -35,7 +35,7 @@ function makeProposal(overrides: Partial<FixProposalRecord> = {}): FixProposalRe
   };
 }
 
-function detailHandlers(proposal: () => FixProposalRecord) {
+function detailHandlers(proposal: () => FixProposalOut) {
   return [
     http.get(api("fix-proposals/fix_1"), () => HttpResponse.json(proposal())),
     http.get(api("cases/case_1"), () => HttpResponse.json(makeCase())),
@@ -147,7 +147,7 @@ describe("fix proposals (FP-17, FT-12)", () => {
   });
 
   it("FP-17: rejects a proposal after confirmation and reports FAILED proposals plainly", async () => {
-    let status: FixProposalRecord["status"] = "NEEDS_INPUT";
+    let status: FixProposalOut["status"] = "NEEDS_INPUT";
     server.use(
       ...detailHandlers(() => makeProposal({ status })),
       http.post(api("fix-proposals/fix_1/reject"), () => {
