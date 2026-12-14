@@ -82,3 +82,14 @@ def short_home() -> Iterator[Path]:
     finally:
         remove_tree(path)
         assert not path.exists(), f"temporary home {path} was not removed"
+
+
+@pytest.fixture(scope="module")
+def module_home() -> Iterator[Path]:
+    """Like ``short_home``, shared by the tests of one module (one stack per module)."""
+    path = Path(tempfile.mkdtemp(prefix="bce-"))
+    try:
+        yield path
+    finally:
+        remove_tree(path)
+        assert not path.exists(), f"temporary home {path} was not removed"
