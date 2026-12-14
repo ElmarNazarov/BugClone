@@ -1,0 +1,39 @@
+# BugClone small host profile (NFR-01): the local stack on a 4-thread / 16 GiB host.
+#
+#   just up --small
+#   docker compose -f infrastructure/compose/compose.local.yaml -f infrastructure/compose/compose.small.yaml up -d --wait
+#
+# NFR-01 recommends 8 CPU threads and 32 GiB RAM and names 4 threads / 16 GiB as the minimum for the
+# demo. This overlay keeps the control plane inside that budget:
+# * every service is pinned to the CPU threads in BUGCLONE_SMALL_CPUSET (default "0-3", four threads)
+#   and gets a memory limit; the limits add up to 5.25 GiB, which leaves the rest of 16 GiB to the
+#   sandboxes, the Docker VM and the host;
+# * the worker runs one job at a time (NFR-05 allows the concurrency to be lowered), so at most one
+#   sandbox (the demo apps ask for 2 CPUs and 1-2 GiB each) runs next to the control plane.
+# Sandboxes are created by the worker with the per-sandbox limits of their launch manifest; this
+# overlay cannot pin them. The measured run is recorded in docs/evidence/ (wave4-stack-nfr-01-*.md).
+
+x-small-cpuset: &small-cpuset
+  cpuset: "${BUGCLONE_SMALL_CPUSET:-0-3}"
+
+services:
+  metadata-db:
+    <<: *small-cpuset
+    mem_limit: 1g
+  migrate:
+    <<: *small-cpuset
+    mem_limit: 512m
+  api:
+    <<: *small-cpuset
+    mem_limit: 1g
+  worker:
+    <<: *small-cpuset
+    mem_limit: 2g
+    environment:
+      BUGCLONE_ORCHESTRATOR_CONCURRENCY: "1"
+  web:
+    <<: *small-cpuset
+    mem_limit: 512m
+  mcp:
+    <<: *small-cpuset
+    mem_limit: 256m
