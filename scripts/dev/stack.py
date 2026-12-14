@@ -52,6 +52,7 @@ COMPOSE_DIR = Path("infrastructure/compose")
 LOCAL_FILE = "compose.local.yaml"
 OBSERVABILITY_FILE = "compose.observability.yaml"
 SMALL_FILE = "compose.small.yaml"
+TEAM_FILE = "compose.team.yaml"
 METRICS_TOKEN_NAME = "metrics-scrape-token"
 DEFAULT_PROJECT = "bugclone"
 DEFAULT_WORKER_ID = "local-worker"
@@ -92,17 +93,28 @@ class Stack:
     small: bool = False
     #: Prometheus' bearer token for the API's /metrics (observability overlay); see ensure_metrics_token.
     metrics_token_file: Path | None = None
+    #: Team overlay (Temporal, Caddy, OIDC); needs ``env_file`` with its required values.
+    team: bool = False
+    #: Further compose files applied last (for example a test override).
+    extra_files: tuple[Path, ...] = ()
+    #: ``docker compose --env-file`` (the team overlay's secrets and OIDC settings).
+    env_file: Path | None = None
 
     def files(self) -> list[Path]:
         files = [self.root / COMPOSE_DIR / LOCAL_FILE]
+        if self.team:
+            files.append(self.root / COMPOSE_DIR / TEAM_FILE)
         if self.observability:
             files.append(self.root / COMPOSE_DIR / OBSERVABILITY_FILE)
         if self.small:
             files.append(self.root / COMPOSE_DIR / SMALL_FILE)
+        files.extend(self.extra_files)
         return files
 
     def compose(self, *args: str) -> list[str]:
         argv = [self.docker, "compose", "--project-name", self.project]
+        if self.env_file is not None:
+            argv += ["--env-file", str(self.env_file)]
         for path in self.files():
             argv += ["-f", str(path)]
         return [*argv, *args]
