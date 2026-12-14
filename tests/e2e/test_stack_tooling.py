@@ -18,6 +18,7 @@ import pytest
 from bugclone_domain.enums import ApprovalStatus, ApprovalType, RunStatus
 from bugclone_domain.models.api import ApprovalOut
 from bugclone_domain.models.approvals import ApprovalDecision, ApprovalScope
+from bugclone_sdk import BugCloneAPIError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -271,3 +272,45 @@ def test_token_file_is_written_privately_and_atomically(scripts: tuple[ModuleTyp
     stack_mod.write_private(target, "second\n")
     assert target.read_text(encoding="utf-8") == "second\n"
     assert sorted(p.name for p in target.parent.iterdir()) == ["token"]
+
+
+class ConflictingClient(FakeClient):
+    """``start_run`` answers ``409`` ``failures`` times, then accepts the request."""
+
+    def __init__(self, failures: int, code: str = "VERSION_CONFLICT") -> None:
+        super().__init__({})
+        self.failures = failures
+        self.code = code
+        self.keys: list[str | None] = []
+
+    async def start_run(self, case_id: str, **kwargs: Any) -> SimpleNamespace:
+        self.keys.append(kwargs.get("idempotency_key"))
+        if len(self.keys) <= self.failures:
+            raise BugCloneAPIError("resource was modified concurrently", status_code=409, code=self.code)
+        return _run(RunStatus.QUEUED)
+
+
+@pytest.mark.req("FR-48")
+def test_start_run_retries_a_rolled_back_conflict_with_the_same_idempotency_key(
+    scripts: tuple[ModuleType, ModuleType], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, demo_mod = scripts
+    monkeypatch.setattr(demo_mod, "START_RUN_BACKOFF_S", 0.0)
+    client = ConflictingClient(failures=2)
+    demo, lines = _demo(demo_mod, client)
+    run = asyncio.run(demo.start_run("case-1", "plan-1"))
+    assert run.status is RunStatus.QUEUED
+    assert len(client.keys) == 3 and len(set(client.keys)) == 1 and client.keys[0]
+    assert sum("concurrent change" in line for line in lines) == 2
+
+    stubborn = ConflictingClient(failures=99)
+    demo, _ = _demo(demo_mod, stubborn)
+    with pytest.raises(BugCloneAPIError):
+        asyncio.run(demo.start_run("case-1", "plan-1"))
+    assert len(stubborn.keys) == demo_mod.START_RUN_ATTEMPTS
+
+    other = ConflictingClient(failures=1, code="IDEMPOTENCY_CONFLICT")
+    demo, _ = _demo(demo_mod, other)
+    with pytest.raises(BugCloneAPIError):
+        asyncio.run(demo.start_run("case-1", "plan-1"))
+    assert len(other.keys) == 1, "a different request under the same key is never retried"
