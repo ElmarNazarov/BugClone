@@ -101,6 +101,11 @@ EXIT_TIMEOUT = 3
 #: Run outcomes that mean the demo app's synthetic accounts got no tokens (the orchestrator mints
 #: them after each fixture load from ``AppSpec.auth``); the e2e test reports this as a known gap.
 ACTOR_TOKEN_MARKERS = ("actor_credentials_missing",)
+#: ``409`` codes the API answers when a concurrent background update touched the same row; the API
+#: rolled the request back and asks the client to retry it.
+RETRYABLE_CONFLICTS = ("VERSION_CONFLICT", "CONFLICT")
+START_RUN_ATTEMPTS = 5
+START_RUN_BACKOFF_S = 1.0
 
 
 @dataclass(frozen=True)
@@ -736,8 +741,21 @@ class Demo:
         self.s.plan_source = "approved-oracle"
         return submitted.plan.plan_id, submitted.plan_approval_id
 
+    async def start_run(self, case_id: str, plan_id: str) -> RunOut:
+        """Start the run; retry a rolled-back ``409`` with the same idempotency key (one run at most)."""
+        key = f"demo-run-{new_id()}"
+        for attempt in range(1, START_RUN_ATTEMPTS + 1):
+            try:
+                return await self.c.start_run(case_id, plan_id=plan_id, data_mode="synthetic_only", idempotency_key=key)
+            except BugCloneAPIError as exc:
+                if exc.status_code != 409 or exc.raw_code not in RETRYABLE_CONFLICTS or attempt == START_RUN_ATTEMPTS:
+                    raise
+                self.out(f"    the API reported a concurrent change ({exc.raw_code}); retrying ({attempt})")
+                await asyncio.sleep(START_RUN_BACKOFF_S * attempt)
+        raise AssertionError("unreachable")
+
     async def reproduce(self, case_id: str, plan_id: str) -> RunOut:
-        run = await self.c.start_run(case_id, plan_id=plan_id, data_mode="synthetic_only")
+        run = await self.start_run(case_id, plan_id)
         self.s.run_id = run.id
         run = await self.drive_run(run.id, "reproduce")
         self.s.run_status = run.status.value
