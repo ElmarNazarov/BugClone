@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
+    inputs:
+      stack-e2e:
+        description: "Also run the whole-stack end-to-end suite (four demo apps, observability; about 90 minutes)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -64,8 +69,10 @@ jobs:
       - run: uv sync --all-packages --locked
       - name: Build images
         run: uv run python scripts/dev/build_images.py
-      - name: End-to-end tests
-        run: uv run python -m pytest -q -m e2e -rs
+      - name: End-to-end tests (without the whole-stack suites)
+        run: >-
+          uv run python -m pytest -q -m e2e -rs
+          --ignore=tests/e2e/test_stack_e2e.py --ignore=tests/e2e/test_observability_e2e.py
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -76,3 +83,65 @@ jobs:
             benchmarks/results/
           if-no-files-found: ignore
           retention-days: 14
+
+  web-e2e:
+    name: Web UI end-to-end (Playwright in Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Enable pnpm
+        run: corepack enable && corepack prepare pnpm@10.34.10 --activate
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Web end-to-end tests
+        # Builds the app, serves it on an ephemeral loopback port and drives the pinned Playwright
+        # browser container (bctest-web-e2e-*); exit code 2 means BLOCKED and fails the job.
+        run: pnpm --filter @bugclone/web test:e2e
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-e2e-report
+          path: apps/web/e2e-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  stack-e2e:
+    name: Whole-stack end-to-end (demo apps, observability)
+    if: github.event_name == 'workflow_dispatch' && inputs.stack-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    needs: docker-suites
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: uv sync --all-packages --locked
+      - name: Build images
+        run: uv run python scripts/dev/build_images.py
+      - name: Demo cases on the Docker stack (writes build/evidence/)
+        run: uv run python scripts/dev/stack_evidence.py
+      - name: Observability overlay
+        env:
+          BUGCLONE_E2E_RECORD_DIR: build/evidence
+        run: uv run python -m pytest -q -rs tests/e2e/test_observability_e2e.py
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stack-e2e-evidence
+          path: build/evidence/
+          if-no-files-found: ignore
+          retention-days: 30
