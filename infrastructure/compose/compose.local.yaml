@@ -177,6 +177,8 @@ services:
     build:
       context: ../..
       dockerfile: infrastructure/docker/mcp.Dockerfile
+    # The settings of mcp/server/README.md "Docker Compose" (the image's CMD is the same command).
+    command: ["python", "-m", "bugclone_mcp", "serve", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "7462"]
     environment:
       BUGCLONE_API_URL: http://api:7460
       # Plain HTTP to the API stays inside the compose network (the API is not published beyond
