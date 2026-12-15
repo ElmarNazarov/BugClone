@@ -27,7 +27,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIRS = (REPO_ROOT / "scripts" / "dev", REPO_ROOT / "scripts" / "demo")
-SCRIPT_MODULES = ("stack", "devlib", "run_demo")
+SCRIPT_MODULES = ("stack", "devlib", "run_demo", "build_images", "install_smoke", "small_profile")
 
 
 @pytest.fixture(scope="session")

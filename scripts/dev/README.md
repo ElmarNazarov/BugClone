@@ -14,9 +14,11 @@ one of three outcomes:
 | `just test-unit` (Rust part) | `run_rust_tests.py` | `cargo test --manifest-path packages/engine-rs/Cargo.toml`; finds Cargo in `~/.cargo/bin` when it is not on `PATH` |
 | `just test-unit` (JS part) | `run_js_tests.py` | `pnpm -r --if-present run test` when pnpm workspace packages exist and dependencies are installed |
 | `just build-engine` | `build_engine.py` | `cargo build --release`, then prints the binary path from `cargo metadata` (use it as `BUGCLONE_ENGINE_BIN`) |
-| `just build-images` | `build_images.py` | builds `bugclone/{engine,runner,browser-runner,api,worker,web,mcp}:dev` (plus `bugclone/media-tools:dev` when `infrastructure/docker/media-tools.Dockerfile` exists); `--only`, `--tag`, `--dry-run`; skips Dockerfiles that are not present; never pushes |
-| `just up` / `just down` / `just stack-token` | `stack.py` | `docker compose up -d --wait` of `infrastructure/compose/compose.local.yaml` (`--observability`, `--project-name`, `--ephemeral-ports`), then a personal operator token in `{BUGCLONE_HOME}/token`; `down` also removes sandboxes left by the stack's worker (`--volumes` deletes the data) |
-| `just evidence` | `stack_evidence.py` | runs `tests/e2e/test_stack_e2e.py` once and writes `build/evidence/stack-<UTC>.{md,record.json,junit.xml}`: host facts (OS, CPUs, Docker and Compose versions, image ids and sizes, git revision), test counts, verdicts, minimal dataset and timings; reports `BLOCKED` when the test was skipped |
+| `just build-images` | `build_images.py` | builds `bugclone/{engine,runner,browser-runner,api,worker,web,mcp}:dev` (plus `bugclone/media-tools:dev` and `bugclone/fault-proxy:dev` when their Dockerfiles exist); `--only`, `--tag`, `--dry-run`; skips Dockerfiles that are not present; never pushes |
+| `just up` / `just down` / `just stack-token` | `stack.py` | `docker compose up -d --wait` of `infrastructure/compose/compose.local.yaml` (`--observability`, `--small`, `--project-name`, `--ephemeral-ports`), then a personal operator token in `{BUGCLONE_HOME}/token`; `down` also removes sandboxes left by the stack's worker (`--volumes` deletes the data); `--observability` also creates the metrics scrape token |
+| `just evidence` | `stack_evidence.py` | runs `tests/e2e/test_stack_e2e.py` once (front doors and the four demo apps) and writes `build/evidence/stack-<UTC>.{md,record.json,junit.xml}`: host facts (OS, CPUs, Docker and Compose versions, image ids and sizes, git revision), test counts, per-case verdicts, minimal datasets, capsules and timings; reports `BLOCKED` when the tests were skipped; `--case NAME` (repeatable) limits the run to those demo apps |
+| `just small-profile` | `small_profile.py` | NFR-01: starts the stack with `compose.small.yaml` (four CPU threads, memory limits) under `bctest-small-<random>`, runs demo cases (`--case`, repeatable), pins the sandboxes to the same threads, samples `docker stats` and writes a JSON report (`--out`); exit 1 when a demo fails or the peak memory exceeds `--memory-budget-gib` (16) |
+| `just install-smoke` | `install_smoke.py` | T-30: clones the current commit into a short temporary directory and runs the `sh` blocks of `docs/getting-started.md` marked `<!-- install-smoke: install/up/demo/down -->` exactly as written, with an isolated home, project and ephemeral ports; always runs the `down` block and checks for leftovers; `--image-tag` keeps the shared `:dev` tags, `--app-control-workaround` for Windows Application Control; JSON report (`--out`) |
 | `just docs-check` | `docs_check.py` | required documents, relative links and anchors, UTF-8 without BOM, LF |
 | `just release-dry-run` | `release_dry_run.py` | version consistency, CHANGELOG entry, contract drift, image pins, CycloneDX dependency inventory in `build/release/`; never publishes |
 
@@ -47,3 +49,11 @@ All scripts accept `--root PATH` so they can be exercised against fixture trees 
    run measured, names the tool that produced it and says that it is not a review or an approval.
    It writes to `build/` (ignored by Git). Copying a file to `docs/evidence/` is a deliberate,
    reviewed step.
+7. **The install smoke test reads its commands from the guide.** Marked blocks in
+   `docs/getting-started.md` are the single source; the script refuses pipes, redirections and
+   command chaining in them, so what it runs is exactly what a reader types. Deviations (a separate
+   image tag, the Application Control workaround) are explicit flags and are listed in the report.
+8. **The small-profile measurement samples the whole workload.** `docker stats` covers the stack
+   containers and every sandbox labelled with the stack's worker id; memory is the sum of their
+   usage, CPU the sum of their shares in threads. The Docker Desktop VM and BuildKit are outside the
+   sample, which the report states.
