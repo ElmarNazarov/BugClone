@@ -62,6 +62,7 @@ GUIDE = Path("docs/getting-started.md")
 MARKER = re.compile(r"<!--\s*install-smoke:\s*([a-z-]+)\s*-->")
 STEP_TIMEOUT_S = {"install": 3600, "up": 900, "demo": 3600, "down": 600}
 REQUIRED_STEPS = ("install", "up", "demo", "down")
+TAIL_LINES = 40
 #: Images the stack and the demo use, with the variable that selects each one.
 IMAGE_VARS = {
     "api": "BUGCLONE_API_IMAGE",
@@ -96,6 +97,8 @@ class StepResult:
     command: str
     exit_code: int
     seconds: float
+    #: Last lines of the step's output for the demo step (its summary) and for any failed step.
+    output_tail: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -267,10 +270,12 @@ class Smoke:
             except subprocess.TimeoutExpired:
                 code = 124
         seconds = round(time.monotonic() - started, 1)
-        self.report.steps.append(StepResult(step, command, code, seconds))
+        tail: list[str] = []
+        if code != 0 or step == "demo":
+            tail = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-TAIL_LINES:]
+        self.report.steps.append(StepResult(step, command, code, seconds, tail))
         print(f"[{step}] exit {code} after {seconds} s (log {log})", flush=True)
         if code != 0:
-            tail = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-15:]
             print("\n".join(f"    {line}" for line in tail), flush=True)
         return code
 
