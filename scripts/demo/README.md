@@ -117,3 +117,13 @@ The failing step and the exact reason go to stderr. Tokens are never printed. `r
    run report (summary, limitations, verification reasons) and the notes of oracle results that
    had an infrastructure failure. A missing actor token shows up there as
    `actor_credentials_missing:<actor>`.
+10. **A rolled-back `409` is retried.** The API answers `VERSION_CONFLICT` (or `CONFLICT`) when a
+    background update touched the case at the same moment as the run start, rolls the request back
+    and asks the client to retry. The demo retries the start up to five times with the same
+    idempotency key, so at most one run exists. Observed once in the 2026-12-20 end-to-end run
+    (`demo-order-system`, right after the plan approval).
+11. **The bugged demo repository does not ship the fix.** `setup_demo_repos.py` removes `patches/`
+    and the top-level `patches:` list of `bugclone.app.yaml` from the bugged commit (since
+    `5fbbd28`), so the manifest never names missing files. Keeping `patches/` in both commits, as
+    the orchestrator and benchmark runner READMEs suggested, would put the known-good fix into the
+    revision that analysis and reproduction read; the request is resolved this way instead.
