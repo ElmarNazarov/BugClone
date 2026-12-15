@@ -121,3 +121,11 @@ e2e:
 # Run the whole-stack e2e test and record host facts, timings and results in build/evidence/.
 evidence:
     uv run python scripts/dev/stack_evidence.py
+
+# NFR-01: the demo on the small host profile (4 CPU threads, memory limits) with resource samples.
+small-profile *ARGS:
+    uv run python scripts/dev/small_profile.py {{ARGS}}
+
+# T-30: follow docs/getting-started.md in a fresh clone of the current commit, then clean up.
+install-smoke *ARGS:
+    uv run python scripts/dev/install_smoke.py {{ARGS}}
