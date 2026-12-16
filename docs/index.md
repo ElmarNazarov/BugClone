@@ -21,6 +21,13 @@ runs in fresh sandboxes with a negative control (see [Concepts](concepts.md#verd
 | Know what BugClone protects against, and what it does not | [Security model](security-model.md) |
 | Share or replay a Bug Capsule | [Capsule format](capsule-format.md) |
 | Explore an application without a bug report | [Autonomous discovery](discovery.md) |
+| Re-run a reproduced bug under faults, browsers, revisions or image variants | [Experiments](experiments.md) |
+| Get a review-only fix proposal and prove a fix | [Fix proposals and fix verification](fix-proposals.md) |
+| Work with screenshots, recordings, OCR and visual differences | [Visual laboratory](visual-lab.md) |
+| Understand why BugClone asks which evidence to trust | [Evidence conflicts](evidence-conflicts.md) |
+| Classify fields, mask values, set retention and delete data | [Data governance and retention](data-governance.md) |
+| Back up, restore and run a restore drill | [Backup and restore](backup-restore.md) |
+| Verify a capsule's signature and replay it without the API | [Offline replay and signatures](offline-replay.md) |
 | Measure BugClone on curated cases | [Benchmark](benchmark.md) |
 | See what was measured, scanned and reviewed, with raw numbers | [Evidence](evidence/README.md) |
 | Fix a failing installation or run | [Troubleshooting](troubleshooting.md) |

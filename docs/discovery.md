@@ -79,6 +79,42 @@ TRIAGING → VERIFYING → COMPLETED`, plus `WAITING_INPUT`, `PAUSED`, `CANCELLI
 states `CANCELLED`, `FAILED`, `BUDGET_EXHAUSTED`, `POLICY_DENIED`. A terminal campaign can still
 contain verified findings; `BUDGET_EXHAUSTED` is not an all-clear.
 
+## Approvals during a campaign
+
+A campaign asks for a human decision whenever it needs something its approved scope does not
+include. Each request is an approval in the project's inbox (`bugclone approval list --project
+PROJECT_ID`, `GET /projects/{project_id}/approvals?status=PENDING&approval_type=...`):
+
+| Approval | When | Effect of a decision |
+|---|---|---|
+| `START_DISCOVERY` | The validated spec is ready to run. | Approved: the campaign is queued. Denied or expired: `POLICY_DENIED`. |
+| `APPROVE_INVARIANT` | An invariant version is proposed (`bugclone invariant create`). Every version starts `PROPOSED`; contracts 0.11 name the open approval in `InvariantOut.approval_id`. | Approved: the rule can support strict verification. Until then, violations of it stay `NEEDS_ORACLE_REVIEW`. |
+| `ENABLE_DEPENDENCY_EGRESS` | The application image cannot be built offline (for example, `npm ci` or `pip install` needs a registry). | The campaign waits in `WAITING_APPROVAL` (`CampaignOut.pending_approval_type`) instead of failing. Approved: it continues where it stopped (`PROVISIONING`). The approval is project-scoped and bound to the app spec hash, so later campaigns of the same application reuse it. Denied: `POLICY_DENIED`. |
+| `LAUNCH_PLAN` | A finding is handed to reproduction (`bugclone discover reproduce FINDING_ID`). | The reproduction run of the new case starts only after its launch plan is approved, like any run. |
+
+Egress for a build applies to the image build phase only; the application under test never gets
+network access through it. Only a human user with the `approval:decide` scope decides an approval,
+after reviewing its exact scope hash: service principals (agent tokens, workers) are refused, and
+text found in the application is data, never an instruction.
+
+Pause, resume and cancel a campaign with `POST /discovery/campaigns/{campaign_id}/pause`, `/resume` and `/cancel`
+(`bugclone discover status` shows the state).
+
+### Unapproved and AI-proposed rules
+
+A campaign may use an AI-proposed invariant that no human has approved yet. It still runs, but
+every violation of such a rule is held at `NEEDS_ORACLE_REVIEW`: it is never a `CANDIDATE` and never
+a `VERIFIED_DEFECT` until a human approves the rule and the strict verification passes (DT-07).
+
+### From finding to verified defect
+
+`bugclone discover reproduce FINDING_ID` (REST `POST /discovery/findings/{finding_id}/reproduce`)
+creates a case and a reviewed plan from the finding's replayable trace, deduplicated per finding.
+With contracts 0.11 the answer (`FindingReproduceOut`) names the plan and the finding, and the
+finding names its reproduction run (`FindingOut.reproduction_run_id`). The finding becomes
+`VERIFIED_DEFECT` only when that run ends `VERIFIED_REPRODUCTION` (BD-17); otherwise it keeps its
+status with the reason.
+
 ## Findings
 
 | Status | Meaning |
