@@ -11,10 +11,20 @@
 # trigger); swap = relocate the trigger row to another primary key (the oracle is re-bound);
 # set/drop = remove the trigger (decoys). Reference-dataset variants upload the materialized fixture
 # as an approved REFERENCE_DATASET artifact (data mode approved_reference_reduction).
+#
+# Changelog (Master §14.3: a changed locked case gets a new version; results of older versions are
+# kept unchanged in benchmarks/results/):
+#   2.0.0 (2026-12-20) oracles/invoice-total.yaml mirrors examples/demo-api/oracle.yaml again: the
+#         total-matches-lines comparison is dropped and the reference failure lists total-ok and
+#         no-overflow-marker. On the bugged tree the 500 body has no total_cents, so the old check
+#         was unresolvable and bugged invoice runs ended INCONCLUSIVE instead of MATCHED_FAILURE.
+#         Affects every invoice-* case (core and holdout); ground truth, labels, splits and the
+#         case list are unchanged. Major bump because holdout cases changed.
+#   1.0.0 (2026-12-20) initial locked suite.
 schema_version: bugclone.bench-suite.v1
 suite_id: bugclone-bench
 kind: reproduction
-version: 1.0.0
+version: 2.0.0
 title: BugCloneBench v1 (demo apps and synthetic variants)
 description: >-
   Reproduction corpus over the demo order system, demo API, data-only reporting job and warehouse
