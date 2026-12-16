@@ -8,7 +8,7 @@ Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [c
 
 ## Architecture
 
-`benchmarks/runner` and `benchmarks/cases`, release workflow, docs and compatibility matrix.
+`benchmarks/runner` and `benchmarks/suites` (DEC-014), release workflow, docs and compatibility matrix.
 
 ## Contracts
 

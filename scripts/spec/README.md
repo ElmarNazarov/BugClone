@@ -99,7 +99,7 @@ exits `0` (`2` when the tree is not a git repository).
 * `language` — root `README.md` present; Cyrillic lines in English Markdown (everything except
   `docs/ru/`, `docs/specifications/` and `.specify/`); Cyrillic string literals in first-party Python
   sources; key counts of the Web UI `en`/`ru` message catalogs.
-* `demo-data` — in `examples/`, `benchmarks/cases/`, `tests/` and every `tests`, `fixtures`,
+* `demo-data` — in `examples/`, `benchmarks/suites/`, `tests/` and every `tests`, `fixtures`,
   `testdata`, `golden` directory: e-mail domains (addresses outside reserved example domains are
   listed; URL userinfo and SSH remotes are not addresses), credential-shaped strings (private keys,
   cloud/VCS/chat tokens, JWTs, connection strings with an inline password), mentions of the

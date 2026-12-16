@@ -446,6 +446,18 @@ def test_trace_paths_must_stay_in_repository_map(mini: MiniRepo, run_json: RunJs
     assert _has(report["errors"], "FR-01", "999-nope")
 
 
+@pytest.mark.req("SDD-02")
+def test_trace_paths_must_exist(mini: MiniRepo, run_json: RunJson) -> None:
+    # tests/security is in the repository map (guide §2) but was never created in the mini repository.
+    mini.edit_trace(lambda d: d["trace"]["FR-02"].update({"test_selectors": ["apps/api/tests", "tests/security"]}))
+    mini.edit_trace(lambda d: d["trace"]["T-01"].update({"code_paths": ["benchmarks/suites"]}))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "FR-02", "'tests/security' does not exist")
+    assert _has(report["errors"], "T-01", "'benchmarks/suites' does not exist")
+    assert not _has(report["errors"], "apps/api/tests")
+
+
 @pytest.mark.req("SDD-03")
 def test_orphan_requirement_without_task_is_reported(mini: MiniRepo, run_json: RunJson) -> None:
     mini.write("specs/001-projects/tasks.md", TASKS_MD.replace("FR-01, FR-02, T-01", "FR-01, T-01"))
@@ -832,3 +844,32 @@ def test_drift_check_validates_example_documents(drift_repo: Path, samples_dir: 
     code, report = run_json(DRIFT, "--root", str(drift_repo), "--skip-export")
     assert code == 1
     assert _has(report["errors"], "examples/demo/oracle.yaml", "domain model")
+
+
+@pytest.mark.req("SDD-04", "FR-21")
+def test_drift_check_validates_benchmark_oracles_and_invariant_lists(
+    drift_repo: Path, samples_dir: Path, run_json: RunJson
+) -> None:
+    suite = drift_repo / "benchmarks" / "suites" / "mini-bench"
+    (suite / "oracles").mkdir(parents=True)
+    (suite / "invariants").mkdir()
+    shutil.copy(samples_dir / "valid" / "oracle.yaml", suite / "oracles" / "case-a.yaml")
+    invariants = [
+        yaml.safe_load(path.read_text(encoding="utf-8"))
+        for path in sorted((REPO_ROOT / "benchmarks" / "suites" / "discovery-bench" / "invariants").glob("*.yaml"))
+    ]
+    reviewed = [item for document in invariants for item in document][:2]
+    (suite / "invariants" / "rules.yaml").write_text(yaml.safe_dump(reviewed), encoding="utf-8", newline="\n")
+    code, report = run_json(DRIFT, "--root", str(drift_repo), "--skip-export")
+    assert code == 0, report["errors"]
+    assert {entry["file"] for entry in report["examples"]} == {
+        "benchmarks/suites/mini-bench/oracles/case-a.yaml",
+        "benchmarks/suites/mini-bench/invariants/rules.yaml",
+    }
+
+    broken = [reviewed[0], {"invariant_id": "broken", "version": "not-a-number"}]
+    (suite / "invariants" / "rules.yaml").write_text(yaml.safe_dump(broken), encoding="utf-8", newline="\n")
+    code, report = run_json(DRIFT, "--root", str(drift_repo), "--skip-export")
+    assert code == 1
+    assert _has(report["errors"], "benchmarks/suites/mini-bench/invariants/rules.yaml", "[1]", "domain model")
+    assert not _has(report["errors"], "[0]")

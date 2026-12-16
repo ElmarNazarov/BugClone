@@ -18,7 +18,7 @@ feature: 026-benchmark-final-release
 
 - **Requirements:** FP-29, FT-25
 - **Depends on:** none
-- **Files:** benchmarks/runner/, benchmarks/cases/, docs/benchmark.md
+- **Files:** benchmarks/runner/, benchmarks/suites/, docs/benchmark.md
 - **Verify:** `uv run python -m pytest benchmarks/runner -q`
 - **Status:** planned
 

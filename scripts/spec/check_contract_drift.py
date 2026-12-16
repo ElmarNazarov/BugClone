@@ -5,7 +5,8 @@
    bugclone_domain.schemas`` so it does not depend on console-script launchers) and fails on drift.
 2. Reports *orphan* schema files under ``schemas/`` that no domain model produces any more
    (silent narrowing of the public contract).
-3. Validates example documents (``examples/**/oracle.yaml`` and friends, ``benchmarks/cases``) with
+3. Validates example documents (``examples/**/oracle.yaml`` and friends, the benchmark oracles and
+   invariant lists under ``benchmarks/suites``) with
    the domain model **and** with the exported JSON Schema of the normalised document, so example
    files, typed DTOs and published schemas cannot disagree.
 
@@ -34,6 +35,8 @@ class ExampleKind:
     patterns: tuple[str, ...]
     schema_file: str
     model: str  # "module:Class" inside bugclone_domain
+    #: The document may also be a YAML/JSON list of such objects (benchmark invariant files).
+    many: bool = False
 
 
 EXAMPLE_KINDS: tuple[ExampleKind, ...] = (
@@ -42,20 +45,21 @@ EXAMPLE_KINDS: tuple[ExampleKind, ...] = (
             "examples/**/oracle.yaml",
             "examples/**/oracle.yml",
             "examples/**/oracle.json",
-            "benchmarks/cases/**/oracle.yaml",
+            "benchmarks/suites/*/oracles/*.yaml",
         ),
         "oracle.v1.json",
         "bugclone_domain.models.oracle:OracleSpec",
     ),
     ExampleKind(
-        ("examples/**/discovery.yaml", "examples/**/discovery-spec.yaml", "benchmarks/cases/**/discovery.yaml"),
+        ("examples/**/discovery.yaml", "examples/**/discovery-spec.yaml"),
         "discovery-spec.v1.json",
         "bugclone_domain.models.discovery:DiscoverySpec",
     ),
     ExampleKind(
-        ("examples/**/invariants/*.yaml", "examples/**/invariants/*.yml"),
+        ("examples/**/invariants/*.yaml", "examples/**/invariants/*.yml", "benchmarks/suites/*/invariants/*.yaml"),
         "invariant.v1.json",
         "bugclone_domain.models.discovery:InvariantSpec",
+        many=True,
     ),
     ExampleKind(
         ("examples/**/case.json", "examples/**/case.yaml"), "case.v1.json", "bugclone_domain.models.case:CaseSpec"
@@ -78,6 +82,9 @@ EXAMPLE_KINDS: tuple[ExampleKind, ...] = (
 )
 
 EXCLUDED_PARTS = {"node_modules", ".venv", "target", ".next", "dist", "build"}
+#: Directories holding example documents (the Master's ``benchmarks/cases`` layout is realised as
+#: ``benchmarks/suites``; see DEC-014 in docs/specifications/decisions.md).
+EXAMPLE_ROOTS = ("examples", "benchmarks/suites")
 
 
 def _matches(rel: str, pattern: str) -> bool:
@@ -89,7 +96,7 @@ def _matches(rel: str, pattern: str) -> bool:
 
 def find_examples(root: Path) -> list[tuple[Path, ExampleKind]]:
     found: list[tuple[Path, ExampleKind]] = []
-    for top in ("examples", "benchmarks/cases"):
+    for top in EXAMPLE_ROOTS:
         base = root / top
         if not base.is_dir():
             continue
@@ -153,27 +160,28 @@ def validate_examples(root: Path) -> tuple[list[dict[str, Any]], list[str]]:
             entry["ok"] = False
             entry["errors"].append(f"cannot parse: {type(exc).__name__}: {exc}")
             continue
-        normalized = document
+        items = document if kind.many and isinstance(document, list) else [document]
         model = _load_model(kind.model)
-        if model is not None:
-            try:
-                instance = model.model_validate(document)
-                normalized = instance.model_dump(mode="json", by_alias=True)
-            except Exception as exc:  # pydantic.ValidationError (pydantic not imported here)
-                entry["ok"] = False
-                entry["errors"].append(f"domain model {kind.model}: {_format_pydantic_errors(exc)}")
-                continue
         if not schema_path.is_file():
             entry["ok"] = False
             entry["errors"].append(f"schema {kind.schema_file} missing under schemas/")
             continue
-        schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        validator = jsonschema.Draft202012Validator(schema)
-        problems = sorted(validator.iter_errors(normalized), key=lambda e: list(e.path))
-        for problem in problems[:5]:
-            location = "/".join(str(p) for p in problem.path) or "<root>"
-            entry["ok"] = False
-            entry["errors"].append(f"JSON Schema {kind.schema_file} at {location}: {problem.message}")
+        validator = jsonschema.Draft202012Validator(json.loads(schema_path.read_text(encoding="utf-8")))
+        for index, item in enumerate(items):
+            where = f"[{index}] " if len(items) > 1 or item is not document else ""
+            normalized = item
+            if model is not None:
+                try:
+                    normalized = model.model_validate(item).model_dump(mode="json", by_alias=True)
+                except Exception as exc:  # pydantic.ValidationError (pydantic not imported here)
+                    entry["ok"] = False
+                    entry["errors"].append(f"{where}domain model {kind.model}: {_format_pydantic_errors(exc)}")
+                    continue
+            problems = sorted(validator.iter_errors(normalized), key=lambda e: list(e.path))
+            for problem in problems[:5]:
+                location = "/".join(str(p) for p in problem.path) or "<root>"
+                entry["ok"] = False
+                entry["errors"].append(f"{where}JSON Schema {kind.schema_file} at {location}: {problem.message}")
     return results, notes
 
 
