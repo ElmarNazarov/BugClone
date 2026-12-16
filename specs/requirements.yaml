@@ -630,7 +630,8 @@ requirements:
     verification: [drill]
     status: specified
     stages: [15]
-    evidence: []
+    evidence:
+      - {kind: "drill", ref: "docs/evidence/api-governance-backup-restore-drill.md", sha256: "5dc63d2a4068eb0284fbaca752822088d1028dbbe4f966f55a51f597407a88f0", recorded: "2026-12-16", result: "partial", by: "automated agent", accepted: false, note: "6/6 drill runs passed on SQLite + filesystem CAS: RPO gap 0.81-1.12 s (no committed write lost), RTO 2.30-3.29 s vs 2 h target; same-host restore only, S3 backend not drilled, cross-host restore not run"}
   NFR-20:
     title: "Fixture, plan or version mismatch prevents silent verified replay"
     section: "13.2"
