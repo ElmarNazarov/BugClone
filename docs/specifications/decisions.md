@@ -25,6 +25,7 @@ Long-lived architectural decisions are written as ADRs in [`docs/adr/`](../adr/R
 | DEC-011 | D1 | Temporal in the team overlay uses `temporalio/auto-setup` (pinned) with a dedicated PostgreSQL. Production operators may replace it with a managed or Helm-deployed Temporal cluster. | Smallest reproducible team setup; the image is documented as development-grade upstream. | ADR 0003 |
 | DEC-012 | D1 | Container base images and GitHub Actions are pinned (image tags with patch versions, actions by commit SHA). Dependabot proposes updates. | NFR-26 supply chain; "never latest". | NFR-26, TH-10 |
 | DEC-013 | D1 | Grafana dashboards and Prometheus alert rules reference the metric names listed in `docs/operator-guide.md`; services must emit them through OpenTelemetry. | The metric contract is not yet in `packages/domain` (see gap GAP-03). | FR-44 |
+| DEC-014 | D1 | The benchmark repository structure of Master §14.1 (`benchmarks/cases/<id>/`) is realised as versioned suites: `benchmarks/suites/<suite>/suite.yaml` lists the cases, which reference the fictional demo apps under `examples/` (bugged and known-good revisions, Docker setup, fixtures) and carry their expected oracle (`oracles/`), public evidence (`evidence/`), labeled failure signature, negative control and dataset licence. The SDD tooling (`speclib.REPO_MAP`, `check_contract_drift.py`, `review_scan.py`, `check_traceability.py`) and `specs/traceability.yaml` use `benchmarks/suites`. Recorded by an automated agent (wave 4); a maintainer confirms or reverts it. | The four demo apps are shared by many cases; one directory per case would duplicate them. Every per-case item the Master lists is still present and validated (`python -m bugclone_bench validate`). | Master §14.1, §14.3, FP-29 |
 
 ## Contract gaps
 
@@ -45,3 +46,4 @@ Gaps are requests to the owning package; they are not resolved here.
 | Date | Change |
 |---|---|
 | 2026-12-20 | Initial register for revision 2.2-draft. |
+| 2026-12-20 | DEC-014 (benchmark suites layout) added by the wave-4 bench-docs agent. |
