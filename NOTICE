@@ -2,3 +2,14 @@ BugClone
 Copyright 2026 BugClone contributors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product bundles third-party components under their own licences. The shipped (runtime)
+dependencies and their SPDX licence expressions are listed in THIRD-PARTY-NOTICES.md, generated from
+the lockfiles by `uv run python scripts/spec/license_audit.py --notices <file>`. Notable notices:
+
+* certifi (MPL-2.0), used unmodified; source: https://github.com/certifi/python-certifi
+* psycopg / psycopg-binary (LGPL-3.0-only), runner image only, used unmodified as a dynamically
+  loaded library; source: https://github.com/psycopg/psycopg (pending maintainer licence review)
+* libvips via @img/sharp-libvips-* (LGPL-3.0-or-later), web image only, used unmodified as a
+  dynamically loaded library; source: https://github.com/libvips/libvips (pending maintainer
+  licence review)
