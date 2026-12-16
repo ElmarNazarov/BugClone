@@ -1,17 +1,33 @@
 #!/usr/bin/env python3
-"""Full-stack demo: the Demo Order System from a bug report to a verified fix (``just demo``).
+"""Full-stack demo: a fictional demo app from a bug report to a verified fix (``just demo``).
+
+``--case`` picks the demo (default ``demo-order-system``); every case is one of the fictional apps in
+``examples/`` with a planted defect, an approved oracle and a known-good patch:
+
+=====================  =============================  ==========================================
+case                   profile                        planted defect
+=====================  =============================  ==========================================
+``demo-order-system``  UI + API + PostgreSQL          over-shipment, "Shipped 18 / Ordered 15"
+``demo-api``           API only (Node.js) + PostgreSQL  ``GET /invoices/2077/total`` -> 500 TOTAL_OVERFLOW
+``demo-data-only``     data only (PostgreSQL + tool)  revenue report double-counts split payments
+``warehouse-crm``      API + PostgreSQL, role tokens  two-step allocation over-commits order 3015
+=====================  =============================  ==========================================
 
 Drives the RUNNING stack (``just up``) through ``bugclone_sdk`` and the command line tools only:
 
-1. connect (``/readyz``, ``/me``) with ``BUGCLONE_API_URL`` and ``BUGCLONE_TOKEN`` or
-   ``{BUGCLONE_HOME}/token``;
+1. connect (``/readyz``, ``/me``) with ``--api-url``, ``BUGCLONE_API_URL``, the API port that
+   ``--stack-project`` publishes, or ``http://127.0.0.1:7460``; the token comes from
+   ``BUGCLONE_TOKEN`` or ``{BUGCLONE_HOME}/token``;
 2. build the two-commit demo repository (``setup_demo_repos.py``) and ``git archive`` the bugged and
    the fixed commit;
 3. create a project, upload both snapshots (``source_snapshot``) and register them as
    ``workspace_snapshot`` sources;
-4. create the over-shipment case and attach a synthetic log as evidence;
+4. create the case from the synthetic report and attach a synthetic log as evidence;
 5. analyze the case and print observations, hypotheses, missing inputs and the proposed plan;
-6. approve the plan as the human operator (the approval scope and its hash are printed first);
+6. choose the plan: the analysis plan (``--plan analysis``), the demo's approved oracle
+   (``--plan approved-oracle``), or the case default (``auto``: the analysis plan for the order demo
+   when it proposes one, the approved oracle otherwise), and approve it as the human operator (the
+   approval scope and its hash are printed first);
 7. run to a verdict, reviewing every approval the run asks for (for example dependency egress
    for the demo image build); the run must end ``COMPLETED`` / ``VERIFIED_REPRODUCTION``;
 8. request the capsule export, approve it, download the ``.bcz`` and verify it with
@@ -55,6 +71,7 @@ from bugclone_domain.enums import (
     ApprovalType,
     ArtifactStatus,
     CapsuleVerificationState,
+    CaseCategory,
     FixVerdict,
     RunStatus,
     SourceKind,
@@ -68,31 +85,159 @@ from bugclone_domain.state import is_run_terminal
 from bugclone_sdk import BugCloneAPIError, BugCloneClient
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEMO = "demo-order-system"
+EXAMPLES = REPO_ROOT / "examples"
 SETUP_SCRIPT = REPO_ROOT / "scripts" / "demo" / "setup_demo_repos.py"
-APPROVED_ORACLE = REPO_ROOT / "examples" / DEMO / "oracle.yaml"
+LOCAL_COMPOSE = REPO_ROOT / "infrastructure" / "compose" / "compose.local.yaml"
 CAPSULE_PUBLIC_KEY = "/var/lib/bugclone/keys/capsule-ed25519.pub.pem"
 DEFAULT_ENGINE_IMAGE = "bugclone/engine:dev"
+DEFAULT_API_URL = "http://127.0.0.1:7460"
+API_CONTAINER_PORT = "7460"
 
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_BLOCKED = 2
 EXIT_TIMEOUT = 3
 
-CASE_TITLE = "Shipping an open order ships more than was ordered"
-CASE_DESCRIPTION = (
-    "Order 1042 was ordered 15 units and 12 were already shipped. POST /orders/1042/ship with "
-    "quantity: 6 succeeded and GET /orders/1042 now shows Shipped 18 / Ordered 15. "
-    "Shipped must never exceed ordered."
-)
-CASE_EXPECTED = "shipped <= ordered"
-CASE_OBSERVED = "Shipped 18 / Ordered 15"
-# Synthetic evidence: what a support engineer would paste from the service log.
-EVIDENCE_LOG = (
-    "2026-01-07T10:15:02Z INFO order-service request POST /orders/1042/ship quantity=6 status=201\n"
-    "2026-01-07T10:15:03Z INFO order-service request GET /orders/1042 status=200 ordered=15 shipped=18\n"
-    "2026-01-07T10:15:03Z WARN order-service order 1042 shipped quantity exceeds ordered quantity\n"
-)
+#: Run outcomes that mean the demo app's synthetic accounts got no tokens (the orchestrator mints
+#: them after each fixture load from ``AppSpec.auth``); the e2e test reports this as a known gap.
+ACTOR_TOKEN_MARKERS = ("actor_credentials_missing",)
+#: ``409`` codes the API answers when a concurrent background update touched the same row; the API
+#: rolled the request back and asks the client to retry it.
+RETRYABLE_CONFLICTS = ("VERSION_CONFLICT", "CONFLICT")
+START_RUN_ATTEMPTS = 5
+START_RUN_BACKOFF_S = 1.0
+
+
+@dataclass(frozen=True)
+class DemoCase:
+    """One fictional demo app and the synthetic bug report the demo files against it."""
+
+    name: str
+    title: str
+    profile: str
+    case_title: str
+    description: str
+    expected: str
+    observed: str
+    category: CaseCategory
+    evidence_name: str
+    evidence_log: str
+    oracle: str  # approved oracle, relative to examples/<name>
+    default_plan: str  # "auto" (analysis plan when proposed) or "approved-oracle"
+    needs_actor_tokens: bool = False
+    trigger_ids: tuple[str, ...] = ()  # the declared triggers this oracle needs; empty = all
+
+    @property
+    def directory(self) -> Path:
+        return EXAMPLES / self.name
+
+    @property
+    def oracle_path(self) -> Path:
+        return self.directory / self.oracle
+
+    def trigger_predicates(self) -> list[dict[str, Any]]:
+        """The demo's declared trigger predicates (``reference/trigger.json``)."""
+        path = self.directory / "reference" / "trigger.json"
+        if not path.is_file():
+            return []
+        data = json.loads(path.read_text(encoding="utf-8"))
+        found = [p for p in data if isinstance(p, dict)] if isinstance(data, list) else []
+        return [p for p in found if not self.trigger_ids or p.get("id") in self.trigger_ids]
+
+
+CASES: dict[str, DemoCase] = {
+    case.name: case
+    for case in (
+        DemoCase(
+            name="demo-order-system",
+            title="Demo Order System",
+            profile="UI + API + PostgreSQL",
+            case_title="Shipping an open order ships more than was ordered",
+            description=(
+                "Order 1042 was ordered 15 units and 12 were already shipped. POST /orders/1042/ship with "
+                "quantity: 6 succeeded and GET /orders/1042 now shows Shipped 18 / Ordered 15. "
+                "Shipped must never exceed ordered."
+            ),
+            expected="shipped <= ordered",
+            observed="Shipped 18 / Ordered 15",
+            category=CaseCategory.UI_API_DATA,
+            evidence_name="order-service.log",
+            # Synthetic evidence: what a support engineer would paste from the service log.
+            evidence_log=(
+                "2026-01-07T10:15:02Z INFO order-service request POST /orders/1042/ship quantity=6 status=201\n"
+                "2026-01-07T10:15:03Z INFO order-service request GET /orders/1042 status=200 ordered=15 shipped=18\n"
+                "2026-01-07T10:15:03Z WARN order-service order 1042 shipped quantity exceeds ordered quantity\n"
+            ),
+            oracle="oracle.yaml",
+            default_plan="auto",
+        ),
+        DemoCase(
+            name="demo-api",
+            title="Demo API (invoicing)",
+            profile="API only (Node.js) + PostgreSQL",
+            case_title="Invoice total fails with TOTAL_OVERFLOW",
+            description=(
+                "GET /invoices/2077/total returns HTTP 500 with error code TOTAL_OVERFLOW, while "
+                "GET /invoices/2077 works. One line of the invoice has no recorded discount."
+            ),
+            expected="status == 200",
+            observed="HTTP 500 TOTAL_OVERFLOW for invoice 2077",
+            category=CaseCategory.API,
+            evidence_name="invoice-api.log",
+            evidence_log=(
+                "2026-06-06T11:02:41Z INFO  api method=GET path=/invoices/2077 status=200\n"
+                "2026-06-06T11:02:41Z ERROR api method=GET path=/invoices/2077/total status=500 code=TOTAL_OVERFLOW\n"
+            ),
+            oracle="oracle.yaml",
+            default_plan="approved-oracle",
+        ),
+        DemoCase(
+            name="demo-data-only",
+            title="Demo data-only (revenue report)",
+            profile="data only (PostgreSQL + report tool)",
+            case_title="Revenue per customer counts split payments twice",
+            description=(
+                "The revenue-per-customer report disagrees with an independent aggregation of paid orders "
+                "for the customer of order 5123, which was paid by card and voucher."
+            ),
+            expected="report revenue equals the sum of paid order totals per customer",
+            observed="REVENUE_MISMATCH for the customer of order 5123",
+            category=CaseCategory.DATA,
+            evidence_name="revenue-check.log",
+            evidence_log=(
+                "2026-03-02T08:00:05Z INFO  revenue-report check customers_checked=120\n"
+                "2026-03-02T08:00:05Z ERROR revenue-report check code=REVENUE_MISMATCH mismatch_count=1 order=5123\n"
+            ),
+            oracle="oracle.yaml",
+            default_plan="approved-oracle",
+        ),
+        DemoCase(
+            name="warehouse-crm",
+            title="Warehouse CRM (role tokens)",
+            profile="API + PostgreSQL with synthetic role accounts",
+            case_title="Confirming a second reservation over-allocates an order",
+            description=(
+                "Order 3015 (15 units) already has 10 confirmed units. Confirming reservation 30152 "
+                "(8 units, made before the first confirmation) as warehouse operator succeeded, and the "
+                "order now shows allocated_quantity 18 for order_quantity 15."
+            ),
+            expected="allocated_quantity <= order_quantity",
+            observed="allocated_quantity 18 / order_quantity 15 for order 3015",
+            category=CaseCategory.API,
+            evidence_name="warehouse-api.log",
+            evidence_log=(
+                "2026-04-11T09:30:12Z INFO  api actor=operator-01 method=POST "
+                "path=/allocations/30152/confirm status=200\n"
+                "2026-04-11T09:30:13Z WARN  api order=3015 allocated_quantity=18 order_quantity=15\n"
+            ),
+            oracle="oracle.yaml",
+            default_plan="approved-oracle",
+            needs_actor_tokens=True,
+            trigger_ids=("allocation-overcommit-trigger",),
+        ),
+    )
+}
+DEFAULT_CASE = "demo-order-system"
 
 
 class DemoError(Exception):
@@ -111,13 +256,21 @@ class DemoOptions:
     home: Path | None = None
     work_dir: Path | None = None
     approve_all: bool = False
-    plan: str = "auto"  # auto | analysis | approved-oracle
+    case: str = DEFAULT_CASE
+    plan: str | None = None  # None: the case default; auto | analysis | approved-oracle
     public_key: Path | None = None
     stack_project: str | None = None
     timeout_s: float = 3600.0
     offline_replay: bool = True
     verify_fix: bool = True
     interactive: bool | None = None  # None: ask when stdin is a terminal
+
+    @property
+    def demo_case(self) -> DemoCase:
+        try:
+            return CASES[self.case]
+        except KeyError:
+            raise DemoError("options", f"unknown demo case {self.case!r}; choose one of {sorted(CASES)}", 2) from None
 
 
 @dataclass
@@ -132,6 +285,8 @@ class ApprovalRecord:
 @dataclass
 class DemoSummary:
     api_url: str
+    case: str = DEFAULT_CASE
+    profile: str = ""
     project_id: str = ""
     case_id: str = ""
     run_id: str = ""
@@ -260,29 +415,39 @@ def _engine_env() -> dict[str, str]:
     return env
 
 
-def _fetch_stack_public_key(project: str, dest: Path) -> Path:
-    """Read the capsule signing public key from the stack's worker (the operator's trust anchor)."""
+def _compose(project: str, *args: str) -> list[str]:
     docker = shutil.which("docker")
     if docker is None:
-        raise DemoError("capsule", "docker is required for --stack-project", EXIT_BLOCKED)
-    compose = REPO_ROOT / "infrastructure" / "compose" / "compose.local.yaml"
-    pem = _run_tool(
-        [
-            docker,
-            "compose",
-            "--project-name",
-            project,
-            "-f",
-            str(compose),
-            "exec",
-            "-T",
-            "worker",
-            "cat",
-            CAPSULE_PUBLIC_KEY,
-        ],
-        step="capsule",
-        timeout=60,
-    )
+        raise DemoError("connect", "docker is required for --stack-project", EXIT_BLOCKED)
+    return [docker, "compose", "--project-name", project, "-f", str(LOCAL_COMPOSE), *args]
+
+
+def stack_api_url(project: str) -> str:
+    """The loopback API origin that compose project ``project`` publishes (``docker compose port``)."""
+    out = _run_tool(_compose(project, "port", "api", API_CONTAINER_PORT), step="connect", timeout=60)
+    lines = out.strip().splitlines()
+    if not lines or ":" not in lines[0]:
+        raise DemoError("connect", f"the stack {project!r} publishes no API port; start it with `just up`", 2)
+    host, _, port = lines[0].strip().rpartition(":")
+    host = "127.0.0.1" if host in ("0.0.0.0", "", "[::]") else host.strip("[]")  # noqa: S104 - parsing output
+    return f"http://{host}:{int(port)}"
+
+
+def resolve_api_url(options: DemoOptions, env: dict[str, str] | None = None) -> str | None:
+    """``--api-url``, then ``BUGCLONE_API_URL``, then the stack's published port; ``None`` = SDK default."""
+    source = os.environ if env is None else env
+    if options.api_url:
+        return options.api_url
+    if source.get("BUGCLONE_API_URL"):
+        return source["BUGCLONE_API_URL"]
+    if options.stack_project:
+        return stack_api_url(options.stack_project)
+    return None
+
+
+def _fetch_stack_public_key(project: str, dest: Path) -> Path:
+    """Read the capsule signing public key from the stack's worker (the operator's trust anchor)."""
+    pem = _run_tool(_compose(project, "exec", "-T", "worker", "cat", CAPSULE_PUBLIC_KEY), step="capsule", timeout=60)
     if "BEGIN PUBLIC KEY" not in pem:
         raise DemoError("capsule", "the stack worker has no capsule signing public key")
     dest.write_text(pem, encoding="utf-8", newline="\n")
@@ -295,11 +460,33 @@ def _cli_env() -> dict[str, str]:
     return env
 
 
+def approved_oracle_plan(case: DemoCase, case_id: str) -> TestPlan:
+    """A human-authored plan from the demo's approved oracle and its declared trigger predicates."""
+    oracle = yaml.safe_load(case.oracle_path.read_text(encoding="utf-8"))
+    predicates = case.trigger_predicates()
+    tables = sorted({str(p["scope_table"]) for p in predicates if p.get("scope_table")})
+    return TestPlan.model_validate(
+        {
+            "plan_id": f"{case.name}-approved-{new_id()[-8:]}",
+            "case_id": case_id,
+            "oracle": oracle,
+            "fixture_strategy": {"data_mode": "synthetic_only", "root_tables": tables, "predicates": predicates},
+            "provenance": {"planner": "human"},
+        }
+    )
+
+
+def actor_tokens_missing(text: str) -> bool:
+    """Whether a failure text names the missing synthetic-account tokens (orchestrator token minting)."""
+    return any(marker in text for marker in ACTOR_TOKEN_MARKERS)
+
+
 # ------------------------------------------------------------------------------------- demo
 class Demo:
     def __init__(self, client: BugCloneClient, options: DemoOptions, summary: DemoSummary, out: Printer) -> None:
         self.c = client
         self.o = options
+        self.case = options.demo_case
         self.s = summary
         self.out = out
         self.deadline = time.monotonic() + options.timeout_s
@@ -432,6 +619,13 @@ class Demo:
             parts.extend(f"reason: {item}" for item in report.verification.reasons[:5])
         except BugCloneAPIError as exc:
             parts.append(f"report unavailable ({exc})")
+        try:
+            page = await self.c.list_oracle_results(run.id, limit=20)
+            failed = [result for result in page.items if not result.infrastructure_ok]
+            notes = sorted({note[:160] for result in failed for note in result.notes})
+            parts.extend(f"infrastructure: {note}" for note in notes[:5])
+        except BugCloneAPIError:
+            pass
         return "; ".join(parts)
 
     # ---------------------------------------------------------------- steps
@@ -443,12 +637,13 @@ class Demo:
         if me.kind.value != "user" and not me.is_bootstrap_admin:
             raise DemoError("connect", "the token does not belong to a human principal (approvals need one)", 2)
         self.out(f"    connected to {self.s.api_url} as {me.display_name or me.id} ({me.kind.value})")
+        self.out(f"    demo case {self.case.name}: {self.case.title} ({self.case.profile})")
 
     def prepare_sources(self, work: Path, home: Path) -> tuple[Path, Path]:
         out = _run_tool(
-            [sys.executable, str(SETUP_SCRIPT), "--home", str(home), "--demo", DEMO], step="demo repository"
+            [sys.executable, str(SETUP_SCRIPT), "--home", str(home), "--demo", self.case.name], step="demo repository"
         )
-        info = json.loads(out)[DEMO]
+        info = json.loads(out)[self.case.name]
         repo = Path(info["path"])
         self.s.bugged_commit, self.s.fixed_commit = info["bugged_sha"], info["fixed_sha"]
         bugged = _git_archive(repo, self.s.bugged_commit, work / "bugged.tar")
@@ -475,10 +670,16 @@ class Demo:
 
     async def create_case(self, project_id: str, source_id: str, work: Path) -> str:
         case = await self.c.create_case(
-            project_id, CASE_TITLE, CASE_EXPECTED, CASE_OBSERVED, source_id, description=CASE_DESCRIPTION
+            project_id,
+            self.case.case_title,
+            self.case.expected,
+            self.case.observed,
+            source_id,
+            description=self.case.description,
+            category=self.case.category,
         )
-        log = work / "order-service.log"
-        log.write_text(EVIDENCE_LOG, encoding="utf-8", newline="\n")
+        log = work / self.case.evidence_name
+        log.write_text(self.case.evidence_log, encoding="utf-8", newline="\n")
         evidence = await self.c.upload_artifact(project_id, log, role="log", media_type="text/plain")
         while evidence.status == ArtifactStatus.QUARANTINED:
             self.remaining("case")
@@ -508,7 +709,10 @@ class Demo:
         self.out(f"    plan {plan.plan_id} (planner: {plan.provenance.planner})")
         self.out(f"      oracle {oracle.oracle_id}: {oracle.description or ''}".rstrip())
         for name, req in oracle.requests.items():
-            self.out(f"      request {name}: {req.method} {req.path}")
+            actor = f" as {req.actor}" if getattr(req, "actor", None) else ""
+            self.out(f"      request {name}: {req.method} {req.path}{actor}")
+        for name, command in oracle.commands.items():
+            self.out(f"      command {name}: {' '.join(command.argv)} (service {command.service})")
         for check in oracle.expected:
             self.out(f"      expected check {check.id}: {check.description or check.kind}")
         self.out(f"      reference failure: {oracle.reference_failure.predicate}")
@@ -519,25 +723,17 @@ class Demo:
 
     async def choose_plan(self, case_id: str, analysis: AnalysisOut) -> tuple[str, str]:
         """Return ``(plan_id, approval_id)`` of the plan that will run (printed before approval)."""
-        use_analysis = self.o.plan in ("auto", "analysis") and analysis.plan is not None
+        mode = self.o.plan or self.case.default_plan
+        use_analysis = mode in ("auto", "analysis") and analysis.plan is not None
         if use_analysis and analysis.plan_approval_id:
             assert analysis.plan is not None
             self.s.plan_source = "analysis"
             self._describe_plan(analysis.plan)
             return analysis.plan.plan_id, analysis.plan_approval_id
-        if self.o.plan == "analysis":
+        if mode == "analysis":
             raise DemoError("plan", "the analysis proposed no runnable plan (see the missing inputs above)", 2)
-        oracle = yaml.safe_load(APPROVED_ORACLE.read_text(encoding="utf-8"))
-        plan = TestPlan.model_validate(
-            {
-                "plan_id": f"demo-overshipment-{new_id()[-8:]}",
-                "case_id": case_id,
-                "oracle": oracle,
-                "fixture_strategy": {"data_mode": "synthetic_only", "root_tables": ["public.orders"]},
-                "provenance": {"planner": "human"},
-            }
-        )
-        self.out(f"    using the approved demo oracle {APPROVED_ORACLE.relative_to(REPO_ROOT).as_posix()}")
+        plan = approved_oracle_plan(self.case, case_id)
+        self.out(f"    using the approved demo oracle {self.case.oracle_path.relative_to(REPO_ROOT).as_posix()}")
         self._describe_plan(plan)
         submitted = await self.c.submit_plan(case_id, plan)
         if submitted.plan is None or not submitted.plan_approval_id:
@@ -545,8 +741,21 @@ class Demo:
         self.s.plan_source = "approved-oracle"
         return submitted.plan.plan_id, submitted.plan_approval_id
 
+    async def start_run(self, case_id: str, plan_id: str) -> RunOut:
+        """Start the run; retry a rolled-back ``409`` with the same idempotency key (one run at most)."""
+        key = f"demo-run-{new_id()}"
+        for attempt in range(1, START_RUN_ATTEMPTS + 1):
+            try:
+                return await self.c.start_run(case_id, plan_id=plan_id, data_mode="synthetic_only", idempotency_key=key)
+            except BugCloneAPIError as exc:
+                if exc.status_code != 409 or exc.raw_code not in RETRYABLE_CONFLICTS or attempt == START_RUN_ATTEMPTS:
+                    raise
+                self.out(f"    the API reported a concurrent change ({exc.raw_code}); retrying ({attempt})")
+                await asyncio.sleep(START_RUN_BACKOFF_S * attempt)
+        raise AssertionError("unreachable")
+
     async def reproduce(self, case_id: str, plan_id: str) -> RunOut:
-        run = await self.c.start_run(case_id, plan_id=plan_id, data_mode="synthetic_only")
+        run = await self.start_run(case_id, plan_id)
         self.s.run_id = run.id
         run = await self.drive_run(run.id, "reproduce")
         self.s.run_status = run.status.value
@@ -673,15 +882,17 @@ class Demo:
 
 async def run_demo(options: DemoOptions, out: Printer = _default_print) -> DemoSummary:
     """Run the whole flow; raises :class:`DemoError` with the failing step and reason."""
+    case = options.demo_case
     home = (options.home or Path(os.environ.get("BUGCLONE_HOME") or Path.home() / ".bugclone")).expanduser()
-    summary = DemoSummary(api_url="")
+    summary = DemoSummary(api_url="", case=case.name, profile=case.profile)
     cleanup_work = options.work_dir is None
     work = options.work_dir or Path(tempfile.mkdtemp(prefix="bcdemo-"))
     work.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     try:
+        api_url = resolve_api_url(options)
         try:
-            client = BugCloneClient(options.api_url, home=home)
+            client = BugCloneClient(api_url, home=home)
         except BugCloneAPIError as exc:
             raise DemoError("connect", str(exc), EXIT_BLOCKED) from None
         summary.api_url = client.base_url
@@ -693,7 +904,7 @@ async def run_demo(options: DemoOptions, out: Printer = _default_print) -> DemoS
                     "prepare demo sources", asyncio.to_thread(demo.prepare_sources, work, home)
                 )
                 project = await demo.timed(
-                    "create project", client.create_project(name=f"Demo Order System {new_id()[-6:]}")
+                    "create project", client.create_project(name=f"{case.title} {new_id()[-6:]}")
                 )
                 summary.project_id = project.id
                 bugged_id = await demo.timed(
@@ -731,9 +942,11 @@ async def run_demo(options: DemoOptions, out: Printer = _default_print) -> DemoS
 
 
 def format_summary(summary: DemoSummary) -> str:
+    case = CASES.get(summary.case)
+    title = f"{case.title}, {case.profile}" if case else summary.case
     lines = [
         "",
-        "BugClone demo summary (Demo Order System, synthetic data)",
+        f"BugClone demo summary ({title}; synthetic data)",
         f"  project / case / run   {summary.project_id} / {summary.case_id} / {summary.run_id}",
         f"  plan                   {summary.plan_id} ({summary.plan_source})",
         f"  verdict                {summary.verdict} ({summary.run_status})",
@@ -755,14 +968,18 @@ def format_summary(summary: DemoSummary) -> str:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--api-url", help="API origin (default BUGCLONE_API_URL or http://127.0.0.1:7460)")
+    parser.add_argument("--case", choices=sorted(CASES), default=DEFAULT_CASE, help="demo app (default %(default)s)")
+    parser.add_argument("--list-cases", action="store_true", help="print the demo cases and exit")
+    parser.add_argument("--api-url", help="API origin (default BUGCLONE_API_URL, the stack's port or 127.0.0.1:7460)")
     parser.add_argument("--home", type=Path, help="BugClone home with the token (default BUGCLONE_HOME)")
     parser.add_argument("--work-dir", type=Path, help="where snapshots, the capsule and replay files go")
     parser.add_argument("--yes", action="store_true", help="approve every printed approval scope as the operator")
-    parser.add_argument("--plan", choices=["auto", "analysis", "approved-oracle"], default="auto")
+    parser.add_argument(
+        "--plan", choices=["auto", "analysis", "approved-oracle"], default=None, help="default: the case's own"
+    )
     key = parser.add_mutually_exclusive_group()
     key.add_argument("--public-key", type=Path, help="capsule signing public key (PEM) to require a valid signature")
-    key.add_argument("--stack-project", help="read the signing public key from this compose project's worker")
+    key.add_argument("--stack-project", help="compose project of the stack: API port and signing public key")
     parser.add_argument("--timeout", type=float, default=3600.0, help="overall time limit in seconds")
     parser.add_argument("--skip-offline-replay", action="store_true")
     parser.add_argument("--skip-verify-fix", action="store_true")
@@ -776,11 +993,16 @@ def main(argv: list[str] | None = None) -> int:
         if reconfigure is not None:
             reconfigure(encoding="utf-8", errors="replace")
     args = _parser().parse_args(argv)
+    if args.list_cases:
+        for name, case in CASES.items():
+            print(f"{name:20} {case.profile:46} {case.case_title}")
+        return EXIT_OK
     options = DemoOptions(
         api_url=args.api_url,
         home=args.home,
         work_dir=args.work_dir,
         approve_all=args.yes,
+        case=args.case,
         plan=args.plan,
         public_key=args.public_key,
         stack_project=args.stack_project,

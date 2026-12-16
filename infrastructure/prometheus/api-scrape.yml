@@ -1,0 +1,12 @@
+# The API's own /metrics (GAP-03 metric names), scraped with the dedicated metrics scrape token.
+# Mounted by infrastructure/compose/compose.observability.yaml at /etc/prometheus/scrape.d/ together
+# with the token file; it is not part of prometheus.yml because promtool and Prometheus need the
+# token file to exist. The token authorizes GET /metrics only (BUGCLONE_METRICS_TOKEN on the API).
+scrape_configs:
+  - job_name: bugclone-api
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/bugclone-api-token
+    static_configs:
+      - targets: ["api:7460"]

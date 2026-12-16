@@ -4,7 +4,8 @@
 |---|---|
 | `compose.local.yaml` | Single-user stack: `metadata-db` (PostgreSQL 16), `migrate` (one-shot bootstrap), `api` (7460), `worker`, `web` (7461), `mcp` (7462). All ports bind to **127.0.0.1**. |
 | `compose.team.yaml` | Overlay: Temporal (`temporal`, `temporal-db`, `temporal-ui` on 127.0.0.1:8233), Caddy TLS reverse proxy on 80/443, OIDC settings, required secrets. |
-| `compose.observability.yaml` | Overlay: OpenTelemetry Collector, Prometheus (127.0.0.1:9090) scraping the worker's GAP-03 metrics (`worker:9464`), Grafana (127.0.0.1:3000) with provisioned dashboards. |
+| `compose.observability.yaml` | Overlay: OpenTelemetry Collector, Prometheus (127.0.0.1:9090) scraping the worker's GAP-03 metrics (`worker:9464`) and the API's `/metrics` with a dedicated token, Grafana (127.0.0.1:3000) with provisioned dashboards. |
+| `compose.small.yaml` | Overlay for the NFR-01 small host profile: every service on four CPU threads (`BUGCLONE_SMALL_CPUSET`, default `0-3`), memory limits that add up to 5.25 GiB, one job at a time. `just up --small`. |
 | `otel-collector.yaml` | Collector pipeline with attribute redaction and local-only exporters. |
 | `.env.example`, `team.env.example` | Documented variables; copies with real values must stay out of Git. |
 
@@ -14,6 +15,7 @@ just up                           # compose up -d --wait, then a personal CLI to
 just demo --yes                   # the Demo Order System from report to verified fix
 just down                         # stop; `just down --volumes` also deletes the data
 GF_ADMIN_PASSWORD=... just up --observability
+just up --small                   # four CPU threads and memory limits (just small-profile measures it)
 docker compose --env-file /etc/bugclone/team.env \
   -f infrastructure/compose/compose.local.yaml -f infrastructure/compose/compose.team.yaml up -d --wait
 ```
@@ -72,9 +74,44 @@ host, so the runner copies plan and receipt files into and out of sandboxes with
 The worker serves the GAP-03 metrics (`bugclone_runs_total`, `bugclone_queue_depth`,
 `bugclone_worker_heartbeat_age_seconds`, ...) on port 9464. Without the observability overlay it
 binds to 127.0.0.1 inside its container, so only the healthcheck reads it. The overlay binds it to
-the compose network and Prometheus scrapes `worker:9464`. The API's `/metrics` requires a token
-with the `workers:admin` scope and is not scraped, so that the overlay does not weaken API
-authentication.
+the compose network and Prometheus scrapes `worker:9464`.
+
+The API's `/metrics` is scraped by the job `bugclone-api` (`infrastructure/prometheus/api-scrape.yml`,
+loaded through `scrape_config_files`) with a dedicated bearer token: `stack.py up --observability`
+creates a random token in `{BUGCLONE_HOME}/stack/<project>/metrics-scrape-token` (mode 0600, never
+printed), passes its value to the API as `BUGCLONE_METRICS_TOKEN` and mounts the file into
+Prometheus as `credentials_file` (`BUGCLONE_METRICS_TOKEN_FILE`). The token grants nothing but
+`GET /metrics`. Without the variables Prometheus presents an empty credential and the target reports
+down with 401, so the overlay never weakens API authentication. Started with `docker compose`
+directly, set both variables yourself. The API accepts the token once wave4/api implements
+INTERFACES 8; until then the target reports down with 401 (`tests/e2e/test_observability_e2e.py`
+skips that check with this reason).
+
+## Team overlay
+
+`compose.team.yaml` needs an env file with the values `team.env.example` lists. The worker runs
+`temporal-worker` and polls the namespace `bugclone` that `temporalio/auto-setup` creates
+(`BUGCLONE_TEMPORAL_NAMESPACE`). `stack.py`'s `Stack(team=True, env_file=..., extra_files=...)`
+drives it from tests: `tests/e2e/test_team_e2e.py` runs the overlay live with a test-only override
+(ephemeral loopback ports for Caddy and the Temporal UI, a pinned Dex as OIDC provider).
+
+## Decisions
+
+1. **Small profile as an overlay.** NFR-01's small host (4 threads, 16 GiB) is emulated with
+   `cpuset` and `mem_limit` on every service instead of a separate stack file, so the services stay
+   identical to the local stack. Sandboxes are created by the worker, not by compose; the
+   measurement script (`scripts/dev/small_profile.py`) pins them to the same threads with
+   `docker update --cpuset-cpus`. Image builds run inside the daemon (BuildKit) and cannot be pinned.
+2. **One job at a time on the small profile** (`BUGCLONE_ORCHESTRATOR_CONCURRENCY=1`), as the
+   getting-started guide promises for that profile.
+3. **Dedicated metrics scrape token** instead of an admin token in Prometheus: Prometheus' config is
+   readable by anyone with access to the observability network, so the credential it holds must not
+   authorize anything else (INTERFACES 8).
+4. **MCP command is explicit** (`serve --transport streamable-http --host 0.0.0.0 --port 7462`), as
+   `mcp/server/README.md` documents for Compose, so an image default change cannot silently switch
+   the transport.
+5. **Grafana has a healthcheck** so `up --wait` returns only after its database migration; before,
+   the first API call could see a connection reset.
 
 ## Requirements
 

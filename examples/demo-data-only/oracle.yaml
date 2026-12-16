@@ -18,16 +18,22 @@ commands:
     service: report
     timeout_ms: 120000
 sql_observations:
+  orders_present:
+    service: db
+    sql: SELECT COUNT(*)::int AS orders FROM orders
   split_payment_orders:
     service: db
     sql: >-
       SELECT COUNT(*)::int AS orders FROM (
         SELECT o.id FROM orders o JOIN payments p ON p.order_id = o.id
         WHERE o.status = 'paid' GROUP BY o.id HAVING COUNT(p.id) > 1) AS split
+# The precondition must not restate the trigger (a paid order with several payments): the dataset
+# negative control removes exactly that trigger and must then PASS, which an unmet precondition
+# (INCONCLUSIVE) would prevent. split_payment_orders stays an observation for the evidence.
 preconditions:
-  - id: split-payment-present
+  - id: orders-present
     kind: sql_value
-    observation: split_payment_orders
+    observation: orders_present
     path: $[0].orders
     operator: ge
     value: 1

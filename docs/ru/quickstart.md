@@ -13,11 +13,14 @@ BugClone превращает баг-репорт — скриншоты, лог
 ## 1. Что нужно
 
 * Хост (NFR-01): рекомендуется 8 потоков CPU, 32 GiB RAM и 100 GB свободного диска; минимальный
-  профиль для демо — 4 потока и 16 GiB (один запуск за раз). На 8 GiB полный стек с параллельными
-  запусками не поддерживается. В Docker Desktop отдайте виртуальной машине большую часть этой памяти.
+  профиль для демо — 4 потока и 16 GiB (один запуск за раз, `just up --small`). На 8 GiB полный стек
+  с параллельными запусками не поддерживается. В Docker Desktop отдайте виртуальной машине большую
+  часть этой памяти.
 * Docker Desktop 4.30+ (Windows через WSL 2, macOS) или Docker Engine 24+ с Compose v2.24+ (Linux).
-* [uv](https://docs.astral.sh/uv/) 0.11+ (Python 3.12 он установит сам), Git 2.40+.
-* Node.js 24+ и pnpm 10 — только для сборки Web UI и browser runner из исходников.
+* [uv](https://docs.astral.sh/uv/) 0.11+ (Python 3.12 он установит сам), [just](https://just.systems/)
+  1.20+, Git 2.40+.
+* Node.js 24+ и pnpm 10 — только для разработки Web UI и TypeScript SDK; образы собирают их внутри
+  Docker.
 * Не меньше 20 GB свободного места на диске для демо (100 GB для полного стека).
 
 Локальный профиль предназначен для **вашего собственного кода на вашей машине**: все порты
@@ -33,50 +36,72 @@ BugClone превращает баг-репорт — скриншоты, лог
 git clone <repository-url> bugclone
 cd bugclone
 uv sync --all-packages
-pnpm install
-uv run python scripts/dev/build_images.py
-uv run bugclone --version
+just build-images
 ```
 
-В Windows используйте PowerShell или Windows Terminal. Если Python падает с ошибкой
-`DLL load failed ... Application Control policy`, см.
-[Troubleshooting](../troubleshooting.md#windows-application-control) (кратко: запускайте
-`uv run python -m pytest` вместо `uv run pytest`).
+`just build-images` собирает образы `bugclone/*:dev`; первая сборка занимает несколько минут,
+следующие используют кэш слоёв. В Windows используйте PowerShell или Windows Terminal (рецепты
+`justfile` выполняются в PowerShell). Если Python падает с ошибкой
+`DLL load failed ... Application Control policy` или `Failed to query Python interpreter ... (os error
+4551)`, см. [Troubleshooting](../troubleshooting.md#windows-application-control).
 
-## 3. Проверка и запуск
+## 3. Быстрый старт: Docker-стек и демо
 
 ```sh
-uv run bugclone doctor
-uv run bugclone init --profile local-trusted
-uv run bugclone up
+just up              # стек healthy, адреса сервисов, операторский токен в {BUGCLONE_HOME}/token
+just demo --yes      # демо от баг-репорта до проверенного исправления
+just down --volumes  # остановить стек и удалить его тома и оставшиеся песочницы
 ```
 
-`doctor` проверяет Docker, диск, порты 7460–7462, образы, движок и провайдера модели и для каждой
-проверки сообщает `ok`, `warning` или `blocked` с подсказкой. `init` создаёт `~/.bugclone`
-с хранилищем артефактов, ключом подписи и bootstrap-токеном. `up` поднимает API
-(<http://127.0.0.1:7460>), worker и Web UI (<http://127.0.0.1:7461>).
+`just up` запускает `docker compose up --wait` для `infrastructure/compose/compose.local.yaml`:
+API (<http://127.0.0.1:7460>), worker, Web UI (<http://127.0.0.1:7461>) и MCP
+(<http://127.0.0.1:7462/mcp>). Токен записывается в файл и никогда не печатается.
+
+`just demo` регистрирует синтетический баг-репорт, анализирует его, воспроизводит ошибку в
+песочницах, экспортирует и проверяет капсулу, повторяет её офлайн и проверяет исправление. Каждое
+подтверждение (запуск плана, загрузка зависимостей при сборке образа, экспорт капсулы) печатается со
+своим scope и scope hash до решения. Без `--yes` скрипт спрашивает в терминале; `--yes` — ваше
+решение подтвердить ровно напечатанные scope. В итоге печатаются вердикты (`VERIFIED_REPRODUCTION`,
+`VERIFIED_ON_PATCH`), минимальный набор данных, капсула и время каждого шага.
+
+| Команда | Что делает |
+|---|---|
+| `just demo --list-cases` | Список демо-приложений. |
+| `just demo --yes --case demo-api` | Только API (Node.js): `GET /invoices/2077/total` отвечает 500 `TOTAL_OVERFLOW`. |
+| `just demo --yes --case demo-data-only` | Только данные: отчёт о выручке дважды учитывает раздельные платежи. |
+| `just demo --yes --case warehouse-crm` | API с синтетическими ролями: вторая резервация перераспределяет заказ. |
+| `just up --observability` | Добавляет OpenTelemetry Collector, Prometheus (127.0.0.1:9090) и Grafana (127.0.0.1:3000); сначала задайте `GF_ADMIN_PASSWORD`. |
+| `just up --small` | Малый профиль хоста: 4 потока CPU, лимиты памяти, один запуск за раз. |
+| `just e2e` | Сквозные тесты на одноразовых стеках (`bctest-*`, эфемерные порты); около часа. |
+| `just evidence` | Сквозной тест демо с записью фактов о хосте, времени и результатов в `build/evidence/`. |
+| `just up-lite` / `just down-lite` | API и worker как локальные процессы, без Docker-стека (песочницы всё равно в Docker). |
+
+Все рецепты учитывают `BUGCLONE_STACK_PROJECT` (compose-проект, по умолчанию `bugclone`) и
+`BUGCLONE_HOME`. Если порты 7460–7462 заняты, задайте `BUGCLONE_API_PORT`, `BUGCLONE_WEB_PORT`,
+`BUGCLONE_MCP_PORT` (пустое значение — эфемерный порт).
 
 По умолчанию используется провайдер модели `mock`: ни один запрос не покидает машину.
 
-## 4. Демо: перегрузка заказа
+## 4. По шагам через CLI
 
-В демо-системе заказов заказ на 15 единиц отгружается как «Shipped 18 / Ordered 15». Скрипт
+Тот же сценарий можно пройти вручную через `bugclone` CLI против запущенного стека. Скрипт
 создаёт локальный Git-репозиторий с двумя коммитами (с ошибкой и с исправлением) и печатает их SHA:
 
 ```sh
-uv run python scripts/demo/setup_demo_repos.py
+uv run bugclone doctor
+uv run python scripts/demo/setup_demo_repos.py --demo demo-order-system
 ```
 
 ```sh
 uv run bugclone project create --name demo
 uv run bugclone source add --project demo --repo ~/.bugclone/demo-repos/demo-order-system --commit <bugged-sha>
 uv run bugclone case create --project demo --title "Overshipment" --expected "shipped <= ordered"
-uv run bugclone case attach <case-id> ./evidence.png --role screenshot
+uv run bugclone case attach <case-id> ./order-service.log --role log
 uv run bugclone plan <case-id> --json
 uv run bugclone approval list --case <case-id>
 uv run bugclone approval review <approval-id>
-uv run bugclone run <case-id> --data-mode synthetic-only
-uv run bugclone events <run-id> --follow
+uv run bugclone run <case-id>
+uv run bugclone events <run-id>
 uv run bugclone status <run-id> --json
 uv run bugclone export <run-id> --output bugclone-demo.bcz
 ```
@@ -111,9 +136,10 @@ uv run bugclone verify-fix ./bugclone-demo.bcz --source <fixed-source-id>
 ## 6. Остановка
 
 ```sh
-uv run bugclone gc --dry-run
-uv run bugclone down
+just down            # остановить стек; тома с данными сохраняются
+just down --volumes  # также удалить базу, хранилище артефактов и оставшиеся песочницы
 ```
 
-`gc` по умолчанию только показывает, что будет удалено. `down` останавливает стек, данные
-в `~/.bugclone` сохраняются.
+`just down` удаляет только контейнеры, сети и тома своего compose-проекта и песочницы с меткой его
+worker id; другие нагрузки Docker на хосте не затрагиваются. Резервное копирование, обновление и
+разбор инцидентов описаны в [операционных runbook](../operations/README.md) (на английском).

@@ -1,8 +1,9 @@
 # Getting started
 
-This guide installs BugClone on one workstation, starts the local single-user stack and reproduces
-the planted bug in the demo order system: an order for 15 units that ends up "Shipped 18 / Ordered
-15". At the end you have a verified Bug Capsule that you can replay without any AI service.
+This guide installs BugClone on one workstation, starts the local single-user Docker stack and runs
+a demo from a bug report to a verified fix. The default demo is the order system's planted bug: an
+order for 15 units ends up "Shipped 18 / Ordered 15". At the end you have a verified, signed Bug
+Capsule that replays without any AI service, and a fix verified against it.
 
 The local profile is meant for **your own code on your own machine**. It binds every port to
 127.0.0.1 and lets the BugClone worker control your Docker daemon; read the
@@ -16,13 +17,13 @@ trust.
 | Profile | CPU | Memory | Free disk | Use |
 |---|---|---|---|---|
 | Recommended | 8 threads | 32 GiB | 100 GB | the full local stack with parallel runs, discovery campaigns and the browser runner |
-| Small demo | 4 threads | 16 GiB | 20 GB | the demo reproduction in this guide, one run at a time |
+| Small demo | 4 threads | 16 GiB | 20 GB | the demos in this guide, one run at a time (`just up --small`) |
 
 Below the small profile BugClone may still start, but runs and campaigns are not expected to be
 comfortable, and the full stack with parallel runs is not supported on an 8 GiB machine. On Windows
 and macOS, give the Docker Desktop VM most of that memory (Settings → Resources). `bugclone doctor`
-checks Docker, Compose, ports and free disk space (blocked below 5 GiB, a warning below 20 GiB; see
-section 3), but not CPU or memory.
+checks Docker, Compose, ports and free disk space (blocked below 5 GiB, a warning below 20 GiB), but
+not CPU or memory.
 
 ### Software
 
@@ -31,36 +32,36 @@ section 3), but not CPU or memory.
 | Docker | Docker Desktop 4.30+ (Windows, macOS) or Docker Engine 24+ with Compose v2.24+ (Linux) | Linux containers, memory as in the host profile above. |
 | Python | 3.12 | Managed by `uv`; you do not need a system Python. |
 | uv | 0.11 or newer | Python package and environment manager. |
-| Node.js and pnpm | Node 24 LTS or newer, pnpm 10 | Only needed to build the Web UI and the browser runner from source. |
+| just | 1.20 or newer | Task runner; every command below is a `just` recipe (see the `justfile`). |
 | Git | 2.40 or newer | Source revisions are read with `git archive`; nothing in the repository is executed on the host. |
+| Node.js and pnpm | Node 24 LTS or newer, pnpm 10 | Only to develop the Web UI or the TypeScript SDK; the images build them inside Docker. |
 | Disk | see the host profile | Images, the content-addressed artifact store and sandbox volumes. |
 
-Optional: `just` (task runner used in the examples) and a Rust toolchain (only to build the
-constraint engine from source; release images contain it).
+A Rust toolchain is optional: the images contain the constraint engine.
 
 ### Windows
 
 1. Install Docker Desktop with the WSL 2 backend and make sure `docker version` shows a Linux
    server.
-2. Install uv: `winget install --id astral-sh.uv` (or follow the uv documentation).
-3. Install Git for Windows, and optionally Node.js LTS and `corepack enable` for pnpm.
-4. Use PowerShell or Windows Terminal. Paths in this guide use `/`; PowerShell accepts both.
+2. Install uv and just: `winget install --id astral-sh.uv` and `winget install --id Casey.Just`.
+3. Install Git for Windows.
+4. Use PowerShell or Windows Terminal. The `justfile` runs its recipes with PowerShell on Windows.
 
 If your organization enforces Windows Application Control and Python fails with
-`DLL load failed ... Application Control policy`, see
-[Troubleshooting](troubleshooting.md#windows-application-control).
+`DLL load failed ... Application Control policy` or `Failed to query Python interpreter ... (os error
+4551)`, see [Troubleshooting](troubleshooting.md#windows-application-control).
 
 ### macOS
 
 1. Install Docker Desktop (Apple silicon or Intel). Allocate memory as in the host profile above.
-2. `brew install uv git` and, optionally, `brew install node just` followed by `corepack enable`.
+2. `brew install uv just git`.
 
 ### Linux
 
 1. Install Docker Engine and the Compose plugin from your distribution or Docker's repositories, and
-   add your user to the `docker` group (log out and in again). Note that membership in the `docker`
-   group is equivalent to root on that host.
-2. Install uv with your package manager or the official installer, plus Git.
+   add your user to the `docker` group (log out and in again). Membership in the `docker` group is
+   equivalent to root on that host.
+2. Install uv, just and Git with your package manager or the official installers.
 
 ## 2. Install BugClone
 
@@ -72,74 +73,126 @@ no public repository address yet: clone from the location your maintainer gives 
 ```sh
 git clone <repository-url> bugclone
 cd bugclone
-uv sync --all-packages                        # Python workspace, including the bugclone CLI
-pnpm install                                  # TypeScript workspace (Web UI, browser runner, SDK)
-uv run python scripts/dev/build_images.py     # bugclone/*:dev images
-uv run bugclone --version
 ```
 
-When working from a source checkout, prefix the commands below with `uv run` (for example
-`uv run bugclone doctor`), or activate the environment (`.venv/bin/activate`, or
-`.venv\Scripts\Activate.ps1` on Windows).
+Then install the Python workspace (including the `bugclone` CLI) and build the images
+(`bugclone/*:dev`; the first build takes several minutes, later builds reuse the layer cache):
 
-## 3. Check the host
-
+<!-- install-smoke: install -->
 ```sh
-bugclone doctor
+uv sync --all-packages
+just build-images
 ```
 
-`doctor` checks the Docker daemon and Compose version, free disk space, port availability
-(7460–7462), the runner images, browser support, the engine binary, the configured model provider
-and the storage location. It never prints secrets. Every check reports `ok`, `warning` or
-`blocked` together with a remediation hint; add `--json` for machine-readable output.
+## 3. Quickstart: the Docker stack and a demo
 
-## 4. Initialize and start
+Start the stack. `just up` runs `docker compose up --wait` on
+`infrastructure/compose/compose.local.yaml`, waits until every service is healthy, prints the
+endpoints and writes a personal operator token to `{BUGCLONE_HOME}/token` (default
+`~/.bugclone/token`, never printed):
 
+<!-- install-smoke: up -->
 ```sh
-bugclone init --profile local-trusted
-bugclone up
+just up
 ```
 
-`init` creates `~/.bugclone` (or `BUGCLONE_HOME`), the artifact store, a signing key for download
-links and a bootstrap API token in `~/.bugclone/token` (file permissions restricted to your user).
-`up` starts the pinned Compose stack: PostgreSQL for metadata, the migration job, the API on
-<http://127.0.0.1:7460>, the worker and the Web UI on <http://127.0.0.1:7461>.
+The API listens on <http://127.0.0.1:7460>, the Web UI on <http://127.0.0.1:7461> and the MCP
+server on <http://127.0.0.1:7462/mcp>.
+
+Run the demo. `just demo` files the synthetic bug report, analyzes it, runs the reproduction in
+sandboxes, exports and verifies the capsule, replays it offline and verifies the fix:
+
+<!-- install-smoke: demo -->
+```sh
+just demo --yes
+```
+
+BugClone never acts on its own where a person must decide. Each approval (launch the plan, let the
+image build download dependencies, export the capsule) is printed with its scope and scope hash
+before it is decided. Without `--yes` the demo asks you on the terminal; `--yes` is your decision to
+approve exactly the printed scopes. The summary at the end shows the verdicts
+(`VERIFIED_REPRODUCTION`, `VERIFIED_ON_PATCH`), the minimal dataset, the capsule and the time of each
+step.
+
+Stop the stack when you are done. `just down` keeps the data volumes; `--volumes` deletes them as
+well, together with any sandbox the worker left behind:
+
+<!-- install-smoke: down -->
+```sh
+just down --volumes
+```
+
+### More demos and checks
+
+| Command | What it does |
+|---|---|
+| `just demo --list-cases` | Lists the demo apps. |
+| `just demo --yes --case demo-api` | An API-only Node.js service: `GET /invoices/2077/total` answers 500 `TOTAL_OVERFLOW`. |
+| `just demo --yes --case demo-data-only` | A data-only report tool: revenue counts split payments twice. |
+| `just demo --yes --case warehouse-crm` | An API with synthetic role accounts: a second reservation over-allocates an order. |
+| `just up --observability` | Adds the OpenTelemetry Collector, Prometheus (127.0.0.1:9090) and Grafana (127.0.0.1:3000); set `GF_ADMIN_PASSWORD` first. |
+| `just up --small` | The small host profile: four CPU threads, memory limits, one run at a time. |
+| `just stack-status` | Service states, endpoints and readiness. |
+| `just e2e` | The end-to-end tests on throw-away stacks (`bctest-*` projects, ephemeral ports); about an hour. |
+| `just evidence` | Runs the demo end-to-end test and writes host facts, timings and results to `build/evidence/`. |
+
+Every recipe reads `BUGCLONE_STACK_PROJECT` (compose project, default `bugclone`) and
+`BUGCLONE_HOME`. Set `BUGCLONE_API_PORT`, `BUGCLONE_WEB_PORT` and `BUGCLONE_MCP_PORT` to other ports,
+or to an empty value for ephemeral ports, when 7460–7462 are taken.
 
 By default BugClone uses the `mock` model provider: no request leaves your machine and planning
 relies on deterministic rules. To use a local model, set `BUGCLONE_LLM_PROVIDER=ollama` and
-`BUGCLONE_LLM_MODEL` before `bugclone up`; external providers require an explicit project approval
-(see [Security model](security-model.md#ai-boundary)).
+`BUGCLONE_LLM_MODEL` before `just up`; external providers require an explicit project approval (see
+[Security model](security-model.md#ai-boundary)).
 
-## 5. Reproduce the demo bug
+### Lite mode without the Docker stack
 
-The demo order system ships two commits: the first contains the overshipment bug, the second is
-the fix. A helper creates a local Git repository with both commits and prints their SHAs:
+`just up-lite` starts the API and the worker as local processes (SQLite metadata, filesystem artifact
+store in `{BUGCLONE_HOME}`); `just down-lite` stops them. Sandboxes still run in Docker. Lite mode
+suits a quick look at the CLI and the API; the Web UI and the MCP server run only in the Docker stack.
+
+## 4. Step by step with the CLI
+
+The demo script uses the same public API as the `bugclone` CLI. To walk through the flow yourself
+against the running stack, prefix the commands with `uv run` (or activate `.venv`). Check the host
+first:
 
 ```sh
-uv run python scripts/demo/setup_demo_repos.py
+uv run bugclone doctor
 ```
 
-Then follow the main scenario (replace `<…>` with the values printed by each command). The
-evidence is a screenshot of the order page that shows "Shipped 18 / Ordered 15"; any PNG or JPEG
-you took of the demo works, and BugClone scans it for secrets before anything else sees it.
+`doctor` checks the Docker daemon and Compose version, free disk space, port availability
+(7460–7462), the runner images, the engine binary, the configured model provider and the storage
+location. It never prints secrets; every check reports `ok`, `warning` or `blocked` with a
+remediation hint (`--json` for machine-readable output).
+
+The demo order system ships two commits: the first contains the overshipment bug, the second the
+fix. A helper creates a local Git repository with both commits and prints their SHAs:
+
+```sh
+uv run python scripts/demo/setup_demo_repos.py --demo demo-order-system
+```
+
+Then follow the main scenario (replace `<…>` with the values printed by each command; `bugclone
+--help` and the [CLI reference](cli.md) list every option):
 
 ```sh
 bugclone project create --name demo
 bugclone source add --project demo --repo ~/.bugclone/demo-repos/demo-order-system --commit <bugged-sha>
 bugclone case create --project demo --title "Overshipment" --expected "shipped <= ordered"
-bugclone case attach <case-id> ./evidence.png --role screenshot
+bugclone case attach <case-id> ./order-service.log --role log
 bugclone plan <case-id> --json
 ```
 
-`plan` returns the observations BugClone extracted (the visible "Shipped 18 / Ordered 15"), the
-matched API operation and a test plan. Launching a plan needs your approval because it starts
-containers from your source:
+`plan` returns the observations BugClone extracted, the matched API operation and, when the report is
+specific enough, a test plan; otherwise it lists the missing inputs. Launching a plan needs your
+approval because it starts containers from your source:
 
 ```sh
 bugclone approval list --case <case-id>
-bugclone approval review <approval-id>      # interactive: shows what will run, then approve or reject
-bugclone run <case-id> --data-mode synthetic-only
-bugclone events <run-id> --follow
+bugclone approval review <approval-id>      # shows what will run, then approve or reject
+bugclone run <case-id>
+bugclone events <run-id>
 ```
 
 The event stream shows the stages: provisioning, baseline, dataset search and reduction,
@@ -148,14 +201,14 @@ the first run while images are prepared.
 
 ```sh
 bugclone status <run-id> --json            # "verdict": "VERIFIED_REPRODUCTION"
-bugclone report <run-id> --format json
+bugclone report <run-id>
 bugclone export <run-id> --output bugclone-demo.bcz
 ```
 
 `export` asks for a second approval (capsule export) and runs the privacy gate before writing the
 file.
 
-## 6. Replay and verify the fix
+## 5. Replay and verify the fix
 
 ```sh
 bugclone capsule inspect ./bugclone-demo.bcz      # JSON summary, nothing is executed
@@ -167,19 +220,20 @@ bugclone verify-fix ./bugclone-demo.bcz --source <fixed-source-id>   # exit code
 `replay` works without the API, without a model provider and without the original data. Exit codes
 are listed in the [CLI reference](cli.md#exit-codes).
 
-## 7. Stop and clean up
+## 6. Stop and clean up
 
 ```sh
-bugclone gc --dry-run      # lists expired sandboxes, volumes and artifacts that would be removed
-bugclone down              # stops the stack; data in ~/.bugclone and the named volumes is kept
+just down                  # stops the stack; the data volumes are kept
+just down --volumes        # also deletes the database, the artifact store and leftover sandboxes
 ```
 
-`gc` always defaults to a dry run and only touches resources owned by your BugClone installation;
-`bugclone gc --help` shows how to apply the listed plan.
+`just down` only removes containers, networks and volumes of your compose project and the sandboxes
+labelled with its worker id; other Docker workloads on the host are not touched.
 
 ## Next steps
 
 * Learn the vocabulary in [Concepts](concepts.md).
 * Connect an AI coding agent through [MCP](cli.md#mcp-server).
 * Explore an application without a bug report with [Autonomous discovery](discovery.md).
-* Deploy for a team with the [Operator guide](operator-guide.md).
+* Deploy for a team with the [Operator guide](operator-guide.md); back up, upgrade and clean up with
+  the [operations runbooks](operations/README.md).

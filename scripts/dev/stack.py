@@ -2,8 +2,9 @@
 
 Usage::
 
-    uv run python scripts/dev/stack.py up     [--project-name bugclone] [--observability] [--ephemeral-ports]
-                                              [--home DIR] [--no-token] [--timeout 300] [--json]
+    uv run python scripts/dev/stack.py up     [--project-name bugclone] [--observability] [--small]
+                                              [--ephemeral-ports] [--home DIR] [--no-token] [--timeout 300]
+                                              [--json]
     uv run python scripts/dev/stack.py token  [--project-name bugclone] [--home DIR] [--force]
     uv run python scripts/dev/stack.py status [--project-name bugclone] [--json]
     uv run python scripts/dev/stack.py down   [--project-name bugclone] [--observability] [--volumes]
@@ -15,6 +16,13 @@ the API container: ``token`` runs ``infrastructure/docker/operator_token.py`` th
 (``docker compose exec``), which mints a revocable personal operator token with the owner's scopes.
 The token is written with mode 0600 and never printed. A token file that already authenticates
 against this stack is kept.
+
+``--observability`` adds ``compose.observability.yaml`` (OpenTelemetry Collector, Prometheus,
+Grafana; ``GF_ADMIN_PASSWORD`` must be set). ``up`` then also makes sure the metrics scrape token
+exists (``{BUGCLONE_HOME}/stack/<project>/metrics-scrape-token``, mode 0600, random, never printed):
+compose passes it to the API as ``BUGCLONE_METRICS_TOKEN`` and mounts the file into Prometheus,
+which scrapes the API's ``/metrics`` with it. ``--small`` adds ``compose.small.yaml`` (NFR-01 small
+host profile: four CPU threads, memory limits, one job at a time).
 
 ``down`` stops the stack (``--volumes`` also deletes the metadata database and the home volume) and
 removes sandbox containers, networks and volumes that the stack's worker left behind (label
@@ -28,6 +36,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import secrets
 import sys
 import time
 import urllib.error
@@ -42,6 +51,9 @@ import devlib
 COMPOSE_DIR = Path("infrastructure/compose")
 LOCAL_FILE = "compose.local.yaml"
 OBSERVABILITY_FILE = "compose.observability.yaml"
+SMALL_FILE = "compose.small.yaml"
+TEAM_FILE = "compose.team.yaml"
+METRICS_TOKEN_NAME = "metrics-scrape-token"
 DEFAULT_PROJECT = "bugclone"
 DEFAULT_WORKER_ID = "local-worker"
 EXECUTOR_LABEL = "org.bugclone.executor_id"
@@ -49,6 +61,8 @@ TOKEN_SCRIPT = "/usr/local/lib/bugclone/operator_token.py"
 # service -> container port published on 127.0.0.1
 PUBLISHED = {"api": 7460, "web": 7461, "mcp": 7462}
 PORT_VARS = {"api": "BUGCLONE_API_PORT", "web": "BUGCLONE_WEB_PORT", "mcp": "BUGCLONE_MCP_PORT"}
+# observability overlay service -> container port published on 127.0.0.1
+OBSERVABILITY_PUBLISHED = {"prometheus": 9090, "grafana": 3000}
 IMAGE_VARS = {
     "BUGCLONE_API_IMAGE": "bugclone/api:dev",
     "BUGCLONE_WORKER_IMAGE": "bugclone/worker:dev",
@@ -76,15 +90,31 @@ class Stack:
     observability: bool = False
     ephemeral_ports: bool = False
     worker_id: str = DEFAULT_WORKER_ID
+    small: bool = False
+    #: Prometheus' bearer token for the API's /metrics (observability overlay); see ensure_metrics_token.
+    metrics_token_file: Path | None = None
+    #: Team overlay (Temporal, Caddy, OIDC); needs ``env_file`` with its required values.
+    team: bool = False
+    #: Further compose files applied last (for example a test override).
+    extra_files: tuple[Path, ...] = ()
+    #: ``docker compose --env-file`` (the team overlay's secrets and OIDC settings).
+    env_file: Path | None = None
 
     def files(self) -> list[Path]:
         files = [self.root / COMPOSE_DIR / LOCAL_FILE]
+        if self.team:
+            files.append(self.root / COMPOSE_DIR / TEAM_FILE)
         if self.observability:
             files.append(self.root / COMPOSE_DIR / OBSERVABILITY_FILE)
+        if self.small:
+            files.append(self.root / COMPOSE_DIR / SMALL_FILE)
+        files.extend(self.extra_files)
         return files
 
     def compose(self, *args: str) -> list[str]:
         argv = [self.docker, "compose", "--project-name", self.project]
+        if self.env_file is not None:
+            argv += ["--env-file", str(self.env_file)]
         for path in self.files():
             argv += ["-f", str(path)]
         return [*argv, *args]
@@ -97,6 +127,9 @@ class Stack:
                 env[var] = ""
             env["BUGCLONE_PROMETHEUS_PORT"] = ""
             env["BUGCLONE_GRAFANA_PORT"] = ""
+        if self.observability and self.metrics_token_file is not None and self.metrics_token_file.is_file():
+            env["BUGCLONE_METRICS_TOKEN_FILE"] = str(self.metrics_token_file)
+            env["BUGCLONE_METRICS_TOKEN"] = self.metrics_token_file.read_text(encoding="utf-8").strip()
         return env
 
 
@@ -127,7 +160,8 @@ def missing_images(stack: Stack) -> list[str]:
 
 
 def published_url(stack: Stack, service: str) -> str:
-    out = _capture(stack, stack.compose("port", service, str(PUBLISHED[service]))).strip().splitlines()
+    port = PUBLISHED.get(service) or OBSERVABILITY_PUBLISHED[service]
+    out = _capture(stack, stack.compose("port", service, str(port))).strip().splitlines()
     if not out or ":" not in out[0]:
         raise StackError(f"{service} publishes no port")
     host, _, port = out[0].strip().rpartition(":")
@@ -206,6 +240,17 @@ def ensure_token(stack: Stack, api_url: str, home: Path, *, force: bool = False)
     return token_file, True
 
 
+def metrics_token_path(home: Path, project: str) -> Path:
+    return home / "stack" / project / METRICS_TOKEN_NAME
+
+
+def ensure_metrics_token(path: Path) -> Path:
+    """Create the random metrics scrape token (mode 0600) unless it exists; the value is never printed."""
+    if not path.is_file() or not path.read_text(encoding="utf-8").strip():
+        write_private(path, secrets.token_urlsafe(32) + "\n")
+    return path
+
+
 def wait_ready(api_url: str, timeout_s: float = 60) -> bool:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
@@ -248,6 +293,12 @@ def up(
     if not wait_ready(eps.api_url):
         raise StackError(f"{eps.api_url}/readyz did not report ready:\n{diagnostics(stack)}")
     result: dict[str, Any] = {"project": stack.project, "worker_id": stack.worker_id, **asdict(eps)}
+    if stack.observability:
+        for service in OBSERVABILITY_PUBLISHED:
+            result[f"{service}_url"] = published_url(stack, service)
+        result["metrics_scrape_token"] = stack.metrics_token_file is not None
+    if stack.small:
+        result["profile"] = "small"
     if mint and home is not None:
         token_file, minted = ensure_token(stack, eps.api_url, home)
         result["token_file"] = str(token_file)
@@ -326,6 +377,7 @@ def _parser() -> argparse.ArgumentParser:
     def common(p: argparse.ArgumentParser) -> None:
         p.add_argument("--project-name", default=os.environ.get("BUGCLONE_STACK_PROJECT", DEFAULT_PROJECT))
         p.add_argument("--observability", action="store_true", help="add compose.observability.yaml")
+        p.add_argument("--small", action="store_true", help="add compose.small.yaml (NFR-01 small host profile)")
         p.add_argument("--worker-id", default=os.environ.get("BUGCLONE_WORKER_ID", DEFAULT_WORKER_ID))
         p.add_argument("--json", action="store_true", help="print one JSON object")
 
@@ -364,6 +416,8 @@ def main(argv: list[str] | None = None) -> int:
     docker = devlib.find_tool("docker")
     if docker is None:
         return devlib.report(devlib.Outcome(devlib.EXIT_BLOCKED, "BLOCKED: docker CLI not found; install Docker."))
+    home = getattr(args, "home", None) or default_home()
+    metrics_token = metrics_token_path(home, args.project_name) if args.observability else None
     stack = Stack(
         docker=docker,
         root=args.root.resolve(),
@@ -371,13 +425,17 @@ def main(argv: list[str] | None = None) -> int:
         observability=args.observability,
         ephemeral_ports=getattr(args, "ephemeral_ports", False),
         worker_id=args.worker_id,
+        small=args.small,
+        metrics_token_file=metrics_token,
     )
     try:
+        if args.command == "up" and metrics_token is not None:
+            ensure_metrics_token(metrics_token)
         if args.command == "up":
-            result = up(stack, home=None if args.no_token else (args.home or default_home()), timeout_s=args.timeout)
+            result = up(stack, home=None if args.no_token else home, timeout_s=args.timeout)
         elif args.command == "token":
             api_url = published_url(stack, "api")
-            path, minted = ensure_token(stack, api_url, args.home or default_home(), force=args.force)
+            path, minted = ensure_token(stack, api_url, home, force=args.force)
             result = {"token_file": str(path), "token_minted": minted}
         elif args.command == "status":
             result = status(stack)
