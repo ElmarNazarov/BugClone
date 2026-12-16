@@ -13,9 +13,9 @@ Usage::
    by ``<!-- install-smoke: NAME -->`` (``install``, ``up``, ``demo``, ``down``), in document order.
 3. Run each command of each block in the clone, as written, without a shell (``shlex`` split; no
    pipes or redirections are allowed in marked blocks), with an isolated environment: a new
-   ``BUGCLONE_HOME`` inside the work directory, the compose project and worker id
-   ``bctest-install-<random>``, and ephemeral loopback ports (empty ``BUGCLONE_*_PORT``) so a
-   developer stack on 7460-7462 is not disturbed.
+   ``BUGCLONE_HOME`` and temporary directory inside the work directory, the compose project and
+   worker id ``bctest-install-<random>``, and ephemeral loopback ports (empty ``BUGCLONE_*_PORT``) so
+   a developer stack on 7460-7462 is not disturbed.
 4. Always run the ``down`` block at the end (also after a failure) and check that no container,
    network or volume of the project and no sandbox of its worker is left.
 
@@ -225,8 +225,13 @@ class Smoke:
 
     def env(self) -> dict[str, str]:
         env = {k: v for k, v in os.environ.items() if k not in STRIPPED_ENV}
+        tmp = self.work / "tmp"  # the demo keeps its capsule in a temporary directory; keep it in here
+        tmp.mkdir(parents=True, exist_ok=True)
         env.update(
             {
+                "TMPDIR": str(tmp),
+                "TEMP": str(tmp),
+                "TMP": str(tmp),
                 "BUGCLONE_HOME": str(self.home),
                 "BUGCLONE_STACK_PROJECT": self.project,
                 "BUGCLONE_WORKER_ID": self.project,
