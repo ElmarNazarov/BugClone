@@ -4,12 +4,13 @@ Usage::
 
     uv run python scripts/dev/stack_evidence.py [--out build/evidence] [--root PATH]
 
-Runs the end-to-end test ``tests/e2e/test_stack_e2e.py`` (compose up healthy, the demo from report
-to verified fix, teardown without leftovers) and writes three files named
+Runs the end-to-end test ``tests/e2e/test_stack_e2e.py`` (compose up healthy, the front doors, the
+demo cases from report to verified fix, teardown without leftovers) and writes three files named
 ``stack-<UTC timestamp>.*`` into ``--out``:
 
 * ``.junit.xml``: pytest's own result file;
-* ``.record.json``: what the test measured (demo summary, timings, leftovers);
+* ``.record.json``: what the test measured (front doors, one summary per demo case, timings,
+  leftovers);
 * ``.md``: host facts (OS, CPU count, Docker and Compose versions, image ids and sizes, git
   revision) and the results above.
 
@@ -153,7 +154,6 @@ def render(
     if counts["messages"]:
         lines += ["", "## Test messages", ""] + [f"* {m}" for m in counts["messages"]]
     if record:
-        demo = record.get("demo") or {}
         timings = record.get("timings_s") or {}
         lines += [
             "",
@@ -162,34 +162,64 @@ def render(
             "| Item | Value |",
             "|---|---|",
             f"| Compose project | `{record.get('project')}` (ephemeral loopback ports) |",
-            f"| Completed every step | {record.get('completed')} |",
+            f"| Front doors (API `/readyz`, web `/login`, MCP `initialize`) | {record.get('front_doors', 'not run')} |",
+            f"| Stack torn down without leftovers | {record.get('completed')} |",
         ]
         for name, seconds in timings.items():
             lines.append(f"| Time: {name} | {float(seconds):.1f} s |")
-        if demo:
+        cases = record.get("cases") or {}
+        if cases:
+            lines += ["", "## Demo cases", ""]
             lines += [
-                f"| Run verdict | {demo.get('verdict')} ({demo.get('run_status')}); "
-                f"{demo.get('matched_replays')}/{demo.get('total_replays')} matched replays, negative control "
-                f"{demo.get('negative_control')} |",
-                f"| Plan | {demo.get('plan_source')} |",
-                f"| Minimal dataset | {demo.get('final_rows')} rows, {demo.get('final_bytes')} bytes (baseline "
-                f"{demo.get('baseline_rows')} rows; {demo.get('dataset_status')}) |",
-                f"| Capsule | {demo.get('capsule_bytes')} bytes, manifest `{demo.get('capsule_manifest_hash')}`, "
-                f"signature verified {demo.get('capsule_signature_verified')} |",
-                f"| Offline replay | {demo.get('offline_replay_verdict')}, matches capsule "
-                f"{demo.get('offline_replay_matches_capsule')}, negative control "
-                f"{demo.get('offline_negative_control')} |",
-                f"| Fix verification | {demo.get('fix_verdict')} on `{str(demo.get('fixed_commit'))[:12]}` |",
-                "| Approvals decided | "
-                + ", ".join(str(a.get("approval_type")) for a in demo.get("approvals", []))
-                + " (operator approval given non-interactively by the test) |",
+                "| Case | Status | Seconds | Verdict | Replays | Minimal dataset | Fix |",
+                "|---|---|---|---|---|---|---|",
             ]
-            demo_timings = demo.get("timings_s") or {}
-            if demo_timings:
-                lines += ["", "Demo step timings (s): " + ", ".join(f"{k} {v}" for k, v in demo_timings.items())]
+            for name, entry in cases.items():
+                lines.append(_case_row(name, entry))
+            for name, entry in cases.items():
+                lines += _case_details(name, entry)
         if "leftovers" in record:
             lines += ["", f"Resources left after teardown: {json.dumps(record['leftovers'], sort_keys=True)}"]
     return "\n".join(lines) + "\n"
+
+
+def _case_row(name: str, entry: dict[str, Any]) -> str:
+    demo = entry.get("summary") or {}
+    if not demo:
+        reason = str(entry.get("reason") or "")[:200].replace("|", "/")
+        status = f"{entry.get('status')} at {entry.get('step', '-')}"
+        return f"| `{name}` | {status} | {entry.get('seconds', '-')} | {reason} | | | |"
+    return (
+        f"| `{name}` | {entry.get('status')} | {entry.get('seconds')} "
+        f"| {demo.get('verdict')} ({demo.get('run_status')}) "
+        f"| {demo.get('matched_replays')}/{demo.get('total_replays')}, negative control {demo.get('negative_control')} "
+        f"| {demo.get('final_rows')} of {demo.get('baseline_rows')} rows ({demo.get('dataset_status')}) "
+        f"| {demo.get('fix_verdict')} |"
+    )
+
+
+def _case_details(name: str, entry: dict[str, Any]) -> list[str]:
+    demo = entry.get("summary") or {}
+    if not demo:
+        return []
+    lines = [
+        "",
+        f"### `{name}` ({demo.get('profile')})",
+        "",
+        f"* Plan: {demo.get('plan_source')} (`{demo.get('plan_id')}`).",
+        f"* Capsule: {demo.get('capsule_bytes')} bytes, manifest `{demo.get('capsule_manifest_hash')}`, signature "
+        f"verified {demo.get('capsule_signature_verified')}.",
+        f"* Offline replay: {demo.get('offline_replay_verdict')}, matches capsule "
+        f"{demo.get('offline_replay_matches_capsule')}, negative control {demo.get('offline_negative_control')}.",
+        f"* Fix verification: {demo.get('fix_verdict')} on `{str(demo.get('fixed_commit'))[:12]}`.",
+        "* Approvals decided: "
+        + ", ".join(str(a.get("approval_type")) for a in demo.get("approvals", []))
+        + " (operator approval given non-interactively by the test).",
+    ]
+    demo_timings = demo.get("timings_s") or {}
+    if demo_timings:
+        lines.append("* Step timings (s): " + ", ".join(f"{k} {v}" for k, v in demo_timings.items()) + ".")
+    return lines
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -197,6 +227,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--root", type=Path, default=devlib.repo_root())
     parser.add_argument("--out", type=Path, default=None, help="output directory (default <root>/build/evidence)")
+    parser.add_argument(
+        "--case",
+        action="append",
+        default=[],
+        help="run only this demo case (repeatable; the front-door test always runs)",
+    )
     args = parser.parse_args(argv)
     root: Path = args.root.resolve()
     out: Path = (args.out or root / "build" / "evidence").resolve()
@@ -213,6 +249,8 @@ def main(argv: list[str] | None = None) -> int:
     env["BUGCLONE_E2E_RECORD"] = str(record_path)
     pytest_argv = [sys.executable, "-m", "pytest", "-q", TEST, "-m", "e2e", "-s", "-p", "no:cacheprovider"]
     pytest_argv.append(f"--junitxml={junit}")
+    if args.case:
+        pytest_argv += ["-k", " or ".join(["front_doors", *(f"[{name}]" for name in args.case)])]
     exit_code = devlib.run(pytest_argv, cwd=root, env=env)
     finished = datetime.now(UTC)
     counts = junit_counts(junit)

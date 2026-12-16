@@ -8,6 +8,7 @@ handling runs against an in-memory fake of the SDK client. The end-to-end behavi
 from __future__ import annotations
 
 import asyncio
+import importlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -18,6 +19,7 @@ import pytest
 from bugclone_domain.enums import ApprovalStatus, ApprovalType, RunStatus
 from bugclone_domain.models.api import ApprovalOut
 from bugclone_domain.models.approvals import ApprovalDecision, ApprovalScope
+from bugclone_sdk import BugCloneAPIError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -271,3 +273,102 @@ def test_token_file_is_written_privately_and_atomically(scripts: tuple[ModuleTyp
     stack_mod.write_private(target, "second\n")
     assert target.read_text(encoding="utf-8") == "second\n"
     assert sorted(p.name for p in target.parent.iterdir()) == ["token"]
+
+
+class ConflictingClient(FakeClient):
+    """``start_run`` answers ``409`` ``failures`` times, then accepts the request."""
+
+    def __init__(self, failures: int, code: str = "VERSION_CONFLICT") -> None:
+        super().__init__({})
+        self.failures = failures
+        self.code = code
+        self.keys: list[str | None] = []
+
+    async def start_run(self, case_id: str, **kwargs: Any) -> SimpleNamespace:
+        self.keys.append(kwargs.get("idempotency_key"))
+        if len(self.keys) <= self.failures:
+            raise BugCloneAPIError("resource was modified concurrently", status_code=409, code=self.code)
+        return _run(RunStatus.QUEUED)
+
+
+@pytest.mark.req("FR-48")
+def test_start_run_retries_a_rolled_back_conflict_with_the_same_idempotency_key(
+    scripts: tuple[ModuleType, ModuleType], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, demo_mod = scripts
+    monkeypatch.setattr(demo_mod, "START_RUN_BACKOFF_S", 0.0)
+    client = ConflictingClient(failures=2)
+    demo, lines = _demo(demo_mod, client)
+    run = asyncio.run(demo.start_run("case-1", "plan-1"))
+    assert run.status is RunStatus.QUEUED
+    assert len(client.keys) == 3 and len(set(client.keys)) == 1 and client.keys[0]
+    assert sum("concurrent change" in line for line in lines) == 2
+
+    stubborn = ConflictingClient(failures=99)
+    demo, _ = _demo(demo_mod, stubborn)
+    with pytest.raises(BugCloneAPIError):
+        asyncio.run(demo.start_run("case-1", "plan-1"))
+    assert len(stubborn.keys) == demo_mod.START_RUN_ATTEMPTS
+
+    other = ConflictingClient(failures=1, code="IDEMPOTENCY_CONFLICT")
+    demo, _ = _demo(demo_mod, other)
+    with pytest.raises(BugCloneAPIError):
+        asyncio.run(demo.start_run("case-1", "plan-1"))
+    assert len(other.keys) == 1, "a different request under the same key is never retried"
+
+
+@pytest.mark.req("FR-48", "NFR-01", "NFR-25")
+def test_small_profile_and_metrics_token_are_wired_into_the_stack(
+    scripts: tuple[ModuleType, ModuleType], tmp_path: Path
+) -> None:
+    stack_mod, _ = scripts
+    small = stack_mod.Stack(docker="docker", root=REPO_ROOT, project="bctest-stack-x3", small=True)
+    assert [p.name for p in small.files()] == ["compose.local.yaml", "compose.small.yaml"]
+    token_file = stack_mod.metrics_token_path(tmp_path, "bctest-stack-x3")
+    stack_mod.ensure_metrics_token(token_file)
+    first = token_file.read_text(encoding="utf-8")
+    stack_mod.ensure_metrics_token(token_file)
+    assert token_file.read_text(encoding="utf-8") == first, "an existing scrape token is kept"
+    observed = stack_mod.Stack(
+        docker="docker",
+        root=REPO_ROOT,
+        project="bctest-stack-x3",
+        observability=True,
+        metrics_token_file=token_file,
+    )
+    env = observed.env({})
+    assert env["BUGCLONE_METRICS_TOKEN_FILE"] == str(token_file)
+    assert env["BUGCLONE_METRICS_TOKEN"] == first.strip() and len(first.strip()) >= 32
+    assert "BUGCLONE_METRICS_TOKEN" not in small.env({}), "the token is only handed out with the overlay"
+    small_yaml = (REPO_ROOT / "infrastructure" / "compose" / "compose.small.yaml").read_text(encoding="utf-8")
+    assert "BUGCLONE_SMALL_CPUSET:-0-3" in small_yaml
+
+
+@pytest.mark.req("FR-48", "NFR-01")
+def test_small_profile_parses_docker_stats_units(scripts: tuple[ModuleType, ModuleType]) -> None:
+    small_profile = importlib.import_module("small_profile")
+    assert small_profile.parse_bytes("512MiB") == 512 * 1024**2
+    assert small_profile.parse_bytes("1.5GiB") == int(1.5 * 1024**3)
+    assert small_profile.parse_bytes("900kB") == 900_000
+    assert small_profile.parse_cpu("398.50%") == pytest.approx(3.985)
+    with pytest.raises(ValueError):
+        small_profile.parse_bytes("--")
+
+
+@pytest.mark.req("T-30", "FR-48")
+def test_install_smoke_follows_the_marked_steps_of_the_getting_started_guide(
+    scripts: tuple[ModuleType, ModuleType],
+) -> None:
+    install_smoke = importlib.import_module("install_smoke")
+    guide = (REPO_ROOT / "docs" / "getting-started.md").read_text(encoding="utf-8")
+    steps = install_smoke.parse_guide(guide)
+    assert steps == {
+        "install": ["uv sync --all-packages", "just build-images"],
+        "up": ["just up"],
+        "demo": ["just demo --yes"],
+        "down": ["just down --volumes"],
+    }
+    with pytest.raises(install_smoke.SmokeError, match="shell syntax"):
+        install_smoke.parse_guide(guide.replace("just up\n", "just up | tee up.log\n", 1))
+    with pytest.raises(install_smoke.SmokeError, match="no install-smoke block"):
+        install_smoke.parse_guide(guide.replace("<!-- install-smoke: demo -->", ""))

@@ -83,8 +83,10 @@ spec-release-check:
 release-dry-run:
     uv run python scripts/dev/release_dry_run.py
 
-# Local single-user Docker stack (compose.local.yaml); `--observability` adds Prometheus and Grafana.
-# A personal operator token is written to {BUGCLONE_HOME}/token.
+# Local single-user Docker stack (compose.local.yaml); `--observability` adds Prometheus and Grafana,
+# `--small` the NFR-01 small host profile (4 CPU threads, memory limits).
+# A personal operator token is written to {BUGCLONE_HOME}/token. BUGCLONE_STACK_PROJECT picks the
+# compose project (default bugclone).
 # Start the Docker stack healthy and mint the CLI token (scripts/dev/stack.py).
 up *ARGS:
     uv run python scripts/dev/stack.py up {{ARGS}}
@@ -107,14 +109,23 @@ down-lite:
     uv run python -m bugclone_cli down
 
 # --yes approves the printed approval scopes as the operator; without it each one is asked.
-# Demo Order System from report to verified fix against the running stack.
+# A demo app from report to verified fix against the running stack; --case picks it
+# (demo-order-system by default, demo-api, demo-data-only, warehouse-crm; --list-cases).
 demo *ARGS:
-    uv run python scripts/demo/run_demo.py --stack-project bugclone {{ARGS}}
+    uv run python scripts/demo/run_demo.py --stack-project {{env("BUGCLONE_STACK_PROJECT", "bugclone")}} {{ARGS}}
 
-# Whole-stack end-to-end test under a throw-away bctest-stack-<random> project.
+# Whole-stack end-to-end tests (demo cases, observability) under throw-away bctest-* projects.
 e2e:
     uv run python -m pytest -q tests/e2e -m e2e
 
 # Run the whole-stack e2e test and record host facts, timings and results in build/evidence/.
 evidence:
     uv run python scripts/dev/stack_evidence.py
+
+# NFR-01: the demo on the small host profile (4 CPU threads, memory limits) with resource samples.
+small-profile *ARGS:
+    uv run python scripts/dev/small_profile.py {{ARGS}}
+
+# T-30: follow docs/getting-started.md in a fresh clone of the current commit, then clean up.
+install-smoke *ARGS:
+    uv run python scripts/dev/install_smoke.py {{ARGS}}

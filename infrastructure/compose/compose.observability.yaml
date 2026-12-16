@@ -8,9 +8,13 @@
 # sent to a remote backend unless an operator adds an exporter (opt-in, Master §13).
 # Prometheus also scrapes the worker's own registry (worker:9464, the docs/operator-guide.md metric
 # names: runs, oracle runs, queue depth, active sandboxes, cleanup failures, sandbox denials, model
-# tokens, heartbeat age). The API's /metrics endpoint stays behind workers:admin authentication and
-# is not scraped. Prometheus (BUGCLONE_PROMETHEUS_PORT, default 9090) and Grafana
-# (BUGCLONE_GRAFANA_PORT, default 3000) bind to 127.0.0.1 only.
+# tokens, heartbeat age) and the API's /metrics with a dedicated scrape token (job bugclone-api,
+# infrastructure/prometheus/api-scrape.yml): the API receives it as BUGCLONE_METRICS_TOKEN and
+# Prometheus reads the same value from the file BUGCLONE_METRICS_TOKEN_FILE. `just up --observability`
+# (scripts/dev/stack.py) creates a random token in {BUGCLONE_HOME}/stack/<project>/ and sets both.
+# Without them the bugclone-api target stays down (401); nothing else depends on it.
+# Prometheus (BUGCLONE_PROMETHEUS_PORT, default 9090) and Grafana (BUGCLONE_GRAFANA_PORT, default
+# 3000) bind to 127.0.0.1 only.
 
 x-otel-env: &otel-env
   BUGCLONE_TELEMETRY: local
@@ -23,6 +27,8 @@ services:
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: bugclone-api
+      # Bearer token that only authorizes GET /metrics (empty: the scrape path stays closed).
+      BUGCLONE_METRICS_TOKEN: ${BUGCLONE_METRICS_TOKEN:-}
     networks: [default, metadata, observability]
 
   worker:
@@ -54,6 +60,11 @@ services:
     volumes:
       - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ../prometheus/api-scrape.yml:/etc/prometheus/scrape.d/bugclone-api.yml:ro
+      - type: bind
+        source: ${BUGCLONE_METRICS_TOKEN_FILE:-/dev/null}
+        target: /etc/prometheus/secrets/bugclone-api-token
+        read_only: true
       - prometheus-data:/prometheus
     ports:
       - "127.0.0.1:${BUGCLONE_PROMETHEUS_PORT-9090}:9090"
@@ -83,6 +94,13 @@ services:
     ports:
       - "127.0.0.1:${BUGCLONE_GRAFANA_PORT-3000}:3000"
     networks: [default, observability]
+    # `up --wait` returns only once Grafana answers (it migrates its database on first start).
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
     depends_on:
       prometheus:
         condition: service_started

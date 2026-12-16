@@ -126,6 +126,17 @@ jobs:
       - name: Enable pnpm
         if: hashFiles('pnpm-lock.yaml') != ''
         run: corepack enable && corepack prepare pnpm@10.34.10 --activate
+      # The TypeScript SDK's real-API suite starts the Python API in-process through
+      # `uv run --no-sync python`; without the workspace it would only report itself as skipped.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: hashFiles('pnpm-lock.yaml') != ''
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - name: Install Python workspace
+        if: hashFiles('pnpm-lock.yaml') != ''
+        run: uv sync --all-packages --locked
       - name: Install
         if: hashFiles('pnpm-lock.yaml') != ''
         run: pnpm install --frozen-lockfile

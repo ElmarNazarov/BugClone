@@ -27,7 +27,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIRS = (REPO_ROOT / "scripts" / "dev", REPO_ROOT / "scripts" / "demo")
-SCRIPT_MODULES = ("stack", "devlib", "run_demo")
+SCRIPT_MODULES = ("stack", "devlib", "run_demo", "build_images", "install_smoke", "small_profile")
 
 
 @pytest.fixture(scope="session")
@@ -76,6 +76,17 @@ def remove_tree(path: Path) -> None:
 @pytest.fixture
 def short_home() -> Iterator[Path]:
     """A short temporary BUGCLONE_HOME (Windows MAX_PATH), removed afterwards."""
+    path = Path(tempfile.mkdtemp(prefix="bce-"))
+    try:
+        yield path
+    finally:
+        remove_tree(path)
+        assert not path.exists(), f"temporary home {path} was not removed"
+
+
+@pytest.fixture(scope="module")
+def module_home() -> Iterator[Path]:
+    """Like ``short_home``, shared by the tests of one module (one stack per module)."""
     path = Path(tempfile.mkdtemp(prefix="bce-"))
     try:
         yield path
