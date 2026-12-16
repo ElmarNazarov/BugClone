@@ -4,6 +4,7 @@ of the demo generators' trigger predicates."""
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from functools import cache
 from typing import Any
@@ -12,9 +13,9 @@ import pytest
 
 from bugclone_bench.gates import CORE_CORPUS, DISCOVERY_CORPUS, FULL_CORPUS
 from bugclone_bench.inputs import CANARY_PLACEHOLDER
-from bugclone_bench.loader import LoadedSuite, check_suite, load_all_suites, load_invariant
+from bugclone_bench.loader import LoadedSuite, check_suite, load_all_suites, load_invariant, load_oracle
 from bugclone_bench.materialize import MaterializedDataset, materialize
-from bugclone_bench.paths import resolve_within
+from bugclone_bench.paths import resolve_repo_path, resolve_within
 from bugclone_bench.suite import (
     BenchCase,
     DatasetVariant,
@@ -24,7 +25,8 @@ from bugclone_bench.suite import (
     ReproductionSuite,
     Split,
 )
-from bugclone_domain.enums import DataMode, FindingKind
+from bugclone_domain.enums import DataMode, FindingKind, FindingStatus
+from bugclone_domain.models.oracle import OracleSpec
 from bugclone_privacy import scan_text
 
 ABSENT = {
@@ -256,3 +258,69 @@ def test_evidence_is_synthetic_and_canaries_only_in_seeded_files(repro_suite: Lo
                 secrets = [f for f in result.findings if f.kind in SECRET_KINDS]
                 assert not secrets, f"{evidence.path}: {[f.kind for f in secrets]}"
     assert seen
+
+
+ORACLE_DIR = "benchmarks/suites/bugclone-bench/oracles"
+COPY_OF = re.compile(r"^# BugCloneBench copy of (examples/[a-z0-9-]+/oracle\.yaml)")
+
+
+def bench_oracle_copies() -> list[tuple[str, str]]:
+    """``(bench oracle, demo oracle)`` pairs declared by the "copy of examples/..." header line."""
+    pairs: list[tuple[str, str]] = []
+    for path in sorted(resolve_repo_path(ORACLE_DIR).glob("*.yaml")):
+        first = path.read_text(encoding="utf-8").splitlines()[0]
+        match = COPY_OF.match(first)
+        if match:
+            pairs.append((f"{ORACLE_DIR}/{path.name}", match.group(1)))
+    return pairs
+
+
+def _checks(spec: OracleSpec) -> list[tuple[str, str]]:
+    return [(check.id, check.kind) for check in spec.expected]
+
+
+@pytest.mark.req("FR-25", "FP-29", "T-13")
+@pytest.mark.parametrize(("bench", "demo"), bench_oracle_copies(), ids=lambda value: value.rsplit("/", 2)[-2])
+def test_bench_oracle_copies_mirror_the_demo_oracles(bench: str, demo: str) -> None:
+    """A bench copy only parameterizes ids: the same checks and the same reference failure as the
+    approved demo oracle, so a bugged run ends MATCHED_FAILURE exactly where the demo does (an
+    unresolvable extra check made every bugged invoice run INCONCLUSIVE before suite 2.0.0)."""
+    copy, original = load_oracle(bench), load_oracle(demo)
+    assert _checks(copy) == _checks(original)
+    assert [(c.id, c.kind) for c in copy.preconditions] == [(c.id, c.kind) for c in original.preconditions]
+    assert copy.reference_failure.model_dump(mode="json") == original.reference_failure.model_dump(mode="json")
+    assert set(copy.variables) == set(original.variables)
+
+
+@pytest.mark.req("FR-25", "FP-29")
+def test_reference_failures_name_only_declared_checks_and_truths_name_only_reference_checks(
+    repro_suite: LoadedSuite,
+) -> None:
+    """Every failed check of a reference failure is a declared expected check, and the ground truth of
+    a positive case never expects a failed check the oracle cannot report."""
+    assert bench_oracle_copies(), "the bench keeps parameterized copies of the demo oracles"
+    assert isinstance(repro_suite.suite, ReproductionSuite)
+    for path in sorted(resolve_repo_path(ORACLE_DIR).glob("*.yaml")):
+        spec = load_oracle(f"{ORACLE_DIR}/{path.name}")
+        declared = {check.id for check in spec.expected}
+        assert set(spec.reference_failure.failed_check_ids) <= declared, path.name
+    for case in repro_suite.suite.expand():
+        if case.label != Label.POSITIVE or case.plan.oracle is None or case.truth.signature is None:
+            continue
+        reference = load_oracle(case.plan.oracle).reference_failure
+        assert set(case.truth.signature.failed_check_ids) <= set(reference.failed_check_ids), case.id
+
+
+@pytest.mark.req("DT-07", "BD-22")
+def test_ambiguous_scenarios_expect_oracle_review_never_a_strict_defect(discovery_suite: LoadedSuite) -> None:
+    """DT-07 (Master §21.9): a campaign with only an unapproved AI-proposed rule keeps its findings at
+    NEEDS_ORACLE_REVIEW; such a rule can never support VERIFIED_DEFECT."""
+    suite = discovery_suite.suite
+    assert isinstance(suite, DiscoverySuite)
+    ambiguous = [s for s in suite.expand() if s.label == DiscoveryLabel.AMBIGUOUS]
+    assert ambiguous
+    for scenario in ambiguous:
+        assert FindingStatus.NEEDS_ORACLE_REVIEW in scenario.truth.expected_statuses, scenario.id
+        assert FindingStatus.VERIFIED_DEFECT not in scenario.truth.expected_statuses, scenario.id
+        rules = [load_invariant(ref, discovery_suite.directory) for ref in scenario.invariants]
+        assert rules and all(not rule.supports_strict_verification() for rule in rules), scenario.id

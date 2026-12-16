@@ -111,7 +111,13 @@ timings include a `docker run` per call, so they do not count as an NFR-11 measu
 ## Suites and ground truth
 
 Suites are YAML files validated by `bugclone_bench.suite` (schema id `bugclone.bench-suite.v1`).
-A suite is `locked`; changing a holdout case bumps its major version.
+A suite is `locked`; changing a holdout case bumps its major version, and every change is listed in
+the changelog at the top of the suite file. Reports of older versions stay in `results/` unchanged.
+
+| Suite | Version | Change |
+|---|---|---|
+| `bugclone-bench` | 2.0.0 | `oracles/invoice-total.yaml` mirrors `examples/demo-api/oracle.yaml` again (the unresolvable `total-matches-lines` check made bugged invoice runs `INCONCLUSIVE`); ground truth and case list unchanged |
+| `discovery-bench` | 1.0.0 | initial locked suite |
 
 **BugCloneBench** (86 cases, 49 core and 37 holdout): 53 positive, 22 decoys where the reported
 symptom is not reproducible (fixed revision, removed trigger row, misattributed id, wrong state,
