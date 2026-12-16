@@ -54,5 +54,6 @@ see [report dates](../../benchmarks/results/README.md#report-dates).
 | [clients-wave3.md](clients-wave3.md) | (names no IDs) | wave-3 test runs of the Python and TypeScript SDKs, the CLI and the MCP server |
 | [web-accessibility-e2e.md](web-accessibility-e2e.md) | NFR-27, FP-31, T-26, FT-26 | web UI accessibility gate (axe) and keyboard flow |
 | [stack-2026-11-29.md](stack-2026-11-29.md) | T-30 | whole-stack demo run from report to verified fix (`just evidence`) |
+| [wave4-bench-docs-benchmarks.md](wave4-bench-docs-benchmarks.md) | FP-29, BD-22, DT-07, FR-25 | wave-4 runner tests and BugCloneBench 2.0.0 / DiscoveryBench smoke run before the wave-4 merge |
 
 Benchmark reports themselves are committed under [`benchmarks/results/`](../../benchmarks/results/).
