@@ -76,7 +76,11 @@ against the stack's key, an offline replay that matches the capsule and `VERIFIE
 (`scripts/demo/run_demo.py` raises a typed error for every other outcome). That run's version of the
 script did not keep the demo's printed summary; the script now stores the last 40 lines of the demo
 step in the report (`b49a452`). No container, network or volume of the project or its worker was
-left; the work directory and the `t30-32829c74` image tags were removed afterwards.
+left; the work directory and the `t30-32829c74` image tags were removed afterwards. One file-system
+leftover outside the work directory was found: `just demo` keeps its working directory with the
+exported capsule in the user's temporary directory (`%TEMP%\bcdemo-snkfw4_3`, about 0.6 MB) so the
+reader can open the capsule. The agent deleted it, and the smoke test now points `TMP`, `TEMP` and
+`TMPDIR` into its own work directory (`3ad9bbb`).
 
 Deviations, listed by the script in its report:
 
