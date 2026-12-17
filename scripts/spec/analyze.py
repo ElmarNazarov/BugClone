@@ -79,19 +79,21 @@ class Results:
 def _junit(path: Path, results: Results) -> None:
     tree = ElementTree.parse(path)  # noqa: S314 - pytest JUnit report produced by the caller's own run
     suites = [tree.getroot()] if tree.getroot().tag == "testsuite" else list(tree.getroot().iter("testsuite"))
-    summary = {"source": path.name, "tests": 0, "failures": 0, "errors": 0, "skipped": 0, "passed": 0}
+    counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "passed": 0}
+    timestamp: str | None = None
     for suite in suites:
-        summary.setdefault("timestamp", suite.get("timestamp"))  # the host name is not kept (personal data)
+        timestamp = timestamp or suite.get("timestamp")  # the host name is not kept (personal data)
         for case in suite.iter("testcase"):
-            summary["tests"] += 1
+            counts["tests"] += 1
             outcome = next((child.tag for child in case if child.tag in ("failure", "error", "skipped")), None)
             if outcome is not None:
-                summary["failures" if outcome == "failure" else "errors" if outcome == "error" else "skipped"] += 1
+                counts["failures" if outcome == "failure" else "errors" if outcome == "error" else "skipped"] += 1
                 continue
-            summary["passed"] += 1
+            counts["passed"] += 1
             classname = case.get("classname") or ""
             name = _PARAMS.sub("", case.get("name") or "")
             results.passed.add(f"{classname}::{name}")
+    summary: dict[str, Any] = {"source": path.name, "timestamp": timestamp, **counts}
     results.sources.append(summary)
 
 
