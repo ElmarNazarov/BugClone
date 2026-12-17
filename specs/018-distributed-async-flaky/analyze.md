@@ -1,7 +1,7 @@
 ---
 feature: 018-distributed-async-flaky
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 25861e5d72f94ed04e3db60a3cbaf6625c14f2cb683f015864917285775dd5b4
+inputs_sha256: 5d8fe38ffd8b4aeb002ed084facd1e70dd96197e1fa4d1e530212bb4d4ce4158
 result: consistent
 ---
 
@@ -44,8 +44,8 @@ Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 284
 
 | State | Item | How it was checked |
 |---|---|---|
-| [x] | Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) | automated: every declared ID has a task |
-| [x] | Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) | automated: every acceptance ID has a trace entry |
+| [x] | Every requirement in the spec front matter is covered by at least one task. | automated: every declared ID has a task |
+| [x] | Acceptance groups are mapped in `specs/traceability.yaml`. | automated: every acceptance ID has a trace entry |
 | [ ] | Contracts changed first and `just spec-contract-check` is green. | no automated criterion: needs a recorded review (left as written) |
 | [ ] | Tests written before behavioural code and marked with `@pytest.mark.req`. | no automated criterion: needs a recorded review (left as written) |
 | [ ] | Security notes reviewed against docs/security-model.md. | no automated criterion: needs a recorded review (left as written) |

@@ -1,7 +1,7 @@
 ---
 feature: 011-operations-llm-admin
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 5df43f66fba58d320fcc30aa306e77303b334d8423408affc80d48444f6813d4
+inputs_sha256: f82a4269c1625fd07222bbfabac494491dccb8a8f313384fa159479d6a42861e
 result: consistent
 ---
 
@@ -43,8 +43,8 @@ Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 284
 
 | State | Item | How it was checked |
 |---|---|---|
-| [x] | Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) | automated: every declared ID has a task |
-| [x] | Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) | automated: every acceptance ID has a trace entry |
+| [x] | Every requirement in the spec front matter is covered by at least one task. | automated: every declared ID has a task |
+| [x] | Acceptance groups are mapped in `specs/traceability.yaml`. | automated: every acceptance ID has a trace entry |
 | [ ] | Contracts changed first and `just spec-contract-check` is green. | no automated criterion: needs a recorded review (left as written) |
 | [ ] | Tests written before behavioural code and marked with `@pytest.mark.req`. | no automated criterion: needs a recorded review (left as written) |
 | [ ] | Security notes reviewed against docs/security-model.md. | no automated criterion: needs a recorded review (left as written) |
