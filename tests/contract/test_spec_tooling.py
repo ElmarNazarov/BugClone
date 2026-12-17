@@ -1008,6 +1008,7 @@ def test_analyze_writes_records_and_task_evidence_and_detects_stale_records(
     tasks = mini.read("specs/001-projects/tasks.md")
     assert "- **Status:** done\n- **Evidence:** every listed ID has a passing test" in tasks
     assert "apps/api/tests/test_projects.py::test_create_project" in tasks
+    assert "\nstatus: implemented\n" in mini.read("specs/001-projects/spec.md")  # its only task is done
     assert json.loads(saved.read_text(encoding="utf-8"))["passed"] == sorted(
         ["apps.api.tests.test_projects::test_create_project", "apps.api.tests.test_projects::test_delete_project"]
     )
