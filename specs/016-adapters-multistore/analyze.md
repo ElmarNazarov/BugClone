@@ -7,7 +7,7 @@ result: consistent
 
 # Analyze: Generalized adapter system and multi-store reconstruction
 
-Automated cross-artifact consistency check (Master §20.2 analyze step) of `spec.md`, `plan.md`,
+Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec.md`, `plan.md`,
 `tasks.md` and `specs/traceability.yaml`, produced by `scripts/spec/analyze.py`. It is a script
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).

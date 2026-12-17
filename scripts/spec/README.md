@@ -36,7 +36,7 @@ evidence as a gap.
 
 ## Analyze records (SDD-03, SDD-10)
 
-`analyze.py` is the automated *analyze* step of Master §20.2: a cross-artifact consistency check of
+`analyze.py` is the automated *analyze* step of Master §20.3: a cross-artifact consistency check of
 every feature's `spec.md`, `plan.md`, `tasks.md` and `specs/traceability.yaml`, written to
 `specs/NNN-*/analyze.md`.
 
@@ -182,11 +182,11 @@ Marker arguments must be string literals so they can be traced statically.
 
 | Decision | Reason |
 |---|---|
-| Benchmark ground truth lives in `benchmarks/suites/<suite>/` (DEC-014 in `docs/specifications/decisions.md`, pending maintainer confirmation); `speclib.REPO_MAP`, the drift check, the review scan and the trace use that path instead of the `benchmarks/cases` of Master §14.1. | The locked suites, their oracles and invariants have been there since wave 2; a map entry naming a directory that never existed hid them from every check. |
+| Benchmark ground truth lives in `benchmarks/suites/<suite>/` (DEC-014 in `docs/specifications/decisions.md`, pending maintainer confirmation); `speclib.REPO_MAP`, the drift check, the review scan and the trace use that path instead of the `benchmarks/cases` of Master §14.2. | The locked suites, their oracles and invariants have been there since wave 2; a map entry naming a directory that never existed hid them from every check. |
 | `validate.py` fails when a trace `code_paths` or `test_selectors` entry does not exist on disk; the never-created `tests/integration`, `tests/security` and `tests/reliability` selectors were removed from the trace and the task file lists. | A selector that names nothing looks like coverage and proves none (SDD-02). |
 | `analyze.py` derives a task's state only from test results given to it (pytest JUnit XML or its own saved list) or from recorded evidence with result `pass`; a test that exists but did not run in the given results does not count. Rust and TypeScript tests count only when their results are given in the same format. | SDD-10 forbids marking work done by file presence; a traced test is not a passing test. |
 | `analyze.py` may set a feature to `in_progress` or `implemented`, never to `verified` or `accepted`, and leaves `blocked` alone; it ticks no checklist item and annotates only the two items it can decide. | Verification and acceptance are maintainer decisions (Master §20.6, Constitution I). |
-| Saved test results (`--save-results`) keep test keys, counts and the report timestamp only, not the host name or any output. | They are committed as evidence (privacy rules of Master §15). |
+| Saved test results (`--save-results`) keep test keys, counts and the report timestamp only, not the host name or any output. | They are committed as evidence; host details stay out of the repository. |
 | Every analyze record says it was produced after implementation started. | It must not read as proof that the analyze step preceded the code (SDD-03). |
 
 ## When the Master changes

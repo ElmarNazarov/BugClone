@@ -1,4 +1,4 @@
-"""Cross-artifact consistency analysis of every feature (Master §20.2 "analyze", SDD-03, SDD-10).
+"""Cross-artifact consistency analysis of every feature (Master §20.3 "analyze", SDD-03, SDD-10).
 
 For each ``specs/NNN-slug/`` the script compares the four SDD artifacts with each other and with the
 repository (static analysis only; nothing is imported or executed):
@@ -454,7 +454,7 @@ def render(analysis: FeatureAnalysis, results: Results, ref: str | None) -> str:
         "",
         f"# Analyze: {analysis.title}",
         "",
-        "Automated cross-artifact consistency check (Master §20.2 analyze step) of `spec.md`, `plan.md`,",
+        "Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec.md`, `plan.md`,",
         "`tasks.md` and `specs/traceability.yaml`, produced by `scripts/spec/analyze.py`. It is a script",
         "output, not a maintainer review. It was produced after implementation had started, so it does",
         "not show that the analyze step preceded production code (SDD-03).",
