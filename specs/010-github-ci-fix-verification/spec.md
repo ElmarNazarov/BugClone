@@ -1,7 +1,7 @@
 ---
 feature: 010-github-ci-fix-verification
 title: "GitHub integration, CI replay action and fix verification"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: GHCI
 requirements: [FR-42]

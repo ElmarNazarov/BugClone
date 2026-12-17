@@ -1,7 +1,7 @@
 ---
 feature: 016-adapters-multistore
 title: "Generalized adapter system and multi-store reconstruction"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: ADAPT
 requirements: [FP-01, FP-02, FP-03, FP-04, FP-05, FP-06]

@@ -1,7 +1,7 @@
 ---
 feature: 026-benchmark-final-release
 title: "Full benchmark, compatibility freeze and final release"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: GA
 requirements: [G-08, FP-28, FP-29, FP-30, FP-31, FP-32]

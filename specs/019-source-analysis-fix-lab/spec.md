@@ -1,7 +1,7 @@
 ---
 feature: 019-source-analysis-fix-lab
 title: "Source investigation, fix laboratory and model ecosystem"
-status: specified
+status: implemented
 master_revision: 2.2-draft
 task_prefix: SOURCE
 requirements: [FP-16, FP-17, FP-23]

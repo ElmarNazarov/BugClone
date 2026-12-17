@@ -1,7 +1,7 @@
 ---
 feature: 018-distributed-async-flaky
 title: "Distributed dependencies, async events and flaky diagnosis"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: ASYNC
 requirements: [FP-10, FP-11, FP-12, FP-13, FP-14, FP-15]

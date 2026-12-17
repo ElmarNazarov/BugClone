@@ -1,7 +1,7 @@
 ---
 feature: 012-release-docs-extensibility
 title: "Documentation, demos, packages and adapter extensibility"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: REL
 requirements: [G-08, FR-48, FR-49, NFR-26, NFR-28, NFR-29, NFR-30]

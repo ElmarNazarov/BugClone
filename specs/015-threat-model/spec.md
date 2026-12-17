@@ -1,7 +1,7 @@
 ---
 feature: 015-threat-model
 title: "Threat model mitigations and security negative tests"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: THREAT
 requirements: [TH-01, TH-02, TH-03, TH-04, TH-05, TH-06, TH-07, TH-08, TH-09, TH-10, TH-11, TH-12, TH-13, TH-14, TH-15, TH-16, TH-17]
