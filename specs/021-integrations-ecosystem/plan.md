@@ -30,12 +30,12 @@ Provider errors typed; duplicate deliveries deduplicated.
 
 Recorded fixtures per provider; registry tamper tests.
 
-Test selectors (traceability): `adapters/integrations/tests`, `packages/adapter-sdk/tests`, `packages/sdk-python/tests`, `mcp/server/tests`.
+Test selectors (traceability): `adapters/integrations/tests`, `packages/adapter-sdk/tests`, `packages/sdk-python/tests`, `mcp/server/tests`, `apps/api/tests`, `packages/domain/tests`, `apps/cli/tests`, `packages/sdk-typescript/tests`, `packages/analysis/tests`, `adapters/llm/tests`, `packages/sdk-typescript`, `adapters/apps/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

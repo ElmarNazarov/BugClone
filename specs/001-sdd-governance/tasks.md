@@ -12,7 +12,8 @@ feature: 001-sdd-governance
 - **Depends on:** none
 - **Files:** docs/specifications/revision-manifest.json, .specify/memory/constitution.md
 - **Verify:** `uv run python scripts/spec/validate.py`
-- **Status:** done
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: SDD-01 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### GOV-02 Generate the requirement index and traceability map
 
@@ -20,7 +21,8 @@ feature: 001-sdd-governance
 - **Depends on:** GOV-01
 - **Files:** specs/requirements.yaml, specs/traceability.yaml
 - **Verify:** `uv run python scripts/spec/validate.py`
-- **Status:** done
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: SDD-02, SDD-11 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### GOV-03 Author feature specs, plans and tasks for every feature group
 
@@ -28,7 +30,8 @@ feature: 001-sdd-governance
 - **Depends on:** GOV-02
 - **Files:** specs/NNN-*/
 - **Verify:** `uv run python scripts/spec/validate.py`
-- **Status:** done
+- **Status:** planned
+- **Evidence:** none: no file of the task exists yet; see [analyze.md](analyze.md)
 
 ### GOV-04 Contract drift check and compatibility policy
 
@@ -36,7 +39,8 @@ feature: 001-sdd-governance
 - **Depends on:** none
 - **Files:** scripts/spec/check_contract_drift.py, docs/adr/0013-api-and-schema-versioning.md
 - **Verify:** `uv run python scripts/spec/check_contract_drift.py`
-- **Status:** done
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: NFR-21, SDD-04 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### GOV-05 Spec guard and traceability scanner
 
@@ -45,6 +49,7 @@ feature: 001-sdd-governance
 - **Files:** scripts/spec/, tests/contract/test_spec_tooling.py
 - **Verify:** `uv run python -m pytest tests/contract -q`
 - **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `tests/contract/test_spec_tooling.py::test_traceability_collects_python_rust_and_typescript`; details in [analyze.md](analyze.md)
 
 ### GOV-06 Agent rules, PR template and change control
 
@@ -53,6 +58,7 @@ feature: 001-sdd-governance
 - **Files:** .specify/memory/agents.md, .github/pull_request_template.md, .github/ISSUE_TEMPLATE/
 - **Verify:** `uv run python scripts/dev/docs_check.py`
 - **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: SDD-07, SDD-09 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### GOV-07 Independent review and convergence report per stage
 
@@ -60,4 +66,5 @@ feature: 001-sdd-governance
 - **Depends on:** GOV-05
 - **Files:** docs/specifications/decisions.md
 - **Verify:** `uv run python scripts/spec/check_traceability.py --release --scope core`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: SDD-10, SDD-11 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)

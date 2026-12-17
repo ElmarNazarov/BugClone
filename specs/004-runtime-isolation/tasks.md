@@ -12,7 +12,8 @@ feature: 004-runtime-isolation
 - **Depends on:** none
 - **Files:** adapters/apps/, workers/runner-launcher/
 - **Verify:** `uv run python -m pytest adapters/apps workers/runner-launcher -q`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: G-02 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### RUNTIME-02 Compose policy compiler
 
@@ -20,7 +21,8 @@ feature: 004-runtime-isolation
 - **Depends on:** RUNTIME-01
 - **Files:** workers/runner-launcher/
 - **Verify:** `uv run python -m pytest workers/runner-launcher tests/security -q`
-- **Status:** planned
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `workers/runner-launcher/tests/test_compile_manifest.py::test_manifest_has_limits_labels_and_expiry`; details in [analyze.md](analyze.md)
 
 ### RUNTIME-03 Isolated networks, storage and phase separation
 
@@ -28,7 +30,8 @@ feature: 004-runtime-isolation
 - **Depends on:** RUNTIME-02
 - **Files:** workers/runner-launcher/
 - **Verify:** `uv run python -m pytest tests/integration -m docker -q`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: T-22 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### RUNTIME-04 Startup monitor and healthchecks
 
@@ -36,7 +39,8 @@ feature: 004-runtime-isolation
 - **Depends on:** RUNTIME-03
 - **Files:** workers/runner-launcher/
 - **Verify:** `uv run python -m pytest workers/runner-launcher -q`
-- **Status:** planned
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `workers/runner-launcher/tests/test_integration_units.py::test_runner_error_codes_classify_as_the_oracle_expects`; details in [analyze.md](analyze.md)
 
 ### RUNTIME-05 HTTP mocks for external dependencies
 
@@ -44,7 +48,8 @@ feature: 004-runtime-isolation
 - **Depends on:** RUNTIME-03
 - **Files:** adapters/dependencies/
 - **Verify:** `uv run python -m pytest adapters/dependencies -q`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: FR-15 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### RUNTIME-06 Limits, cancellation, cleanup and reaper
 
@@ -52,7 +57,8 @@ feature: 004-runtime-isolation
 - **Depends on:** RUNTIME-03
 - **Files:** workers/runner-launcher/
 - **Verify:** `uv run python -m pytest tests/integration -m docker -q`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: G-07, T-21, T-22, T-25 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### RUNTIME-07 Ready snapshot pinning
 
@@ -60,4 +66,5 @@ feature: 004-runtime-isolation
 - **Depends on:** RUNTIME-04
 - **Files:** workers/runner-launcher/, packages/domain/
 - **Verify:** `uv run python -m pytest workers/runner-launcher -q`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: T-17, T-32 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)

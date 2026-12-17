@@ -13,6 +13,7 @@ feature: 012-release-docs-extensibility
 - **Files:** docs/
 - **Verify:** `uv run python scripts/dev/docs_check.py`
 - **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: G-08, FR-48, NFR-28, T-30, T-32 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### REL-02 Adapter protocol and SDK
 
@@ -20,7 +21,8 @@ feature: 012-release-docs-extensibility
 - **Depends on:** none
 - **Files:** packages/adapter-sdk/
 - **Verify:** `uv run python -m pytest packages/adapter-sdk -q`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: FR-49 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### REL-03 Release dry run, SBOM inventory and scans
 
@@ -29,6 +31,7 @@ feature: 012-release-docs-extensibility
 - **Files:** scripts/dev/release_dry_run.py, .github/workflows/
 - **Verify:** `uv run python scripts/dev/release_dry_run.py`
 - **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: NFR-26 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### REL-04 Licensing and demo data audit
 
@@ -36,4 +39,5 @@ feature: 012-release-docs-extensibility
 - **Depends on:** none
 - **Files:** examples/, docs/
 - **Verify:** `uv run python scripts/dev/release_dry_run.py`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: NFR-30 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)

@@ -30,12 +30,12 @@ Unsupported strategy per profile → explicit unsupported result.
 
 Seeded strategy tests, dedup/classification tests, conformance matrix.
 
-Test selectors (traceability): `packages/discovery/tests`, `packages/engine-rs`, `packages/oracle/tests`.
+Test selectors (traceability): `packages/discovery/tests`, `packages/engine-rs`, `packages/oracle/tests`, `adapters/apps/tests`, `apps/api/tests`, `benchmarks/runner/tests`, `packages/domain/tests`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `workers/orchestrator/tests`, `tests/e2e`, `workers/runner-launcher/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

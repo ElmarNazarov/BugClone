@@ -12,7 +12,8 @@ feature: 026-benchmark-final-release
 - **Depends on:** none
 - **Files:** packages/capsule/
 - **Verify:** `uv run python -m pytest packages/capsule tests/e2e -q`
-- **Status:** planned
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `packages/capsule/tests/test_portability.py::test_image_refs_and_the_dependency_graph_are_exact`; details in [analyze.md](analyze.md)
 
 ### GA-02 Locked benchmark and methodology
 
@@ -20,7 +21,8 @@ feature: 026-benchmark-final-release
 - **Depends on:** none
 - **Files:** benchmarks/runner/, benchmarks/suites/, docs/benchmark.md
 - **Verify:** `uv run python -m pytest benchmarks/runner -q`
-- **Status:** planned
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `benchmarks/runner/tests/test_cli.py::test_list_json_selects_by_pattern_split_and_app`; details in [analyze.md](analyze.md)
 
 ### GA-03 Final release and independent installs
 
@@ -28,7 +30,8 @@ feature: 026-benchmark-final-release
 - **Depends on:** GA-02
 - **Files:** .github/workflows/release.yml, scripts/dev/
 - **Verify:** `uv run python scripts/dev/release_dry_run.py`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: G-08, T-30, FP-30, FT-27 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### GA-04 Accessibility, localisation and governance evidence
 
@@ -36,4 +39,5 @@ feature: 026-benchmark-final-release
 - **Depends on:** none
 - **Files:** apps/web/, docs/ru/, apps/api/
 - **Verify:** `pnpm -r test`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: FP-31, FT-26 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)

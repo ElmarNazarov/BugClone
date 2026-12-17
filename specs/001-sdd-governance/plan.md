@@ -30,12 +30,12 @@ Every problem becomes a report entry with file and ID; exit status 1 on errors. 
 
 `tests/contract/test_spec_tooling.py` runs the guards against the repository and against temporary fixture trees (missing IDs, duplicates, unknown IDs, orphan requirements, release gaps).
 
-Test selectors (traceability): `tests/contract`.
+Test selectors (traceability): `tests/contract`, `packages/domain/tests`, `apps/api/tests`, `packages/capsule/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

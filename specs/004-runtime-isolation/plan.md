@@ -30,12 +30,12 @@ Startup failures are INFRA_ERROR with logs; limit breaches terminate with TIMEOU
 
 Policy compiler unit tests over hostile compose fixtures; Docker-marked integration tests for egress denial, limits and cleanup.
 
-Test selectors (traceability): `workers/runner-launcher/tests`, `adapters/apps/tests`, `tests/security`, `tests/integration`.
+Test selectors (traceability): `workers/runner-launcher/tests`, `adapters/apps/tests`, `apps/api/tests`, `apps/cli/tests`, `packages/sdk-python/tests`, `workers/orchestrator/tests`, `packages/adapter-sdk/tests`, `packages/domain/tests`, `packages/capsule/tests`, `mcp/server/tests`, `packages/sdk-typescript/tests`, `benchmarks/runner/tests`, `tests/contract`, `tests/e2e`, `packages/privacy/tests`, `packages/engine-bridge/tests`, `adapters/dependencies/tests`, `packages/oracle/tests`, `packages/browser-runner`, `packages/analysis/tests`, `adapters/integrations/tests`, `adapters/llm/tests`, `workers/media-worker/tests`, `packages/artifact-store/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

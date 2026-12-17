@@ -30,12 +30,12 @@ Unavailable model → structured failure; index mismatch → re-index.
 
 Index tests on fixture repos, lab end-to-end on demo app, SDK contract tests.
 
-Test selectors (traceability): `packages/analysis/tests`, `adapters/llm/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript`, `mcp/server/tests`.
+Test selectors (traceability): `packages/analysis/tests`, `adapters/llm/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript`, `mcp/server/tests`, `adapters/integrations/tests`, `apps/api/tests`, `apps/cli/tests`, `workers/orchestrator/tests`, `packages/adapter-sdk/tests`, `packages/domain/tests`, `packages/oracle/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

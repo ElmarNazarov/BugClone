@@ -30,12 +30,12 @@ A missing measurement environment yields BLOCKED with remediation, never an assu
 
 Benchmarks (`slow` marker), drills (`reliability`), security suites, axe accessibility gate, license audit.
 
-Test selectors (traceability): `apps/api/tests`, `workers/orchestrator/tests`, `tests/reliability`, `tests/integration`, `benchmarks/runner/tests`, `tests/contract`.
+Test selectors (traceability): `apps/api/tests`, `workers/orchestrator/tests`, `benchmarks/runner/tests`, `tests/contract`, `apps/cli/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `adapters/llm/tests`, `workers/runner-launcher/tests`, `adapters/apps/tests`, `packages/analysis/tests`, `workers/media-worker/tests`, `packages/privacy/tests`, `packages/artifact-store/tests`, `packages/capsule/tests`, `packages/domain/tests`, `packages/engine-rs`, `packages/engine-bridge/tests`, `adapters/datastores/tests`, `tests/e2e`, `adapters/integrations/tests`, `packages/oracle/tests`, `packages/browser-runner`, `mcp/server/tests`, `packages/adapter-sdk/tests`, `apps/web`, `apps/capture-extension`, `packages/sdk-typescript`, `adapters/dependencies/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.
