@@ -6,10 +6,10 @@ implements the automation commands of Master spec §20.6. Run them through `uv r
 
 | Command | Script | What it enforces |
 |---|---|---|
-| `just spec-check` | `validate.py` | SDD artifacts exist; revision manifest digest matches the Master; `specs/requirements.yaml` lists **every** ID of the Master (extracted programmatically, ranges such as `FR-10–17` expanded), IDs unique, English titles, valid scope/verification/status, sections match the Master; `specs/traceability.yaml` maps 100% of IDs to existing feature specs, repository-map code paths and test selectors; feature specs have front matter, required sections, valid IDs, well-formed tasks and no orphan requirements |
+| `just spec-check` | `validate.py` | SDD artifacts exist; revision manifest digest matches the Master; `specs/requirements.yaml` lists **every** ID of the Master (extracted programmatically, ranges such as `FR-10–17` expanded), IDs unique, English titles, valid scope/verification/status, sections match the Master; `specs/traceability.yaml` maps 100% of IDs to existing feature specs, repository-map code paths and test selectors that exist on disk; feature specs have front matter, required sections, valid IDs, well-formed tasks and no orphan requirements |
 | `just spec-trace` | `check_traceability.py` | collects IDs from `@pytest.mark.req(...)` (AST scan of every test file), Rust `// req: ID` comments and `[ID]` in TypeScript test titles; prints coverage per kind; fails on unknown/malformed IDs |
 | `just spec-release-check` | `check_traceability.py --release [--scope core\|full]` | fails when an in-scope requirement verified by tests has no test (directly or through its acceptance groups), when a requirement verified by review/benchmark/drill has no passing evidence accepted by a maintainer, when a requirement is `blocked`/`stale`, or when the Master revision is not approved |
-| `just spec-contract-check` | `check_contract_drift.py` | regenerates JSON Schemas from `bugclone_domain` in check mode (`python -m bugclone_domain.schemas --out schemas --check`, equivalent to `bugclone-export-schemas`), reports orphan schema files, validates example documents (`examples/**/oracle.yaml`, sample capsule manifests, discovery specs, invariants, evidence bundles) with the domain model and the exported schema |
+| `just spec-contract-check` | `check_contract_drift.py` | regenerates JSON Schemas from `bugclone_domain` in check mode (`python -m bugclone_domain.schemas --out schemas --check`, equivalent to `bugclone-export-schemas`), reports orphan schema files, validates example documents (`examples/**/oracle.yaml`, sample capsule manifests, discovery specs, invariants, evidence bundles, and the benchmark oracles and invariant lists under `benchmarks/suites`) with the domain model and the exported schema |
 
 All scripts accept `--json` for machine-readable output and `--root` to run against another tree.
 Exit status is `0` on success and `1` on any error.
@@ -33,6 +33,43 @@ recorded digest (an edited evidence file must be re-recorded), and rejects `acce
 `check_traceability.py` reports such requirements as `evidence_pending` until an item with
 `result: pass` is accepted by a maintainer (`evidence_accepted`); `--release` lists pending
 evidence as a gap.
+
+## Analyze records (SDD-03, SDD-10)
+
+`analyze.py` is the automated *analyze* step of Master §20.2: a cross-artifact consistency check of
+every feature's `spec.md`, `plan.md`, `tasks.md` and `specs/traceability.yaml`, written to
+`specs/NNN-*/analyze.md`.
+
+```sh
+uv run python -m pytest -q -p no:cacheprovider -m "not docker and not e2e and not slow and not integration" \
+    --junitxml <scratch>/junit.xml
+uv run python scripts/spec/analyze.py --results <scratch>/junit.xml \
+    --save-results docs/evidence/data/<name>.json --results-ref docs/evidence/<record>.md \
+    --update-tasks --write
+uv run python scripts/spec/analyze.py --check    # analyze.md present and current; no done task without evidence
+```
+
+| Check | Severity |
+|---|---|
+| spec front matter IDs = IDs the trace maps to the feature | error |
+| declared requirements stated in `## Requirements`; acceptance IDs referenced in the spec | warning |
+| every declared ID covered by a task; task dependencies resolve | error |
+| task IDs declared by the spec; task files exist | warning |
+| the plan's `Test selectors (traceability)` line = the trace selectors of the feature; the selectors exist | warning / error |
+| checked plan items with an automated criterion hold (task coverage, acceptance mapping) | error |
+| a task recorded `done` has an `- **Evidence:**` line and, with `--results`, a passing test in its files (or passing recorded evidence) for every ID it lists | error |
+
+Task states are derived from evidence, never from file presence: `done` needs, for every listed ID,
+a test inside the task's files that **passed** in the given JUnit report (or a recorded evidence item
+with result `pass`); `in_progress` means some file of the task exists; `planned` means none does.
+`--update-tasks` writes the derived state and an `- **Evidence:**` line under every task. Rust and
+TypeScript tests count only when their results are given in the same JUnit format. `--check` compares
+a digest of the inputs (spec, plan, tasks, the feature's trace entries) with the one recorded in each
+`analyze.md`; changing any of them requires re-running the analysis.
+
+The records were produced after implementation had started; they do not show that the analyze step
+preceded production code (SDD-03), and they are script output, not the independent review SDD-10
+asks for.
 
 ## Licence audit (NFR-30)
 
