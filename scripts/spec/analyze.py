@@ -15,7 +15,9 @@ repository (static analysis only; nothing is imported or executed):
   the task's files (from a pytest JUnit report given with ``--results``) or a recorded evidence item
   with result ``pass`` in ``specs/requirements.yaml``, and the task carries an ``- **Evidence:**``
   line. Without results no task can be derived ``done`` (a traced test is not a passing test); a
-  recorded ``done`` is then only checked for its evidence line.
+  recorded ``done`` is then only checked for its evidence line. With results, ``--update-tasks`` also
+  sets the feature status in ``spec.md``: ``implemented`` when every task is done, ``in_progress``
+  when any task has started (``verified``, ``accepted`` and ``blocked`` are never set or changed).
 
 Usage::
 
@@ -522,6 +524,37 @@ def update_tasks(path: Path, analysis: FeatureAnalysis, ref: str | None) -> bool
     return changed
 
 
+#: Feature states the script may set; verified/accepted need a maintainer and blocked a recorded reason.
+DERIVABLE_FEATURE_STATES = ("draft", "specified", "ready", "in_progress", "implemented")
+
+
+def derived_feature_status(analysis: FeatureAnalysis, recorded: str) -> str:
+    """``implemented`` when every task is done, ``in_progress`` when any task has started, else unchanged."""
+    if recorded not in DERIVABLE_FEATURE_STATES or not analysis.tasks:
+        return recorded
+    states = {t.derived for t in analysis.tasks}
+    if states == {"done"}:
+        return "implemented"
+    if states & {"done", "in_progress"}:
+        return "in_progress"
+    return recorded
+
+
+def update_feature_status(path: Path, analysis: FeatureAnalysis) -> bool:
+    file = path / "spec.md"
+    text = file.read_text(encoding="utf-8").replace("\r\n", "\n")
+    match = re.search(r"^status: *(\S+) *$", text.split("\n---", 1)[0], re.M)
+    if not match:
+        return False
+    new_status = derived_feature_status(analysis, match.group(1))
+    if new_status == match.group(1):
+        return False
+    file.write_text(
+        text[: match.start()] + f"status: {new_status}" + text[match.end() :], encoding="utf-8", newline="\n"
+    )
+    return True
+
+
 def annotate_plan(path: Path, analysis: FeatureAnalysis) -> bool:
     """Append the automated reference to checked items whose criterion holds."""
     file = path / "plan.md"
@@ -567,6 +600,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.update_tasks:
         for path, analysis in zip(speclib.feature_dirs(root), analyze(root, results), strict=True):
             update_tasks(path, analysis, args.results_ref)
+        for path, analysis in zip(speclib.feature_dirs(root), analyze(root, results), strict=True):
+            if results.available:
+                update_feature_status(path, analysis)
     analyses = analyze(root, results)
     stale: list[str] = []
     for path, analysis in zip(speclib.feature_dirs(root), analyses, strict=True):
