@@ -986,6 +986,15 @@ def test_analyze_flags_unproven_done_tasks_and_inconsistent_artifacts(mini: Mini
 def test_analyze_writes_records_and_task_evidence_and_detects_stale_records(
     mini: MiniRepo, run_script: Any, run_json: RunJson, tmp_path: Path
 ) -> None:
+    mini.write(
+        "specs/001-projects/plan.md",
+        PLAN_MD.replace(
+            "- [x] Contracts reviewed.",
+            "- [x] Every requirement in the spec front matter is covered by at least one task.\n"
+            "- [x] Acceptance groups are mapped in `specs/traceability.yaml`.\n"
+            "- [ ] Contracts reviewed.",
+        ),
+    )
     passed = _junit(tmp_path / "passed.xml", MINI_PASSED)
     saved = tmp_path / "results.json"
     proc = run_script(
@@ -1015,18 +1024,26 @@ def test_analyze_writes_records_and_task_evidence_and_detects_stale_records(
     code, report = run_json(VALIDATE, "--root", str(mini.root))
     assert code == 0, report["errors"]
 
+    plan = mini.read("specs/001-projects/plan.md")
+    assert plan.count("(checked by `scripts/spec/analyze.py`") == 2  # both automated items hold
+
     # Re-running from the saved results is idempotent, and --check accepts the current records.
-    again = run_script(
-        ANALYZE,
-        "--root",
-        str(mini.root),
-        "--results",
-        str(saved),
-        "--results-ref",
-        "docs/evidence/run.md",
-        "--update-tasks",
-    )
-    assert again.returncode == 0 and mini.read("specs/001-projects/tasks.md") == tasks
+    for _ in range(2):
+        again = run_script(
+            ANALYZE,
+            "--root",
+            str(mini.root),
+            "--results",
+            str(saved),
+            "--results-ref",
+            "docs/evidence/run.md",
+            "--update-tasks",
+            "--write",
+        )
+        assert again.returncode == 0, again.stdout + again.stderr
+    assert mini.read("specs/001-projects/tasks.md") == tasks
+    assert mini.read("specs/001-projects/plan.md") == plan
+    assert mini.read("specs/001-projects/analyze.md") == record
     code, report = run_json(ANALYZE, "--root", str(mini.root), "--check")
     assert code == 0 and report["stale"] == []
     # Without results a done task is accepted only with its evidence line.
