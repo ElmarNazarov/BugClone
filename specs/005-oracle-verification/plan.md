@@ -30,12 +30,12 @@ Ambiguous or partial results map to CANDIDATE, FLAKY, NEEDS_INPUT or HYPOTHESIS_
 
 Property tests over the verdict lattice, golden oracle fixtures, Playwright end-to-end tests against the demo apps.
 
-Test selectors (traceability): `packages/oracle/tests`, `packages/browser-runner`, `packages/analysis/tests`, `workers/orchestrator/tests`, `tests/e2e`.
+Test selectors (traceability): `packages/oracle/tests`, `packages/browser-runner`, `packages/analysis/tests`, `workers/orchestrator/tests`, `tests/e2e`, `apps/cli/tests`, `adapters/llm/tests`, `apps/api/tests`, `packages/domain/tests`, `packages/capsule/tests`, `packages/sdk-python/tests`, `tests/contract`, `workers/runner-launcher/tests`, `benchmarks/runner/tests`, `adapters/integrations/tests`, `workers/media-worker/tests`, `packages/privacy/tests`, `packages/artifact-store/tests`, `mcp/server/tests`, `adapters/apps/tests`, `adapters/dependencies/tests`, `packages/engine-bridge/tests`, `packages/engine-rs`, `adapters/datastores/tests`, `packages/adapter-sdk/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

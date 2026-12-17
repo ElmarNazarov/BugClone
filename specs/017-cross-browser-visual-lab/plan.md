@@ -30,12 +30,12 @@ Unsupported browser on a host is reported per profile.
 
 Playwright matrix tests, recorder redaction tests, axe and i18n checks.
 
-Test selectors (traceability): `packages/browser-runner`, `apps/capture-extension`, `workers/media-worker/tests`, `apps/web`.
+Test selectors (traceability): `packages/browser-runner`, `apps/capture-extension`, `workers/media-worker/tests`, `apps/web`, `packages/domain/tests`, `packages/analysis/tests`, `benchmarks/runner/tests`, `tests/contract`, `tests/e2e`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

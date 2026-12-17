@@ -12,7 +12,8 @@ feature: 013-web-ui-capture
 - **Depends on:** none
 - **Files:** apps/web/
 - **Verify:** `pnpm -r test`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: G-06, FR-40, T-01, T-20, T-26 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### WEBUI-02 Accessibility gate
 
@@ -20,7 +21,8 @@ feature: 013-web-ui-capture
 - **Depends on:** WEBUI-01
 - **Files:** apps/web/
 - **Verify:** `pnpm -r test`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: NFR-27, T-26 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### WEBUI-03 Capture extension consent and stripping
 
@@ -28,4 +30,5 @@ feature: 013-web-ui-capture
 - **Depends on:** none
 - **Files:** apps/capture-extension/
 - **Verify:** `pnpm -r test`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: FR-06, T-10 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)

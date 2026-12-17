@@ -30,12 +30,12 @@ Typed rejections (`UNSUPPORTED_TYPE`, `TOO_LARGE`, `ARCHIVE_UNSAFE`, `PARSE_FAIL
 
 Parser fuzz and fixture tests, canary leak tests across all egress paths, size-limit boundary tests.
 
-Test selectors (traceability): `workers/media-worker/tests`, `packages/privacy/tests`, `packages/artifact-store/tests`, `packages/analysis/tests`, `tests/security`.
+Test selectors (traceability): `workers/media-worker/tests`, `packages/privacy/tests`, `packages/artifact-store/tests`, `packages/analysis/tests`, `apps/api/tests`, `apps/cli/tests`, `packages/domain/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `adapters/llm/tests`, `benchmarks/runner/tests`, `workers/orchestrator/tests`, `apps/web`, `apps/capture-extension`, `packages/sdk-typescript`, `tests/contract`, `packages/capsule/tests`, `workers/runner-launcher/tests`, `mcp/server/tests`, `packages/oracle/tests`, `packages/browser-runner`, `tests/e2e`, `adapters/integrations/tests`, `packages/engine-rs`, `packages/engine-bridge/tests`, `adapters/datastores/tests`, `adapters/dependencies/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md)) (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.
