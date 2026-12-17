@@ -1,7 +1,7 @@
 ---
 feature: 007-capsule-replay
 title: "Portable Bug Capsule and model-free replay"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: CAPSULE
 requirements: [G-05, FR-36, FR-37, FR-38, NFR-10, NFR-20]

@@ -1,7 +1,7 @@
 ---
 feature: 004-runtime-isolation
 title: "App runtime, launch policy and sandbox isolation"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: RUNTIME
 requirements: [G-02, G-07, FR-10, FR-11, FR-12, FR-13, FR-14, FR-15, FR-16, FR-17, NFR-06, NFR-13, NFR-23]

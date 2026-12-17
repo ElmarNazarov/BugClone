@@ -1,7 +1,7 @@
 ---
 feature: 020-native-adapters
 title: "Native application adapters (Android, iOS, Electron)"
-status: specified
+status: implemented
 master_revision: 2.2-draft
 task_prefix: NATIVE
 requirements: [FP-18, FP-19, FP-20, FP-28]
