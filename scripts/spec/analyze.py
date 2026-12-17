@@ -57,7 +57,10 @@ _STATUS_LINE = re.compile(r"^-\s+\*\*Status:\*\*\s*(.*)$")
 _EVIDENCE_LINE = re.compile(r"^-\s+\*\*Evidence:\*\*")
 _SELECTOR_LINE = re.compile(r"^Test selectors \(traceability\):(.*)$", re.M)
 _CHECKBOX = re.compile(r"^- \[( |x|X)\] (.*)$")
-_CHECKLIST_REF = re.compile(r"\s*\(checked by `scripts/spec/analyze\.py`[^)]*\)\s*$")
+#: One or more trailing references written by ``annotate_plan`` (the link inside holds a ``)``).
+_CHECKLIST_REF = re.compile(
+    r"(?:\s*\(checked by `scripts/spec/analyze\.py`, see \[analyze\.md\]\(analyze\.md\)\))+\s*$"
+)
 _PARAMS = re.compile(r"\[.*\]$")
 
 
