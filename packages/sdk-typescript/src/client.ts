@@ -1365,12 +1365,13 @@ export class BugCloneClient {
 
   /**
    * (Node) Download a capsule `.bcz` once its `EXPORT_CAPSULE` approval allows it (the download consumes
-   * it). The decision follows the export approval's *status* (the API keeps `pending_approval_id` after
-   * the decision): `PENDING` throws `ApprovalRequiredError` (with `approvalId`), `APPROVED` downloads,
-   * `REJECTED` throws `PolicyDeniedError`, `EXPIRED`/`SUPERSEDED` throw `ApprovalInvalidError` and
-   * `CONSUMED` (the single-use approval was already used) throws `ConflictError`: request a new export
-   * with `requestCapsule`. A revoked or privacy-blocked capsule throws `PolicyDeniedError`; a capsule
-   * without an export request or not built yet throws `ConflictError`.
+   * it). Since contracts 0.11 `CapsuleOut.pending_approval_id` is set only while the export approval is
+   * undecided, so a set id throws `ApprovalRequiredError` (with `approvalId`) without a download attempt.
+   * Otherwise the API decides on the download link: an approved export downloads; a rejected one throws
+   * `PolicyDeniedError` with remediation; a consumed, expired or superseded one makes the API request a
+   * fresh approval and throws `ApprovalRequiredError` naming it. A revoked or privacy-blocked capsule
+   * throws `PolicyDeniedError`; a capsule that is not built yet (or has no export request) throws
+   * `ConflictError`.
    */
   async downloadCapsule(capsuleId: string, dest: string, options: { overwrite?: boolean } = {}): Promise<string> {
     const capsule = await this.getCapsule(capsuleId);
@@ -1387,42 +1388,15 @@ export class BugCloneClient {
         },
       });
     }
-    if (!capsule.pending_approval_id) {
-      throw new ConflictError("capsule export has not been requested; call requestCapsule first", {
-        statusCode: 409,
-        details: { capsule_id: capsule.id },
+    if (capsule.pending_approval_id) {
+      throw new ApprovalRequiredError("capsule export requires human approval", {
+        statusCode: 403,
+        details: { approval_id: capsule.pending_approval_id, capsule_id: capsule.id, approval_status: "PENDING" },
       });
     }
-    const approval = await this.getApproval(capsule.pending_approval_id);
-    const details = { approval_id: approval.id, capsule_id: capsule.id, approval_status: approval.status };
-    switch (approval.status) {
-      case "PENDING":
-        throw new ApprovalRequiredError("capsule export requires human approval", { statusCode: 403, details });
-      case "REJECTED":
-        throw new PolicyDeniedError("the capsule export approval was rejected", { statusCode: 403, details });
-      case "EXPIRED":
-        throw new ApprovalInvalidError("the capsule export approval expired; request a new export", {
-          statusCode: 403,
-          code: "APPROVAL_EXPIRED",
-          details,
-        });
-      case "SUPERSEDED":
-        throw new ApprovalInvalidError("the capsule export approval was superseded; request a new export", {
-          statusCode: 403,
-          code: "APPROVAL_SCOPE_MISMATCH",
-          details,
-        });
-      case "CONSUMED":
-        throw new ConflictError("the single-use capsule export approval was already used; request a new export", {
-          statusCode: 409,
-          details,
-        });
-      case "APPROVED":
-        break;
-      default:
-        throw new InvalidResponseError(`unknown export approval status ${String(approval.status)}`, { details });
+    if (!capsule.artifact_id) {
+      throw new ConflictError("capsule is not built yet", { statusCode: 409, details: { capsule_id: capsule.id } });
     }
-    if (!capsule.artifact_id) throw new ConflictError("capsule is not built yet", { statusCode: 409, details });
     return this.downloadArtifactTo(capsule.artifact_id, dest, options);
   }
 

@@ -186,7 +186,7 @@ describe.skipIf(!live)("real bugclone_api", () => {
       expect(typed.map((approval) => approval.id)).toEqual([settled.pending_approval_id]);
       expect(await client.listCaseApprovals(caseId, { approvalType: "LAUNCH_PLAN" })).toEqual([]);
 
-      // downloadCapsule decides on the export approval's status (the API keeps pending_approval_id afterwards).
+      // pending_approval_id is set only while the export is undecided (contracts 0.11).
       const dir = await mkdtemp(join(tmpdir(), "bctest-ts-capsule-"));
       try {
         const pendingError = await rejection(client.downloadCapsule(capsule.id, join(dir, "pending.bin")));
@@ -198,13 +198,17 @@ describe.skipIf(!live)("real bugclone_api", () => {
           reviewed_scope_hash: approval.scope_hash,
         });
         expect(decided.status).toBe("APPROVED");
-        expect((await client.getCapsule(capsule.id)).pending_approval_id).toBe(approval.id);
+        expect((await client.getCapsule(capsule.id)).pending_approval_id).toBeNull();
         const path = await client.downloadCapsule(capsule.id, join(dir, "capsule.bin"));
         expect(await readFile(path, "utf8")).toBe("capsule archive bytes");
         expect((await client.getApproval(approval.id)).status).toBe("CONSUMED");
+        // The single-use approval is spent: the next download link requests a fresh one.
         const again = await rejection(client.downloadCapsule(capsule.id, join(dir, "again.bin")));
-        expect(again).toBeInstanceOf(ConflictError);
-        expect((again as ConflictError).message).toMatch(/already used/u);
+        expect(again).toBeInstanceOf(ApprovalRequiredError);
+        const fresh = (again as ApprovalRequiredError).approvalId;
+        expect(fresh).toBeTruthy();
+        expect(fresh).not.toBe(approval.id);
+        expect((await client.getCapsule(capsule.id)).pending_approval_id).toBe(fresh);
       } finally {
         await rm(dir, { recursive: true, force: true });
       }

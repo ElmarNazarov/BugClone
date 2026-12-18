@@ -185,11 +185,11 @@ describe("downloads", () => {
     expect(await readdir(join(dir, "nested"))).toEqual(["out.bin"]);
   });
 
-  it("[FR-36] [T-21] downloadCapsule decides on the export approval's status, not on pending_approval_id", async () => {
+  it("[FR-36] [T-21] downloadCapsule refuses an undecided export and lets the API decide the rest", async () => {
     const fake = new FakeFetch();
-    const exported = { ...P.capsule, pending_approval_id: "ap7" };
-    fake.on("GET", "/api/v1/capsules/cap1", json(exported));
-    const approval = fake.on("GET", "/api/v1/approvals/ap7", json({ ...P.approval, id: "ap7", status: "PENDING" }));
+    const approval = fake.on("GET", /\/api\/v1\/approvals\/.+/u, json(P.approval));
+    fake.on("GET", "/api/v1/capsules/cap1", json({ ...P.capsule, pending_approval_id: "ap7" }));
+    const linkRoute = fake.on("POST", "/api/v1/artifacts/a9/download-link", json(P.approval));
     const client = makeClient(fake);
     const dest = join(dir, "x.bcz");
     const pending = await client.downloadCapsule("cap1", dest).catch((e: unknown) => e);
@@ -199,36 +199,46 @@ describe("downloads", () => {
       capsule_id: "cap1",
       approval_status: "PENDING",
     });
+    expect(linkRoute.calls).toHaveLength(0);
 
-    const refusals: Array<[string, new (...args: never[]) => Error, string | undefined]> = [
-      ["REJECTED", PolicyDeniedError, "POLICY_DENIED"],
-      ["EXPIRED", ApprovalInvalidError, "APPROVAL_EXPIRED"],
-      ["SUPERSEDED", ApprovalInvalidError, "APPROVAL_SCOPE_MISMATCH"],
-      ["CONSUMED", ConflictError, "CONFLICT"],
+    // pending_approval_id is null once decided (contracts 0.11): the download link carries the decision.
+    fake.on("GET", "/api/v1/capsules/cap1", json({ ...P.capsule, pending_approval_id: null }));
+    const refusals: Array<[string, number, new (...args: never[]) => Error]> = [
+      ["APPROVAL_REQUIRED", 403, ApprovalRequiredError],
+      ["POLICY_DENIED", 403, PolicyDeniedError],
+      ["CONFLICT", 409, ConflictError],
     ];
-    for (const [status, type, code] of refusals) {
-      fake.on("GET", "/api/v1/approvals/ap7", json({ ...P.approval, id: "ap7", status }));
+    for (const [code, status, type] of refusals) {
+      fake.on(
+        "POST",
+        "/api/v1/artifacts/a9/download-link",
+        json({ error: { code, message: code, details: { approval_id: "ap8" } } }, status),
+      );
       const error = await client.downloadCapsule("cap1", dest).catch((e: unknown) => e);
-      expect(error, status).toBeInstanceOf(type);
-      expect((error as ConflictError).code, status).toBe(code);
+      expect(error, code).toBeInstanceOf(type);
     }
-    expect(approval.calls).toHaveLength(1);
+    const renewed = await client.downloadCapsule("cap1", dest).catch((e: unknown) => e);
+    expect(renewed).toBeInstanceOf(ConflictError);
 
-    fake.on("GET", "/api/v1/approvals/ap7", json({ ...P.approval, id: "ap7", status: "APPROVED" }));
+    fake.on(
+      "POST",
+      "/api/v1/artifacts/a9/download-link",
+      json({ error: { code: "APPROVAL_REQUIRED", message: "renewed", details: { approval_id: "ap9" } } }, 403),
+    );
+    const fresh = await client.downloadCapsule("cap1", dest).catch((e: unknown) => e);
+    expect((fresh as ApprovalRequiredError).approvalId).toBe("ap9");
+
     fake.on("POST", "/api/v1/artifacts/a9/download-link", link("/api/v1/artifacts/a9/download?token=z"));
     fake.on("GET", "/api/v1/artifacts/a9/download", new Response("PK"));
     expect(await readFile(await client.downloadCapsule("cap1", dest), "utf8")).toBe("PK");
     await expect(client.downloadCapsule("cap1", dest)).rejects.toBeInstanceOf(ValidationFailedError);
-
-    fake.on("GET", "/api/v1/capsules/cap1", json({ ...exported, artifact_id: null }));
-    await expect(client.downloadCapsule("cap1", join(dir, "y.bcz"))).rejects.toThrow(/not built yet/u);
-    fake.on("GET", "/api/v1/approvals/ap7", json({ ...P.approval, id: "ap7", status: "UNKNOWN" }));
-    await expect(client.downloadCapsule("cap1", join(dir, "y.bcz"))).rejects.toBeInstanceOf(InvalidResponseError);
+    expect(approval.calls).toHaveLength(0);
   });
 
-  it("[FR-36] [TH-12] downloadCapsule refuses revoked, blocked and never-exported capsules without asking", async () => {
+  it("[FR-36] [TH-12] downloadCapsule refuses revoked, blocked and unbuilt capsules without asking", async () => {
     const fake = new FakeFetch();
     const approval = fake.on("GET", /\/api\/v1\/approvals\/.+/u, json(P.approval));
+    const linkRoute = fake.on("POST", /\/api\/v1\/artifacts\/.+\/download-link/u, json(P.approval));
     const client = makeClient(fake);
     const dest = join(dir, "x.bcz");
     fake.on("GET", "/api/v1/capsules/cap1", json({ ...P.capsule, revoked: true, pending_approval_id: "ap1" }));
@@ -239,9 +249,10 @@ describe("downloads", () => {
     expect((blocked as PolicyDeniedError).details).toMatchObject({ export_gate: "BLOCKED" });
     fake.on("GET", "/api/v1/capsules/cap1", json({ ...P.capsule, verification_state: "BLOCKED" }));
     await expect(client.downloadCapsule("cap1", dest)).rejects.toBeInstanceOf(PolicyDeniedError);
-    fake.on("GET", "/api/v1/capsules/cap1", json(P.capsule));
-    await expect(client.downloadCapsule("cap1", dest)).rejects.toThrow(/requestCapsule first/u);
+    fake.on("GET", "/api/v1/capsules/cap1", json({ ...P.capsule, artifact_id: null, pending_approval_id: null }));
+    await expect(client.downloadCapsule("cap1", dest)).rejects.toThrow(/not built yet/u);
     expect(approval.calls).toHaveLength(0);
+    expect(linkRoute.calls).toHaveLength(0);
   });
 });
 

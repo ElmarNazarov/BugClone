@@ -215,6 +215,11 @@ class Harness:
         async with database.engine.begin() as conn:
             await conn.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
         await database.dispose()
+        # The orchestrator worker creates the capsule signing key on first use; do what it does so the
+        # API can serve the public half (GET /capsules/signing-key).
+        from bugclone_orchestrator.signing import signing_key
+
+        signing_key(self.settings.home)
         self.app = create_app(self.settings, ports=self.ports)
         self.state = self.app.state.bugclone
         await self.state.ensure_ready()
