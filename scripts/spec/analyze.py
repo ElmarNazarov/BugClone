@@ -28,8 +28,12 @@ Usage::
     uv run python scripts/spec/analyze.py --check                        # analyze.md present and current
 
 ``--results`` accepts pytest JUnit XML files (``pytest --junitxml``) and JSON files written by
-``--save-results``; it may be repeated. ``--results-ref`` names where the run is recorded (an
-evidence document); it is written into every analyze record.
+``--save-results``; it may be repeated. ``--results-js PKG=FILE`` adds a Vitest or Playwright JUnit
+report of the package directory ``PKG`` (test files are named relative to it), and
+``--results-rust CRATE=FILE`` the captured output of ``cargo test`` in the workspace ``CRATE``
+(``test path::name ... ok`` lines; a test is matched by its function name inside the crate).
+``--results-ref`` names where the run is recorded (an evidence document); it is written into every
+analyze record.
 
 Exit status: 1 when a feature has an error finding (an inconsistency between the artifacts, a task
 recorded ``done`` without passing evidence, a checked checklist item whose criterion fails) or, with
@@ -62,6 +66,8 @@ _CHECKLIST_REF = re.compile(
     r"(?:\s*\(checked by `scripts/spec/analyze\.py`, see \[analyze\.md\]\(analyze\.md\)\))+\s*$"
 )
 _PARAMS = re.compile(r"\[.*\]$")
+#: A TypeScript test node of ``check_traceability``: ``path/to/x.test.ts:LINE title``.
+_JS_NODE = re.compile(r"\.[cm]?[jt]sx?:\d+$")
 
 
 # ----------------------------------------------------------------------------- test results
@@ -100,8 +106,60 @@ def _junit(path: Path, results: Results) -> None:
     results.sources.append(summary)
 
 
-def load_results(paths: list[Path]) -> Results:
+def _junit_js(package: str, path: Path, results: Results) -> None:
+    """A Vitest/Playwright JUnit report: ``classname`` is the test file relative to ``package``."""
+    tree = ElementTree.parse(path)  # noqa: S314 - JUnit report produced by the caller's own run
+    counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "passed": 0}
+    timestamp: str | None = None
+    for suite in tree.getroot().iter("testsuite"):
+        timestamp = timestamp or suite.get("timestamp")
+        for case in suite.iter("testcase"):
+            counts["tests"] += 1
+            outcome = next((child.tag for child in case if child.tag in ("failure", "error", "skipped")), None)
+            if outcome is not None:
+                counts["failures" if outcome == "failure" else "errors" if outcome == "error" else "skipped"] += 1
+                continue
+            counts["passed"] += 1
+            file = (case.get("classname") or case.get("file") or "").replace("\\", "/").lstrip("./")
+            results.passed.add(f"ts:{package.rstrip('/')}/{file}::{case.get('name') or ''}")
+    results.sources.append({"source": f"{package}:{path.name}", "timestamp": timestamp, **counts})
+
+
+_CARGO_LINE = re.compile(r"^test (\S+) \.\.\. (ok|FAILED|ignored)\s*$", re.M)
+
+
+def _cargo(crate: str, path: Path, results: Results) -> None:
+    """Captured ``cargo test`` output: ``test module::name ... ok``."""
+    counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "passed": 0}
+    for match in _CARGO_LINE.finditer(path.read_text(encoding="utf-8", errors="replace")):
+        counts["tests"] += 1
+        if match.group(2) == "ok":
+            counts["passed"] += 1
+            results.passed.add(f"rs:{crate.rstrip('/')}::{match.group(1)}")
+        elif match.group(2) == "ignored":
+            counts["skipped"] += 1
+        else:
+            counts["failures"] += 1
+    results.sources.append({"source": f"{crate}:{path.name}", "timestamp": None, **counts})
+
+
+def _pair(value: str) -> tuple[str, Path]:
+    directory, sep, file = value.partition("=")
+    if not sep or not directory or not file:
+        raise argparse.ArgumentTypeError(f"expected DIR=FILE, got {value!r}")
+    return directory.replace("\\", "/"), Path(file)
+
+
+def load_results(
+    paths: list[Path],
+    js: list[tuple[str, Path]] | None = None,
+    rust: list[tuple[str, Path]] | None = None,
+) -> Results:
     results = Results()
+    for package, path in js or []:
+        _junit_js(package, path, results)
+    for crate, path in rust or []:
+        _cargo(crate, path, results)
     for path in paths:
         if path.suffix.lower() == ".json":
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -120,6 +178,25 @@ def save_results(results: Results, path: Path) -> None:
 
 def _passing(node: str, results: Results, modules: dict[str, str]) -> bool:
     """True when the traced test ``node`` (``path.py::Qual`` or a module) has a passing test case."""
+    if (
+        " " in node
+        and not node.split(" ", 1)[0].count("::")
+        and re.search(r"\.[cm]?[jt]sx?:\d+$", node.split(" ", 1)[0])
+    ):
+        file, title = node.split(":", 1)[0], node.split(" ", 1)[1]
+        prefix = f"ts:{file}::"
+        return any(key.startswith(prefix) and title in key[len(prefix) :] for key in results.passed)
+    if node.split("::", 1)[0].endswith(".rs"):
+        file, _, fn = node.partition("::")
+        if not fn:
+            return False
+        for key in results.passed:
+            if not key.startswith("rs:"):
+                continue
+            crate, _, test = key[3:].partition("::")
+            if (file == crate or file.startswith(crate + "/")) and test.rsplit("::", 1)[-1] == fn:
+                return True
+        return False
     file_part, _, qual = node.partition("::")
     module = modules.get(file_part)
     if module is None:
@@ -583,6 +660,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Cross-artifact consistency analysis (SDD analyze step).")
     parser.add_argument("--root", type=Path, default=speclib.repo_root())
     parser.add_argument("--results", type=Path, action="append", default=[], help="pytest JUnit XML or saved JSON")
+    parser.add_argument(
+        "--results-js", type=_pair, action="append", default=[], help="PKG=FILE: Vitest/Playwright JUnit XML of PKG"
+    )
+    parser.add_argument(
+        "--results-rust", type=_pair, action="append", default=[], help="CRATE=FILE: captured cargo test output"
+    )
     parser.add_argument("--results-ref", default=None, help="where the test run is recorded (evidence document)")
     parser.add_argument("--save-results", type=Path, default=None, help="write the passing tests as JSON")
     parser.add_argument("--write", action="store_true", help="write specs/NNN-*/analyze.md")
@@ -591,12 +674,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     root: Path = args.root.resolve()
-    missing = [str(p) for p in args.results if not p.is_file()]
+    missing = [
+        str(p)
+        for p in [*args.results, *(f for _, f in args.results_js), *(f for _, f in args.results_rust)]
+        if not p.is_file()
+    ]
     if missing:
         print(f"error: results file(s) not found: {', '.join(missing)}", file=sys.stderr)
         return 2
     try:
-        results = load_results(args.results)
+        results = load_results(args.results, args.results_js, args.results_rust)
     except (ElementTree.ParseError, json.JSONDecodeError) as exc:
         print(f"error: cannot read test results: {exc}", file=sys.stderr)
         return 2

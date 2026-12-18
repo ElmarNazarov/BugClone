@@ -1061,3 +1061,33 @@ def test_analyze_writes_records_and_task_evidence_and_detects_stale_records(
     assert report["stale"] == ["specs/001-projects/analyze.md is out of date (inputs changed)"]
     missing = run_script(ANALYZE, "--root", str(mini.root), "--results", str(tmp_path / "absent.xml"))
     assert missing.returncode == 2 and "not found" in missing.stderr
+
+
+@pytest.mark.req("SDD-03", "SDD-10")
+def test_analyze_reads_vitest_junit_and_cargo_output(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "scripts" / "spec"))
+    analyze = importlib.import_module("analyze")
+    vitest = tmp_path / "vitest.xml"
+    vitest.write_text(
+        '<?xml version="1.0" encoding="UTF-8" ?><testsuites name="vitest tests" tests="2">'
+        '<testsuite name="tests/projects.test.ts" timestamp="2026-12-20T10:00:00" tests="2">'
+        '<testcase classname="tests/projects.test.ts" name="[FR-02, T-01] deletes a project" time="0.01"/>'
+        '<testcase classname="tests/projects.test.ts" name="[T-01] denied" time="0.01">'
+        '<failure message="synthetic"/></testcase></testsuite></testsuites>',
+        encoding="utf-8",
+    )
+    cargo = tmp_path / "cargo.txt"
+    cargo.write_text(
+        "running 2 tests\ntest tests::creates_project ... ok\ntest tests::deletes_project ... FAILED\n",
+        encoding="utf-8",
+    )
+    results = analyze.load_results([], [("apps/web", vitest)], [("packages/engine-rs", cargo)])
+    assert [(s["passed"], s["failures"]) for s in results.sources] == [(1, 1), (1, 1)]
+    ts_node = "apps/web/tests/projects.test.ts:3 [FR-02, T-01] deletes a project"
+    assert analyze._passing(ts_node, results, {})
+    assert not analyze._passing("apps/web/tests/projects.test.ts:5 [T-01] denied", results, {})
+    assert not analyze._passing("apps/other/tests/projects.test.ts:3 [FR-02, T-01] deletes a project", results, {})
+    assert analyze._passing("packages/engine-rs/src/lib.rs::creates_project", results, {})
+    assert not analyze._passing("packages/engine-rs/src/lib.rs::deletes_project", results, {})
+    assert not analyze._passing("packages/other-rs/src/lib.rs::creates_project", results, {})
+    sys.modules.pop("analyze", None)
