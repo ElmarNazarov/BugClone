@@ -168,7 +168,7 @@ class _WorkerCtx:
     def runner_factory(self) -> Any:
         raise BackendUnavailableError("Docker engine is not reachable", details={"remediation": "start Docker"})
 
-    async def activity(self, run_id: str | None, logical_key: str, fn: Any) -> Any:
+    async def activity(self, run_id: str | None, logical_key: str, fn: Any, *, scope: str | None = None) -> Any:
         if logical_key not in self.journal:
             self.journal[logical_key] = await fn()
         return self.journal[logical_key]
