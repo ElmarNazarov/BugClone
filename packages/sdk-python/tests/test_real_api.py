@@ -150,6 +150,15 @@ class MemoryStore:
         return self.objects.pop(ref.artifact_id, None) is not None
 
 
+def _publish_capsule_key(settings: Any) -> None:
+    """Write the public half of a fresh capsule signing key where the worker would (GET /capsules/signing-key)."""
+    from bugclone_capsule import generate_signing_keypair
+
+    path = settings.resolved_capsule_public_key_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(generate_signing_keypair()[1])
+
+
 async def _validate(path: Path, declared: str | None, role: ArtifactRole, limits: UploadLimits) -> ValidationOutcome:
     data = await asyncio.to_thread(path.read_bytes)
     media = "image/png" if data.startswith(b"\x89PNG\r\n\x1a\n") else "text/plain"
@@ -292,6 +301,7 @@ async def real(tmp_path: Path, template_db: Path, monkeypatch: pytest.MonkeyPatc
         oidc_jwks_url=None,
     )
     ports = Ports(store=MemoryStore(), validate_upload=_validate, scan_content=_scan)  # type: ignore[arg-type]
+    _publish_capsule_key(settings)
     app = create_app(settings, ports=ports)
     state = app.state.bugclone
     await state.ensure_ready()
@@ -450,7 +460,7 @@ async def test_capsule_manifest_envelope_approvals_and_typed_wait_timeout(real: 
     assert [a.id for a in typed] == [settled.pending_approval_id]
     assert await sdk.list_case_approvals(case.id, approval_type=ApprovalType.LAUNCH_PLAN) == []
 
-    # download_capsule decides on the export approval's status (the API keeps pending_approval_id afterwards)
+    # pending_approval_id is set only while the export is undecided (contracts 0.11)
     with pytest.raises(ApprovalRequired) as pending_error:
         await sdk.download_capsule(capsule.id, tmp_path / "pending.bin")
     assert pending_error.value.approval_id == settled.pending_approval_id
@@ -459,12 +469,15 @@ async def test_capsule_manifest_envelope_approvals_and_typed_wait_timeout(real: 
         approval.id, ApprovalDecision(decision="approve", reviewed_scope_hash=approval.scope_hash)
     )
     assert decided.status == ApprovalStatus.APPROVED
-    assert (await sdk.get_capsule(capsule.id)).pending_approval_id == approval.id
+    assert (await sdk.get_capsule(capsule.id)).pending_approval_id is None
     path = await sdk.download_capsule(capsule.id, tmp_path / "capsule.bin")
     assert path.read_bytes() == b"capsule archive bytes"
     assert (await sdk.get_approval(approval.id)).status == ApprovalStatus.CONSUMED
-    with pytest.raises(Conflict, match="already used"):
+    # the single-use approval is spent: the next download link requests a fresh one
+    with pytest.raises(ApprovalRequired) as again:
         await sdk.download_capsule(capsule.id, tmp_path / "again.bin")
+    assert again.value.approval_id and again.value.approval_id != approval.id
+    assert (await sdk.get_capsule(capsule.id)).pending_approval_id == again.value.approval_id
     assert not (tmp_path / "again.bin").exists()
 
 
@@ -727,7 +740,7 @@ class _WorkerCtx:
     def runner_factory(self) -> Any:
         raise BackendUnavailableError("Docker engine is not reachable", details={"remediation": "start Docker"})
 
-    async def activity(self, run_id: str | None, logical_key: str, fn: Any) -> Any:
+    async def activity(self, run_id: str | None, logical_key: str, fn: Any, *, scope: str | None = None) -> Any:
         if logical_key not in self.journal:
             self.journal[logical_key] = await fn()
         return self.journal[logical_key]

@@ -37,7 +37,6 @@ from bugclone_domain.enums import (
     CaseState,
     DataClassification,
     DataMode,
-    ErrorCode,
     ExportGate,
     FindingStatus,
     InvariantReviewStatus,
@@ -137,7 +136,6 @@ from bugclone_sdk import paging
 from bugclone_sdk._http import RetryPolicy, Transport
 from bugclone_sdk.config import API_PREFIX, check_transport_security, resolve_api_url, resolve_link, resolve_token
 from bugclone_sdk.errors import (
-    ApprovalInvalid,
     ApprovalRequired,
     BugCloneAPIError,
     Conflict,
@@ -1348,12 +1346,12 @@ class BugCloneClient:
     async def download_capsule(self, capsule_id: str, dest: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
         """Download a capsule ``.bcz`` once its ``EXPORT_CAPSULE`` approval allows it (the download consumes it).
 
-        The decision follows the export approval's *status* (the API keeps ``pending_approval_id`` after the
-        decision): ``PENDING`` raises ``ApprovalRequired`` (with ``approval_id``), ``APPROVED`` downloads,
-        ``REJECTED`` raises ``PolicyDenied``, ``EXPIRED``/``SUPERSEDED`` raise ``ApprovalInvalid`` and
-        ``CONSUMED`` (the single-use approval was already used) raises ``Conflict``: request a new export with
-        :meth:`request_capsule`. A revoked or privacy-blocked capsule raises ``PolicyDenied``; a capsule without
-        an export request or not built yet raises ``Conflict``.
+        Since contracts 0.11 ``CapsuleOut.pending_approval_id`` is set only while the export approval is
+        undecided, so a set id raises ``ApprovalRequired`` (with ``approval_id``) without a download attempt.
+        Otherwise the API decides on the download link: an approved export downloads; a rejected one raises
+        ``PolicyDenied`` with remediation; a consumed, expired or superseded one makes the API request a fresh
+        approval and raises ``ApprovalRequired`` naming it. A revoked or privacy-blocked capsule raises
+        ``PolicyDenied``; a capsule that is not built yet (or has no export request) raises ``Conflict``.
         """
         capsule = await self.get_capsule(capsule_id)
         if capsule.revoked:
@@ -1368,44 +1366,18 @@ class BugCloneClient:
                     "verification_state": capsule.verification_state.value,
                 },
             )
-        if not capsule.pending_approval_id:
-            raise Conflict(
-                "capsule export has not been requested; call request_capsule first",
-                status_code=409,
-                details={"capsule_id": capsule.id},
-            )
-        approval = await self.get_approval(capsule.pending_approval_id)
-        details: dict[str, Any] = {
-            "approval_id": approval.id,
-            "capsule_id": capsule.id,
-            "approval_status": approval.status.value,
-        }
-        if approval.status == ApprovalStatus.PENDING:
-            raise ApprovalRequired("capsule export requires human approval", status_code=403, details=details)
-        if approval.status == ApprovalStatus.REJECTED:
-            raise PolicyDenied("the capsule export approval was rejected", status_code=403, details=details)
-        if approval.status == ApprovalStatus.EXPIRED:
-            raise ApprovalInvalid(
-                "the capsule export approval expired; request a new export",
+        if capsule.pending_approval_id:
+            raise ApprovalRequired(
+                "capsule export requires human approval",
                 status_code=403,
-                code=ErrorCode.APPROVAL_EXPIRED,
-                details=details,
-            )
-        if approval.status == ApprovalStatus.SUPERSEDED:
-            raise ApprovalInvalid(
-                "the capsule export approval was superseded; request a new export",
-                status_code=403,
-                code=ErrorCode.APPROVAL_SCOPE_MISMATCH,
-                details=details,
-            )
-        if approval.status == ApprovalStatus.CONSUMED:
-            raise Conflict(
-                "the single-use capsule export approval was already used; request a new export",
-                status_code=409,
-                details=details,
+                details={
+                    "approval_id": capsule.pending_approval_id,
+                    "capsule_id": capsule.id,
+                    "approval_status": ApprovalStatus.PENDING.value,
+                },
             )
         if not capsule.artifact_id:
-            raise Conflict("capsule is not built yet", status_code=409, details=details)
+            raise Conflict("capsule is not built yet", status_code=409, details={"capsule_id": capsule.id})
         return await self.download_artifact_to(capsule.artifact_id, dest, overwrite=overwrite)
 
     async def replay_capsule(
