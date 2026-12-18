@@ -25,6 +25,8 @@ import devlib
 
 RUST_IMAGE = "rust:1.92-slim-trixie"
 APP_CONTROL_MARKERS = ("os error 4551", "Application Control policy")
+#: The gnu toolchain without its binutils (``dlltool``) cannot link ``windows-sys``: also a host gap.
+TOOLCHAIN_MARKERS = ("error calling dlltool",)
 
 
 def run_native(cargo: str, manifest: Path, root: Path, cargo_args: list[str]) -> tuple[int, bool]:
@@ -41,7 +43,8 @@ def run_native(cargo: str, manifest: Path, root: Path, cargo_args: list[str]) ->
         return 127, False
     output = completed.stdout.decode("utf-8", errors="replace")
     sys.stdout.write(output)
-    blocked = completed.returncode != 0 and any(marker in output for marker in APP_CONTROL_MARKERS)
+    markers = APP_CONTROL_MARKERS + TOOLCHAIN_MARKERS
+    blocked = completed.returncode != 0 and any(marker in output for marker in markers)
     return completed.returncode, blocked
 
 
@@ -117,7 +120,11 @@ def main(argv: list[str] | None = None) -> int:
         else:
             code, blocked = run_native(cargo, manifest, root, args.cargo_args)
             if blocked and args.mode == "auto":
-                print("Application Control blocked native Rust binaries; running cargo test in a container", flush=True)
+                print(
+                    "Application Control or an incomplete host toolchain blocked the native build; "
+                    "running cargo test in a container",
+                    flush=True,
+                )
                 code = run_docker(root, args.cargo_args)
     if code == 0:
         print("OK: cargo test passed")
