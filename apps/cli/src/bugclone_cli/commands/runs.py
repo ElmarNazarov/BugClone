@@ -19,6 +19,7 @@ from bugclone_domain.enums import (
     ApprovalStatus,
     CapsuleVariant,
     CapsuleVerificationState,
+    ErrorCode,
     ExitCode,
     ExportGate,
     RunEventType,
@@ -27,6 +28,7 @@ from bugclone_domain.enums import (
 )
 from bugclone_domain.models.api import ApprovalOut, CapsuleOut, ReportOut, RunEventOut, RunOut
 from bugclone_sdk import BugCloneClient
+from bugclone_sdk.errors import ApprovalInvalid, Conflict, PolicyDenied
 
 run_app = sub_app("Runs (`bugclone run <case-id>` starts one).", default="start")
 
@@ -386,9 +388,10 @@ def export(
             if _export_blocked(capsule):
                 return capsule, None, None
             if not capsule.pending_approval_id:
-                # Built without an export approval (an older API): download_capsule reports the precise reason.
-                return capsule, None, await _download(c, capsule)
-            # The approval keeps its id after the decision; its status decides (PENDING waits for a human).
+                # Already decided (contracts 0.11 clear the id) or built without an export approval: the API
+                # decides on the download link and download_capsule reports the precise reason.
+                return capsule, None, await c.download_capsule(capsule.id, output, overwrite=overwrite)
+            # PENDING waits for a human; the decision is read from the approval itself.
             approval = await c.get_approval(capsule.pending_approval_id)
             announced = False
             while approval.status == ApprovalStatus.PENDING:
@@ -399,12 +402,14 @@ def export(
                     announced = True
                 await anyio.sleep(_EXPORT_POLL_SECONDS)
                 approval = await c.get_approval(approval.id)
+            _refuse_undownloadable(approval, capsule)
             if not capsule.artifact_id:
                 capsule = await c.get_capsule(capsule.id)
-        return capsule, approval, await _download(c, capsule)
-
-    async def _download(c: BugCloneClient, capsule: CapsuleOut) -> Path:
-        return await c.download_capsule(capsule.id, output, overwrite=overwrite)
+            if not capsule.artifact_id:
+                raise Conflict("capsule is not built yet", status_code=409, details={"capsule_id": capsule.id})
+            # The approval is APPROVED: the download link consumes it (the API re-checks the decision).
+            path = await c.download_artifact_to(capsule.artifact_id, output, overwrite=overwrite)
+        return capsule, approval, path
 
     capsule, approval, path = st.call(run)
     if path is None:
@@ -455,3 +460,31 @@ def register(app: typer.Typer) -> None:
     app.command("cancel", help="Request cancellation of a run.")(cancel)
     app.command("report", help="Show the reproduction report of a run.")(report)
     app.command("export", help="Export a run's Bug Capsule (.bcz); export may need human approval.")(export)
+
+
+def _refuse_undownloadable(approval: ApprovalOut, capsule: CapsuleOut) -> None:
+    """Raise the typed SDK error for a decided export approval that does not allow a download."""
+    details = {"approval_id": approval.id, "capsule_id": capsule.id, "approval_status": approval.status.value}
+    if approval.status == ApprovalStatus.APPROVED:
+        return
+    if approval.status == ApprovalStatus.REJECTED:
+        raise PolicyDenied("the capsule export approval was rejected", status_code=403, details=details)
+    if approval.status == ApprovalStatus.EXPIRED:
+        raise ApprovalInvalid(
+            "the capsule export approval expired; request a new export",
+            status_code=403,
+            code=ErrorCode.APPROVAL_EXPIRED,
+            details=details,
+        )
+    if approval.status == ApprovalStatus.SUPERSEDED:
+        raise ApprovalInvalid(
+            "the capsule export approval was superseded; request a new export",
+            status_code=403,
+            code=ErrorCode.APPROVAL_SCOPE_MISMATCH,
+            details=details,
+        )
+    raise Conflict(
+        "the single-use capsule export approval was already used; request a new export",
+        status_code=409,
+        details=details,
+    )

@@ -61,6 +61,15 @@ GH_TOKEN_ENV = "BCTEST_CLI_GH_TOKEN"
 DIFF = "--- a/app/totals.py\n+++ b/app/totals.py\n@@ -1 +1 @@\n-total = price\n+total = price - discount\n"
 
 
+def _publish_capsule_key(settings: Any) -> None:
+    """Write the public half of a fresh capsule signing key where the worker would (GET /capsules/signing-key)."""
+    from bugclone_capsule import generate_signing_keypair
+
+    path = settings.resolved_capsule_public_key_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(generate_signing_keypair()[1])
+
+
 class MemoryStore:
     """Artifact store port double (same surface as ``bugclone_artifacts.FilesystemCAS``)."""
 
@@ -219,6 +228,7 @@ def live(tmp_path: Path, template_db: Path, monkeypatch: pytest.MonkeyPatch) -> 
         oidc_jwks_url=None,
     )
     ports = Ports(store=MemoryStore(), validate_upload=_validate, scan_content=_scan)  # type: ignore[arg-type]
+    _publish_capsule_key(settings)
     app = create_app(settings, ports=ports)
     state = app.state.bugclone
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -587,7 +597,7 @@ class _WorkerCtx:
     def runner_factory(self) -> Any:
         raise BackendUnavailableError("Docker engine is not reachable", details={"remediation": "start Docker"})
 
-    async def activity(self, run_id: str | None, logical_key: str, fn: Any) -> Any:
+    async def activity(self, run_id: str | None, logical_key: str, fn: Any, *, scope: str | None = None) -> Any:
         if logical_key not in self.journal:
             self.journal[logical_key] = await fn()
         return self.journal[logical_key]

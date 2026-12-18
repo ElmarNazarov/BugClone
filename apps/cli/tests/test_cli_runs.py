@@ -211,7 +211,7 @@ def test_export_waits_for_the_human_decision_then_downloads(
     assert result.exit_code == 0, result.stderr
     assert "waiting for a human: bugclone approval review ap9" in result.stderr
     assert as_json(result)["exported"] is True
-    assert decisions.call_count == 4  # 3 polls + the SDK's status check before the download
+    assert decisions.call_count == 3  # polls until the human decision; the download link re-checks it
     assert target.read_bytes() == capsule_bcz.read_bytes()
 
 
