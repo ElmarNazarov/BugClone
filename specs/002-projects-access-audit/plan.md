@@ -30,12 +30,12 @@ Object lookups are always scoped by project; unknown and forbidden objects are i
 
 API unit tests with an in-memory SQLite database, PostgreSQL integration tests (Docker), security tests for cross-project access through every channel, CLI/SDK parity tests against a live test server.
 
-Test selectors (traceability): `apps/api/tests`, `apps/cli/tests`, `packages/sdk-python/tests`, `tests/security`, `tests/integration`.
+Test selectors (traceability): `apps/api/tests`, `apps/cli/tests`, `packages/sdk-python/tests`, `mcp/server/tests`, `apps/web`, `apps/capture-extension`, `packages/sdk-typescript`, `workers/runner-launcher/tests`, `adapters/apps/tests`, `workers/orchestrator/tests`, `packages/artifact-store/tests`, `packages/domain/tests`, `workers/media-worker/tests`, `packages/privacy/tests`, `packages/analysis/tests`, `tests/contract`, `benchmarks/runner/tests`, `packages/sdk-typescript/tests`, `packages/capsule/tests`, `packages/oracle/tests`, `packages/browser-runner`, `tests/e2e`, `adapters/integrations/tests`, `adapters/llm/tests`, `packages/adapter-sdk/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

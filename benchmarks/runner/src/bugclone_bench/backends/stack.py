@@ -17,7 +17,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal, TypeVar
+from typing import Literal, TypeVar
 from urllib.parse import quote
 
 import anyio
@@ -112,6 +112,11 @@ DISCOVERY_REMEDIATION = (
 MAX_READ_SAMPLES = 200
 MAX_ORACLE_RESULTS = 5000
 MAX_APPROVAL_PAGES = 20
+#: ``GET /runs/{id}/events`` pages hold at most 1000 events (server default 100).
+EVENT_PAGE_LIMIT = 1000
+MAX_RUN_EVENTS = 50_000
+#: ``AnalysisOut.status`` values of an analysis that has not finished yet (contracts 0.10+).
+ANALYSIS_IN_PROGRESS = frozenset({"PENDING", "RUNNING"})
 WAITING_CAMPAIGN = frozenset({CampaignStatus.PAUSED, CampaignStatus.WAITING_APPROVAL, CampaignStatus.WAITING_INPUT})
 #: Campaign ends that answer the scenario: a budgeted campaign that spent its budget has explored
 #: (Master §21); FAILED, CANCELLED and POLICY_DENIED did not.
@@ -186,6 +191,28 @@ def signature_from(results: list[OracleResult]) -> SignatureObs | None:
         http_status=sig.http_status,
         error_code=sig.error_code,
     )
+
+
+def analysis_pending(analysis: object) -> bool:
+    """Whether an analysis is still being computed.
+
+    ``AnalysisOut.status`` says so (``PENDING``/``RUNNING``); servers that leave it null are read
+    from the "poll again" warning they put on an unfinished analysis.
+    """
+    status = getattr(analysis, "status", None)
+    if status is not None:
+        return str(status) in ANALYSIS_IN_PROGRESS
+    return any("poll again" in warning for warning in getattr(analysis, "warnings", []) or [])
+
+
+def campaign_model_calls(campaign: object) -> int | None:
+    """``CampaignOut.llm_calls`` (contracts 0.11; null = not counted), else ``coverage_summary["llm_calls"]``."""
+    value = getattr(campaign, "llm_calls", None)
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    summary = getattr(campaign, "coverage_summary", None) or {}
+    legacy = summary.get("llm_calls") if isinstance(summary, dict) else None
+    return legacy if isinstance(legacy, int) and not isinstance(legacy, bool) and legacy >= 0 else None
 
 
 def budget_from(usage: BudgetUsage, price_per_1k_tokens: float | None) -> BudgetObs:
@@ -528,11 +555,15 @@ class SdkBackend:
         """Insufficient-information cases: the product's analysis answer, no plan is approved for it."""
         analysis = await self.client.analyze_case(case_id, idempotency_key=item.key("analyze"))
         deadline = self._clock() + self.options.case_timeout_s
-        while any("poll again" in w for w in analysis.warnings):
+        while analysis_pending(analysis):
             if self._clock() >= deadline:
                 return case_result(item, ResultStatus.TIMEOUT, privacy=privacy, error="analysis did not finish in time")
             await self._sleep(self.options.poll_interval_s)
             analysis = await self.client.get_analysis(case_id)
+        if getattr(analysis, "status", None) == "FAILED":
+            return case_result(
+                item, ResultStatus.ERROR, privacy=privacy, run_status="ANALYSIS_ONLY", error="analysis ended FAILED"
+            )
         verdict = _verdict(analysis.verdict_hint) or Verdict.NOT_EVALUATED
         return case_result(
             item,
@@ -583,14 +614,23 @@ class SdkBackend:
         return out
 
     async def _setup_seconds(self, run: RunOut) -> float | None:
+        """Seconds from run creation to its first baseline event.
+
+        ``GET /runs/{id}/events`` answers one page (server default 100 events); a long run reaches its
+        baseline after more than one page, so every page is read (``limit=1000``) until the first
+        baseline event, bounded by ``MAX_RUN_EVENTS``.
+        """
+        seen = 0
         try:
-            events = await self.client.list_run_events(run.id)
+            async for event in self.client.paginate(self.client.list_run_events, run.id, limit=EVENT_PAGE_LIMIT):
+                stage = event.stage.value if event.stage is not None else None
+                if stage == "baseline" or event.state == RunStatus.BASELINE:
+                    return _elapsed(run.created_at, event.occurred_at)
+                seen += 1
+                if seen >= MAX_RUN_EVENTS:
+                    return None
         except BugCloneAPIError:
             return None
-        for event in events:
-            stage = event.stage.value if event.stage is not None else None
-            if stage == "baseline" or event.state == RunStatus.BASELINE:
-                return _elapsed(run.created_at, event.occurred_at)
         return None
 
     async def _collect(
@@ -842,7 +882,7 @@ class SdkBackend:
             wanted = invariant.review_status.value
             status = _status_text(created.review_status)
             if status != wanted and wanted == "APPROVED":
-                status = await self._approve_invariant(project_id, invariant, status, counters)
+                status = await self._approve_invariant(project_id, invariant, created, status, counters)
             if status != wanted and wanted == "APPROVED":
                 raise _Blocked(
                     f"invariant {invariant.invariant_id} is {status}, not APPROVED",
@@ -951,10 +991,7 @@ class SdkBackend:
             case_id = getattr(finding, "case_id", None)
             if finding.status not in CONFIRMABLE_FINDINGS or not case_id:
                 continue
-            latest: RunOut | None = None
-            async for run in self.client.paginate(self.client.list_runs, case_id):
-                if latest is None or run.created_at >= latest.created_at:
-                    latest = run
+            latest = await self._reproduction_run(finding, case_id)
             if latest is None:
                 continue
             if latest.status == RunStatus.WAITING_APPROVAL and latest.pending_approval_id:
@@ -967,26 +1004,54 @@ class SdkBackend:
                 await self._cancel(run.id, f"bench-cancel-{run.id}")
         return len(runs)
 
+    async def _reproduction_run(self, finding: FindingOut, case_id: str) -> RunOut | None:
+        """The reproduction run that decides a handed-off finding (BD-17).
+
+        ``FindingOut.reproduction_run_id`` (contracts 0.11) names it; servers without the field are
+        served by the newest run of the finding's case, as before.
+        """
+        run_id = getattr(finding, "reproduction_run_id", None)
+        if isinstance(run_id, str) and run_id:
+            try:
+                run: RunOut = await self.client.get_run(run_id)
+                return run
+            except NotFound:
+                pass
+        latest: RunOut | None = None
+        async for candidate in self.client.paginate(self.client.list_runs, case_id):
+            if latest is None or candidate.created_at >= latest.created_at:
+                latest = candidate
+        return latest
+
     async def _approve_invariant(
-        self, project_id: str, invariant: InvariantSpec, status: str, counters: dict[str, int]
+        self,
+        project_id: str,
+        invariant: InvariantSpec,
+        created: InvariantOut,
+        status: str,
+        counters: dict[str, int],
     ) -> str:
         """Decide the pending ``APPROVE_INVARIANT`` approval of a reviewed suite invariant (BD-11).
 
         The server registers every new invariant version as ``PROPOSED`` and opens an
-        ``APPROVE_INVARIANT`` approval whose scope materials name ``<invariant_id>@v<version>``. The
-        approval is found through the project approvals inbox and decided like every other
-        benchmark approval (only with ``--approve``, bound to the reviewed scope hash); the invariant is
-        then read back so the recorded status is the server's, never assumed.
+        ``APPROVE_INVARIANT`` approval. ``InvariantOut.approval_id`` (contracts 0.11) names it; for
+        servers without the field it is found in the project approvals inbox through the scope material
+        ``<invariant_id>@v<version>``. It is decided like every other benchmark approval (only with
+        ``--approve``, bound to the reviewed scope hash), and the invariant is then read back so the
+        recorded status is the server's, never assumed.
         """
-        material = f"{invariant.invariant_id}@v{invariant.version}"
-        pending = [
-            approval
-            for approval in await self._project_approvals(project_id, ApprovalType.APPROVE_INVARIANT)
-            if approval.status == ApprovalStatus.PENDING and material in approval.scope.materials
-        ]
-        if not pending:
-            return status
-        if await self._approve(pending[0].id):
+        approval_id = getattr(created, "approval_id", None)
+        if not (isinstance(approval_id, str) and approval_id):
+            material = f"{invariant.invariant_id}@v{invariant.version}"
+            pending = [
+                approval
+                for approval in await self._project_approvals(project_id, ApprovalType.APPROVE_INVARIANT)
+                if approval.status == ApprovalStatus.PENDING and material in approval.scope.materials
+            ]
+            if not pending:
+                return status
+            approval_id = pending[0].id
+        if await self._approve(approval_id):
             counters["approvals"] += 1
         record: InvariantOut
         async for record in self.client.paginate(self.client.list_invariants, project_id):
@@ -997,14 +1062,20 @@ class SdkBackend:
     async def _project_approvals(self, project_id: str, approval_type: ApprovalType) -> list[ApprovalOut]:
         """``GET /projects/{id}/approvals?status=PENDING&approval_type=...`` (newest first, all pages).
 
-        Uses the SDK method when the installed SDK has one, else the SDK's authenticated transport
-        with the documented route (see README, Contract gaps).
+        Uses ``BugCloneClient.list_project_approvals`` with :meth:`paginate` when the installed SDK has
+        it, else the SDK's authenticated transport with the documented route (older SDK builds).
         """
         lister = getattr(self.client, "list_project_approvals", None)
         if lister is not None:
-            page = await lister(project_id, status=ApprovalStatus.PENDING, approval_type=approval_type)
-            items = page.items if hasattr(page, "items") else page
-            return [a if isinstance(a, ApprovalOut) else ApprovalOut.model_validate(a) for a in items]
+            out_items: list[ApprovalOut] = []
+            async for approval in self.client.paginate(
+                lister, project_id, status=ApprovalStatus.PENDING, approval_type=approval_type
+            ):
+                decoded = approval if isinstance(approval, ApprovalOut) else ApprovalOut.model_validate(approval)
+                out_items.append(decoded)
+                if len(out_items) >= MAX_APPROVAL_PAGES * 100:
+                    break
+            return out_items
         transport = getattr(self.client, "_t", None)
         if transport is None:
             return []
@@ -1060,7 +1131,7 @@ class SdkBackend:
         replay_attempted: int = 0,
         replay_success: int = 0,
     ) -> DiscoveryResult:
-        llm_calls: Any = campaign.coverage_summary.get("llm_calls") if campaign.coverage_summary else None
+        llm_calls = campaign_model_calls(campaign)
         return scenario_result(
             item,
             status,
@@ -1072,7 +1143,7 @@ class SdkBackend:
             wall_s=_elapsed(campaign.started_at, campaign.finished_at),
             actions=campaign.actions_done,
             episodes=campaign.episodes_done,
-            model_calls=int(llm_calls) if isinstance(llm_calls, int) else None,
+            model_calls=llm_calls,
             coverage=coverage,
             replay_attempted=replay_attempted,
             replay_success=replay_success,

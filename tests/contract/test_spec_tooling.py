@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import re
 import shutil
 import sys
 from collections.abc import Callable, Iterator
@@ -27,6 +28,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 VALIDATE = "scripts/spec/validate.py"
 TRACE = "scripts/spec/check_traceability.py"
 DRIFT = "scripts/spec/check_contract_drift.py"
+ANALYZE = "scripts/spec/analyze.py"
 
 RunJson = Callable[..., tuple[int, dict[str, Any]]]
 
@@ -309,6 +311,13 @@ def test_repository_spec_guard_passes(run_json: RunJson) -> None:
     assert all(info["uncovered_by_tasks"] == [] for info in report["features"].values())
 
 
+@pytest.mark.req("SDD-03", "SDD-10")
+def test_repository_analyze_records_are_current(run_json: RunJson) -> None:
+    code, report = run_json(ANALYZE, "--check")
+    assert code == 0, (report["stale"], {k: v["findings"] for k, v in report["features"].items() if v["errors"]})
+    assert len(report["features"]) >= 26
+
+
 @pytest.mark.req("SDD-02", "SDD-08")
 def test_repository_traceability_report_passes(run_json: RunJson) -> None:
     code, report = run_json(TRACE)
@@ -444,6 +453,18 @@ def test_trace_paths_must_stay_in_repository_map(mini: MiniRepo, run_json: RunJs
     assert code == 1
     assert _has(report["errors"], "FR-01", "outside the repository map")
     assert _has(report["errors"], "FR-01", "999-nope")
+
+
+@pytest.mark.req("SDD-02")
+def test_trace_paths_must_exist(mini: MiniRepo, run_json: RunJson) -> None:
+    # tests/security is in the repository map (guide §2) but was never created in the mini repository.
+    mini.edit_trace(lambda d: d["trace"]["FR-02"].update({"test_selectors": ["apps/api/tests", "tests/security"]}))
+    mini.edit_trace(lambda d: d["trace"]["T-01"].update({"code_paths": ["benchmarks/suites"]}))
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "FR-02", "'tests/security' does not exist")
+    assert _has(report["errors"], "T-01", "'benchmarks/suites' does not exist")
+    assert not _has(report["errors"], "apps/api/tests")
 
 
 @pytest.mark.req("SDD-03")
@@ -832,3 +853,211 @@ def test_drift_check_validates_example_documents(drift_repo: Path, samples_dir: 
     code, report = run_json(DRIFT, "--root", str(drift_repo), "--skip-export")
     assert code == 1
     assert _has(report["errors"], "examples/demo/oracle.yaml", "domain model")
+
+
+@pytest.mark.req("SDD-04", "FR-21")
+def test_drift_check_validates_benchmark_oracles_and_invariant_lists(
+    drift_repo: Path, samples_dir: Path, run_json: RunJson
+) -> None:
+    suite = drift_repo / "benchmarks" / "suites" / "mini-bench"
+    (suite / "oracles").mkdir(parents=True)
+    (suite / "invariants").mkdir()
+    shutil.copy(samples_dir / "valid" / "oracle.yaml", suite / "oracles" / "case-a.yaml")
+    invariants = [
+        yaml.safe_load(path.read_text(encoding="utf-8"))
+        for path in sorted((REPO_ROOT / "benchmarks" / "suites" / "discovery-bench" / "invariants").glob("*.yaml"))
+    ]
+    reviewed = [item for document in invariants for item in document][:2]
+    (suite / "invariants" / "rules.yaml").write_text(yaml.safe_dump(reviewed), encoding="utf-8", newline="\n")
+    code, report = run_json(DRIFT, "--root", str(drift_repo), "--skip-export")
+    assert code == 0, report["errors"]
+    assert {entry["file"] for entry in report["examples"]} == {
+        "benchmarks/suites/mini-bench/oracles/case-a.yaml",
+        "benchmarks/suites/mini-bench/invariants/rules.yaml",
+    }
+
+    broken = [reviewed[0], {"invariant_id": "broken", "version": "not-a-number"}]
+    (suite / "invariants" / "rules.yaml").write_text(yaml.safe_dump(broken), encoding="utf-8", newline="\n")
+    code, report = run_json(DRIFT, "--root", str(drift_repo), "--skip-export")
+    assert code == 1
+    assert _has(report["errors"], "benchmarks/suites/mini-bench/invariants/rules.yaml", "[1]", "domain model")
+    assert not _has(report["errors"], "[0]")
+
+
+# ----------------------------------------------------------------------------- analyze.py
+
+
+def _junit(path: Path, outcomes: dict[str, str]) -> Path:
+    """A pytest-style JUnit report: ``outcomes`` maps ``classname::name`` to passed/skipped/failure."""
+    cases = []
+    for key, outcome in outcomes.items():
+        classname, _, name = key.partition("::")
+        body = "" if outcome == "passed" else f'<{outcome} message="synthetic"/>'
+        cases.append(f'<testcase classname="{classname}" name="{name}" time="0.01">{body}</testcase>')
+    xml = (
+        '<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="0" '
+        f'skipped="0" tests="{len(cases)}" timestamp="2026-12-20T10:00:00" hostname="bctest-host">'
+        + "".join(cases)
+        + "</testsuite></testsuites>"
+    )
+    path.write_text(xml, encoding="utf-8", newline="\n")
+    return path
+
+
+MINI_PASSED = {
+    "apps.api.tests.test_projects::test_create_project": "passed",
+    "apps.api.tests.test_projects::test_delete_project[sqlite]": "passed",
+}
+
+
+@pytest.mark.req("SDD-03", "SDD-10")
+def test_analyze_reports_a_consistent_mini_repository(mini: MiniRepo, run_json: RunJson) -> None:
+    code, report = run_json(ANALYZE, "--root", str(mini.root))
+    assert code == 0, report
+    feature = report["features"]["001-projects"]
+    assert feature["errors"] == 0
+    # Without test results a traced test is not a passing test: the task cannot be derived done.
+    assert feature["tasks"]["PROJ-01"] == {
+        "recorded": "planned",
+        "derived": "in_progress",
+        "unproven": ["FR-01", "FR-02", "T-01"],
+    }
+    assert any("Test selectors (traceability)" in f["message"] for f in feature["findings"])
+
+
+@pytest.mark.req("SDD-03", "SDD-10")
+def test_analyze_derives_done_only_from_passing_results(mini: MiniRepo, run_json: RunJson, tmp_path: Path) -> None:
+    passed = _junit(tmp_path / "passed.xml", MINI_PASSED)
+    code, report = run_json(ANALYZE, "--root", str(mini.root), "--results", str(passed))
+    assert code == 0, report
+    assert report["features"]["001-projects"]["tasks"]["PROJ-01"]["derived"] == "done"
+    assert report["results"][0]["passed"] == 2
+    assert "hostname" not in report["results"][0]
+
+    skipped = _junit(
+        tmp_path / "skipped.xml",
+        {**MINI_PASSED, "apps.api.tests.test_projects::test_delete_project[sqlite]": "skipped"},
+    )
+    code, report = run_json(ANALYZE, "--root", str(mini.root), "--results", str(skipped))
+    task = report["features"]["001-projects"]["tasks"]["PROJ-01"]
+    assert task["derived"] == "in_progress"
+    assert task["unproven"] == ["FR-02"]  # only the skipped test proves FR-02 (the TS test was not run)
+
+
+@pytest.mark.req("SDD-03", "SDD-10")
+def test_analyze_counts_package_tests_for_tasks_naming_source_files(
+    mini: MiniRepo, run_json: RunJson, tmp_path: Path
+) -> None:
+    mini.write("apps/api/src/bugclone_api/projects.py", "PROJECTS: dict[str, str] = {}\n")
+    mini.write(
+        "specs/001-projects/tasks.md",
+        TASKS_MD.replace("- **Files:** apps/api/", "- **Files:** apps/api/src/bugclone_api/projects.py"),
+    )
+    passed = _junit(tmp_path / "passed.xml", MINI_PASSED)
+    code, report = run_json(ANALYZE, "--root", str(mini.root), "--results", str(passed))
+    assert code == 0, report
+    assert report["features"]["001-projects"]["tasks"]["PROJ-01"]["derived"] == "done"
+
+
+@pytest.mark.req("SDD-03", "SDD-10")
+def test_analyze_flags_unproven_done_tasks_and_inconsistent_artifacts(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.write("specs/001-projects/tasks.md", TASKS_MD.replace("**Status:** planned", "**Status:** done"))
+    mini.write(
+        "specs/001-projects/plan.md",
+        PLAN_MD.replace(
+            "- [x] Contracts reviewed.",
+            "- [x] Every requirement in the spec front matter is covered by at least one task.",
+        ),
+    )
+    mini.edit_trace(lambda d: d["trace"]["FR-02"].update({"features": ["002-other"]}))
+    code, report = run_json(ANALYZE, "--root", str(mini.root))
+    assert code == 1
+    messages = [f["message"] for f in report["features"]["001-projects"]["findings"] if f["severity"] == "error"]
+    assert _has(messages, "PROJ-01 is recorded done", "FR-01")
+    assert _has(messages, "FR-02 is declared by the spec but not mapped to 001-projects")
+
+    mini.write("specs/001-projects/tasks.md", TASKS_MD.replace("FR-01, FR-02, T-01", "FR-01, T-01"))
+    code, report = run_json(ANALYZE, "--root", str(mini.root))
+    messages = [f["message"] for f in report["features"]["001-projects"]["findings"] if f["severity"] == "error"]
+    assert _has(messages, "checked item fails its criterion", "FR-02")
+
+
+@pytest.mark.req("SDD-03", "SDD-10")
+def test_analyze_writes_records_and_task_evidence_and_detects_stale_records(
+    mini: MiniRepo, run_script: Any, run_json: RunJson, tmp_path: Path
+) -> None:
+    mini.write(
+        "specs/001-projects/plan.md",
+        PLAN_MD.replace(
+            "- [x] Contracts reviewed.",
+            "- [x] Every requirement in the spec front matter is covered by at least one task.\n"
+            "- [x] Acceptance groups are mapped in `specs/traceability.yaml`.\n"
+            "- [ ] Contracts reviewed.",
+        ),
+    )
+    passed = _junit(tmp_path / "passed.xml", MINI_PASSED)
+    saved = tmp_path / "results.json"
+    proc = run_script(
+        ANALYZE,
+        "--root",
+        str(mini.root),
+        "--results",
+        str(passed),
+        "--results-ref",
+        "docs/evidence/run.md",
+        "--save-results",
+        str(saved),
+        "--update-tasks",
+        "--write",
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    record = mini.read("specs/001-projects/analyze.md")
+    assert record.startswith("---\nfeature: 001-projects\ngenerated_by: scripts/spec/analyze.py\n")
+    assert "not a maintainer review" in record and "docs/evidence/run.md" in record
+    tasks = mini.read("specs/001-projects/tasks.md")
+    assert "- **Status:** done\n- **Evidence:** every listed ID has a passing test" in tasks
+    assert "apps/api/tests/test_projects.py::test_create_project" in tasks
+    assert "\nstatus: implemented\n" in mini.read("specs/001-projects/spec.md")  # its only task is done
+    assert json.loads(saved.read_text(encoding="utf-8"))["passed"] == sorted(
+        ["apps.api.tests.test_projects::test_create_project", "apps.api.tests.test_projects::test_delete_project"]
+    )
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 0, report["errors"]
+
+    plan = mini.read("specs/001-projects/plan.md")
+    assert plan.count("(checked by `scripts/spec/analyze.py`") == 2  # both automated items hold
+
+    # Re-running from the saved results is idempotent, and --check accepts the current records.
+    for _ in range(2):
+        again = run_script(
+            ANALYZE,
+            "--root",
+            str(mini.root),
+            "--results",
+            str(saved),
+            "--results-ref",
+            "docs/evidence/run.md",
+            "--update-tasks",
+            "--write",
+        )
+        assert again.returncode == 0, again.stdout + again.stderr
+    assert mini.read("specs/001-projects/tasks.md") == tasks
+    assert mini.read("specs/001-projects/plan.md") == plan
+    assert mini.read("specs/001-projects/analyze.md") == record
+    code, report = run_json(ANALYZE, "--root", str(mini.root), "--check")
+    assert code == 0 and report["stale"] == []
+    # Without results a done task is accepted only with its evidence line.
+    mini.write("specs/001-projects/tasks.md", re.sub(r"- \*\*Evidence:\*\*.*\n", "", tasks))
+    code, report = run_json(ANALYZE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(
+        [f["message"] for f in report["features"]["001-projects"]["findings"]], "without an '- **Evidence:**' line"
+    )
+    mini.write("specs/001-projects/tasks.md", tasks)
+
+    mini.write("specs/001-projects/spec.md", SPEC_MD.replace("Billing.", "Billing and invoicing."))
+    code, report = run_json(ANALYZE, "--root", str(mini.root), "--check")
+    assert code == 1
+    assert report["stale"] == ["specs/001-projects/analyze.md is out of date (inputs changed)"]
+    missing = run_script(ANALYZE, "--root", str(mini.root), "--results", str(tmp_path / "absent.xml"))
+    assert missing.returncode == 2 and "not found" in missing.stderr

@@ -30,12 +30,12 @@ Unexpected requests recorded as mismatches; time bounds enforced.
 
 Docker integration tests with RabbitMQ/Kafka/Redis containers; statistical property tests.
 
-Test selectors (traceability): `adapters/dependencies/tests`, `packages/oracle/tests`, `workers/orchestrator/tests`, `tests/integration`.
+Test selectors (traceability): `adapters/dependencies/tests`, `packages/oracle/tests`, `workers/orchestrator/tests`, `packages/domain/tests`, `apps/api/tests`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

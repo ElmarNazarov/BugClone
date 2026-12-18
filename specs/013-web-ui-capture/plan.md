@@ -30,12 +30,12 @@ API problem details rendered as actionable messages.
 
 Playwright + axe end-to-end tests; unit tests with vitest.
 
-Test selectors (traceability): `apps/web`, `apps/capture-extension`, `packages/sdk-typescript`.
+Test selectors (traceability): `apps/api/tests`, `apps/cli/tests`, `packages/sdk-python/tests`, `mcp/server/tests`, `apps/web`, `apps/capture-extension`, `packages/sdk-typescript`, `workers/media-worker/tests`, `packages/privacy/tests`, `packages/artifact-store/tests`, `packages/analysis/tests`, `packages/domain/tests`, `workers/orchestrator/tests`, `benchmarks/runner/tests`, `tests/contract`, `workers/runner-launcher/tests`, `packages/capsule/tests`, `packages/engine-rs`, `packages/engine-bridge/tests`, `adapters/datastores/tests`, `tests/e2e`, `adapters/dependencies/tests`, `adapters/integrations/tests`, `adapters/llm/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

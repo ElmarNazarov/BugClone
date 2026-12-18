@@ -30,12 +30,12 @@ Typed refusals: TAMPERED, INCOMPATIBLE, SOURCE_UNAVAILABLE, DEPENDENCY_MISMATCH 
 
 Tamper and traversal fixtures, offline replay end-to-end with the demo capsule.
 
-Test selectors (traceability): `packages/capsule/tests`, `apps/cli/tests`, `workers/orchestrator/tests`, `tests/e2e`, `tests/security`.
+Test selectors (traceability): `packages/capsule/tests`, `apps/cli/tests`, `workers/orchestrator/tests`, `tests/e2e`, `apps/api/tests`, `mcp/server/tests`, `packages/oracle/tests`, `packages/sdk-python/tests`, `packages/domain/tests`, `packages/sdk-typescript/tests`, `adapters/integrations/tests`, `benchmarks/runner/tests`, `tests/contract`, `workers/runner-launcher/tests`, `adapters/apps/tests`, `packages/privacy/tests`, `adapters/llm/tests`, `packages/analysis/tests`, `packages/browser-runner`, `workers/media-worker/tests`, `packages/artifact-store/tests`, `packages/adapter-sdk/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

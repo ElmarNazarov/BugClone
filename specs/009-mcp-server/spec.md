@@ -1,7 +1,7 @@
 ---
 feature: 009-mcp-server
 title: "MCP server over stdio and Streamable HTTP"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: MCP
 requirements: [G-06, FR-41]

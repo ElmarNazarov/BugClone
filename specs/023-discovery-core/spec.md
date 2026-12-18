@@ -1,7 +1,7 @@
 ---
 feature: 023-discovery-core
 title: "Autonomous discovery core: campaigns, capabilities and exploration"
-status: specified
+status: implemented
 master_revision: 2.2-draft
 task_prefix: DISC
 requirements: [BD-01, BD-02, BD-03, BD-04, BD-05, BD-06, BD-07, BD-16, BD-19, BD-24]

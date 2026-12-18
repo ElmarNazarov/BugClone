@@ -13,7 +13,7 @@ The scans collect **facts** for a reviewer; they decide nothing. Each finding na
   Russian Master, ``docs/ru/`` and ``docs/specifications/`` are Russian by design); Cyrillic in string
   literals of first-party Python sources (CLI/API error messages); Web UI message catalogs (``en``
   and ``ru`` key sets).
-* ``demo-data`` (NFR-29): in ``examples/``, ``benchmarks/cases/``, ``tests/`` and every ``tests``,
+* ``demo-data`` (NFR-29): in ``examples/``, ``benchmarks/suites/``, ``tests/`` and every ``tests``,
   ``fixtures`` and ``testdata`` directory: e-mail addresses outside reserved example domains,
   credential-shaped strings (private keys, cloud and VCS tokens, JWTs, connection strings with an
   inline password), mentions of the proprietary organisation named by the Master (NFR-29), and
@@ -47,7 +47,7 @@ CYRILLIC = re.compile(r"[\u0400-\u04FF]")
 RUSSIAN_BY_DESIGN = ("docs/ru/", "docs/specifications/", ".specify/")
 DOC_SUFFIXES = (".md",)
 PY_ROOTS = ("apps", "packages", "workers", "adapters", "mcp", "integrations")
-DATA_ROOTS = ("examples", "benchmarks/cases", "tests")
+DATA_ROOTS = ("examples", "benchmarks/suites", "tests")
 DATA_DIR_NAMES = {"tests", "fixtures", "testdata", "golden"}
 TEXT_SUFFIXES = {
     ".py", ".json", ".jsonl", ".yaml", ".yml", ".md", ".txt", ".csv", ".sql", ".log", ".har", ".ts",

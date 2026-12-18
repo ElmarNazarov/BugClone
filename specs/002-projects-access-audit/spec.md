@@ -1,7 +1,7 @@
 ---
 feature: 002-projects-access-audit
 title: "Projects, roles, cases, sources, interface parity and audit"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: ACCESS
 requirements: [G-06, G-07, FR-01, FR-02, FR-07, FR-40, FR-43, FR-47, NFR-02, NFR-25]

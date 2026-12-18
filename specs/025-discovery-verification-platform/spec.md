@@ -1,7 +1,7 @@
 ---
 feature: 025-discovery-verification-platform
 title: "Discovery verification, product interfaces and benchmark"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: DVER
 requirements: [BD-16, BD-17, BD-18, BD-19, BD-20, BD-21, BD-22, BD-23, BD-24]

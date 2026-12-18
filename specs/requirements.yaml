@@ -630,7 +630,8 @@ requirements:
     verification: [drill]
     status: specified
     stages: [15]
-    evidence: []
+    evidence:
+      - {kind: "drill", ref: "docs/evidence/api-governance-backup-restore-drill.md", sha256: "5dc63d2a4068eb0284fbaca752822088d1028dbbe4f966f55a51f597407a88f0", recorded: "2026-12-16", result: "partial", by: "automated agent", accepted: false, note: "6/6 drill runs passed on SQLite + filesystem CAS: RPO gap 0.81-1.12 s (no committed write lost), RTO 2.30-3.29 s vs 2 h target; same-host restore only, S3 backend not drilled, cross-host restore not run"}
   NFR-20:
     title: "Fixture, plan or version mismatch prevents silent verified replay"
     section: "13.2"
@@ -1951,7 +1952,7 @@ requirements:
     status: specified
     stages: [29]
     evidence:
-      - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "f6d387ddbe51ee893bebf0b807907ecdb115f7f5f471cda1abcc481765154a01", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "every ID maps to a feature spec (validate.py); 12 requirements have neither tests nor acceptance links"}
+      - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "fd0fb9f1abdf8bc4a4a7882110a63afb56d05833fcab55fb6e004f25a8b80ea5", recorded: "2026-12-18", result: "pass", by: "automated agent", accepted: false, note: "regenerated in wave 4: every ID maps to a feature spec and to trace paths that exist (validate.py); 0 requirements without tests or acceptance links; 0 errors, 0 warnings"}
   SDD-03:
     title: "specify/clarify/plan/checklist/tasks/analyze completed before production implementation"
     section: "20.6"
@@ -1961,6 +1962,7 @@ requirements:
     stages: [29]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "1207b6f1a71cda66389ae7515c82af07fb0214bcc157e364f6e3107b25004ed0", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "no analyze record; 104 of 156 checklist items unchecked; 110 of 121 tasks planned"}
+      - {kind: "review", ref: "docs/evidence/wave4-bench-docs-sdd-review.md", sha256: "8901d837ab00f69ca0a679cb5a9bde53e9b58d2b816df076d7d4531704f1f512", recorded: "2026-12-17", result: "fail", by: "automated agent", accepted: false, note: "26 analyze records, 0 findings; tasks 61 done/59 in_progress/1 planned from a passing test run; produced after implementation, so not before it"}
   SDD-04:
     title: "Contracts-first API/MCP/SDK/schema changes with generation and drift checks"
     section: "20.6"
@@ -2021,6 +2023,7 @@ requirements:
     stages: [29]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "1207b6f1a71cda66389ae7515c82af07fb0214bcc157e364f6e3107b25004ed0", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "no independent review or convergence report"}
+      - {kind: "review", ref: "docs/evidence/wave4-bench-docs-sdd-review.md", sha256: "8901d837ab00f69ca0a679cb5a9bde53e9b58d2b816df076d7d4531704f1f512", recorded: "2026-12-17", result: "partial", by: "automated agent", accepted: false, note: "task states follow passing tests, not file presence; no independent review or convergence report"}
   SDD-11:
     title: "Stage 29 traceability shows 100% of mandatory requirements accepted with evidence"
     section: "20.6"
@@ -2029,7 +2032,7 @@ requirements:
     status: specified
     stages: [29]
     evidence:
-      - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "f6d387ddbe51ee893bebf0b807907ecdb115f7f5f471cda1abcc481765154a01", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "0 requirements accepted with evidence; core release gate failed with 19 gaps; Master not approved"}
+      - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "fd0fb9f1abdf8bc4a4a7882110a63afb56d05833fcab55fb6e004f25a8b80ea5", recorded: "2026-12-18", result: "fail", by: "automated agent", accepted: false, note: "regenerated in wave 4: 0 requirements accepted with evidence; core release gate failed with 17 gaps; Master not approved"}
   SDD-12:
     title: "Bug fixes and maintenance are spec-driven with regression tests"
     section: "20.6"

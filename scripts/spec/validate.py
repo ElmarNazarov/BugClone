@@ -230,7 +230,11 @@ def check_requirements(
 
 
 def check_traceability(
-    data: dict[str, Any], requirements: dict[str, dict[str, Any]], feature_ids: set[str], report: Report
+    root: Path,
+    data: dict[str, Any],
+    requirements: dict[str, dict[str, Any]],
+    feature_ids: set[str],
+    report: Report,
 ) -> dict[str, dict[str, Any]]:
     if data.get("schema_version") != "bugclone.traceability.v1":
         report.error("traceability.yaml: schema_version must be 'bugclone.traceability.v1'")
@@ -265,6 +269,10 @@ def check_traceability(
             for path in paths:
                 if not speclib.in_repo_map(path):
                     report.error(f"{where}: {key} entry {path!r} is outside the repository map (guide §2)")
+                elif not (root / path).exists():
+                    # A selector that names no real location proves nothing (SDD-02): the tests or
+                    # code it promises must exist before the trace may point at them.
+                    report.error(f"{where}: {key} entry {path!r} does not exist in the repository")
         if not entry.get("code_paths"):
             report.error(f"{where}: code_paths must name at least one implementing location")
         if not entry.get("test_selectors"):
@@ -466,7 +474,7 @@ def validate(root: Path) -> Report:
             requirements = check_requirements(speclib.load_requirements(root), master, manifest, report)
         feature_ids = {p.name for p in speclib.feature_dirs(root)}
         if (root / speclib.TRACEABILITY_FILE).is_file():
-            trace = check_traceability(speclib.load_traceability(root), requirements, feature_ids, report)
+            trace = check_traceability(root, speclib.load_traceability(root), requirements, feature_ids, report)
         check_features(root, requirements, trace, report)
         check_evidence(root, requirements, report)
     except speclib.DuplicateKeyError as exc:
