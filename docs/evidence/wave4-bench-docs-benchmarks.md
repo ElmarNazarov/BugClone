@@ -16,8 +16,8 @@
   now mirrors `examples/demo-api/oracle.yaml`: the total-matches-lines check, which no observation of
   the oracle could resolve, was removed, and `reference_failure.failed_check_ids` names only the
   declared checks (`total-ok`, `no-overflow-marker`). In wave 3 the bugged invoice case ended
-  `INCONCLUSIVE` because of the unresolvable check. Changing a locked case's oracle is a major
-  version change (Master §14.3); the suite changelog and `benchmarks/README.md` record it, and the
+  `INCONCLUSIVE` because of the unresolvable check. Changing a locked case's oracle needs a new
+  suite version (Master §14.2), recorded as a major version; the suite changelog and `benchmarks/README.md` record it, and the
   1.0.0 reports stay unchanged.
 * **Runner (stack backend).** Reads the contracts 0.11 fields when the server fills them
   (`AnalysisOut.status`, `InvariantOut.approval_id`, `FindingOut.reproduction_run_id`,
