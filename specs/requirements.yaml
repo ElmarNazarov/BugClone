@@ -1952,7 +1952,7 @@ requirements:
     status: specified
     stages: [29]
     evidence:
-      - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "fd0fb9f1abdf8bc4a4a7882110a63afb56d05833fcab55fb6e004f25a8b80ea5", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "every ID maps to a feature spec (validate.py); 12 requirements have neither tests nor acceptance links"}
+      - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "fd0fb9f1abdf8bc4a4a7882110a63afb56d05833fcab55fb6e004f25a8b80ea5", recorded: "2026-12-18", result: "pass", by: "automated agent", accepted: false, note: "regenerated in wave 4: every ID maps to a feature spec and to trace paths that exist (validate.py); 0 requirements without tests or acceptance links; 0 errors, 0 warnings"}
   SDD-03:
     title: "specify/clarify/plan/checklist/tasks/analyze completed before production implementation"
     section: "20.6"
@@ -2032,7 +2032,7 @@ requirements:
     status: specified
     stages: [29]
     evidence:
-      - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "fd0fb9f1abdf8bc4a4a7882110a63afb56d05833fcab55fb6e004f25a8b80ea5", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "0 requirements accepted with evidence; core release gate failed with 19 gaps; Master not approved"}
+      - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "fd0fb9f1abdf8bc4a4a7882110a63afb56d05833fcab55fb6e004f25a8b80ea5", recorded: "2026-12-18", result: "fail", by: "automated agent", accepted: false, note: "regenerated in wave 4: 0 requirements accepted with evidence; core release gate failed with 17 gaps; Master not approved"}
   SDD-12:
     title: "Bug fixes and maintenance are spec-driven with regression tests"
     section: "20.6"
