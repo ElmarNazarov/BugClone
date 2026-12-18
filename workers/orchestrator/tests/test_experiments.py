@@ -483,7 +483,6 @@ async def test_flaky_repeat_without_a_verified_reproduction_is_blocked(stack_fac
 @pytest.mark.parametrize(
     ("kind", "extra", "needle"),
     [
-        ("fault_injection", {"fault_profile": {"service": "api", "fault": "latency"}}, "FaultProfile contract"),
         ("differential", {}, "nothing to compare"),
     ],
 )
@@ -504,6 +503,25 @@ async def test_requests_that_cannot_run_end_blocked_before_any_sandbox(
         assert result.strict_verdict == Verdict.NOT_EVALUATED.value
         assert any(needle in reason for reason in result.blocked_reasons), result.blocked_reasons
         assert any(reason.startswith("remediation:") for reason in result.blocked_reasons)
+        assert stack.runner.executions == 0 and stack.runner.provisioned == []
+
+
+@pytest.mark.req("FP-14", "BD-13")
+async def test_a_fault_profile_outside_the_contract_is_refused_by_the_api(stack_factory: Any) -> None:
+    async with stack_factory() as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        case = await stack.case(project, source)
+        body = {
+            "kind": "fault_injection",
+            "attempts": 3,
+            "idempotency_key": "bad-fault",
+            "fault_profile": {"service": "api", "fault": "latency"},
+        }
+        refused = await stack.post(f"/cases/{case}/experiments", body, expect=422)
+        assert refused["error"]["code"] == "VALIDATION_FAILED"
+        assert "FaultProfile" in refused["error"]["message"]
+        await stack.drain()
         assert stack.runner.executions == 0 and stack.runner.provisioned == []
 
 

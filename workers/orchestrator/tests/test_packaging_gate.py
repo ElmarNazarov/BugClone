@@ -17,11 +17,24 @@ def _warehouse_spec() -> object:
     return load_app(WAREHOUSE_DIR).app_spec
 
 
+LEGACY_NOTE = "auth: bearer tokens minted at seed time by service 'api' (json_account_token_map)"
+
+
 @pytest.mark.req("FR-33", "FP-28")
-def test_the_adapter_token_issue_note_of_a_bearer_app_does_not_block_its_capsule() -> None:
+def test_the_current_adapter_note_passes_the_gate_unmasked() -> None:
+    """Since contracts 0.11 the SDK writes a neutral actor note that no privacy rule reads as a credential."""
+    raw = yaml_bytes(_warehouse_spec())
+    assert b"auth: bearer" not in raw
+    assert leak_gate({APP_SPEC_FILE: raw}).gate.value == "PASSED"
+    assert mask_adapter_notes(raw) == (raw, 0)
+
+
+@pytest.mark.req("FR-33", "FP-28")
+def test_the_legacy_adapter_token_issue_note_of_a_bearer_app_does_not_block_its_capsule() -> None:
     spec = _warehouse_spec()
-    raw = yaml_bytes(spec)
-    assert leak_gate({APP_SPEC_FILE: raw}).gate.value == "BLOCKED", "the unmasked note trips the gate"
+    legacy = spec.model_copy(update={"notes": [*spec.notes, LEGACY_NOTE]})  # type: ignore[attr-defined]
+    raw = yaml_bytes(legacy)
+    assert leak_gate({APP_SPEC_FILE: raw}).gate.value == "BLOCKED", "the unmasked legacy note trips the gate"
     masked, count = mask_adapter_notes(raw)
     assert count == 1
     assert leak_gate({APP_SPEC_FILE: masked}).gate.value == "PASSED"
@@ -52,6 +65,7 @@ def test_the_note_is_exported_unmasked_once_the_scanner_no_longer_flags_it(monke
     credential; with a scanner that does not, the note is left in place (and still scanned)."""
     from bugclone_orchestrator.workflow import packaging
 
-    raw = yaml_bytes(_warehouse_spec())
+    spec = _warehouse_spec()
+    raw = yaml_bytes(spec.model_copy(update={"notes": [*spec.notes, LEGACY_NOTE]}))  # type: ignore[attr-defined]
     monkeypatch.setattr(packaging, "_flagged", lambda note: False)
     assert mask_adapter_notes(raw) == (raw, 0)
