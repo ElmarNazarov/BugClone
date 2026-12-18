@@ -1,7 +1,7 @@
 ---
 feature: 001-sdd-governance
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 8748b4dd61c267558f4613086755ecea230e30655b43b92fd057e70bfd8caab3
+inputs_sha256: 9e1302fc86473105f6ad132ca2c1273559a1aca4edeff6b584e173b7a14f5dcf
 result: consistent
 ---
 
@@ -36,7 +36,7 @@ Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 284
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
 | GOV-01 Baseline the Master revision and manifest | in_progress | in_progress | - | SDD-01 |
-| GOV-02 Generate the requirement index and traceability map | in_progress | in_progress | - | SDD-02, SDD-11 |
+| GOV-02 Generate the requirement index and traceability map | in_progress | in_progress | SDD-02 | SDD-11 |
 | GOV-03 Author feature specs, plans and tasks for every feature group | planned | planned | - | SDD-03, SDD-12 |
 | GOV-04 Contract drift check and compatibility policy | in_progress | in_progress | - | NFR-21, SDD-04 |
 | GOV-05 Spec guard and traceability scanner | done | done | SDD-05, SDD-08 | - |

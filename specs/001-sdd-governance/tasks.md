@@ -22,7 +22,7 @@ feature: 001-sdd-governance
 - **Files:** specs/requirements.yaml, specs/traceability.yaml
 - **Verify:** `uv run python scripts/spec/validate.py`
 - **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: SDD-02, SDD-11 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Evidence:** without a passing test in the task's files: SDD-11 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### GOV-03 Author feature specs, plans and tasks for every feature group
 
