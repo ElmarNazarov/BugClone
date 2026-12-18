@@ -1004,9 +1004,9 @@ export interface CompareCheck {
    */
   id?: string | null;
   kind?: "compare";
-  left: ValueRef;
+  left: ValueRef | string | number | boolean | null;
   operator: "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "contains" | "not_contains" | "matches";
-  right: ValueRef;
+  right: ValueRef | string | number | boolean | null;
 }
 /**
  * Addressable safe value source. Shorthand strings are accepted by :func:`parse_value_ref`.

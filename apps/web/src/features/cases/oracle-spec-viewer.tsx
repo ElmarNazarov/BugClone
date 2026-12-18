@@ -29,7 +29,11 @@ function describeSelector(selector: Selector | null | undefined): string {
   return selector.css ?? "";
 }
 
-function describeValueRef(ref: ValueRef): string {
+/** The API returns normalized references; authored specs may still carry the shorthand (GAP-01). */
+function describeValueRef(ref: ValueRef | string | number | boolean | null | undefined): string {
+  if (ref === null || ref === undefined || typeof ref !== "object") {
+    return typeof ref === "string" && /^(response|sql|command|var|status)\./u.test(ref) ? ref : JSON.stringify(ref ?? null);
+  }
   if (ref.source === "literal") return JSON.stringify(ref.value ?? null);
   return [ref.source, ref.ref, ref.path].filter(Boolean).join(".");
 }
