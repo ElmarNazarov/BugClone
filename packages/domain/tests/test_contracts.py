@@ -214,3 +214,20 @@ def test_app_spec_rejects_bad_service_names_and_env_keys() -> None:
 def test_enums_are_stable_strings() -> None:
     assert Verdict.VERIFIED_REPRODUCTION.value == "VERIFIED_REPRODUCTION"
     assert CapsuleVariant.SOURCE_REFERENCE == "SOURCE_REFERENCE"
+
+
+@pytest.mark.req("FR-21", "SDD-04")
+@pytest.mark.parametrize("oracle", ["demo-order-system/oracle.yaml", "warehouse-crm/oracle.yaml"])
+def test_published_oracle_schema_accepts_the_authored_shorthand(oracle: str) -> None:
+    """GAP-01: the YAML oracles use ``left: response.<id>.<path>``; the published schema must accept them as written."""
+    import json
+    from pathlib import Path
+
+    import jsonschema
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    raw = yaml.safe_load((root / "examples" / oracle).read_text(encoding="utf-8"))
+    schema = json.loads((root / "schemas" / "oracle.v1.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(schema).validate(raw)
+    assert OracleSpec.model_validate(raw).expected
