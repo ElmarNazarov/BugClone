@@ -11,8 +11,8 @@ and the orchestrator mint actor tokens from the typed declaration (no note is pa
   inserts into, when the app's schema DDL creates exactly one such table. Nothing from the snapshot
   is imported or executed. Without an unambiguous match the field stays unset and a note says so.
 
-The SDK's ``auth: ...`` note looks like a key/value credential to the leak gate; it is replaced by a
-neutral note that names only the issuing service.
+Older SDKs wrote an ``auth: ...`` note that looks like a key/value credential to the leak gate; it is
+replaced by the neutral note the SDK itself writes since contracts 0.11, which names only the issuing service.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ import re
 from typing import Any
 
 from bugclone_adapter_sdk import AdapterLifecycleError
+from bugclone_adapter_sdk.app_manifest import BEARER_AUTH_NOTE
 from bugclone_adapters_apps.snapshot import SnapshotReader
 from bugclone_domain.models.app import AppSpec, AuthSpec, TokenIssueCommand
 
@@ -32,8 +33,15 @@ _INSERT = re.compile(rf"(?i)\bINSERT\s+INTO\s+({_QUALIFIED})")
 _CREATE = re.compile(rf"(?i)\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?({_QUALIFIED})")
 
 
+TOKEN_TABLE_NOTE = (
+    "auth token table not inferred (no single schema table written by the issue command); "
+    "token rows are not excluded from datasets by name"
+)
+
+
 def neutral_auth_note(service: str) -> str:
-    return f"synthetic actor credentials are minted at seed time by service {service!r} (declared in AppSpec.auth)"
+    """The SDK's own actor-auth note (no ``auth:`` key, so no privacy rule reads it as a credential)."""
+    return f"synthetic actors (issuer service {service!r}): {BEARER_AUTH_NOTE}"
 
 
 def _bare(name: str) -> str:
@@ -85,7 +93,10 @@ def infer_token_table(reader: SnapshotReader, manifest: Any, spec: AppSpec) -> s
 
 
 def auth_spec_from_manifest(reader: SnapshotReader, manifest: Any, spec: AppSpec) -> tuple[AuthSpec | None, list[str]]:
-    """``AuthSpec`` for a manifest that mints bearer tokens, plus the notes that explain it."""
+    """``AuthSpec`` for a manifest that mints bearer tokens, plus the notes that explain it.
+
+    Values the manifest declares (``accounts``, ``token_table``, ``issue_command.env``) win; the adapter only
+    fills what is missing: every ``bearer_token`` account and the statically inferred token table."""
     declared = manifest.auth
     if declared.scheme != "bearer" or declared.issue_command is None:
         return None, []
@@ -93,13 +104,11 @@ def auth_spec_from_manifest(reader: SnapshotReader, manifest: Any, spec: AppSpec
     bearer = [
         str(a.id) for a in manifest.synthetic_accounts if getattr(a, "credential", "bearer_token") == "bearer_token"
     ]
-    token_table = infer_token_table(reader, manifest, spec)
+    accounts = [str(a) for a in (getattr(declared, "accounts", None) or [])] or bearer
+    token_table = getattr(declared, "token_table", None) or infer_token_table(reader, manifest, spec)
     notes = [neutral_auth_note(command.service)]
     if token_table is None:
-        notes.append(
-            "auth token table not inferred (no single schema table written by the issue command); "
-            "token rows are not excluded from datasets by name"
-        )
+        notes.append(TOKEN_TABLE_NOTE)
     auth = AuthSpec(
         scheme="bearer",
         header=declared.header,
@@ -108,27 +117,38 @@ def auth_spec_from_manifest(reader: SnapshotReader, manifest: Any, spec: AppSpec
             argv=[str(a) for a in command.argv],
             output=command.output,
             timeout_s=float(command.timeout_s),
+            env=dict(getattr(command, "env", None) or {}),
         ),
-        accounts=bearer,
+        accounts=accounts,
         token_table=token_table,
     )
     return auth, notes
 
 
 def with_auth(reader: SnapshotReader, manifest: Any, spec: AppSpec) -> AppSpec:
-    """``spec`` with ``auth`` filled from the manifest (an ``auth`` the SDK already filled is kept).
+    """``spec`` with ``auth`` filled from the manifest.
 
-    The SDK's credential-like auth note is replaced in place by :func:`neutral_auth_note`."""
+    An ``auth`` the SDK already copied from the manifest is kept; only its empty ``accounts`` and unset
+    ``token_table`` are filled from the adapter's inference. The legacy ``auth: ...`` note of older SDKs is
+    replaced in place by :func:`neutral_auth_note` (the note the SDK emits itself since contracts 0.11)."""
     auth, notes = auth_spec_from_manifest(reader, manifest, spec)
     if auth is None:
         return spec
-    neutral, *extra = notes
+    neutral = notes[0]
     replaced = [neutral if SDK_AUTH_NOTE.fullmatch(n) else n for n in spec.notes]
+    if neutral not in replaced:
+        replaced.append(neutral)
+    final = auth
+    if spec.auth is not None:
+        final = spec.auth.model_copy(
+            update={
+                "accounts": list(spec.auth.accounts) or list(auth.accounts),
+                "token_table": spec.auth.token_table or auth.token_table,
+            }
+        )
+    if final.token_table is None and TOKEN_TABLE_NOTE not in replaced:
+        replaced.append(TOKEN_TABLE_NOTE)
     data = spec.model_dump(mode="json")
-    if spec.auth is None:
-        data["auth"] = auth.model_dump(mode="json")
-        if neutral not in replaced:
-            replaced.append(neutral)
-        replaced += [n for n in extra if n not in replaced]
+    data["auth"] = final.model_dump(mode="json")
     data["notes"] = replaced
     return AppSpec.model_validate(data)

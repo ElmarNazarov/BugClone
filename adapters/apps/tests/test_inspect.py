@@ -60,7 +60,7 @@ async def test_order_system_manifest(examples_dir: Path, source_for) -> None:
 async def test_warehouse_manifest_carries_roles_and_accounts(examples_dir: Path, source_for) -> None:
     spec = await inspect("fastapi-postgres", examples_dir / "warehouse-crm", source_for)
     assert spec.synthetic_accounts == ["buyer-01", "buyer-02", "operator-01", "operator-02", "test-admin-01"]
-    assert "synthetic actor credentials are minted at seed time by service 'api' (declared in AppSpec.auth)" in (
+    assert "synthetic actors (issuer service 'api'): bearer tokens minted at seed time, declared in AppSpec.auth" in (
         spec.notes
     )
     assert not any(n.startswith("auth:") for n in spec.notes)
