@@ -12,7 +12,8 @@ feature: 010-github-ci-fix-verification
 - **Depends on:** none
 - **Files:** adapters/integrations/
 - **Verify:** `uv run python -m pytest adapters/integrations -q`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: T-18, T-24 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
 
 ### GHCI-02 CI replay action and fix verification
 
@@ -20,4 +21,5 @@ feature: 010-github-ci-fix-verification
 - **Depends on:** GHCI-01
 - **Files:** adapters/integrations/, apps/cli/
 - **Verify:** `uv run python -m pytest tests/e2e -q`
-- **Status:** planned
+- **Status:** in_progress
+- **Evidence:** without a passing test in the task's files: T-24 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)

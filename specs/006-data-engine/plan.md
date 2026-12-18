@@ -30,12 +30,12 @@ Constraint violations reject a candidate; budget exhaustion yields a best-found 
 
 Rust unit and property tests, Python bridge tests with a fake engine, PostgreSQL integration tests (Docker), benchmark for NFR-11.
 
-Test selectors (traceability): `packages/engine-rs`, `packages/engine-bridge/tests`, `adapters/datastores/tests`, `packages/privacy/tests`, `tests/e2e`.
+Test selectors (traceability): `packages/engine-rs`, `packages/engine-bridge/tests`, `adapters/datastores/tests`, `packages/privacy/tests`, `tests/e2e`, `adapters/apps/tests`, `apps/cli/tests`, `packages/domain/tests`, `workers/orchestrator/tests`, `workers/runner-launcher/tests`, `apps/api/tests`, `packages/capsule/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `benchmarks/runner/tests`, `tests/contract`, `workers/media-worker/tests`, `packages/artifact-store/tests`, `packages/analysis/tests`, `apps/web`, `apps/capture-extension`, `packages/sdk-typescript`, `adapters/dependencies/tests`, `adapters/integrations/tests`, `adapters/llm/tests`, `packages/oracle/tests`, `packages/browser-runner`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

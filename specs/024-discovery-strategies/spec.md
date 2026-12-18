@@ -1,7 +1,7 @@
 ---
 feature: 024-discovery-strategies
 title: "Discovery strategies, invariants and coverage"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: DSTRAT
 requirements: [BD-08, BD-09, BD-10, BD-11, BD-12, BD-13, BD-14, BD-15, BD-23]

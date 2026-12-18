@@ -12,7 +12,7 @@
 | Environment | `BUGCLONE_ENGINE_IMAGE=bugclone/engine:dev`; every test used a temporary short-path `BUGCLONE_HOME`; Docker resources had the executor label prefix `bctest-` |
 
 Other agents ran their own Docker workloads on the same host at the same time (executor label
-`worker-elmarnazarovpc`). The numbers below are wall-clock times under that shared load.
+`worker-<host name>`, the default derived from the host name). The numbers below are wall-clock times under that shared load.
 
 ## 1. Docker end-to-end (final run, all suites in one invocation)
 

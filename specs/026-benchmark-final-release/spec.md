@@ -1,7 +1,7 @@
 ---
 feature: 026-benchmark-final-release
 title: "Full benchmark, compatibility freeze and final release"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: GA
 requirements: [G-08, FP-28, FP-29, FP-30, FP-31, FP-32]
@@ -11,7 +11,7 @@ stages: [0, 15, 16, 19, 22, 24, 28, 29]
 
 # Feature specification: Full benchmark, compatibility freeze and final release
 
-Master sources: §2.1, §19.3, §14.4, §19.7. Code: `benchmarks/runner`, `benchmarks/cases`, `docs`, `.github`, `scripts/dev`.
+Master sources: §2.1, §19.3, §14.4, §19.7. Code: `benchmarks/runner`, `benchmarks/suites` (the §14.1 `benchmarks/cases` layout, DEC-014), `docs`, `.github`, `scripts/dev`.
 
 ## Summary
 

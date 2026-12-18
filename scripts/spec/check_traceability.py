@@ -47,7 +47,7 @@ _TS_BRACKET = re.compile(r"\[([A-Z]{1,4}-\d{1,3}(?:\s*,\s*[A-Z]{1,4}-\d{1,3})*)\
 PY_SUFFIXES = (".py",)
 RS_SUFFIXES = (".rs",)
 TS_TEST_RE = re.compile(r"\.(?:test|spec)\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$")
-DEFAULT_EXCLUDES = ("examples", "benchmarks/cases")
+DEFAULT_EXCLUDES = ("examples", "benchmarks/suites")
 
 
 @dataclass

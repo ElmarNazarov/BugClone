@@ -148,12 +148,27 @@ token, a dataset value or a raw upload.
   runner decides the launch plans of those runs once the campaign has ended, follows them under one
   `--case-timeout` deadline and re-reads the findings; without `--approve` the candidates stay
   unconfirmed and nothing is cancelled.
-* **DiscoveryBench needs a project with an approved build egress** when the demo images download
-  dependencies: discovery campaigns use an approved `ENABLE_DEPENDENCY_EGRESS` of the project but
-  cannot request one (see Contract gaps). A recorded DiscoveryBench run therefore selects one
-  reproduction case per app first (same run, same per-app project), whose run asks for build egress
-  that `--approve-build-egress` decides; without that, every campaign of those apps ends
-  `FAILED: VALIDATION_FAILED: image build failed` (reported as `ERROR`).
+* **Build egress of discovery campaigns.** Since contracts 0.11 a campaign whose offline image
+  build fails goes `WAITING_APPROVAL` with `pending_approval_type = ENABLE_DEPENDENCY_EGRESS`
+  (`bugclone_api.services.discovery.request_dependency_egress`, bound to the app spec hash and reused
+  for later campaigns of the same project). The runner decides it like any other approval, which
+  for this type needs `--approve --approve-build-egress`; without the flag the scenario is
+  `BLOCKED: approval ENABLE_DEPENDENCY_EGRESS ...`. Against servers that predate the request, a
+  campaign of a fresh project ends `FAILED: VALIDATION_FAILED: image build failed` (`ERROR`); such
+  runs select one reproduction case per app first (same run, same per-app project), whose run asks
+  for the build egress.
+* **Wave-4 fields first, fallbacks kept.** The runner reads `AnalysisOut.status`,
+  `InvariantOut.approval_id`, `FindingOut.reproduction_run_id` and `CampaignOut.llm_calls` when the
+  server fills them and falls back to the older signals otherwise (the "poll again" warning, the
+  project approvals inbox, the newest run of the finding's case, `coverage_summary["llm_calls"]`).
+  A `FAILED` analysis is an `ERROR`, never a verdict.
+* **Run events are paged.** `GET /runs/{id}/events` answers one page (100 events by default); the
+  setup time reads every page with `limit=1000` through `BugCloneClient.paginate` until the first
+  baseline event (at most 50 000 events).
+* **DT-07 stays as the Master states it** (§21.9): a campaign whose only rule is an unapproved
+  AI-proposed invariant must run and keep its findings at `NEEDS_ORACLE_REVIEW`; the ambiguous
+  scenarios expect that status and never `VERIFIED_DEFECT`. A server that refuses such a campaign
+  scores `ERROR` on them (no answer), not a pass.
 * **Cost** is an estimate from `--price-per-1k-tokens` and the reported token counts.
 * **Canary scan** covers `report.json` and every member of the downloaded capsule. When the export
   is refused or not ready, only `report.json` is scanned and the reason is recorded.
@@ -168,62 +183,55 @@ token, a dataset value or a raw upload.
 
 ## Contract gaps
 
-Local models or workarounds for contracts the merged packages do not define yet:
+Contracts 0.11 (`docs/architecture/wave4-contracts.md`) closed the gaps of wave 3: the runner now
+reads `AnalysisOut.status`, `InvariantOut.approval_id`, `FindingOut.reproduction_run_id`,
+`CampaignOut.llm_calls` and `CampaignOut.pending_approval_type`, and lists project approvals with
+the SDK's `list_project_approvals`. The producers (wave4/api, wave4/orchestrator) fill the new fields
+in their own branches; until a server does, the fallbacks below apply and are tested:
 
-* `AnalysisOut` has no status field; a pending analysis is detected from its warnings text.
+* A server that leaves `AnalysisOut.status` null: a pending analysis is detected from its "poll
+  again" warning.
+* A server without `InvariantOut.approval_id`: the `APPROVE_INVARIANT` approval is found in
+  `GET /projects/{id}/approvals?status=PENDING&approval_type=APPROVE_INVARIANT` through its scope
+  material `<invariant_id>@v<version>`; an SDK without `list_project_approvals` falls back to the
+  documented route through the SDK's authenticated transport.
+* A server without `FindingOut.reproduction_run_id`: the newest run of the finding's case decides it.
+* A server without `CampaignOut.llm_calls`: model calls are read from `coverage_summary["llm_calls"]`
+  when present; otherwise they are not counted (`null`), never `0`.
 * An API build without the discovery routes answers HTTP 404 on `/projects/{id}/invariants`; the
   runner then reports `BLOCKED: discovery API not available on this server` with a remediation
   (tested by emulating such a build in front of the real API).
-* `InvariantOut` carries no approval id. The server registers every invariant version as
-  `PROPOSED` and opens an `APPROVE_INVARIANT` approval whose scope materials name
-  `<invariant_id>@v<version>`; the runner finds it through `GET /projects/{id}/approvals`
-  (`status=PENDING`, `approval_type=APPROVE_INVARIANT`), decides it with `--approve` and reads the
-  invariant back. The SDK has no `list_project_approvals` method yet, so the runner uses it when
-  present and otherwise calls the documented route through the SDK's authenticated transport.
+
+Still open:
+
 * `CapsuleOut.pending_approval_id` keeps naming the EXPORT_CAPSULE approval after it was decided,
   and `BugCloneClient.download_capsule` raises `ApprovalRequired` whenever it is set; the runner
   reads the approval status and downloads the artifact directly (server-side check).
-* Campaigns have no model-call counter; it is read from `coverage_summary["llm_calls"]` when
-  present.
 * `BugCloneClient.wait_for_capsule` raises `TimeoutError` instead of a typed SDK error; the runner
   polls `get_capsule` itself with its own deadline.
-* Discovery campaigns read an approved `ENABLE_DEPENDENCY_EGRESS` approval of the project, but no
-  API or campaign state requests one: an offline image build failure ends the campaign
-  `FAILED: VALIDATION_FAILED` instead of `WAITING_APPROVAL`. The runner primes the project with a
-  reproduction case (see Decisions); a campaign-level egress request is a cross-package request.
 
 ## Cross-package requests
 
-Requests to other owners that would remove a workaround above (none is applied here):
+Wave-3 requests and where wave 4 put them (status as of this branch; the other wave-4 branches
+are not merged here):
 
-* **SDK** (`packages/sdk-python`): a `list_project_approvals(project_id, status=, approval_type=)`
-  method, and `download_capsule` deciding on the approval's status rather than on the presence of
-  `pending_approval_id`.
-* **API / domain**: `InvariantOut.approval_id` for the open `APPROVE_INVARIANT` approval.
-* **Discovery** (`packages/discovery`, API discovery service): request `ENABLE_DEPENDENCY_EGRESS`
-  from a campaign whose offline image build fails (`WAITING_APPROVAL`, as reproduction runs do)
-  instead of failing it with `VALIDATION_FAILED`.
-* **Orchestrator** (`workers/orchestrator`): give a retried baseline a new logical invocation (or
-  let an `INFRA_ERROR` result be superseded), so that a retry after infrastructure failures can
-  succeed; make the offline-first image build fail fast without a network (the `pip` builds do;
-  `npm ci` needs about ten minutes of retries — for example `npm_config_fetch_retries=0` in the
-  offline attempt) so that the approval prompt comes in seconds; and consider reusing an approved
-  build egress for the same app spec hash across cases of one project.
-* **Demo scripts** (`scripts/demo/setup_demo_repos.py`): keep `patches/` in both commits, so that
-  `--demo-builder script` produces manifest-consistent repositories.
+| Request | Owner in wave 4 | State |
+|---|---|---|
+| SDK `list_project_approvals(project_id, status=, approval_type=)` | clients | done on `main` (used here) |
+| `InvariantOut.approval_id`, `FindingOut.reproduction_run_id`, `CampaignOut.llm_calls` | domain (done, 0.11); api, orchestrator fill them | read here when present |
+| Discovery requests `ENABLE_DEPENDENCY_EGRESS` instead of `FAILED: VALIDATION_FAILED` | api (`request_dependency_egress`), orchestrator | interface 3 of wave 4; decided here under `--approve-build-egress` |
+| A retried baseline gets a new logical invocation | orchestrator | open in wave 4 |
+| Offline-first `npm ci` fails fast without a network | orchestrator / runner | open in wave 4 |
+| Reuse an approved build egress for the same app spec hash | api (interface 3) | open in wave 4 |
+| `issue_actor_tokens` after every fixture load and reset | orchestrator, runner (interface 6) | open in wave 4 |
+| A negative control for aggregate (handoff) findings | orchestrator | open in wave 4 |
+| DT-07: run an unapproved AI-proposed invariant and keep findings `NEEDS_ORACLE_REVIEW` | orchestrator / discovery | decided by the Master (§21.9, DT-07); open in wave 4 |
+| `setup_demo_repos.py` produces manifest-consistent repositories | demo scripts | done on `main` (the bugged commit drops the manifest's `patches:` block instead of keeping `patches/`) |
 
-Product findings of the recorded runs that limit what the benchmark can measure (details in
-`docs/evidence/evidence-benchmarks.md`):
+Still requested from other owners:
 
-* **Orchestrator**: reproduction runs never call the runner's `issue_actor_tokens` after a fixture
-  load, so every request of an app with synthetic accounts (warehouse-crm) fails
-  `actor_credentials_missing` and the run ends `FAILED`.
-* **Orchestrator / engine**: the discovery handoff plans give no trigger the negative-control
-  generator can invert ("no negative-control dataset satisfies the inverted trigger"), so a
-  reproduced violation ends `CANDIDATE` and no finding becomes `VERIFIED_DEFECT`.
-* **Discovery**: a campaign naming an unreviewed AI-proposed invariant is refused instead of
-  running with findings held at `NEEDS_ORACLE_REVIEW` (DT-07); the suite's ambiguous scenarios
-  expect the latter. A decision is needed before either side changes.
+* **SDK** (`packages/sdk-python`): `download_capsule` deciding on the approval's status rather than on
+  the presence of `pending_approval_id`, and a typed timeout error from `wait_for_capsule`.
 
 ## Known limitations
 

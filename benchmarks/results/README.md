@@ -30,3 +30,13 @@ are measurements by an automated agent, not maintainer acceptances.
 | `2026-12-02-nfr-02-api-latency` | NFR-02 API latency | real uvicorn API, SQLite and PostgreSQL 16.16 | 10 clients, 100 cases |
 | `2026-12-02-nfr-dataset-scale` | NFR-09 dataset scale | engine client, container mode | small and medium profiles |
 | `2026-12-02-nfr-11-engine` | NFR-11 engine speedup | Linux container, native binary vs Python | 10k, 100k, 1M rows |
+
+## Wave-4 smoke report committed 2026-12-16
+
+| Report | Suite / measurement | Backend | Selection |
+|---|---|---|---|
+| `2026-12-16-wave4-smoke` | BugCloneBench 2.0.0 + DiscoveryBench 1.0.0 smoke subset, before the wave-4 branches were merged | in-process API + worker, real Docker sandbox | 4 of 86 cases, 3 of 47 scenarios |
+
+The smoke run checks the wave-4 runner changes (contracts 0.11 fields, paged run events) and the
+corrected invoice oracle on a small subset; it is not a suite result. The full locked suites run
+after the wave-4 merge. Interpretation: [docs/evidence/wave4-bench-docs-benchmarks.md](../../docs/evidence/wave4-bench-docs-benchmarks.md).

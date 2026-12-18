@@ -12,7 +12,8 @@ feature: 023-discovery-core
 - **Depends on:** none
 - **Files:** packages/discovery/
 - **Verify:** `uv run python -m pytest packages/discovery -q`
-- **Status:** planned
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `packages/discovery/tests/test_engine.py::test_campaign_finds_both_planted_defects_without_being_told`; details in [analyze.md](analyze.md)
 
 ### DISC-02 State graph and personas
 
@@ -20,7 +21,8 @@ feature: 023-discovery-core
 - **Depends on:** DISC-01
 - **Files:** packages/discovery/
 - **Verify:** `uv run python -m pytest packages/discovery -q`
-- **Status:** planned
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `packages/discovery/tests/test_engine.py::test_same_seed_reproduces_findings_coverage_and_graph`; details in [analyze.md](analyze.md)
 
 ### DISC-03 Exploration planners for UI and API
 
@@ -28,7 +30,8 @@ feature: 023-discovery-core
 - **Depends on:** DISC-02
 - **Files:** packages/discovery/, packages/browser-runner/
 - **Verify:** `uv run python -m pytest packages/discovery -q`
-- **Status:** planned
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `packages/discovery/tests/test_engine.py::test_unsupported_strategies_and_capabilities_are_reported_not_faked`; details in [analyze.md](analyze.md)
 
 ### DISC-04 Evidence, control and safety
 
@@ -36,4 +39,5 @@ feature: 023-discovery-core
 - **Depends on:** DISC-03
 - **Files:** packages/discovery/, workers/orchestrator/
 - **Verify:** `uv run python -m pytest packages/discovery workers/orchestrator -q`
-- **Status:** planned
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `workers/orchestrator/tests/test_discovery_link.py::test_discovery_verify_run_verifies_the_finding_against_its_lab_reference`; details in [analyze.md](analyze.md)

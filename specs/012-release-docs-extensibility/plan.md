@@ -30,12 +30,12 @@ Docs check fails on broken links or missing required docs; release dry run fails
 
 Docs check, release dry run, smoke tests of the demo on CI runners.
 
-Test selectors (traceability): `packages/adapter-sdk/tests`, `tests/contract`, `tests/e2e`.
+Test selectors (traceability): `packages/adapter-sdk/tests`, `tests/contract`, `tests/e2e`, `benchmarks/runner/tests`, `adapters/apps/tests`, `apps/api/tests`, `apps/cli/tests`, `packages/domain/tests`, `workers/orchestrator/tests`, `adapters/integrations/tests`, `workers/media-worker/tests`, `workers/runner-launcher/tests`, `packages/capsule/tests`.
 
 ## Checklist
 
-- [x] Every requirement in the spec front matter is covered by at least one task.
-- [x] Acceptance groups are mapped in `specs/traceability.yaml`.
+- [x] Every requirement in the spec front matter is covered by at least one task. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
+- [x] Acceptance groups are mapped in `specs/traceability.yaml`. (checked by `scripts/spec/analyze.py`, see [analyze.md](analyze.md))
 - [ ] Contracts changed first and `just spec-contract-check` is green.
 - [ ] Tests written before behavioural code and marked with `@pytest.mark.req`.
 - [ ] Security notes reviewed against docs/security-model.md.

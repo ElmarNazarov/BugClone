@@ -1,7 +1,7 @@
 ---
 feature: 021-integrations-ecosystem
 title: "Integration and extension ecosystem"
-status: specified
+status: implemented
 master_revision: 2.2-draft
 task_prefix: ECO
 requirements: [FP-21, FP-22, FP-23, FP-24]

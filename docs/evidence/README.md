@@ -48,5 +48,13 @@ see [report dates](../../benchmarks/results/README.md#report-dates).
 | [evidence-review-nfr-29.md](evidence-review-nfr-29.md) | NFR-29 | automated agent review: demo data and fixtures free of real data and credentials |
 | [evidence-review-sdd.md](evidence-review-sdd.md) | SDD-03, SDD-05, SDD-06, SDD-09, SDD-10, SDD-12 | automated agent review of the spec-driven workflow |
 | [evidence-traceability-report.md](evidence-traceability-report.md) | SDD-02, SDD-11 | requirement coverage and state report (`scripts/spec/check_traceability.py --json`) |
+| [api-governance-backup-restore-drill.md](api-governance-backup-restore-drill.md) | NFR-19, FT-22, NFR-21 | backup/restore drill: RPO gap and RTO measured on the reference dataset (wave 3) |
+| [analysis-media-wave3.md](analysis-media-wave3.md) | FT-06, FP-09, FR-05, TH-05 | wave-3 test runs: evidence conflicts, visual laboratory, container media tools, privacy egress |
+| [orchestration-wave3.md](orchestration-wave3.md) | FP-10, FT-21 | wave-3 Docker end-to-end runs and durability drills: experiments, fix proposals, discovery verification, portable replay |
+| [clients-wave3.md](clients-wave3.md) | (names no IDs) | wave-3 test runs of the Python and TypeScript SDKs, the CLI and the MCP server |
+| [web-accessibility-e2e.md](web-accessibility-e2e.md) | NFR-27, FP-31, T-26, FT-26 | web UI accessibility gate (axe) and keyboard flow |
+| [stack-2026-11-29.md](stack-2026-11-29.md) | T-30 | whole-stack demo run from report to verified fix (`just evidence`) |
+| [wave4-bench-docs-sdd-review.md](wave4-bench-docs-sdd-review.md) | SDD-03, SDD-10, SDD-05, SDD-06, SDD-09, SDD-12 | wave-4 automated agent re-review of the spec-driven workflow after the analyze step and evidence-based task states |
+| [wave4-bench-docs-benchmarks.md](wave4-bench-docs-benchmarks.md) | FP-29, BD-22, DT-07, FR-25 | wave-4 runner tests and BugCloneBench 2.0.0 / DiscoveryBench smoke run before the wave-4 merge |
 
 Benchmark reports themselves are committed under [`benchmarks/results/`](../../benchmarks/results/).

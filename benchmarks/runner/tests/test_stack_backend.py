@@ -332,13 +332,19 @@ class ScriptedClient:
     async def cancel_run(self, run_id: str, **kw: Any) -> None:
         self.cancelled.append(run_id)
 
-    async def list_run_events(self, run_id: str, *, after: int = 0) -> list[SimpleNamespace]:
-        return [
-            SimpleNamespace(stage=None, state=RunStatus.PROVISIONING, occurred_at=T0 + timedelta(seconds=5)),
-            SimpleNamespace(
-                stage=SimpleNamespace(value="baseline"), state=None, occurred_at=T0 + timedelta(seconds=40)
-            ),
-        ]
+    async def list_run_events(
+        self, run_id: str, *, after: int = 0, limit: int | None = None, cursor: str | None = None
+    ) -> Page:
+        self.calls.append(f"list_run_events:{cursor}:{limit}")
+        return Page(
+            items=[
+                SimpleNamespace(stage=None, state=RunStatus.PROVISIONING, occurred_at=T0 + timedelta(seconds=5)),
+                SimpleNamespace(
+                    stage=SimpleNamespace(value="baseline"), state=None, occurred_at=T0 + timedelta(seconds=40)
+                ),
+            ],
+            next_cursor=None,
+        )
 
     async def get_report(self, run_id: str) -> ReportOut:
         verified = self.verdict == Verdict.VERIFIED_REPRODUCTION
@@ -389,10 +395,16 @@ class ScriptedClient:
         items.append(OracleResult.model_validate({"run_id": run_id, "outcome": "PASS", "is_negative_control": True}))
         return Page(items=items, next_cursor=None)
 
-    async def paginate(self, fetch: Any, *args: Any) -> AsyncIterator[Any]:
-        page = await fetch(*args, cursor=None)
-        for item in page.items:
-            yield item
+    async def paginate(self, fetch: Any, *args: Any, **kwargs: Any) -> AsyncIterator[Any]:
+        """Same loop as ``BugCloneClient.paginate``: follow ``next_cursor`` until it is empty."""
+        cursor: str | None = None
+        while True:
+            page = await fetch(*args, cursor=cursor, **kwargs)
+            for item in page.items:
+                yield item
+            if not page.next_cursor:
+                return
+            cursor = page.next_cursor
 
     async def request_capsule(self, run_id: str, body: CapsuleCreate, **kw: Any) -> SimpleNamespace:
         self.calls.append("request_capsule")
@@ -859,3 +871,224 @@ async def test_a_campaign_that_spends_its_budget_is_a_normal_end(
     assert result.status == expected
     assert result.campaign_status == campaign_status.value and result.stop_reason == "stopped: budget_actions"
     assert (result.error is None) == (expected == ResultStatus.COMPLETED)
+
+
+# ------------------------------------------------------------------------------ contracts 0.11 fields
+@pytest.mark.req("FR-39", "NFR-04", "FP-29")
+async def test_setup_time_reads_every_event_page_until_the_baseline(tmp_path: Path, repro_suite: LoadedSuite) -> None:
+    """``GET /runs/{id}/events`` answers one page; the baseline of a long run is on a later page."""
+
+    class LongRun(ScriptedClient):
+        async def list_run_events(
+            self, run_id: str, *, after: int = 0, limit: int | None = None, cursor: str | None = None
+        ) -> Page:
+            self.calls.append(f"list_run_events:{cursor}:{limit}")
+            if cursor is None:
+                noise = [
+                    SimpleNamespace(stage=None, state=RunStatus.PROVISIONING, occurred_at=T0 + timedelta(seconds=1))
+                    for _ in range(3)
+                ]
+                return Page(items=noise, next_cursor="3")
+            baseline = SimpleNamespace(
+                stage=SimpleNamespace(value="baseline"), state=None, occurred_at=T0 + timedelta(seconds=75)
+            )
+            return Page(items=[baseline], next_cursor="4")
+
+    client = LongRun()
+    result = await scripted_backend(client, FAKE_REPO, tmp_path).run_case(
+        case_input(repro_suite, "order-overshipment--base")
+    )
+    assert result.timing.setup_s == 75.0
+    pages = [c for c in client.calls if c.startswith("list_run_events")]
+    assert pages == ["list_run_events:None:1000", "list_run_events:3:1000"], "stops at the first baseline event"
+
+
+@pytest.mark.req("FR-48", "FR-09", "T-03")
+@pytest.mark.parametrize(
+    ("statuses", "warnings", "expected", "verdict"),
+    [
+        (["PENDING", "RUNNING", "DONE"], [], ResultStatus.COMPLETED, Verdict.NEEDS_INPUT),
+        (["RUNNING", "FAILED"], [], ResultStatus.ERROR, None),
+        ([None, None], ["analysis pending; poll again for results"], ResultStatus.COMPLETED, Verdict.NEEDS_INPUT),
+    ],
+)
+async def test_analysis_only_cases_follow_the_analysis_status(
+    tmp_path: Path,
+    repro_suite: LoadedSuite,
+    statuses: list[str | None],
+    warnings: list[str],
+    expected: ResultStatus,
+    verdict: Verdict | None,
+) -> None:
+    """``AnalysisOut.status`` decides when an analysis is done; the "poll again" warning is the
+    fallback for servers that leave the status null. A FAILED analysis is an error, never a verdict."""
+
+    class Analysis(ScriptedClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.reads = 0
+
+        def _analysis(self) -> SimpleNamespace:
+            status = statuses[min(self.reads, len(statuses) - 1)]
+            pending = status is None and self.reads < len(statuses) - 1
+            self.reads += 1
+            return SimpleNamespace(status=status, warnings=warnings if pending else [], verdict_hint="NEEDS_INPUT")
+
+        async def analyze_case(self, case_id: str, **kw: Any) -> SimpleNamespace:
+            return self._analysis()
+
+        async def get_analysis(self, case_id: str) -> SimpleNamespace:
+            return self._analysis()
+
+    client = Analysis()
+    result = await scripted_backend(client, FAKE_REPO, tmp_path).run_case(
+        case_input(repro_suite, "order-unknown-vague")
+    )
+    assert result.status == expected, result.error
+    assert result.verdict == verdict and result.run_status == "ANALYSIS_ONLY"
+    assert client.reads == len(statuses)
+    assert "start_run" not in client.calls, "an analysis-only case never launches a run"
+
+
+@pytest.mark.req("BD-17", "BD-22", "DT-13")
+async def test_handoff_follows_the_reproduction_run_named_by_the_finding(
+    tmp_path: Path, discovery_suite: LoadedSuite
+) -> None:
+    """``FindingOut.reproduction_run_id`` names the run that decides the finding; the case's run list
+    is only the fallback for servers without the field."""
+
+    class Named(ScriptedClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.confirmed = False
+
+        async def create_invariant(self, project_id: str, spec: Any, **kw: Any) -> SimpleNamespace:
+            return SimpleNamespace(review_status=spec.review_status.value)
+
+        def _campaign(self) -> SimpleNamespace:
+            return SimpleNamespace(
+                id="camp-1",
+                status=CampaignStatus.COMPLETED,
+                pending_approval_id=None,
+                verified_findings=1 if self.confirmed else 0,
+                stop_reason="completed",
+                started_at=T0,
+                finished_at=T0 + timedelta(seconds=120),
+                actions_done=20,
+                episodes_done=4,
+                coverage_summary={"llm_calls": 9},
+                llm_calls=2,
+            )
+
+        async def create_campaign(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+            return self._campaign()
+
+        async def get_campaign(self, campaign_id: str) -> SimpleNamespace:
+            return self._campaign()
+
+        async def list_campaign_findings(self, campaign_id: str, *, cursor: str | None = None) -> Page:
+            status = FindingStatus.VERIFIED_DEFECT if self.confirmed else FindingStatus.CANDIDATE
+            finding = SimpleNamespace(
+                id="f-1",
+                status=status,
+                invariant_id="allocation-lte-order-v1",
+                duplicate_of=None,
+                confidence="strict",
+                case_id="case-f1",
+                capsule_id=None,
+                reproduction_run_id="run-named",
+            )
+            return Page(items=[finding], next_cursor=None)
+
+        async def list_runs(self, case_id: str, **kw: Any) -> Page:
+            raise AssertionError("the run named by the finding is used, not the case's run list")
+
+        async def get_approval(self, approval_id: str) -> SimpleNamespace:
+            status = ApprovalStatus.APPROVED if approval_id in self.decided else ApprovalStatus.PENDING
+            return SimpleNamespace(
+                approval_type=ApprovalType.LAUNCH_PLAN, scope_hash=f"sha256:{approval_id}", status=status
+            )
+
+        async def get_run(self, run_id: str) -> RunOut:
+            self.calls.append(f"get_run:{run_id}")
+            assert run_id == "run-named"
+            if run_id not in self._runs:
+                return self._run(run_id, "reproduce", RunStatus.WAITING_APPROVAL, None, pending_approval_id="appr-n1")
+            self.confirmed = True
+            return self._run(run_id, "reproduce", RunStatus.COMPLETED, Verdict.VERIFIED_REPRODUCTION)
+
+        async def get_campaign_coverage(self, campaign_id: str) -> SimpleNamespace:
+            return SimpleNamespace(metrics=[])
+
+    client = Named()
+    backend = scripted_backend(client, FAKE_REPO, tmp_path, replay=False)
+    result = await backend.run_scenario(scenario_input(discovery_suite, "wh-allocation--model-based-s1"))
+    assert result.status == ResultStatus.COMPLETED, result.error
+    assert client.decided == ["appr-n1"] and "get_run:run-named" in client.calls
+    assert [f.status for f in result.findings] == [FindingStatus.VERIFIED_DEFECT]
+    assert result.model_calls == 2, "CampaignOut.llm_calls wins over the legacy coverage_summary counter"
+
+
+@pytest.mark.req("BD-10", "BD-11", "BD-22")
+async def test_invariant_approval_named_by_the_invariant_is_decided_directly(
+    tmp_path: Path, discovery_suite: LoadedSuite
+) -> None:
+    """``InvariantOut.approval_id`` names the APPROVE_INVARIANT approval; the project inbox is only
+    searched for servers without the field."""
+
+    class Named(ScriptedClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.approved: set[str] = set()
+
+        async def create_invariant(self, project_id: str, spec: Any, **kw: Any) -> SimpleNamespace:
+            return SimpleNamespace(review_status="PROPOSED", approval_id=f"appr-inv-{spec.invariant_id}")
+
+        async def get_approval(self, approval_id: str) -> SimpleNamespace:
+            kind = ApprovalType.APPROVE_INVARIANT if "inv" in approval_id else ApprovalType.START_DISCOVERY
+            return SimpleNamespace(
+                approval_type=kind, scope_hash=f"sha256:{approval_id}", status=ApprovalStatus.PENDING
+            )
+
+        async def decide_approval(self, approval_id: str, body: Any, **kw: Any) -> None:
+            await super().decide_approval(approval_id, body, **kw)
+            self.approved.add(approval_id.removeprefix("appr-inv-"))
+
+        async def list_project_approvals(self, project_id: str, **kw: Any) -> Page:
+            raise AssertionError("the approval named by the invariant is decided directly")
+
+        async def list_invariants(self, project_id: str, *, cursor: str | None = None) -> Page:
+            records = [
+                SimpleNamespace(invariant_id=i, version=1, review_status="APPROVED") for i in sorted(self.approved)
+            ]
+            return Page(items=records, next_cursor=None)
+
+        async def create_campaign(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+            return SimpleNamespace(
+                id="camp-1",
+                status=CampaignStatus.COMPLETED,
+                pending_approval_id=None,
+                verified_findings=0,
+                stop_reason="completed",
+                started_at=T0,
+                finished_at=T0 + timedelta(seconds=30),
+                actions_done=5,
+                episodes_done=1,
+                coverage_summary={},
+                llm_calls=None,
+            )
+
+        async def list_campaign_findings(self, campaign_id: str, *, cursor: str | None = None) -> Page:
+            return Page(items=[], next_cursor=None)
+
+        async def get_campaign_coverage(self, campaign_id: str) -> SimpleNamespace:
+            return SimpleNamespace(metrics=[])
+
+    client = Named()
+    item = scenario_input(discovery_suite, "wh-clean--s1")
+    result = await scripted_backend(client, FAKE_REPO, tmp_path).run_scenario(item)
+    assert result.status == ResultStatus.COMPLETED, (result.blocked_reason, result.error)
+    reviewed = {i.invariant_id for i in item.invariants if i.review_status.value == "APPROVED"}
+    assert reviewed and client.approved == reviewed
+    assert result.approvals_granted == len(reviewed)
+    assert result.model_calls is None, "null llm_calls and no legacy counter: not counted"

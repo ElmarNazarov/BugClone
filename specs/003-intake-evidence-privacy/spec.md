@@ -1,7 +1,7 @@
 ---
 feature: 003-intake-evidence-privacy
 title: "Artifact intake, evidence extraction and privacy sanitization"
-status: specified
+status: in_progress
 master_revision: 2.2-draft
 task_prefix: INTAKE
 requirements: [G-01, FR-03, FR-04, FR-05, FR-06, FR-07, FR-08, FR-09, NFR-08, NFR-18, NFR-24]
