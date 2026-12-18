@@ -83,6 +83,15 @@ PLAN: dict[str, Any] = {
 }
 
 
+def _publish_capsule_key(settings: Any) -> None:
+    """Write the public half of a fresh capsule signing key where the worker would (GET /capsules/signing-key)."""
+    from bugclone_capsule import generate_signing_keypair
+
+    path = settings.resolved_capsule_public_key_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(generate_signing_keypair()[1])
+
+
 @pytest.fixture(autouse=True)
 def _isolated_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Never touch the developer's ~/.bugclone or inherit their BugClone/MCP configuration."""
@@ -415,6 +424,7 @@ async def build_env(root: Path, template_db: Path, **overrides: Any) -> AsyncIte
     shutil.copyfile(template_db, db_path)
     settings = make_settings(root / "home", db_path, **overrides)
     ports = make_ports()
+    _publish_capsule_key(settings)
     app = create_app(settings, ports=ports)
     state: AppState = app.state.bugclone
     await state.ensure_ready()

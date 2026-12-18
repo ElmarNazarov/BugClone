@@ -111,7 +111,7 @@ class _Ctx:
     def runner_factory(self) -> Any:
         raise AssertionError("not used")
 
-    async def activity(self, run_id: str | None, logical_key: str, fn: Any) -> Any:
+    async def activity(self, run_id: str | None, logical_key: str, fn: Any, *, scope: str | None = None) -> Any:
         return await fn()
 
 

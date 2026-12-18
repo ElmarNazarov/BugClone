@@ -26,6 +26,15 @@ from bugclone_domain.ids import new_id
 from .conftest import make_ports, make_settings
 
 
+def _publish_capsule_key(settings: Any) -> None:
+    """Write the public half of a fresh capsule signing key where the worker would (GET /capsules/signing-key)."""
+    from bugclone_capsule import generate_signing_keypair
+
+    path = settings.resolved_capsule_public_key_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(generate_signing_keypair()[1])
+
+
 def bind_loopback() -> socket.socket:
     """Pre-bind an ephemeral loopback port (never the product ports 7460-7462)."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -105,6 +114,7 @@ def start_api(root: Path, template_db: Path) -> LiveApi:
     url = f"http://127.0.0.1:{port}"
     settings = make_settings(root / "home", db_path, api_url=url)
     owner, dev = asyncio.run(_seed_tokens(settings.database_url))
+    _publish_capsule_key(settings)
     server = UvicornThread(create_app(settings, ports=make_ports()), sock)
     server.start()
     with httpx.Client(base_url=url, timeout=30) as client:
