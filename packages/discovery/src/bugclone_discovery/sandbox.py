@@ -170,14 +170,8 @@ class DockerSandbox:
         if spec_auth.scheme != "bearer" or issue is None:
             return None
         accounts = [str(a) for a in getattr(spec_auth, "accounts", None) or []] or list(manifest_declared.accounts)
-        return AuthDeclaration(
-            scheme="bearer",
-            header=str(spec_auth.header),
-            service=str(issue.service),
-            argv=[str(a) for a in issue.argv],
-            timeout_s=float(issue.timeout_s),
-            accounts=accounts,
-        )
+        # Same declaration as reproduction runs (issue_command.env and token_table included).
+        return AuthDeclaration.from_auth_spec(spec_auth, accounts=accounts)
 
     async def _issue_tokens(self, runtime_id: str) -> None:
         """Mint the synthetic accounts' tokens after every reset (the reset drops the token table).

@@ -126,3 +126,16 @@ def test_the_token_table_never_enters_the_app_model(monkeypatch: pytest.MonkeyPa
     schema, fixture = without_token_table(plain.dataset_schema, plain.fixture, "public.api_tokens")
     assert {t.name for t in schema.tables} == {t.name for t in app.dataset_schema.tables}
     assert fixture is not None and set(fixture.tables) == set(app.fixture.tables)
+
+
+@pytest.mark.req("FR-28", "TH-13", "BD-24")
+async def test_campaign_tokens_use_the_issue_command_env_and_token_table(warehouse_app: LoadedApp) -> None:
+    issue = {**ISSUE, "env": {"APP_TEST_MODE": "1"}}
+    app = _with_auth(
+        warehouse_app, scheme="bearer", issue_command=issue, accounts=["buyer-01"], token_table="api_tokens"
+    )
+    runner = TokenRunner()
+    await _sandbox(app, runner).reset()
+    declared = runner.declarations[0]
+    assert declared.env == {"APP_TEST_MODE": "1"}
+    assert declared.token_table == "api_tokens"

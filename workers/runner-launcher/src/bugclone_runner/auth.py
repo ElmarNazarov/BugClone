@@ -92,6 +92,12 @@ class AuthDeclaration(BaseModel):
         )
 
     @classmethod
+    def from_auth_spec(cls, auth: Any, *, accounts: Iterable[str]) -> AuthDeclaration:
+        """From a domain ``AuthSpec`` with an explicit account list (``issue_command.env`` and
+        ``token_table`` included); used by discovery campaigns so they mint exactly like runs."""
+        return cls._from_auth_spec(auth, accounts=accounts)
+
+    @classmethod
     def from_app_spec(cls, app: Any) -> AuthDeclaration:
         """From the domain ``AppSpec.auth`` (0.9/0.11): ``auth.accounts``, or every synthetic account."""
         auth = getattr(app, "auth", None)
