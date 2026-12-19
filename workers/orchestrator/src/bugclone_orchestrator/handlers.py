@@ -16,7 +16,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from bugclone_api.db.models import (
     Analysis,
@@ -27,7 +27,6 @@ from bugclone_api.db.models import (
     CaseArtifact,
     Project,
     Run,
-    RunEvent,
     Sandbox,
     Source,
 )
@@ -125,8 +124,8 @@ class BuiltinHandlers:
     async def run_resume(self, payload: dict[str, Any]) -> None:
         """Continue a ``WAITING_INPUT`` run after the missing input was supplied (INTERFACES 1).
 
-        The message names the pause it answers (``pause_seq``: the newest event recorded in
-        ``WAITING_INPUT`` when the resume was requested). It moves the run back to ``INGESTING`` only
+        The message names the pause it answers (``pause_seq``: the status change that started the
+        ``WAITING_INPUT`` pause when the resume was requested). It moves the run back to ``INGESTING`` only
         while the run is still in exactly that pause; a run that already resumed, paused again, ended
         or was cancelled refuses the message without an error (a redelivered or stale message is a
         no-op, never a second resume). The workflow then reads the case and its evidence again."""
@@ -148,13 +147,7 @@ class BuiltinHandlers:
             elif pause_seq is None:
                 refusal = "no_pause_seq"
             else:
-                current = (
-                    await session.execute(
-                        select(func.max(RunEvent.seq)).where(
-                            RunEvent.run_id == run_id, RunEvent.state == RunStatus.WAITING_INPUT
-                        )
-                    )
-                ).scalar_one_or_none()
+                current = await runs.current_pause_seq(session, run_id)
                 if int(current or 0) != pause_seq:
                     refusal = "pause_seq_mismatch"
             if refusal is not None:
