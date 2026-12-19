@@ -137,7 +137,9 @@ def export_scope(capsule: Capsule) -> ApprovalScope:
         spec_hash=capsule.manifest_hash,
         action="export_capsule",
         materials=[capsule.capsule_artifact_id] if capsule.capsule_artifact_id else [],
-        destinations=["download"],
+        # Bound to the capsule: two capsules of one run (source reference / source included) each keep
+        # their own pending export approval instead of superseding each other.
+        destinations=[f"download:capsule:{capsule.id}"],
         expected_effect="download the capsule archive"
         + (" including private source" if capsule.include_source else ""),
     )
