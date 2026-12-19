@@ -233,6 +233,9 @@ async def attach_fault_proxy(runner: DockerRunner, runtime_id: str, profile: Any
             details={"image": image, "remediation": "python -m bugclone_runner images build --image fault-proxy"},
         )
     async with runner._lock(runtime_id):
+        # Checked again under the sandbox lock: two concurrent attaches must not both pass the check above.
+        if service.name in runner._record(runtime_id).fault_proxies:
+            raise ConflictError("a fault proxy already fronts this service", details={"service": service.name})
         target = await runner._service_container_id(record, service.name)
         if target is None:
             raise BackendUnavailableError(
