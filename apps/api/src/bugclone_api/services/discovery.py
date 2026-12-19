@@ -635,6 +635,27 @@ def _strict_evidence(run: Run) -> bool:
     )
 
 
+async def _rule_allows_strict(session: AsyncSession, finding: DiscoveryFinding) -> bool:
+    """Whether the finding's rule may produce ``VERIFIED_DEFECT`` (DT-07, Master §21.9).
+
+    The rule must have been strict-capable when the campaign evaluated it, and a registry rule must be
+    APPROVED now (a proposal, a rejected or a superseded version never verifies a defect)."""
+    if (finding.spec or {}).get("strict_capable") is False:
+        return False
+    if finding.invariant_ref is None or finding.invariant_version is None:
+        return True
+    record = (
+        await session.execute(
+            select(InvariantSpecRecord).where(
+                InvariantSpecRecord.project_id == finding.project_id,
+                InvariantSpecRecord.invariant_id == finding.invariant_ref,
+                InvariantSpecRecord.version == finding.invariant_version,
+            )
+        )
+    ).scalar_one_or_none()
+    return record is None or record.review_status == InvariantReviewStatus.APPROVED
+
+
 async def sync_finding(session: AsyncSession, finding: DiscoveryFinding) -> bool:
     """Adopt the verdict of the linked verification run (on read and when the run ends).
 
@@ -663,6 +684,15 @@ async def sync_finding(session: AsyncSession, finding: DiscoveryFinding) -> bool
         return False
     if target == FindingStatus.VERIFIED_DEFECT and not _strict_evidence(run):
         return False
+    if target == FindingStatus.VERIFIED_DEFECT and not await _rule_allows_strict(session, finding):
+        # DT-07: a rule a human has not approved never yields VERIFIED_DEFECT, whatever the replays show.
+        target = FindingStatus.NEEDS_ORACLE_REVIEW
+        reproduction = {**reproduction, "held_for_review": "invariant not approved for strict verification"}
+        if finding.status == target and (finding.spec or {}).get("reproduction") == {
+            **reproduction,
+            "verdict": run.verdict.value,
+        }:
+            return False
     finding.status = target
     if target == FindingStatus.VERIFIED_DEFECT:
         finding.confidence = "strict"

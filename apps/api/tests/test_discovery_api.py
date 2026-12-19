@@ -38,6 +38,7 @@ from bugclone_domain.enums import (
     ArtifactStatus,
     CampaignStatus,
     DataClassification,
+    FindingStatus,
     OracleOutcome,
     PrincipalKind,
     Role,
@@ -404,6 +405,28 @@ async def test_worker_finds_both_planted_defects_and_hands_them_off(env, tmp_pat
     verified = (await env.client.get(finding_url, headers=env.owner.headers)).json()
     assert verified["status"] == "VERIFIED_DEFECT"
     assert verified["confidence"] == "strict"
+
+    # DT-07: the same strict run never verifies a finding whose rule a human has not approved
+    async with env.tx() as session:
+        row = await session.get(DiscoveryFinding, shipped["id"])
+        row.status = FindingStatus.CANDIDATE
+        row.spec = {**row.spec, "strict_capable": False}
+    held = (await env.client.get(finding_url, headers=env.owner.headers)).json()
+    assert held["status"] == "NEEDS_ORACLE_REVIEW", held
+    proposed = await env.client.post(
+        f"/api/v1/projects/{project['id']}/invariants",
+        json={"spec": {**_invariant(), "invariant_id": "shipped-lte-order-v1"}},
+        headers=env.owner.headers,
+    )
+    assert proposed.status_code == 201, proposed.text
+    assert proposed.json()["review_status"] == "PROPOSED"
+    async with env.tx() as session:
+        row = await session.get(DiscoveryFinding, shipped["id"])
+        row.status = FindingStatus.CANDIDATE
+        row.invariant_version = proposed.json()["version"]
+        row.spec = {**row.spec, "strict_capable": True}
+    held = (await env.client.get(finding_url, headers=env.owner.headers)).json()
+    assert held["status"] == "NEEDS_ORACLE_REVIEW", held
 
 
 @pytest.mark.req("BD-15", "BD-24", "DT-14")
