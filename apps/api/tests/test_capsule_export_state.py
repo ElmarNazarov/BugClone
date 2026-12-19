@@ -220,3 +220,23 @@ async def test_signing_key_matches_what_the_orchestrator_signs_with(env, monkeyp
     response = await env.client.get("/api/v1/capsules/signing-key", headers=env.owner.headers)
     assert response.status_code == 200, response.text
     assert response.json()["key_id"] == worker_key.key_id
+
+
+@pytest.mark.req("FR-36", "TH-11")
+@pytest.mark.security
+async def test_two_capsules_of_one_run_keep_their_own_pending_export(env) -> None:
+    project, case, run_id = await _completed_run(env)
+    ids = []
+    for key in ("cap-a", "cap-b"):
+        capsule = (
+            await env.client.post(
+                f"/api/v1/runs/{run_id}/capsules", json={"idempotency_key": key}, headers=env.owner.headers
+            )
+        ).json()
+        approval_id, _ = await _build_capsule(env, project, capsule["id"], run_id, case["id"])
+        ids.append((capsule["id"], approval_id))
+    assert ids[0][0] != ids[1][0]
+    for capsule_id, approval_id in ids:
+        approval = (await env.client.get(f"/api/v1/approvals/{approval_id}", headers=env.owner.headers)).json()
+        assert approval["status"] == "PENDING", approval
+        assert (await _capsule(env, capsule_id))["pending_approval_id"] == approval_id
