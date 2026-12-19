@@ -947,6 +947,22 @@ async def request_cancel(session: AsyncSession, run_id: str, *, actor: str, reas
 RESUME_EVENT = "run.resume"
 
 
+async def current_pause_seq(session: AsyncSession, run_id: str) -> int | None:
+    """Seq of the status change that moved the run into its current ``WAITING_INPUT`` pause.
+
+    Only ``STATUS_CHANGED`` events count: approvals bound to the run also write events while it waits
+    (with ``state=WAITING_INPUT``), and they must not make a pending resume look stale."""
+    return (
+        await session.execute(
+            select(func.max(RunEvent.seq)).where(
+                RunEvent.run_id == run_id,
+                RunEvent.event_type == RunEventType.STATUS_CHANGED,
+                RunEvent.state == RunStatus.WAITING_INPUT,
+            )
+        )
+    ).scalar_one_or_none()
+
+
 async def request_resume(session: AsyncSession, run_id: str, *, actor: str, reason: str = "") -> OutboxMessage:
     """Queue ``run.resume`` for a ``WAITING_INPUT`` run (the worker moves it back to work).
 
@@ -959,11 +975,7 @@ async def request_resume(session: AsyncSession, run_id: str, *, actor: str, reas
             f"only runs waiting for input can be resumed (status {run.status})",
             details={"run_id": run_id, "status": run.status.value},
         )
-    pause_seq = (
-        await session.execute(
-            select(func.max(RunEvent.seq)).where(RunEvent.run_id == run_id, RunEvent.state == RunStatus.WAITING_INPUT)
-        )
-    ).scalar_one_or_none()
+    pause_seq = await current_pause_seq(session, run_id)
     return await outbox.add(
         session,
         event_type=RESUME_EVENT,

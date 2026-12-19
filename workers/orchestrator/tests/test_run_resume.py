@@ -45,7 +45,9 @@ async def _pause_seq(stack: Any, run_id: str) -> int:
         value = (
             await session.execute(
                 select(func.max(RunEvent.seq)).where(
-                    RunEvent.run_id == run_id, RunEvent.state == RunStatus.WAITING_INPUT
+                    RunEvent.run_id == run_id,
+                    RunEvent.event_type == RunEventType.STATUS_CHANGED,
+                    RunEvent.state == RunStatus.WAITING_INPUT,
                 )
             )
         ).scalar_one()
@@ -159,3 +161,26 @@ async def test_a_resumed_run_reads_the_new_case_input(stack_factory: Any) -> Non
         assert statuses[resumed + 1] == RunStatus.INGESTING.value, statuses
         # whichever came first (this message or the reaper's input check) resumed the run exactly once
         assert message_status == outbox.DONE
+
+
+@pytest.mark.req("FR-27", "T-07")
+async def test_an_event_written_while_waiting_does_not_make_the_resume_stale(stack_factory: Any) -> None:
+    """Approvals bound to a waiting run write events with state WAITING_INPUT; only the status change
+    that started the pause names it, so a pending resume still applies."""
+    async with stack_factory() as stack:
+        case_id, run_id = await _waiting_run(stack)
+        pause = await _pause_seq(stack, run_id)
+        async with stack.ctx.database.transaction() as session:
+            from bugclone_api.services import runs as run_service
+
+            await run_service.append_event(
+                session,
+                run_id,
+                RunEventType.APPROVAL_REQUIRED,
+                state=RunStatus.WAITING_INPUT,
+                payload={"approval_id": "synthetic"},
+            )
+        assert await _pause_seq(stack, run_id) == pause
+        await BuiltinHandlers(stack.ctx).run_resume(_payload(run_id, case_id, pause))
+        statuses = await _statuses(stack, run_id)
+        assert RunStatus.INGESTING.value in statuses[statuses.index(RunStatus.WAITING_INPUT.value) :], statuses
