@@ -14,7 +14,7 @@ Generated 01:26:25.355329+00:00 (run 00:04:16.947348+00:00 to 01:26:25.355329+00
 | Machine / CPUs / memory | AMD64 / 20 / 63.7 GiB |
 | Python | 3.12.9 |
 | BugClone tool / bench version | 0.9.0 / 0.9.0 |
-| Git commit | 0ff65de8b73061988b84c868d13cfffcc3c6bb88 |
+| Git commit | e2678aa376a74a2bb94e9fb7c95b106af738f9e6 |
 | Docker server | 29.7.2 |
 | API | - |
 | Model provider / model | - / - |
