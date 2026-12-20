@@ -12,7 +12,7 @@ The regenerated traceability report uses its replacement commit. The registry us
 that recorded each entry. Times and offsets come from the original reports. The original clock
 showed 2026-12-20 across multiple commits, so the calendar day of execution remains uncertain.
 The licence inventory, CVE summary and wave 4 test results use the report date in their timestamp
-fields. Original files are available in Git at `758fc36` under their original names. The historical
+fields. The historical
 review scan records a specific Git object and retains that object's own date. For benchmark JSON,
 see [report dates](../../benchmarks/results/README.md#report-dates).
 
