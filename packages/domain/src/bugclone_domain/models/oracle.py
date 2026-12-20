@@ -247,9 +247,7 @@ class CompareCheck(_CheckBase):
 
     # The published schema documents the shorthand forms ``parse_value_ref`` accepts (GAP-01): a value
     # reference object, a ``response.<id>.<path>`` / ``sql.<id>`` / ``status.<id>`` string or a literal.
-    @field_validator(
-        "left", "right", mode="before", json_schema_input_type=ValueRef | str | int | float | bool | None
-    )
+    @field_validator("left", "right", mode="before", json_schema_input_type=ValueRef | str | int | float | bool | None)
     @classmethod
     def _shorthand(cls, v: Any) -> Any:
         return parse_value_ref(v)
