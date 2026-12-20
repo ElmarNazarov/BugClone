@@ -35,6 +35,11 @@ see [report dates](../../benchmarks/results/README.md#report-dates).
 * **Synthetic data only.** Evidence never contains secrets, tokens, raw uploads, raw dataset values
   or local user paths; scanners print the kind and location of a match, not its value.
 
+## Commit references
+
+Commit IDs in these records point to the corresponding commits in the published history.
+The evidence registry uses the updated SHA-256 values. Measurements and results are unchanged.
+
 ## Records
 
 | Document | IDs | Kind |

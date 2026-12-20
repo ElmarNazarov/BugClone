@@ -13,7 +13,7 @@
 | Policy | [ADR 0014](../adr/0014-apache-2-licensing.md) |
 | Run at | 00:23:47Z (`generated_at` of the inventory) |
 | Executed by | automated agent (wave-3 evidence task); not a maintainer review |
-| Tree | branch `wave3/evidence`, commit `debcd0d` (lockfiles identical to `main` `071ddf8`) |
+| Tree | branch `wave3/evidence`, commit `de27270` (lockfiles identical to `main` `c8a9e2f`) |
 | Host | Windows 11 Pro 10.0.26300 (Intel Core Ultra 7 265KF, 20 logical CPUs, 64 GiB), Python 3.12.9, uv workspace `.venv`, pnpm 10.34.10, Cargo registry cache |
 | Reproduction command | `uv run python scripts/spec/license_audit.py --registry-metadata --json docs/evidence/data/license-inventory-2026-11-30.json --notices docs/evidence/third-party-licenses.md` |
 | Exit status | `0` (no runtime strong-copyleft, unknown or unresolved licence; first-party policy holds) |
