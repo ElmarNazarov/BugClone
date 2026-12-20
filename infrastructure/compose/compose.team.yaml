@@ -70,7 +70,7 @@ services:
     ports: !reset []
 
   temporal-db:
-    image: postgres:16.16-alpine
+    image: postgres:19.0-alpine
     environment:
       POSTGRES_USER: temporal
       POSTGRES_PASSWORD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD}
