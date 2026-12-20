@@ -11,7 +11,7 @@ before this file was written.
 | --------------- | ------------------------------------------------------------------------------------------ |
 | Report date            | 2026-11-25 (final run 00:56:15Z–00:56:56Z UTC)                                              |
 | Run by          | Automated coding agent (not a maintainer)                                                  |
-| Branch / commit | `wave3/web` at `b9ea27d` (code under test; README and this file were committed afterwards) |
+| Branch / commit | `wave3/web` at `55c93b3` (code under test; README and this file were committed afterwards) |
 | Host OS         | Windows 11 Pro 10.0.26300                                                                  |
 | Node / pnpm     | Node v26.13.0, pnpm 10.34.10                                                               |
 | Docker          | Docker Desktop, engine 29.7.2 (linux/amd64)                                                |
@@ -62,10 +62,10 @@ These runs found real defects, which were fixed before the final run:
 
 | Run | Result                 | Findings and fixes                                                                                          |
 | --- | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 1   | 35 passed, 9 failed    | The project approvals, runs and artifacts pages answered HTTP 500, because server pages called functions exported from `"use client"` modules. Fixed in `75ebe9b`, which also adds `apps/web/src/app/server-boundary.test.ts`. Other failures in this run: horizontal overflow at 390 px (in Russian), a language-test locator that did not follow the translated label, and the download test (Chromium's download manager bypasses page routing). |
+| 1   | 35 passed, 9 failed    | The project approvals, runs and artifacts pages answered HTTP 500, because server pages called functions exported from `"use client"` modules. Fixed in `ef4cbe7`, which also adds `apps/web/src/app/server-boundary.test.ts`. Other failures in this run: horizontal overflow at 390 px (in Russian), a language-test locator that did not follow the translated label, and the download test (Chromium's download manager bypasses page routing). |
 | 2   | 41 passed, 3 failed    | axe `label-content-name-mismatch` (serious) on the approvals inbox links, in both themes. The phone test had no running run to cancel. |
 | 3   | 47 passed, 1 failed    | axe `target-size` (serious) on breadcrumb links on a phone.                                                  |
-| 4   | 48 passed              | Not applicable: no failures. The fixes for runs 2 and 3 (accessible names that start with the visible text, 24 px breadcrumb targets, wrapping badges, shrinkable grid and key-value columns) are in `97c96aa`. |
+| 4   | 48 passed              | Not applicable: no failures. The fixes for runs 2 and 3 (accessible names that start with the visible text, 24 px breadcrumb targets, wrapping badges, shrinkable grid and key-value columns) are in `2d6767e`. |
 
 There were also two runs of a temporary diagnostic spec, used to locate the overflowing elements
 and to inspect the download. That spec was deleted and never committed.

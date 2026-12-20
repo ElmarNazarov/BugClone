@@ -1032,731 +1032,731 @@
     "behaviour_commits_with_tests": 63,
     "behaviour_commits_without_tests": [
       {
-        "sha": "5a36ddf01ad1",
+        "sha": "87dee9c53236",
         "subject": "feat(browser-runner): report value, count and selector on UI observations (contracts 0.9)"
       },
       {
-        "sha": "51f31cae7325",
+        "sha": "52ecd6d4b7e9",
         "subject": "fix(orchestrator): accept a negative control only when the engine says the trigger no longer holds"
       },
       {
-        "sha": "cc4ff9c57aec",
+        "sha": "87abd481cb6c",
         "subject": "fix(orchestrator): retry infrastructure failures and charge candidate budgets once"
       },
       {
-        "sha": "ba84882a9f17",
+        "sha": "1a98133daed1",
         "subject": "fix(orchestrator): redact error text stored on activities and outbox messages"
       },
       {
-        "sha": "43b6827b31f9",
+        "sha": "9595b760c9ab",
         "subject": "fix(discovery): map engine budget and policy stop reasons to campaign states"
       },
       {
-        "sha": "2f1de6bc8860",
+        "sha": "1f41d6e4bce6",
         "subject": "fix(discovery): reject cron expressions that never fire within nine years"
       },
       {
-        "sha": "47403d0a29a3",
+        "sha": "4a74079da54d",
         "subject": "fix(discovery): mirror the allocation fix patch in the warehouse replica"
       },
       {
-        "sha": "864976bd409a",
+        "sha": "96e475082a4b",
         "subject": "fix(discovery): interleave same-role sessions in multi-actor steps and learn authorization from 409"
       },
       {
-        "sha": "7ff2c7ac9735",
+        "sha": "c5e5df8c683b",
         "subject": "fix(bench): harden capsule export waiting, discovery route detection and checkout cleanup"
       },
       {
-        "sha": "546fb6bf0a58",
+        "sha": "c690b3e6a793",
         "subject": "fix(orchestrator): leak-gate generated tests by provenance and report gate findings"
       },
       {
-        "sha": "6990599918df",
+        "sha": "1f64975e9498",
         "subject": "fix(orchestrator): keep hand-written plans bound to their reviewed approval"
       },
       {
-        "sha": "c65b126db8a4",
+        "sha": "b70bc1aa0bad",
         "subject": "feat(api): add discovery campaign, finding, schedule and invariant routes"
       },
       {
-        "sha": "0fe63edb23ca",
+        "sha": "502f12a4c65d",
         "subject": "feat(discovery): select campaign invariants and allow injected sandboxes in the worker"
       },
       {
-        "sha": "d2ae62eaee87",
+        "sha": "11660b40f94f",
         "subject": "fix(bench): keep the false-VERIFIED breakdown out of the metrics table"
       },
       {
-        "sha": "db84e1d84a0c",
+        "sha": "3d19f0ec5e8a",
         "subject": "feat(bench): add fault-induced flaky DiscoveryBench fixtures"
       },
       {
-        "sha": "5eac7198c73b",
+        "sha": "50fd0c8a6280",
         "subject": "fix(runner): make the launcher sources pass mypy without errors"
       },
       {
-        "sha": "d350bd8d3493",
+        "sha": "1dab9f36d0dd",
         "subject": "fix(bench): do not count container-mode engine timings as an NFR-11 measurement"
       },
       {
-        "sha": "d7f79ab81eed",
+        "sha": "64d48d19a7b6",
         "subject": "feat(discovery): add outbox worker handlers for campaigns, control and reproduction"
       },
       {
-        "sha": "4d0c32b2774f",
+        "sha": "cb636e94dd72",
         "subject": "feat(api): add discovery campaign, finding, invariant and schedule services"
       },
       {
-        "sha": "3eca4df23a18",
+        "sha": "40a6bd2c9a2c",
         "subject": "feat(discovery): report exploration phases and per-episode checkpoints to the recorder"
       },
       {
-        "sha": "6f9a6bf07322",
+        "sha": "f13958fdc334",
         "subject": "feat(orchestrator): Temporal backend and command line"
       },
       {
-        "sha": "4c1192bb4cc4",
+        "sha": "087784e367a3",
         "subject": "feat(orchestrator): run driver, outbox handlers, plug-ins and local executor"
       },
       {
-        "sha": "16de2d27d0b5",
+        "sha": "06e7045d9454",
         "subject": "feat(orchestrator): capsule replay and fix verification (standalone and queued runs)"
       },
       {
-        "sha": "071ec531a3d5",
+        "sha": "78a02b3db57f",
         "subject": "feat(orchestrator): ReproduceWorkflow with approvals, synthesis, reduction, verification and packaging"
       },
       {
-        "sha": "b99a54cbe905",
+        "sha": "39fb17f25c7c",
         "subject": "feat(orchestrator): dataset helpers and oracle-backed evaluator"
       },
       {
-        "sha": "82e53ea106a9",
+        "sha": "3f03353f961e",
         "subject": "feat(orchestrator): sandbox lifecycle, source snapshots and capsule signing key"
       },
       {
-        "sha": "3aaab663ea1c",
+        "sha": "edaa0dbe634f",
         "subject": "feat(orchestrator): worker context with idempotent activities and run handle"
       },
       {
-        "sha": "9345dad51191",
+        "sha": "253177792c67",
         "subject": "feat(orchestrator): package skeleton, config, logging and metrics"
       },
       {
-        "sha": "c7f7f88918fa",
+        "sha": "501a310cb3c7",
         "subject": "feat(discovery): add in-process sandbox, bench scoring and cron schedules"
       },
       {
-        "sha": "ff7b19d58290",
+        "sha": "c46315603332",
         "subject": "feat(discovery): add sandboxed exploration engine and reproduction handoff"
       },
       {
-        "sha": "0e917cc0e0d3",
+        "sha": "ef0faca441a3",
         "subject": "feat(discovery): add invariants, finding dedup, coverage, budgets and action policy"
       },
       {
-        "sha": "fcf63d6c38e7",
+        "sha": "7ae3609eee59",
         "subject": "feat(discovery): add application model, schema values, store predicate compiler and state abstraction"
       },
       {
-        "sha": "f3bbcf1cebd8",
+        "sha": "822e94eb94eb",
         "subject": "feat(bench): add benchmark runner, CLI and committed report schemas"
       },
       {
-        "sha": "e4e6b9522afa",
+        "sha": "f00f57e5eb72",
         "subject": "feat(bench): add stack-free engine, oracle, capsule and privacy micro-benchmarks"
       },
       {
-        "sha": "acf3b131f236",
+        "sha": "8fb521cc5eb7",
         "subject": "feat(bench): add SDK stack and in-process backends with case inputs"
       },
       {
-        "sha": "801c6b03c71a",
+        "sha": "308c22e75b7a",
         "subject": "fix(mcp): drop type-ignore comments that mypy reports as unused"
       },
       {
-        "sha": "b7ee1eacd325",
+        "sha": "ef8fcbda7138",
         "subject": "fix(mcp): read capsule manifests from the dedicated manifest endpoint"
       },
       {
-        "sha": "f47a774872d5",
+        "sha": "e7f32ce3725c",
         "subject": "fix(mcp): store the resolved principal without shadowing Starlette's user identity"
       },
       {
-        "sha": "6f86a98ac0cb",
+        "sha": "ad24c02cf78c",
         "subject": "fix(bench): keep trigger predicates out of data-decoy plans"
       },
       {
-        "sha": "0cbfeb957c33",
+        "sha": "e4bf1134d146",
         "subject": "feat(mcp): add stdio and Streamable HTTP transports with bearer auth and origin checks"
       },
       {
-        "sha": "381009cdaff9",
+        "sha": "e1b34e2dd145",
         "subject": "feat(mcp): add bounded resources, prompts and MCP Apps views"
       },
       {
-        "sha": "d0e780cf75a8",
+        "sha": "290ef299cc5b",
         "subject": "feat(mcp): add case, run, capsule, approval and discovery tools"
       },
       {
-        "sha": "c7adacad2e82",
+        "sha": "241f41e0105f",
         "subject": "feat(mcp): add per-caller REST bridge, strict tool schemas and DTO views"
       },
       {
-        "sha": "e3578ce9c941",
+        "sha": "b3c589a9b071",
         "subject": "feat(mcp): add bugclone-mcp package with config, typed errors and bounded output"
       },
       {
-        "sha": "e916302ca50e",
+        "sha": "c2ff888389a5",
         "subject": "feat(bench): allow per-variant budgets and evidence overrides"
       },
       {
-        "sha": "b26ec1de92d8",
+        "sha": "67a1c83f0388",
         "subject": "fix(api): only supersede pending approvals bound to the same destinations"
       },
       {
-        "sha": "7275ca70f152",
+        "sha": "2b005cfb44b6",
         "subject": "fix(domain): keep FindingReproduceOut.status an open string until its endpoint ships"
       },
       {
-        "sha": "9c9159fef63b",
+        "sha": "ccb0724d867b",
         "subject": "feat(bench): add result models, metrics, release gates, baseline comparison and reports"
       },
       {
-        "sha": "874cdca855e1",
+        "sha": "29504564a6d1",
         "subject": "feat(bench): add suite models, loader and synthetic dataset materializer"
       },
       {
-        "sha": "439d856825bc",
+        "sha": "69f40aa82775",
         "subject": "feat(domain): publish MeOut, AuditExportOut, FindingReproduceOut, WebhookAck and shared API schemas"
       },
       {
-        "sha": "4269ee7e6bf0",
+        "sha": "0b80152ea2b6",
         "subject": "feat(domain): add UploadValidation and InternalArtifactStore protocol"
       },
       {
-        "sha": "40a2000334aa",
+        "sha": "52c08929cf39",
         "subject": "feat(domain): add browser runner file contract and capture event fields"
       },
       {
-        "sha": "df4558947a0e",
+        "sha": "6407763f8e4f",
         "subject": "feat(domain): add AppSpec auth, shared env keys and event plan bindings"
       },
       {
-        "sha": "b5640b476cfc",
+        "sha": "5d6c618b305c",
         "subject": "feat(domain): add wire-additive dataset metadata and PDF page limit"
       },
       {
-        "sha": "847af9bc86d5",
+        "sha": "02d26e1b30f0",
         "subject": "feat(domain): add artifact roles, privacy finding kinds, integration approvals and UnsupportedConstraintError"
       },
       {
-        "sha": "151a364ace33",
+        "sha": "cbf69cbe459a",
         "subject": "feat(api): add integration publications table and fix proposal request tracking (migration 0002)"
       },
       {
-        "sha": "d235ba4f4d01",
+        "sha": "bbfefc56cb18",
         "subject": "fix(api): build sibling ports lazily so importing the app has no side effects"
       },
       {
-        "sha": "393ef32a35b0",
+        "sha": "35f1917c50b8",
         "subject": "feat(sdk-typescript): fetch-based client for every endpoint with typed errors, retries, idempotency keys and SSE resume"
       },
       {
-        "sha": "a62678bd6dc9",
+        "sha": "6b149b97de44",
         "subject": "feat(sdk-typescript): generated API contract types from /schemas/api"
       },
       {
-        "sha": "90d3d0a5c8c3",
+        "sha": "cf85cd36f872",
         "subject": "feat(engine): add NFR-11 benchmark comparing the engine with the Python reference"
       },
       {
-        "sha": "a797db4ec0ad",
+        "sha": "6fb3142003b5",
         "subject": "feat(engine): add build helper with native cargo and Docker modes"
       },
       {
-        "sha": "7c5d67c5ee97",
+        "sha": "2e7ff62faf25",
         "subject": "feat(engine): add pure-Python reference for SCC, validation, closure and hashing"
       },
       {
-        "sha": "24c046594d0f",
+        "sha": "b33522b90a7e",
         "subject": "feat(engine): add Python bridge with async JSONL EngineClient and engine discovery"
       },
       {
-        "sha": "7b6309949ca9",
+        "sha": "35efb1244c8f",
         "subject": "feat(cli): discovery campaigns with CI gate, invariants, schedules, adapters, experiments, integrations, workers, audit and github"
       },
       {
-        "sha": "ba7200fb1e26",
+        "sha": "5fdb9a379632",
         "subject": "feat(cli): runs with SSE watch, reports, verified export, local capsule tools, replay and verify-fix"
       },
       {
-        "sha": "f7279ab91816",
+        "sha": "51b19b420589",
         "subject": "feat(cli): projects, sources, artifacts, tokens, cases, plans and interactive-only approval review"
       },
       {
-        "sha": "ef8e49cd5ea5",
+        "sha": "4335cb6c35df",
         "subject": "feat(cli): init, lite and compose up/down/status, doctor capability table, gc and mcp serve"
       },
       {
-        "sha": "7b3ee6e5d6e6",
+        "sha": "40efae8e59dc",
         "subject": "feat(cli): bugclone root command, stable JSON output, error envelope and ExitCode mapping"
       },
       {
-        "sha": "a123655a47ab",
+        "sha": "fb6fcc77ce80",
         "subject": "feat(engine): add bugclone-engine binary with JSONL serve, once mode and input/time budgets"
       },
       {
-        "sha": "0fe8d115b894",
+        "sha": "4e0e8d995171",
         "subject": "fix(web): explain invalid commit SHAs when registering a source"
       },
       {
-        "sha": "d8b9330fd2b7",
+        "sha": "f287c470e864",
         "subject": "feat(media): expose public API and JSON command line"
       },
       {
-        "sha": "6b5cec2bb7ed",
+        "sha": "b6d23f096847",
         "subject": "feat(media): extract report statements and located observations per artifact role"
       },
       {
-        "sha": "493d49d49f6f",
+        "sha": "ebcb8bba673c",
         "subject": "feat(media): add per-role upload validation with precise rejection reasons and isolated mode"
       },
       {
-        "sha": "78ecfe1a3b3e",
+        "sha": "15868934b6ab",
         "subject": "feat(media): add privacy-sanitizing HAR, OTLP, Jaeger, log, Sentry and Playwright parsers"
       },
       {
-        "sha": "ce4ea1745c11",
+        "sha": "7d0371ec495e",
         "subject": "feat(media): add bounded image, PDF and video decoding with ffmpeg/tesseract BLOCKED fallbacks"
       },
       {
-        "sha": "6c7db945d106",
+        "sha": "735a179779d3",
         "subject": "feat(media): add magic-byte sniffing and safe zip/tar inspection and extraction"
       },
       {
-        "sha": "81247f1bb541",
+        "sha": "a1541ccb5c52",
         "subject": "fix(integrations): only allow draft pull requests for fix proposals"
       },
       {
-        "sha": "2710f93f171b",
+        "sha": "8dba3cb6ffce",
         "subject": "fix(capture-extension): require Firefox 140 (Android 142) for built-in data collection consent"
       },
       {
-        "sha": "5a702fa6c2d8",
+        "sha": "3c07eb681173",
         "subject": "feat(engine): reuse foreign-key links across evaluation contexts and coerce decimal strings in arithmetic"
       },
       {
-        "sha": "fe72bf2b4552",
+        "sha": "e118fa2b77c0",
         "subject": "feat(capture-extension): add local redaction preview with manual masking, download and upload"
       },
       {
-        "sha": "2166953f7589",
+        "sha": "02ff88e17874",
         "subject": "feat(capture-extension): add per-tab popup controls and optional upload settings page"
       },
       {
-        "sha": "352a8d0a30fd",
+        "sha": "cef55ac97aff",
         "subject": "feat(capture-extension): build Chromium and Firefox MV3 packages with per-target manifests"
       },
       {
-        "sha": "4e5446c872d0",
+        "sha": "862f5bcd4349",
         "subject": "fix(capture-extension): stamp input steps at edit time and flush them before clicks"
       },
       {
-        "sha": "88d857e3fe50",
+        "sha": "d21cef546990",
         "subject": "fix(web): move focus into the run cancel confirmation and back to its trigger"
       },
       {
-        "sha": "a85055799524",
+        "sha": "98f5ca94215e",
         "subject": "fix(datastores): restore foreign_key_checks after a failed MySQL script"
       },
       {
-        "sha": "09e1c40dd5f1",
+        "sha": "668c6cb23db6",
         "subject": "fix(datastores): tokenize MySQL user and system variables"
       },
       {
-        "sha": "7c1c769a20fb",
+        "sha": "d3e3fe3fd031",
         "subject": "feat(oracle): add oracle compiler safety checks"
       },
       {
-        "sha": "0a1579ecb386",
+        "sha": "07f258a02078",
         "subject": "fix(web): keep the approval decision confirmation visible after the status changes"
       },
       {
-        "sha": "d4e658f9da2f",
+        "sha": "3fdfe6f6a620",
         "subject": "fix(api): build SSE event payloads inside the session and abort streams that fail mid-response"
       },
       {
-        "sha": "9ca2f911247d",
+        "sha": "53af0c459223",
         "subject": "feat(runner): images build helper and operator CLI"
       },
       {
-        "sha": "cd64551bb8a6",
+        "sha": "19060a0e1951",
         "subject": "feat(runner): KubernetesRunner for the cluster profile"
       },
       {
-        "sha": "931884879a22",
+        "sha": "043640af98ce",
         "subject": "fix(runner): drop traversing archive members, psql -f stdin and query error classes"
       },
       {
-        "sha": "c1354e925fee",
+        "sha": "612f3958de50",
         "subject": "feat(adapters-apps): add built-in app adapters with read-only snapshot inspection, detection and seed plans"
       },
       {
-        "sha": "714dccfe78f6",
+        "sha": "29f1f3642abd",
         "subject": "feat(capture-extension): add background capture controller with per-tab sessions and TTL sweep"
       },
       {
-        "sha": "edc039f8ee65",
+        "sha": "0b8a127169ed",
         "subject": "fix(datastores): roll back the aborted transaction when a PostgreSQL script fails"
       },
       {
-        "sha": "697d527ad9b4",
+        "sha": "d1e5d2a12812",
         "subject": "feat(integrations): add provider registry and public API"
       },
       {
-        "sha": "21f3a3ed76ca",
+        "sha": "768348c4e06c",
         "subject": "feat(integrations): add signed webhook verification and replay-safe dispatcher"
       },
       {
-        "sha": "85f196294c4e",
+        "sha": "c82c791e73df",
         "subject": "feat(integrations): import Sentry events and Jaeger/Tempo/OTLP traces as observations"
       },
       {
-        "sha": "174784c6dad7",
+        "sha": "d8005ccd59a1",
         "subject": "feat(integrations): add opt-in Slack notifications"
       },
       {
-        "sha": "c3b722fad7dc",
+        "sha": "c3ab5d25d79b",
         "subject": "feat(integrations): add GitLab, Jira Cloud and Linear clients"
       },
       {
-        "sha": "bef161a6a4cf",
+        "sha": "566b1eb3aa16",
         "subject": "feat(integrations): add GitHub issue import, comment, check run and draft PR client"
       },
       {
-        "sha": "795903d155c9",
+        "sha": "d19bf3d267b3",
         "subject": "feat(integrations): gate outbound publishing on bound single-use approvals"
       },
       {
-        "sha": "efa891ccf309",
+        "sha": "55097e7c1797",
         "subject": "feat(integrations): render sanitized reports as Markdown, ADF and Slack blocks"
       },
       {
-        "sha": "02bde23f5a7d",
+        "sha": "a6cb9f1405b9",
         "subject": "feat(integrations): add import models, evidence extraction and provider settings"
       },
       {
-        "sha": "701a4be2b37d",
+        "sha": "5e98ff97ccd6",
         "subject": "feat(integrations): add retrying rate-limit aware provider HTTP client"
       },
       {
-        "sha": "081799e512f1",
+        "sha": "9bdabe6b6337",
         "subject": "feat(integrations): add conservative injectable redaction gate"
       },
       {
-        "sha": "5c0ba255f2b0",
+        "sha": "a0276cbacb9b",
         "subject": "feat(integrations): add typed integration errors and secret references"
       },
       {
-        "sha": "823299ee61da",
+        "sha": "ad5592222392",
         "subject": "fix(api): read idempotency replays from columns and hash all run request inputs"
       },
       {
-        "sha": "ec94f7f2b5cb",
+        "sha": "a08e4bb6d9ed",
         "subject": "feat(capture-extension): add sandboxed snapshot preview and screenshot region masking helpers"
       },
       {
-        "sha": "4f8390cab58c",
+        "sha": "0bfd6f61133f",
         "subject": "fix(datastores): do not emit a trailing comment-only statement when splitting scripts"
       },
       {
-        "sha": "f17f05567505",
+        "sha": "fb2cf257a882",
         "subject": "feat(capture-extension): add optional upload to the configured BugClone API origin"
       },
       {
-        "sha": "ffe00a574656",
+        "sha": "1878787bee6a",
         "subject": "feat(capture-extension): export reviewed captures as EvidenceBundle with hash-referenced artifacts"
       },
       {
-        "sha": "2a6529fb053f",
+        "sha": "94d0d82a89f1",
         "subject": "feat(capture-extension): add opt-in capture session state machine with allowlist, limits and TTL"
       },
       {
-        "sha": "01d4ad8fba82",
+        "sha": "416119313cb7",
         "subject": "feat(runner): DockerRunner with offline builds, health checks, executors and cleanup"
       },
       {
-        "sha": "69291bbe30bf",
+        "sha": "3bd304173647",
         "subject": "feat(runner): sandbox compose rendering, build staging, psql scripts and state"
       },
       {
-        "sha": "5b75866a46da",
+        "sha": "33e9b3cdce58",
         "subject": "feat(runner): bounded argv subprocess and docker CLI wrapper"
       },
       {
-        "sha": "66b8a3b39de2",
+        "sha": "02c1f4ad763e",
         "subject": "fix(datastores): reject sub-microsecond timestamps instead of truncating them"
       },
       {
-        "sha": "2a7c970d5f19",
+        "sha": "84717c96104a",
         "subject": "feat(capture-extension): add in-page redaction, masked DOM snapshots and locator candidates"
       },
       {
-        "sha": "5f25cdcc7537",
+        "sha": "0e211c64eda6",
         "subject": "fix(web): treat cross-realm abort errors as aborts in the API client"
       },
       {
-        "sha": "27fe93db0bd1",
+        "sha": "c3cca12fd28c",
         "subject": "feat(api): add idempotent bootstrap and serve command line"
       },
       {
-        "sha": "08d303f54f98",
+        "sha": "669c2b5400ea",
         "subject": "feat(api): add application factory with router auto-discovery and REST v1 routes"
       },
       {
-        "sha": "61383a9d2ecf",
+        "sha": "9958b4415f0c",
         "subject": "feat(api): add authentication, request middleware, pagination, rate limiting and metrics"
       },
       {
-        "sha": "6126f3f6e392",
+        "sha": "d6214335a8c0",
         "subject": "feat(analysis): add review-only fix proposals checked with git apply --check"
       },
       {
-        "sha": "0c087308975e",
+        "sha": "dca278b4b65a",
         "subject": "feat(analysis): add guarded LLM roles, mock rules and analyze_case orchestration"
       },
       {
-        "sha": "d04522ef306c",
+        "sha": "0907b395920c",
         "subject": "feat(analysis): add deterministic planner producing compilable oracle plans"
       },
       {
-        "sha": "1ad6e53f0f73",
+        "sha": "e1d378ff1b05",
         "subject": "feat(analysis): add read-only code index with route extraction and reference verification"
       },
       {
-        "sha": "55156182dfe7",
+        "sha": "f9531247f515",
         "subject": "feat(analysis): add OpenAPI index, DDL reader, safe SQL observations and app conventions"
       },
       {
-        "sha": "3e90d96b69a5",
+        "sha": "bd90a1e281fd",
         "subject": "feat(analysis): add evidence normalisation, injection quarantine and predicate grammar"
       },
       {
-        "sha": "407b74a912b2",
+        "sha": "20b16d80b121",
         "subject": "feat(web): add discovery campaigns, findings, invariants and schedules"
       },
       {
-        "sha": "49a4766acb6d",
+        "sha": "d73991505706",
         "subject": "feat(web): add audit log, project settings, tokens, workers and capabilities"
       },
       {
-        "sha": "2928f90c6944",
+        "sha": "197518daf2e5",
         "subject": "feat(web): add live run timeline, dataset, verification and capsule export"
       },
       {
-        "sha": "cd26865bfdb6",
+        "sha": "2dce9cac40ea",
         "subject": "feat(web): add case wizard, case detail, plan review and approvals inbox"
       },
       {
-        "sha": "bc48d032664a",
+        "sha": "a4f510acf7e8",
         "subject": "feat(web): add projects, overview, sources and artifact upload screens"
       },
       {
-        "sha": "0622833de0c8",
+        "sha": "d8a6989312c4",
         "subject": "feat(web): add token and single sign-on login page"
       },
       {
-        "sha": "5c5b58cc9c66",
+        "sha": "212a9132a9d0",
         "subject": "feat(web): add app shell, themes and accessible UI primitives"
       },
       {
-        "sha": "66e67150bb03",
+        "sha": "1143905e72c6",
         "subject": "feat(web): add English and Russian message catalogs"
       },
       {
-        "sha": "12e2e940355f",
+        "sha": "1a4127bb4070",
         "subject": "feat(web): add typed API client with SSE, pagination and approval errors"
       },
       {
-        "sha": "de852ce0ff19",
+        "sha": "1db4b2621d41",
         "subject": "feat(web): add same-origin API proxy, token session and OIDC login routes"
       },
       {
-        "sha": "0ff87823c159",
+        "sha": "183e953d8dd9",
         "subject": "feat(datastores): add engine registry and lazy live-driver helpers"
       },
       {
-        "sha": "75997c33f9ff",
+        "sha": "b910c443a51a",
         "subject": "feat(datastores): add MongoDB adapter with sampled inference, insertMany fixtures and reset"
       },
       {
-        "sha": "4850d471e7bb",
+        "sha": "f9a25d56f76e",
         "subject": "feat(runner): in-sandbox plan executor, health probe and receipt helpers"
       },
       {
-        "sha": "10d7372a4dbc",
+        "sha": "cf5e915074da",
         "subject": "feat(sdk-python): add typed async and sync REST clients with retries, idempotency keys and SSE resume"
       },
       {
-        "sha": "3a958767eaef",
+        "sha": "d89e46b54d02",
         "subject": "fix(runner): hash policy as JSON and confine Dockerfiles to the build context"
       },
       {
-        "sha": "0654de4f0801",
+        "sha": "d18e5f8f7bc1",
         "subject": "fix(dependencies): report payload mismatch only for deliveries no expectation explains"
       },
       {
-        "sha": "3bba936af410",
+        "sha": "2bbb2a2a512b",
         "subject": "feat(datastores): add SQLite adapter with PRAGMA introspection and read-only source cloning"
       },
       {
-        "sha": "94d47de4fcf6",
+        "sha": "d6565f49d71f",
         "subject": "feat(api): add project, token, case, analysis, capsule, worker and deletion services"
       },
       {
-        "sha": "a240a6144300",
+        "sha": "549c0fca9846",
         "subject": "feat(api): add sibling-package ports, download signing, git snapshots and artifact/source services"
       },
       {
-        "sha": "d0db82ca324c",
+        "sha": "e6509fafa9b1",
         "subject": "feat(api): add typed approvals and project access services"
       },
       {
-        "sha": "b331755acaf1",
+        "sha": "a065b9f0d411",
         "subject": "feat(api): add run lifecycle, activity, outbox and audit hash-chain services"
       },
       {
-        "sha": "08eb35333790",
+        "sha": "70032f472810",
         "subject": "feat(api): track the store-assigned artifact id on artifact metadata"
       },
       {
-        "sha": "ab86523b255d",
+        "sha": "5375615f2a6b",
         "subject": "feat(api): add request context, API errors, RBAC role mapping and principal model"
       },
       {
-        "sha": "d522fb6799bc",
+        "sha": "3bee88a57f76",
         "subject": "feat(artifacts): add filesystem and S3 content-addressed stores with quarantine, publish and signed downloads"
       },
       {
-        "sha": "a7ce2b3a56ee",
+        "sha": "ce96dea27f25",
         "subject": "feat(datastores): add MySQL 8 adapter with FK-check fallback and orphan verification"
       },
       {
-        "sha": "eb2743c3ae90",
+        "sha": "1d06a40d510c",
         "subject": "feat(datastores): add PostgreSQL adapter with single catalog introspection query"
       },
       {
-        "sha": "ba0957009fca",
+        "sha": "db35fb14836f",
         "subject": "feat(datastores): add type-aware literal validation and SQL fixture script renderer"
       },
       {
-        "sha": "e8aa1486f436",
+        "sha": "18edef777d6e",
         "subject": "feat(datastores): add FK dependency groups and constraint-safe load planner"
       },
       {
-        "sha": "54e095d8db29",
+        "sha": "619f304e7164",
         "subject": "feat(datastores): translate CHECK constraints into the predicate DSL"
       },
       {
-        "sha": "90185ce30b9d",
+        "sha": "1789bc19e72f",
         "subject": "feat(datastores): add dialect-aware SQL expression tokenizer and parser"
       },
       {
-        "sha": "e0c90d394310",
+        "sha": "b5df8b2d1af8",
         "subject": "feat(privacy): add secret/PII detectors, typed redaction, canaries, leak gate and log filter"
       },
       {
-        "sha": "8d5c7d4f4b98",
+        "sha": "775a4f4728e1",
         "subject": "feat(engine): add Rust workspace and protocol crate mirroring engine/dataset contracts"
       },
       {
-        "sha": "49b4484de573",
+        "sha": "04b59b7c24a8",
         "subject": "fix(browser-runner): summarize browser launch failures with actionable remediation"
       },
       {
-        "sha": "72d920a776c4",
+        "sha": "954359309458",
         "subject": "feat(adapter-sdk): add AdapterProtocol v1 lifecycle, app manifest format, registry and trust checks"
       },
       {
-        "sha": "2855dd5156bb",
+        "sha": "3917ab36225f",
         "subject": "feat(capsule): add deterministic capsule build, inspection, verification and safe extraction"
       },
       {
-        "sha": "1751de3c7fb4",
+        "sha": "46e50e614207",
         "subject": "feat(llm): add guarded structured caller and provider factory"
       },
       {
-        "sha": "2a6f7e6c082c",
+        "sha": "b82019c62f93",
         "subject": "feat(llm): add mock/replay, ollama, openai-compatible, openai and anthropic providers"
       },
       {
-        "sha": "e0e6bca0ab65",
+        "sha": "9a2081a905cb",
         "subject": "feat(llm): add schema validation, request fingerprints, budget leases and egress scanner"
       },
       {
-        "sha": "b304404cbb18",
+        "sha": "bac4c87626a1",
         "subject": "feat(llm): add provider config, typed model errors and api key refs"
       },
       {
-        "sha": "62c2a8758c3c",
+        "sha": "78db802f2abf",
         "subject": "feat(api): add metadata database models for all control-plane tables"
       },
       {
-        "sha": "d1808fbb6f3c",
+        "sha": "fefb1dae8846",
         "subject": "feat(browser-runner): add CLI that always writes ui-result.json"
       },
       {
-        "sha": "530e85052a0a",
+        "sha": "c37045d8535e",
         "subject": "feat(browser-runner): add UiAction executor with egress guard and bounded evidence"
       },
       {
-        "sha": "8554341a4b75",
+        "sha": "7199ebf9f026",
         "subject": "feat(browser-runner): add selector fallback resolution, deterministic profiles and browser probe"
       },
       {
-        "sha": "b2713a5ed9fd",
+        "sha": "0f91501aa3db",
         "subject": "feat(browser-runner): add URL/text redaction and atomic artifact writers"
       },
       {
-        "sha": "e852f5849071",
+        "sha": "2ca89e9a3862",
         "subject": "feat(browser-runner): add package skeleton and ui-plan/ui-result contract mirrors"
       },
       {
-        "sha": "895e24af25c9",
+        "sha": "b419c9e42af7",
         "subject": "feat(web): generate API DTO types from schemas/api"
       },
       {
-        "sha": "bd4c3630ddd2",
+        "sha": "d2f0616d4cb5",
         "subject": "feat(domain): add REST API DTOs"
       },
       {
-        "sha": "547ffde19457",
+        "sha": "ddd32c1965fc",
         "subject": "feat(domain): add discovery, platform, model provider and policy contracts"
       },
       {
-        "sha": "aef022bd2371",
+        "sha": "294e8cde6cd0",
         "subject": "feat(domain): add capsule, approval and evidence contracts"
       },
       {
-        "sha": "52e77c763fa8",
+        "sha": "ad408fe32779",
         "subject": "feat(domain): add dataset IR, predicate DSL and engine protocol"
       },
       {
-        "sha": "7ade4c998426",
+        "sha": "b79db9735ca5",
         "subject": "feat(domain): add oracle, test plan and verification contracts"
       },
       {
-        "sha": "e55579476c84",
+        "sha": "97708e818078",
         "subject": "feat(domain): add case, app and launch manifest contracts"
       },
       {
-        "sha": "414126f7cf1d",
+        "sha": "5293a56c3709",
         "subject": "feat(domain): add error envelope and run/campaign state machines"
       },
       {
-        "sha": "288544ad00a3",
+        "sha": "363c88fe7efc",
         "subject": "feat(domain): add package skeleton with ids, canonical hashing and enums"
       }
     ],
@@ -1764,7 +1764,7 @@
     "fix_commits_with_tests": 13,
     "master_commits": [
       {
-        "sha": "31304a9a5d90",
+        "sha": "c48fbf418745",
         "subject": "docs: add BugClone technical specification v1.0",
         "date": "2026-12-20T00:11:45+04:00"
       }
@@ -1772,7 +1772,7 @@
     "master_revision": {
       "revision": "2.2-draft",
       "approved": false,
-      "commit": "31304a9a5d90ec07ccbcad9990c15934f4df39de"
+      "commit": "c48fbf418745942d0183dc65efbbaec8a324b0ff"
     },
     "review_artifacts": []
   }

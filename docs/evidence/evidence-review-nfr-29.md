@@ -9,7 +9,7 @@
 | Field | Value |
 |---|---|
 | Requirement | NFR-29 (Master §13.3): the public demo uses fictional data; no proprietary information of the organisation named in the Master, no access credentials |
-| Reviewed tree | `wave3/evidence` at `aa409e1` (base `main` `071ddf8`) |
+| Reviewed tree | `wave3/evidence` at `867bd32` (base `main` `c8a9e2f`) |
 | Executed by | automated agent (wave-3 evidence task); not a maintainer review |
 | Command | `uv run python scripts/spec/review_scan.py --only demo-data --json` (values of matches are never printed; findings name file, line and kind) |
 | Scope | tracked text files under `examples/` (94), `benchmarks/cases/` (15), `tests/` (19) and every `tests`, `fixtures`, `testdata`, `golden` directory of the packages (223): 343 files |

@@ -14,12 +14,12 @@
 | Execution times | 00:02–02:01 UTC |
 | Executed by | automated agent (wave-3 evidence task); not a maintainer |
 | Host | Windows 11 Pro 10.0.26300, Intel Core Ultra 7 265KF (20 logical CPUs), 64 GiB RAM; Docker Desktop 29.7.2 on WSL 2 (VM: 20 CPUs, 16 GiB); Python 3.12.9 |
-| Product code | unchanged from `main` `071ddf8` in every run (`apps/`, `packages/`, `workers/`, `examples/`, `schemas/` have no diff on this branch) |
+| Product code | unchanged from `main` `c8a9e2f` in every run (`apps/`, `packages/`, `workers/`, `examples/`, `schemas/` have no diff on this branch) |
 | Benchmark code | branch `wave3/evidence`; the commit of each run is listed with it below |
 | Load | runs overlapped: the BugCloneBench subset ran 00:04–01:26 next to the DiscoveryBench runs, a Rust build of another task and unrelated containers on the same Docker VM |
 | Data | fictional demo applications (`examples/`) and synthetic fixtures only |
 
-Reports written before commit `51d1eab` record in `environment.git_commit` the checkout's HEAD at
+Reports written before commit `b7a6cee` record in `environment.git_commit` the checkout's HEAD at
 report time, not at the start (fixed in that commit). For those runs the table states the commit
 that was checked out when the run started, read from the commit log.
 
@@ -27,14 +27,14 @@ that was checked out when the run started, read from the commit log.
 
 | Report | Started (UTC) | Bench code | Selection | Result |
 |---|---|---|---|---|
-| `2026-12-02-micro` | 00:02 | `1909006` | micro: engine (container mode), oracle, capsule, privacy; full mode | 4 × OK; engine container mode 0.51× |
-| `2026-12-02-bugclone-bench-inprocess` | 00:04 | `1909006` (report field: `0ff65de`) | 22 of 86 BugCloneBench cases | 0 false VERIFIED of 11 negative/unknown/flaky/infra; VRR 4/11 |
-| `2026-12-02-discovery-bench-offline` | 00:31 | `debcd0d` (runner code as of `04a874c`) | 11 DiscoveryBench scenarios, no build egress | 11 × ERROR (no image could be built) |
-| `2026-12-02-discovery-bench-primed` | 00:38 | `debcd0d` (runner code as of `04a874c`; report field: `82d46a7`) | 10 scenarios + 2 reproduction primers | 0 strict false positives of 7; recall 0/3 (handoff runs not followed) |
-| `2026-12-02-discovery-bench-handoff` | 01:41 | `1a4fd10` | 4 scenarios, handoff runs followed | 0 strict false positives of 2; recall 0/2 (product result) |
-| `2026-12-02-nfr-dataset-scale` | 01:09 | `82d46a7` | NFR-09 small and medium profiles | PASS |
-| `2026-12-02-nfr-02-api-latency` | 01:34 | `1a4fd10` | NFR-02, SQLite and PostgreSQL 16.16 | PASS |
-| `2026-12-02-nfr-11-engine` | 01:37 | `1a4fd10` (tree dirty: one uncommitted bench test file) | NFR-11 at 10k, 100k, 1M rows | PASS at 1M rows |
+| `2026-12-02-micro` | 00:02 | `14db13b` | micro: engine (container mode), oracle, capsule, privacy; full mode | 4 × OK; engine container mode 0.51× |
+| `2026-12-02-bugclone-bench-inprocess` | 00:04 | `14db13b` (report field: `e2678aa`) | 22 of 86 BugCloneBench cases | 0 false VERIFIED of 11 negative/unknown/flaky/infra; VRR 4/11 |
+| `2026-12-02-discovery-bench-offline` | 00:31 | `de27270` (runner code as of `032b04c`) | 11 DiscoveryBench scenarios, no build egress | 11 × ERROR (no image could be built) |
+| `2026-12-02-discovery-bench-primed` | 00:38 | `de27270` (runner code as of `032b04c`; report field: `c67282e`) | 10 scenarios + 2 reproduction primers | 0 strict false positives of 7; recall 0/3 (handoff runs not followed) |
+| `2026-12-02-discovery-bench-handoff` | 01:41 | `7f4b471` | 4 scenarios, handoff runs followed | 0 strict false positives of 2; recall 0/2 (product result) |
+| `2026-12-02-nfr-dataset-scale` | 01:09 | `c67282e` | NFR-09 small and medium profiles | PASS |
+| `2026-12-02-nfr-02-api-latency` | 01:34 | `7f4b471` | NFR-02, SQLite and PostgreSQL 16.16 | PASS |
+| `2026-12-02-nfr-11-engine` | 01:37 | `7f4b471` (tree dirty: one uncommitted bench test file) | NFR-11 at 10k, 100k, 1M rows | PASS at 1M rows |
 
 Two further runs were made and **discarded, not committed**: a DiscoveryBench confirmation started
 without `BUGCLONE_ENGINE_IMAGE` (an operator error: the worker had no dataset engine, so reduction
@@ -101,7 +101,7 @@ dropped because the `demo-api` offline build alone outlasts the case timeout (be
 | wh-allocation--model-based-s1 | positive | COMPLETED | 10 / 79 | 7 expected, 1 needs oracle review, 1 candidate |
 | wh-duplicate-event--s1 | positive | COMPLETED | 10 / 48 | 5 expected, 2 needs oracle review, 2 candidates |
 | order-overshipment--boundary-values-s1 | positive | COMPLETED | 10 / 78 | 2 expected, 1 candidate |
-| wh-clean--s1 | clean | BUDGET_EXHAUSTED (reported ERROR then; counted as answered since `0ff65de`) | 9 / 100 | 9 expected |
+| wh-clean--s1 | clean | BUDGET_EXHAUSTED (reported ERROR then; counted as answered since `e2678aa`) | 9 / 100 | 9 expected |
 | order-clean--s1 | clean | COMPLETED | 10 / 52 | 2 expected |
 | wh-buyer-expected--s1 | expected | COMPLETED | 10 / 73 | 7 expected |
 | wh-ai-proposed-rule--s1 | ambiguous | FAILED (unapproved AI invariant refused) | 0 | none |
@@ -113,9 +113,9 @@ Gates: `discovery.strict_false_positives` **0 over 7/7 measured** — PASS; `dis
 FAIL; `discovery.campaign_wall` max 337 s — PASS (≤ 1 800 s); expected-behaviour accuracy 1/1;
 duplicate rate 0/44. The recall of this run is a harness artefact: the runner stopped at the end of
 the campaign, while a finding becomes `VERIFIED_DEFECT` only through the reproduction run of its
-case (BD-17), and those runs were left waiting for their launch plans. Fixed in `1120e63`.
+case (BD-17), and those runs were left waiting for their launch plans. Fixed in `6dea10a`.
 
-**Handoff run** (`1a4fd10`, `BUGCLONE_ENGINE_IMAGE` set, handoff runs followed; same projects, so no
+**Handoff run** (`7f4b471`, `BUGCLONE_ENGINE_IMAGE` set, handoff runs followed; same projects, so no
 primer was needed; 4 scenarios: two positives with a candidate in the primed run, one clean, one
 expected-behaviour):
 
@@ -147,7 +147,7 @@ a warm-up. Runs overlapped with the DiscoveryBench handoff run.
 
 The SQLite list endpoint leaves 8 % headroom under the 300 ms target on this loaded host. The first
 attempt of this measurement was `BLOCKED`: seeding 200 writes from one principal hit the API's rate
-limit (HTTP 429); the seeder now waits out `Retry-After` (`1a4fd10`).
+limit (HTTP 429); the seeder now waits out `Retry-After` (`7f4b471`).
 
 ### NFR-09 dataset scale (`2026-12-02-nfr-dataset-scale`)
 
