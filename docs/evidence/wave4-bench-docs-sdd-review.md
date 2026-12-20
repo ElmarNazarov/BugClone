@@ -9,7 +9,7 @@
 | Field | Value |
 |---|---|
 | Requirements | Master §20.6: SDD-03, SDD-10 (SDD-05, SDD-06, SDD-09, SDD-12 restated from the scan) |
-| Reviewed tree | branch `wave4/bench-docs` at `7ff5929`, 641 commits in `git log` (613 counted by the scan, which skips merges) |
+| Reviewed tree | branch `wave4/bench-docs` at `768d7b1`, 641 commits in `git log` (613 counted by the scan, which skips merges) |
 | Executed by | automated agent; not a maintainer review |
 | Host | Windows 11 Pro 10.0.26300, Python 3.12.9 (uv workspace), Docker Desktop server 29.7.2 |
 | Commands | see section 1 |
@@ -18,7 +18,7 @@
 
 | # | Command | Result |
 |---|---|---|
-| 1 | `BUGCLONE_ENGINE_IMAGE=bugclone/engine:dev uv run python -m pytest -q -p no:cacheprovider -m "not docker and not e2e and not slow and not integration" --junitxml <scratch>/junit.xml` (09:42:12Z-09:50:04Z, tree at `beb46f9` plus the uncommitted `scripts/spec/analyze.py`) | 2840 collected: 2835 passed, 2 failed, 3 skipped, 147 deselected |
+| 1 | `BUGCLONE_ENGINE_IMAGE=bugclone/engine:dev uv run python -m pytest -q -p no:cacheprovider -m "not docker and not e2e and not slow and not integration" --junitxml <scratch>/junit.xml` (09:42:12Z-09:50:04Z, tree at `b5bc25d` plus the uncommitted `scripts/spec/analyze.py`) | 2840 collected: 2835 passed, 2 failed, 3 skipped, 147 deselected |
 | 2 | the 2 failed tests again, alone | 2 passed |
 | 3 | `uv run python scripts/spec/analyze.py --results <scratch>/junit.xml --save-results docs/evidence/data/wave4-test-results-2026-12-17.json --results-ref docs/evidence/wave4-bench-docs-sdd-review.md --update-tasks --write` | 26 analyze records, 0 errors, 0 other findings |
 | 4 | `uv run python scripts/spec/analyze.py --check`; `uv run python scripts/spec/validate.py`; `uv run python scripts/spec/check_traceability.py` | OK; OK (one warning: the Master revision is not approved); OK with 0 warnings |
@@ -58,7 +58,7 @@ only, no output and no host name), so the task states can be re-derived with
 Task file lists that named paths which never existed (`tests/integration/`, `tests/security/`,
 `tests/reliability/`, `apps/api/src/bugclone_api/auth/`, `.../audit/`) now name the real locations.
 The plans' `Test selectors (traceability)` lines now equal the selectors of `specs/traceability.yaml`,
-whose never-created selectors were removed (commit `494350c`).
+whose never-created selectors were removed (commit `9ca450a`).
 
 ## 3. Results
 
@@ -68,7 +68,7 @@ whose never-created selectors were removed (commit `494350c`).
 | SDD-10 | Task states follow passing tests, not file presence (section 2). No independent code/spec review or convergence report exists; this document and the analyze records are automated outputs. | **partial** — "not done by file presence" is met; the independent review and convergence report are missing |
 | SDD-05 | 312 `feat`/`fix`/`perf`/`refactor` commits touch source files; 115 of them change tests in the same commit; 104 separate `test` commits. Test-first order is not demonstrable from history. | **partial** (unchanged) |
 | SDD-06 | `AGENTS.md` states all 6 rules the scan checks. | **pass** (unchanged) |
-| SDD-09 | The Master changed in one commit (`31304a9`), revision `2.2-draft`, `approved: false`; 21 decision and gap ids (DEC-014, the benchmark suites layout, added in wave 4 for maintainer confirmation), 14 ADRs. | **partial** (unchanged) |
+| SDD-09 | The Master changed in one commit (`c48fbf4`), revision `2.2-draft`, `approved: false`; 21 decision and gap ids (DEC-014, the benchmark suites layout, added in wave 4 for maintainer confirmation), 14 ADRs. | **partial** (unchanged) |
 | SDD-12 | 74 `fix` commits touch source files, 30 of them change tests in the same commit. | **partial** |
 
 ## 4. Proposed follow-ups (for the maintainer)
