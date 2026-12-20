@@ -47,8 +47,10 @@ jobs:
       - name: Integration and Docker tests
         run: uv run python -m pytest -q -m "integration or docker" -rs
       - name: Security tests
+        if: ${{ !cancelled() }}
         run: uv run python -m pytest -q -m security -rs
       - name: Reliability drills
+        if: ${{ !cancelled() }}
         run: uv run python -m pytest -q -m reliability -rs
 
   e2e:
