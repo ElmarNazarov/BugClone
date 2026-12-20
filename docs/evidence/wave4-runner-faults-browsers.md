@@ -4,7 +4,7 @@
 | --- | --- |
 | Produced by | an automated coding agent. This is an automated agent record. It is not a maintainer review or approval, and maintainer acceptance is pending. |
 | Report date | 2026-12-09, between 10:23Z and 11:02Z (UTC times per run below) |
-| Branch / commit | `wave4/runner`. The final runs used `db4ce47`; the evidence file is committed after it |
+| Branch / commit | `wave4/runner`. The final runs used `6fd9e18`; the evidence file is committed after it |
 | Host | Windows 11 Pro 10.0.26300 (`Windows-11-10.0.26300-SP0`), Python 3.12.9 (uv workspace), Node 26.13.0, pnpm 10.34.10 |
 | Docker | client and server 29.7.2, `linux/amd64`, Docker Compose 5.4.0 |
 | Images (local ids) | `bugclone/runner:dev` `sha256:e5fdf87f08c0d232895fecdf69fe827950a6cee38101a4a9025f84b72c16ac09` (rebuilt by the runner Docker suite at 10:42:40Z); `bugclone/engine:dev` `sha256:e5ea1188efcedd96d69d2a71a44e011c2ad57869f91a458b11606878c623f7c4`; `bugclone/fault-proxy:dev` `sha256:11d8590ad49be4c998a6d2cbefe46649a26c50b0463919576cda0cdfaa7459ef`; `bugclone/browser-runner:dev` `sha256:5d6755eca48d9befe5566b4ddc2fd238ac114202763f001dc5d53faee7ff21b0` (with the fixed font profile); `postgres:17.5-alpine` `sha256:6567bca8d7bc8c82c5922425a0baee57be8402df92bae5eacad5f01ae9544daa`; `python:3.12.12-slim-bookworm` `sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c`; `redis:7.4-alpine` `sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe` |
@@ -19,7 +19,7 @@ did not create and did not touch. All times are wall-clock under that shared loa
 
 ## 1. Experiments end to end in Docker (FP-14, FP-07, FT-05, FT-09, FT-11)
 
-Command (final run, 10:55:14Z to 11:01:56Z, commit `db4ce47`):
+Command (final run, 10:55:14Z to 11:01:56Z, commit `6fd9e18`):
 
 ```
 BUGCLONE_ENGINE_IMAGE=bugclone/engine:dev python -m pytest -p no:cacheprovider \
@@ -29,7 +29,7 @@ BUGCLONE_ENGINE_IMAGE=bugclone/engine:dev python -m pytest -p no:cacheprovider \
 Result: **2 passed, 0 failed, 0 skipped in 395.65 s**. The test call times were 130.52 s for
 `test_fault_injection_runs_the_strict_plan_behind_the_sandbox_proxy` and 253.00 s for
 `test_cross_browser_judges_each_engine_on_the_demo_ui`. A first run of the same file
-(10:23:55Z to 10:32:32Z, code at `52b95d0` plus this test file) also gave **2 passed in
+(10:23:55Z to 10:32:32Z, code at `0642b26` plus this test file) also gave **2 passed in
 512.44 s**, with identical verdicts and counts.
 
 ### Fault injection on the Demo Order System
@@ -118,7 +118,7 @@ Result: **23 passed, 243 deselected in 573.50 s**. The suite includes:
 | Command | Window (UTC) | Result |
 | --- | --- | --- |
 | `python -m pytest -p no:cacheprovider adapters/dependencies adapters/apps adapters/datastores -m docker -q` | 10:51:43 to 10:55:06 | **39 passed**, 339 deselected in 200.66 s |
-| `python -m pytest -p no:cacheprovider packages/browser-runner -m docker -q` (first run) | 10:32:46 to 10:34:02 | 4 passed, **1 failed**. The new vitest check read `fonts.conf` from a repository path that does not exist inside the image's `test` stage. Fixed in `6f3790b`: the check reads the installed copy there. |
+| `python -m pytest -p no:cacheprovider packages/browser-runner -m docker -q` (first run) | 10:32:46 to 10:34:02 | 4 passed, **1 failed**. The new vitest check read `fonts.conf` from a repository path that does not exist inside the image's `test` stage. Fixed in `750c2c9`: the check reads the installed copy there. |
 | same command (after the fix) | 10:34:22 to 10:35:25 | **5 passed** in 61.21 s |
 
 The browser-runner Docker tests rebuild `bugclone/browser-runner:dev`, including the build-time
@@ -186,7 +186,7 @@ test passed; the other three failed again for the reasons quoted above.
   - These come from domain base classes typed as `Any` in this host's interpreter setup
     (`Class cannot subclass "StrictModel"`), in code this work did not change.
   - The one error in a changed file (`sandbox_proxy.py`, an `Any` return from
-    `asyncio.start_unix_server`) was fixed in `db4ce47`.
+    `asyncio.start_unix_server`) was fixed in `6fd9e18`.
 - `tsc -p tsconfig.json --noEmit` in `packages/browser-runner`: clean.
 - `scripts/spec/check_traceability.py`: `OK`, with warnings that FP-07, FP-13, FP-14, FT-05,
   FT-09 and BD-13 have tests outside their declared `test_selectors` (`specs/traceability.yaml`

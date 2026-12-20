@@ -3,7 +3,7 @@
   "title": "BugClone technical specification (Master)",
   "revision": "2.2-draft",
   "revision_date": "2026-12-19",
-  "commit": "31304a9a5d90ec07ccbcad9990c15934f4df39de",
+  "commit": "c48fbf418745942d0183dc65efbbaec8a324b0ff",
   "sha256": "ba1494fa0cdf0d50f593645c86e796d7f38394dd7d4d7e59f0a1413bca8f2481",
   "digest_normalization": "sha256 over UTF-8 bytes with CRLF normalized to LF",
   "approved": false,
