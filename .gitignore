@@ -44,3 +44,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Local development journal (not part of the project)
+docs/progress-log.md

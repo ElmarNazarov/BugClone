@@ -101,8 +101,7 @@ change-control process of Master §20.7, in
 ## Status
 
 The product is implemented across all stages of the specification. What was measured, scanned and
-reviewed is in [docs/evidence](docs/evidence/README.md) with raw numbers, and the work journal (Russian)
-is [docs/progress-log.md](docs/progress-log.md). Items that the specification reserves for a
+reviewed is in [docs/evidence](docs/evidence/README.md) with raw numbers. Items that the specification reserves for a
 maintainer are prepared but not claimed: the approval of the Master revision (`approved: false`),
 acceptance of the benchmark and review evidence, and an independent human review. Profiles that need
 host tools absent on the reference host (Android SDK, Xcode, MSVC, Kubernetes, gVisor) return a typed
