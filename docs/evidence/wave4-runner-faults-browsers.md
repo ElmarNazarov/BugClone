@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Produced by | an automated coding agent (the wave 4 runner implementer). This is an automated agent record. It is not a maintainer review or approval, and maintainer acceptance is pending. |
+| Produced by | an automated coding agent. This is an automated agent record. It is not a maintainer review or approval, and maintainer acceptance is pending. |
 | Report date | 2026-12-09, between 10:23Z and 11:02Z (UTC times per run below) |
 | Branch / commit | `wave4/runner`. The final runs used `db4ce47`; the evidence file is committed after it |
 | Host | Windows 11 Pro 10.0.26300 (`Windows-11-10.0.26300-SP0`), Python 3.12.9 (uv workspace), Node 26.13.0, pnpm 10.34.10 |

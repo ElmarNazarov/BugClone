@@ -2,7 +2,7 @@
 
 This record states what was run, where, by what and with which raw results. It is an
 **automated agent record**, not a maintainer approval: the checks were run by an automated coding
-agent (the wave-3 web implementer of the BugClone workflow), and no human reviewed the results
+agent, and no human reviewed the results
 before this file was written.
 
 ## Context

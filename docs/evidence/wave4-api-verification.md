@@ -2,7 +2,7 @@
 
 * **Branch:** `wave4/api` (based on `34d787e`), last commit at the time of the runs below: `e9d5a00`.
 * **Report date:** 2026-12-08 (UTC times below).
-* **Who:** an automated coding agent (a Claude Code subagent of the wave 4 workflow). Nothing here is a
+* **Who:** an automated coding agent. Nothing here is a
   maintainer review or approval; any "review" is an automated agent review.
 * **Host:** Windows 11 Pro 10.0.26300, Python 3.12.9, uv 0.11.32, pytest 9.2.0, ruff 0.17.8, mypy 2.5.0,
   Docker Desktop 29.7.2 (linux/amd64 engine). FFmpeg and Tesseract are **not** installed on the host; the

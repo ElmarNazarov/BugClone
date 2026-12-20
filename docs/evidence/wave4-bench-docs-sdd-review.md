@@ -2,8 +2,7 @@
 
 **Report committed** 2026-12-17
 
-> **Automated agent review, pending maintainer acceptance.** An automated agent (the wave-4
-> "bench-docs" implementer) re-ran the review of [evidence-review-sdd.md](evidence-review-sdd.md)
+> **Automated agent review, pending maintainer acceptance.** An automated agent re-ran the review of [evidence-review-sdd.md](evidence-review-sdd.md)
 > after adding the analyze step and deriving task states from a test run. It is not the
 > independent review SDD-10 asks for and accepts nothing.
 

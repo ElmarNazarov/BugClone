@@ -1,6 +1,6 @@
 # Evidence: backup/restore drill (FT-22, NFR-19, NFR-21)
 
-**Run by:** an automated agent (Claude Code wave-3 implementer `api-governance`). These are raw measurements from
+**Run by:** an automated agent. These are raw measurements from
 the agent's runs. They are not a maintainer review or approval.
 
 **Report date:** 2026-11-16 (run time 00:39–00:46 UTC)

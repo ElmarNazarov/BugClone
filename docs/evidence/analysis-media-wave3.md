@@ -2,7 +2,7 @@
 
 * **Branch:** `wave3/analysis-media` (based on `071ddf8`)
 * **Report date:** 2026-11-20 (UTC times below)
-* **Who:** an automated coding agent (Claude Code subagent of the wave 3 workflow). This is not a
+* **Who:** an automated coding agent. This is not a
   maintainer review or approval; any "review" mentioned here is an automated agent review.
 * **Host:** Windows 11 Pro 10.0.26300, Python 3.12.9, uv 0.11.32, Docker Desktop (client and server
   29.7.2, linux/amd64 engine). FFmpeg and Tesseract are **not** installed on the host.

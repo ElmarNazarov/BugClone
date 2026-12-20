@@ -6,9 +6,9 @@ result (automated agent review, pending maintainer acceptance).
 
 | Field | Value |
 |---|---|
-| Run by | An automated coding agent (wave 4 "clients" implementer). This is not a maintainer approval. |
+| Run by | An automated coding agent. This is not a maintainer approval. |
 | Report date | 2026-12-11; the full suite (run 9) ran from about 10:30:35Z to 10:39:48Z |
-| Branch | `wave4/clients`, worktree `.claude/worktrees/wf_d7d12817-e94-5`, based on `34d787e` |
+| Branch | feature branch based on `34d787e` |
 | Host | Windows 11 Pro 10.0.26300 (x86_64), Docker Engine 29.7.2 reachable |
 | Toolchain | uv 0.11.32, Python 3.12.9, Node.js v26.13.0, pnpm 10.34.10, TypeScript 7 (`tsc`), vitest 5.1.2 |
 | Environment | `BUGCLONE_ENGINE_IMAGE=bugclone/engine:dev` for the pytest runs |

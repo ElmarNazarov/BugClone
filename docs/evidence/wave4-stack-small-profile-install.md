@@ -1,7 +1,8 @@
 # Wave 4 stack evidence: the small host profile (NFR-01) and the install test (T-30)
 
-**Who and where.** An automated agent (the Claude Code wave-4 "stack builder", branch
-`wave4/stack`, git worktree) ran both measurements on the maintainer's workstation:
+**Report committed** 2026-12-15
+
+**Who and where.** An automated agent (feature branch) ran both measurements on the maintainer's workstation:
 Windows 11 Pro 10.0.26300 (AMD64, 20 logical CPUs, 64 GiB RAM), Docker Desktop server 29.7.2 with
 Compose 5.4.0 (Docker VM: 20 CPUs, 15.62 GiB), git 2.55.0.windows.3, uv 0.11.32, just 1.59.0,
 Python 3.12.9. Unrelated containers of other projects were running on the same daemon. This file

@@ -631,7 +631,7 @@ requirements:
     status: specified
     stages: [15]
     evidence:
-      - {kind: "drill", ref: "docs/evidence/api-governance-backup-restore-drill.md", sha256: "5dc63d2a4068eb0284fbaca752822088d1028dbbe4f966f55a51f597407a88f0", recorded: "2026-12-16", result: "partial", by: "automated agent", accepted: false, note: "6/6 drill runs passed on SQLite + filesystem CAS: RPO gap 0.81-1.12 s (no committed write lost), RTO 2.30-3.29 s vs 2 h target; same-host restore only, S3 backend not drilled, cross-host restore not run"}
+      - {kind: "drill", ref: "docs/evidence/api-governance-backup-restore-drill.md", sha256: "f38e1b2f51900fd54e912a6778b48b54d4321f557f7569d107e32cfe4417afcf", recorded: "2026-12-16", result: "partial", by: "automated agent", accepted: false, note: "6/6 drill runs passed on SQLite + filesystem CAS: RPO gap 0.81-1.12 s (no committed write lost), RTO 2.30-3.29 s vs 2 h target; same-host restore only, S3 backend not drilled, cross-host restore not run"}
   NFR-20:
     title: "Fixture, plan or version mismatch prevents silent verified replay"
     section: "13.2"
@@ -1962,7 +1962,7 @@ requirements:
     stages: [29]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "1207b6f1a71cda66389ae7515c82af07fb0214bcc157e364f6e3107b25004ed0", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "no analyze record; 104 of 156 checklist items unchecked; 110 of 121 tasks planned"}
-      - {kind: "review", ref: "docs/evidence/wave4-bench-docs-sdd-review.md", sha256: "8901d837ab00f69ca0a679cb5a9bde53e9b58d2b816df076d7d4531704f1f512", recorded: "2026-12-17", result: "fail", by: "automated agent", accepted: false, note: "26 analyze records, 0 findings; tasks 61 done/59 in_progress/1 planned from a passing test run; produced after implementation, so not before it"}
+      - {kind: "review", ref: "docs/evidence/wave4-bench-docs-sdd-review.md", sha256: "7e7f0b92ec147e8bf72c30a2fc8513a1ad0d2677d396dfae94efea8dc1ac7d3c", recorded: "2026-12-17", result: "fail", by: "automated agent", accepted: false, note: "26 analyze records, 0 findings; tasks 61 done/59 in_progress/1 planned from a passing test run; produced after implementation, so not before it"}
   SDD-04:
     title: "Contracts-first API/MCP/SDK/schema changes with generation and drift checks"
     section: "20.6"
@@ -2023,7 +2023,7 @@ requirements:
     stages: [29]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "1207b6f1a71cda66389ae7515c82af07fb0214bcc157e364f6e3107b25004ed0", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "no independent review or convergence report"}
-      - {kind: "review", ref: "docs/evidence/wave4-bench-docs-sdd-review.md", sha256: "8901d837ab00f69ca0a679cb5a9bde53e9b58d2b816df076d7d4531704f1f512", recorded: "2026-12-17", result: "partial", by: "automated agent", accepted: false, note: "task states follow passing tests, not file presence; no independent review or convergence report"}
+      - {kind: "review", ref: "docs/evidence/wave4-bench-docs-sdd-review.md", sha256: "7e7f0b92ec147e8bf72c30a2fc8513a1ad0d2677d396dfae94efea8dc1ac7d3c", recorded: "2026-12-17", result: "partial", by: "automated agent", accepted: false, note: "task states follow passing tests, not file presence; no independent review or convergence report"}
   SDD-11:
     title: "Stage 29 traceability shows 100% of mandatory requirements accepted with evidence"
     section: "20.6"
