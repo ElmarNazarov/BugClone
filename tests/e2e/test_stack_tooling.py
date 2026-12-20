@@ -118,6 +118,39 @@ def test_operator_approval_prints_the_scope_and_binds_the_reviewed_hash(
     )
 
 
+@pytest.mark.req("FR-48")
+def test_a_failed_run_is_explained_with_the_reasons_of_its_retries(scripts: tuple[ModuleType, ModuleType]) -> None:
+    _, demo_mod = scripts
+
+    def event(state: RunStatus, reason: str | None) -> SimpleNamespace:
+        return SimpleNamespace(state=state, payload={"to": state.value, "reason": reason})
+
+    class FailedRunClient(FakeClient):
+        async def get_report(self, run_id: str) -> SimpleNamespace:
+            return SimpleNamespace(summary="", limitations=[], verification=SimpleNamespace(reasons=[]))
+
+        async def list_oracle_results(self, run_id: str, *, limit: int) -> SimpleNamespace:
+            return SimpleNamespace(items=[])
+
+        async def list_run_events(self, run_id: str, *, limit: int) -> SimpleNamespace:
+            return SimpleNamespace(
+                items=[
+                    event(RunStatus.VERIFYING, "verifying the minimal reproduction"),
+                    event(RunStatus.RETRYING, "the fixture did not load"),
+                    event(RunStatus.RETRYING, "the fixture did not load"),
+                    event(RunStatus.FAILED, "gave up"),
+                    event(RunStatus.FAILED, None),
+                ]
+            )
+
+    demo, _ = _demo(demo_mod, FailedRunClient({}))
+    run = _run(RunStatus.FAILED)
+    run.verdict = None
+    text = asyncio.run(demo.explain(run))
+    assert text.endswith("RETRYING: the fixture did not load; FAILED: gave up")
+    assert "verifying the minimal reproduction" not in text
+
+
 @pytest.mark.req("FR-48", "T-21")
 def test_without_a_terminal_or_yes_the_demo_blocks_instead_of_approving(
     scripts: tuple[ModuleType, ModuleType],
