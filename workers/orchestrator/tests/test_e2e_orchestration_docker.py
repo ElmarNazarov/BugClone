@@ -418,12 +418,10 @@ async def _demo_flaky_scenario(stack: Any) -> dict[str, Any]:
             "idempotency_key": "fault",
             "fault_profile": {"service": "db", "fault": "latency"},
         },
+        expect=422,
     )
     await stack.drain()
-    return {
-        "flaky": await stack.get(f"/experiments/{flaky['id']}"),
-        "fault": await stack.get(f"/experiments/{fault['id']}"),
-    }
+    return {"flaky": await stack.get(f"/experiments/{flaky['id']}"), "fault": fault}
 
 
 @pytest.mark.req("FP-15", "FT-11", "FP-14", "FR-25")
@@ -456,14 +454,15 @@ async def test_demo_flaky_repeat_experiment_runs_strict_attempts_in_docker(
     assert result["strict_verdict"] == Verdict.VERIFIED_REPRODUCTION.value, result
     assert result["parameters"]["match_rate"] == 1.0 and result["parameters"]["negative_control"] == "PASS"
     assert result["blocked_reasons"] == []
+    # Fault injection runs for real since wave 4 (test_e2e_experiments_docker); a profile outside the
+    # FaultProfile contract is refused before any sandbox starts.
     fault = outcome["fault"]
-    assert fault["status"] == "FAILED", fault
-    assert fault["result"]["strict_verdict"] == "NOT_EVALUATED" and fault["result"]["blocked_reasons"], fault
+    assert fault["error"]["code"] == "VALIDATION_FAILED", fault
     assert leftover == [], "the experiment sandbox was cleaned up"
     summary = {
         "flaky": {k: result.get(k) for k in ("strict_verdict", "match_count", "sample_count", "confidence_interval")},
         "match_rate": result["parameters"].get("match_rate"),
         "negative_control": result["parameters"].get("negative_control"),
-        "fault": {"status": fault["status"], "blocked_reasons": fault["result"]["blocked_reasons"]},
+        "fault": {"refused": fault["error"]["code"]},
     }
     print("E2E-SUMMARY", json.dumps(summary, sort_keys=True, default=str))
