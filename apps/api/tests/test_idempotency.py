@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
+import httpx
 import pytest
 from sqlalchemy import func, select
 
@@ -97,3 +99,38 @@ async def test_failed_requests_are_not_stored_under_the_key(env) -> None:
         "/api/v1/projects", json={"name": "x"}, headers={**env.owner.headers, "Idempotency-Key": "x" * 300}
     )
     assert invalid_key.status_code == 400
+
+
+async def _retry_when_the_response_completes(env: Any, body: dict[str, Any], key: str) -> list[httpx.Response]:
+    """Send a request and repeat it at the moment its last response byte reaches the client."""
+    app = env.client._transport.app
+    headers = {**env.owner.headers, "Idempotency-Key": key}
+    retries: list[httpx.Response] = []
+
+    async def observed(scope: Any, receive: Any, send: Any) -> None:
+        async def observing_send(message: Any) -> None:
+            await send(message)
+            if message["type"] == "http.response.body" and not message.get("more_body", False):
+                retries.append(await env.client.post("/api/v1/projects", json=body, headers=headers))
+
+        await app(scope, receive, observing_send)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=observed), base_url="http://testserver") as client:
+        first = await client.post("/api/v1/projects", json=body, headers=headers)
+    return [first, *retries]
+
+
+@pytest.mark.req("FR-39", "NFR-15", "T-20")
+async def test_retry_right_after_the_response_replays_it(env) -> None:
+    first, retry = await _retry_when_the_response_completes(env, {"name": "Immediate"}, "immediate-retry")
+    assert first.status_code == 201
+    assert retry.status_code == 201, retry.text
+    assert retry.headers["idempotent-replayed"] == "true"
+    assert retry.json() == first.json()
+
+
+@pytest.mark.req("NFR-15")
+async def test_retry_right_after_a_failed_response_is_not_in_progress(env) -> None:
+    first, retry = await _retry_when_the_response_completes(env, {"name": ""}, "immediate-failed-retry")
+    assert first.status_code == 422
+    assert retry.status_code == 422, retry.text

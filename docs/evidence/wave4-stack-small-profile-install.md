@@ -11,8 +11,8 @@ agent's record, not a maintainer review or approval. All data is synthetic.
 
 ## 1. NFR-01: the demo on an emulated small host (4 threads, 16 GiB)
 
-Command (run from the worktree at `4260f6d` with `scripts/dev/small_profile.py` not yet committed;
-the same file was committed unchanged as `34d3c4b`):
+Command (run from the worktree at `4a4a54a` with `scripts/dev/small_profile.py` not yet committed;
+the same file was committed unchanged as `f3143f5`):
 
 ```sh
 uv run python scripts/dev/small_profile.py --case demo-order-system --case demo-data-only --out small.json
@@ -58,14 +58,14 @@ uv run python scripts/dev/install_smoke.py --workdir C:\bcx --image-tag t30-3282
   --app-control-workaround --out smoke.json
 ```
 
-The script cloned commit `82b3977` into `C:\bcx\bci-rplokp7c\bugclone`, read the marked blocks of
+The script cloned commit `6bc0918` into `C:\bcx\bci-rplokp7c\bugclone`, read the marked blocks of
 that clone's `docs/getting-started.md` and ran them as written in the clone, with
 `BUGCLONE_HOME` in the work directory, compose project and worker id `bctest-install-f768c33d` and
 ephemeral loopback ports. Window 10:50:19 – 10:55:33 UTC (5 min 14 s). Result: **PASS**.
 
 | Step | Command (from the guide) | Exit | Time |
 |---|---|---|---|
-| clone | `git clone` + `checkout 82b3977` | 0 | 1.2 s |
+| clone | `git clone` + `checkout 6bc0918` | 0 | 1.2 s |
 | install | `uv sync --all-packages` | 0 | 12.7 s |
 | install | `just build-images` (see deviation 2) | 0 | 80.9 s |
 | up | `just up` | 0 | 27.4 s |
@@ -76,12 +76,12 @@ ephemeral loopback ports. Window 10:50:19 – 10:55:33 UTC (5 min 14 s). Result:
 against the stack's key, an offline replay that matches the capsule and `VERIFIED_ON_PATCH`
 (`scripts/demo/run_demo.py` raises a typed error for every other outcome). That run's version of the
 script did not keep the demo's printed summary; the script now stores the last 40 lines of the demo
-step in the report (`b49a452`). No container, network or volume of the project or its worker was
+step in the report (`2da0e1d`). No container, network or volume of the project or its worker was
 left; the work directory and the `t30-32829c74` image tags were removed afterwards. One file-system
 leftover outside the work directory was found: `just demo` keeps its working directory with the
 exported capsule in the user's temporary directory (`%TEMP%\bcdemo-snkfw4_3`, about 0.6 MB) so the
 reader can open the capsule. The agent deleted it, and the smoke test now points `TMP`, `TEMP` and
-`TMPDIR` into its own work directory (`3ad9bbb`).
+`TMPDIR` into its own work directory (`0ae27a5`).
 
 Deviations, listed by the script in its report:
 

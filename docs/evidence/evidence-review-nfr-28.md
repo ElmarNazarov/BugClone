@@ -9,7 +9,7 @@
 | Field | Value |
 |---|---|
 | Requirement | NFR-28 (Master §13.3): English-first README, CLI/API errors and docs; UI strings translatable; optional Russian translation (SHOULD) |
-| Reviewed tree | `wave3/evidence` at `aa409e1` (base `main` `071ddf8`) |
+| Reviewed tree | `wave3/evidence` at `867bd32` (base `main` `c8a9e2f`) |
 | Executed by | automated agent (wave-3 evidence task); not a maintainer review |
 | Host | Windows 11 Pro 10.0.26300, Python 3.12.9, Node.js 26.13.0, pnpm 10.34.10 |
 | Commands | `uv run python scripts/spec/review_scan.py --only language --json`; `pnpm exec vitest run src/i18n src/components/shell.test.tsx src/features/projects/projects.test.tsx` in `apps/web` |

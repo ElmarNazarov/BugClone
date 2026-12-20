@@ -8,7 +8,7 @@ result (automated agent review, pending maintainer acceptance).
 |---|---|
 | Run by | An automated coding agent. This is not a maintainer approval. |
 | Report date | 2026-12-11; the full suite (run 9) ran from about 10:30:35Z to 10:39:48Z |
-| Branch | feature branch based on `34d787e` |
+| Branch | feature branch based on `dd982b5` |
 | Host | Windows 11 Pro 10.0.26300 (x86_64), Docker Engine 29.7.2 reachable |
 | Toolchain | uv 0.11.32, Python 3.12.9, Node.js v26.13.0, pnpm 10.34.10, TypeScript 7 (`tsc`), vitest 5.1.2 |
 | Environment | `BUGCLONE_ENGINE_IMAGE=bugclone/engine:dev` for the pytest runs |
