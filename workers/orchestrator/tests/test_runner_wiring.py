@@ -152,6 +152,15 @@ def test_the_token_table_is_excluded_from_the_dataset_schema() -> None:
     assert token_table_of(_warehouse_spec()) is None
 
 
+@pytest.mark.req("FR-28", "TH-13")
+def test_columns_of_the_token_table_are_not_sent_as_sensitive_columns() -> None:
+    from bugclone_orchestrator.workflow.target import without_token_columns
+
+    columns = ["public.users.email", "public.api_tokens.token_sha256", "api_tokens.account"]
+    assert without_token_columns(columns, "api_tokens") == ["public.users.email"]
+    assert without_token_columns(columns, None) == columns
+
+
 @pytest.mark.req("FR-28", "FR-25", "TH-13")
 @pytest.mark.parametrize("source", ["app_spec", "manifest"])
 async def test_tokens_are_issued_after_every_reset_and_load(short_tmp: Path, source: str) -> None:
