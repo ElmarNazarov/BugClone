@@ -1,7 +1,8 @@
 # Wave 4 stack evidence: the team overlay live and the Helm chart offline
 
-**Who and where.** An automated agent (the Claude Code wave-4 "stack builder", branch
-`wave4/stack`, git worktree) ran these checks on the maintainer's workstation:
+**Report committed** 2026-12-15
+
+**Who and where.** An automated agent (feature branch) ran these checks on the maintainer's workstation:
 Windows 11 Pro 10.0.26300 (AMD64, 20 logical CPUs), Docker Desktop server 29.7.2 with Compose
 5.4.0, Python 3.12.9. Other agents used the same Docker daemon at the same time. This file restates
 what was run and its output; it is not a maintainer review or approval. All identities, secrets and

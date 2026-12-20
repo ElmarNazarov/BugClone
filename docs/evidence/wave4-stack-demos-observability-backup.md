@@ -1,7 +1,8 @@
 # Wave 4 stack evidence: four demo apps, the observability overlay and a Compose backup drill
 
-**Who and where.** An automated agent (the Claude Code wave-4 "stack builder", branch
-`wave4/stack`, git worktree) ran everything below on the maintainer's workstation:
+**Report committed** 2026-12-15
+
+**Who and where.** An automated agent (feature branch) ran everything below on the maintainer's workstation:
 
 * Windows 11 Pro 10.0.26300, AMD64, 20 logical CPUs, 64 GiB RAM;
 * Docker Desktop, server 29.7.2, Compose 5.4.0; the Docker VM has 20 CPUs and 15.62 GiB;

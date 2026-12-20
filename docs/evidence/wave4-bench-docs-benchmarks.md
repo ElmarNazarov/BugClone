@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Produced by | an automated coding agent (the wave-4 "bench-docs" implementer). This is not a maintainer review or approval. |
+| Produced by | an automated coding agent. This is not a maintainer review or approval. |
 | Report date | 2026-12-16; smoke run 09:33:38Z to 09:48:42Z |
 | Branch / commit | `wave4/bench-docs`; the smoke run started from commit `886dcbc` (recorded in the report) |
 | Host | Windows 11 Pro 10.0.26300, AMD64, 20 logical CPUs, 63.7 GiB; Python 3.12.9 (uv workspace); Docker Desktop server 29.7.2 |

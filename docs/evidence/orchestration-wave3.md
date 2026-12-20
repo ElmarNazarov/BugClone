@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Produced by | an automated coding agent (wave 3 orchestration implementer). This is not a maintainer review or approval. |
+| Produced by | an automated coding agent. This is not a maintainer review or approval. |
 | Report date | 2026-11-19 (final Docker run 02:19:26Z to 02:46:46Z UTC) |
 | Branch / commit | `wave3/orchestration` at `cbfa3b7`; the evidence file itself is committed after it |
 | Host | Windows 11 Pro 10.0.26300 (`Windows-11-10.0.26300-SP0`), Python 3.12.9 (uv workspace) |
