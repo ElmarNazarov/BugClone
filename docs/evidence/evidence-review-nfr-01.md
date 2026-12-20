@@ -11,7 +11,7 @@
 | Field | Value |
 |---|---|
 | Requirement | NFR-01 (Master §13.1): recommended local host Linux 8 CPU threads, 32 GiB RAM, 100 GB free disk; small profile minimum 4 threads/16 GiB for the demo; do not promise a comfortable parallel full stack on 8 GiB |
-| Reviewed tree | `wave3/evidence` (base `main` `071ddf8`) |
+| Reviewed tree | `wave3/evidence` (base `main` `c8a9e2f`) |
 | Executed by | automated agent (wave-3 evidence task); not a maintainer review |
 | Host | Windows 11 Pro 10.0.26300, Intel Core Ultra 7 265KF (20 logical CPUs), 64 GiB RAM, 171 GB free on C:; Docker Desktop 29.7.2 with a WSL 2 VM of 20 CPUs and 16 GiB (shared with unrelated containers of other projects during the measurement) |
 
@@ -19,7 +19,7 @@
 
 | Check | Before this review | After |
 |---|---|---|
-| `docs/getting-started.md` requirements | "8 GB of memory for Docker is a comfortable minimum", 20 GB disk — contradicts the Master ("do not promise a comfortable parallel full stack on 8 GiB") | states both NFR-01 profiles (8 threads/32 GiB/100 GB recommended; 4 threads/16 GiB small demo profile) and that the parallel full stack is not supported on 8 GiB (commits `ec65b03` and `015ff6c`) |
+| `docs/getting-started.md` requirements | "8 GB of memory for Docker is a comfortable minimum", 20 GB disk — contradicts the Master ("do not promise a comfortable parallel full stack on 8 GiB") | states both NFR-01 profiles (8 threads/32 GiB/100 GB recommended; 4 threads/16 GiB small demo profile) and that the parallel full stack is not supported on 8 GiB (commits `ace8026` and `6afbd7e`) |
 | `docs/ru/quickstart.md` | "не меньше 8 ГБ памяти" | the same two profiles in Russian |
 | `bugclone doctor --json` on this host | checks Python, home, disk (blocked below 5 GiB, warning below 20 GiB), Docker, Compose, images, engine binary, Node.js, packages and ports | unchanged: **no CPU-thread or memory check** against the profiles (proposed to the CLI owner) |
 

@@ -1,6 +1,6 @@
 # Evidence: wave 3 analysis and media (FT-06, FP-09, container media tools, privacy egress)
 
-* **Branch:** `wave3/analysis-media` (based on `071ddf8`)
+* **Branch:** `wave3/analysis-media` (based on `c8a9e2f`)
 * **Report date:** 2026-11-20 (UTC times below)
 * **Who:** an automated coding agent. This is not a
   maintainer review or approval; any "review" mentioned here is an automated agent review.
@@ -70,12 +70,12 @@ uv run python -m pytest -q -p no:cacheprovider -m "not docker and not e2e and no
     * `mcp/server/tests/test_discovery.py::test_discovery_tools_map_the_discovery_api`
     * `benchmarks/runner/tests/test_stack_backend.py::test_contract_missing_discovery_routes_block_with_remediation`
   * The fourth was caused by this branch: the media-tools Dockerfile had no `HEALTHCHECK`, and its
-    dockerignore did not name the excluded patterns. Fixed in `822f6b7`.
+    dockerignore did not name the excluded patterns. Fixed in `2c3dcaa`.
 * Final run: see the next section.
 
 ## Final whole-suite run
 
-Same command, run on `822f6b7` (00:46:52Z – 00:53:13Z):
+Same command, run on `2c3dcaa` (00:46:52Z – 00:53:13Z):
 **3 failed, 2541 passed, 17 skipped, 137 deselected in 375.22 s.**
 
 The three failures are the known ones listed above, from other packages:

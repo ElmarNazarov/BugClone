@@ -4,7 +4,7 @@
 | --- | --- |
 | Produced by | an automated coding agent. This is not a maintainer review or approval. |
 | Report date | 2026-11-19 (final Docker run 02:19:26Z to 02:46:46Z UTC) |
-| Branch / commit | `wave3/orchestration` at `cbfa3b7`; the evidence file itself is committed after it |
+| Branch / commit | `wave3/orchestration` at `86315c0`; the evidence file itself is committed after it |
 | Host | Windows 11 Pro 10.0.26300 (`Windows-11-10.0.26300-SP0`), Python 3.12.9 (uv workspace) |
 | Docker | client and server 29.7.2, `linux/amd64`, Docker Compose 5.4.0 |
 | Images | `bugclone/runner:dev` `sha256:73b32ea29d2f532265a4a30f86bc1b4555885a659da1fee0d4c128b9dd326103`; `bugclone/engine:dev` `sha256:e036a2231d0bf398fa848bd5830d46b5091acc736f57faaeffbaf45ac8b3d415`; `postgres:17.5-alpine` `sha256:6567bca8d7bc8c82c5922425a0baee57be8402df92bae5eacad5f01ae9544daa`; `python:3.12.12-slim-bookworm` `sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c` |
@@ -88,12 +88,12 @@ Raw `E2E-SUMMARY` line from the test (formatted here, values unchanged):
 ### Earlier runs of the same Docker suite (what failed and what was changed)
 
 - (a) first run: the campaign stayed `QUEUED`. The test executor loaded no worker plug-ins. Fixed in the test: `stack.executor(plugin_entry_points=None)`.
-- (a) second run: the verdict was `CANDIDATE`. For an action-triggered finding, the dataset negative control still matched. Fixed in `04551b5`: the negative control replays the recorded sequence without the violating step.
-- (a) same run: the reduction stalled for 99 iterations, because the reducer re-proposed infrastructure-outcome candidates. Fixed in `c81e038`.
+- (a) second run: the verdict was `CANDIDATE`. For an action-triggered finding, the dataset negative control still matched. Fixed in `a8aa163`: the negative control replays the recorded sequence without the violating step.
+- (a) same run: the reduction stalled for 99 iterations, because the reducer re-proposed infrastructure-outcome candidates. Fixed in `1f9b0d3`.
 - (a) third and fourth runs:
-  - `RetryLater: consecutive infrastructure failures while reducing`: a refused token issue was counted as infrastructure. Fixed in `c08f297`.
-  - With verified verdicts, no capsule was packaged: the leak gate `BLOCKED` the adapter's AppSpec auth note. Fixed in `be228e1`.
-- Warehouse-only rerun after `be228e1`: `2 passed, 1 deselected in 1111.29 s`.
+  - `RetryLater: consecutive infrastructure failures while reducing`: a refused token issue was counted as infrastructure. Fixed in `161ffbe`.
+  - With verified verdicts, no capsule was packaged: the leak gate `BLOCKED` the adapter's AppSpec auth note. Fixed in `6084358`.
+- Warehouse-only rerun after `6084358`: `2 passed, 1 deselected in 1111.29 s`.
 - Before the final run:
   - flaky test alone: `1 passed in 130.03 s`;
   - existing e2e pair: `2 passed in 510.07 s`.

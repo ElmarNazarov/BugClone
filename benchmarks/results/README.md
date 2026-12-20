@@ -12,7 +12,7 @@ day, fractional seconds, offset and measurements. It cannot establish the execut
 For the runner output before correction, read `benchmarks/results/` at `758fc36` in the original history. The original filenames start with `2026-12-20-`.
 
 Every report names its host, a git commit, the selection and its limitations. Reports of runs
-started before commit `51d1eab` carry the commit checked out when the report was written; the
+started before commit `b7a6cee` carry the commit checked out when the report was written; the
 evidence document lists the commit each run started from. What the numbers mean, what was left out
 and why, and which product findings they show are in
 [docs/evidence/evidence-benchmarks.md](../../docs/evidence/evidence-benchmarks.md). The reports
