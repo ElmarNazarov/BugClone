@@ -19,9 +19,9 @@ against this stack is kept.
 
 ``--observability`` adds ``compose.observability.yaml`` (OpenTelemetry Collector, Prometheus,
 Grafana; ``GF_ADMIN_PASSWORD`` must be set). ``up`` then also makes sure the metrics scrape token
-exists (``{BUGCLONE_HOME}/stack/<project>/metrics-scrape-token``, mode 0640, random, never printed):
-compose passes it to the API as ``BUGCLONE_METRICS_TOKEN`` and mounts the file into Prometheus,
-which joins the file's group and scrapes the API's ``/metrics`` with it. On Linux the worker gets the
+exists (``{BUGCLONE_HOME}/stack/<project>/metrics-scrape-token``, mode 0600, random, never printed):
+compose passes it as ``BUGCLONE_METRICS_TOKEN`` to the API and to Prometheus, which scrapes the API's
+``/metrics`` with it. On Linux the worker gets the
 group of the Docker socket unless ``BUGCLONE_DOCKER_GID`` is set. ``--small`` adds ``compose.small.yaml`` (NFR-01 small
 host profile: four CPU threads, memory limits, one job at a time).
 
@@ -135,11 +135,7 @@ class Stack:
             env["BUGCLONE_PROMETHEUS_PORT"] = ""
             env["BUGCLONE_GRAFANA_PORT"] = ""
         if self.observability and self.metrics_token_file is not None and self.metrics_token_file.is_file():
-            env["BUGCLONE_METRICS_TOKEN_FILE"] = str(self.metrics_token_file)
             env["BUGCLONE_METRICS_TOKEN"] = self.metrics_token_file.read_text(encoding="utf-8").strip()
-            token_gid = file_gid(self.metrics_token_file)
-            if token_gid is not None:
-                env["BUGCLONE_METRICS_TOKEN_GID"] = str(token_gid)
         return env
 
 
@@ -163,11 +159,6 @@ def docker_socket_gid() -> int | None:
     except OSError:
         return None
     return info.st_gid if stat.S_ISSOCK(info.st_mode) else None
-
-
-def file_gid(path: Path) -> int | None:
-    """Group of ``path`` on POSIX hosts; ``None`` on Windows, where bind mounts ignore it."""
-    return path.stat().st_gid if os.name == "posix" else None
 
 
 def _capture(stack: Stack, argv: Sequence[str], timeout: float = 120) -> str:
@@ -274,15 +265,9 @@ def metrics_token_path(home: Path, project: str) -> Path:
 
 
 def ensure_metrics_token(path: Path) -> Path:
-    """Create the random metrics scrape token unless it exists; the value is never printed.
-
-    Mode 0640: Prometheus runs as another user and reads the file through its group. The token only
-    authorizes ``GET /metrics``.
-    """
+    """Create the random metrics scrape token (mode 0600) unless it exists; the value is never printed."""
     if not path.is_file() or not path.read_text(encoding="utf-8").strip():
         write_private(path, secrets.token_urlsafe(32) + "\n")
-    if os.name == "posix":
-        os.chmod(path, 0o640)
     return path
 
 
