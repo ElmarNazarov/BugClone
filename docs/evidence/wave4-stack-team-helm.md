@@ -11,8 +11,8 @@ data are synthetic and were generated per run.
 ## 1. Team overlay (FP-25, FP-26, FR-47)
 
 Command: `BUGCLONE_E2E_RECORD_DIR=... uv run python -m pytest -p no:cacheprovider
-tests/e2e/test_team_e2e.py -v -rsx`, 10:32:13 – 10:35:08 UTC, at commit `ebca25e` plus the test file
-committed as `4260f6d`. Project `bctest-team-2b9eb35769`.
+tests/e2e/test_team_e2e.py -v -rsx`, 10:32:13 – 10:35:08 UTC, at commit `81fb311` plus the test file
+committed as `4a4a54a`. Project `bctest-team-2b9eb35769`.
 
 Stack: `compose.local.yaml` + `compose.team.yaml` + a test-only override written to the temporary
 home (Caddy on `127.0.0.1::443`, Temporal UI on `127.0.0.1::8080`, API on `127.0.0.1::7460` for the
@@ -43,7 +43,7 @@ decorated function or a method decorated in its class; the demo through Temporal
 run. The test reports `xfail` only for this exact error and fails for any other worker problem. The
 request is listed in `tests/e2e/README.md` ("Cross-package requests").
 
-Found and fixed on the way (commit `c3dbdba`): the team overlay did not set
+Found and fixed on the way (commit `2ec506d`): the team overlay did not set
 `BUGCLONE_TEMPORAL_NAMESPACE`, so the worker would have polled the namespace `default`, while
 `temporalio/auto-setup` creates only `bugclone` (`DEFAULT_NAMESPACE`). Earlier attempts of the same
 test (10:24 and 10:26 UTC) failed on test-harness problems that were fixed before the recorded run:
