@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -342,6 +343,39 @@ def test_small_profile_and_metrics_token_are_wired_into_the_stack(
     assert "BUGCLONE_METRICS_TOKEN" not in small.env({}), "the token is only handed out with the overlay"
     small_yaml = (REPO_ROOT / "infrastructure" / "compose" / "compose.small.yaml").read_text(encoding="utf-8")
     assert "BUGCLONE_SMALL_CPUSET:-0-3" in small_yaml
+
+
+@pytest.mark.req("FR-48", "NFR-13")
+def test_worker_gets_the_group_of_the_docker_socket(
+    scripts: tuple[ModuleType, ModuleType], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stack_mod, _ = scripts
+    stack = stack_mod.Stack(docker="docker", root=REPO_ROOT, project="bctest-stack-x4")
+    monkeypatch.setattr(stack_mod, "docker_socket_gid", lambda: 998)
+    assert stack.env({})["BUGCLONE_DOCKER_GID"] == "998"
+    assert stack.env({"BUGCLONE_DOCKER_GID": "123"})["BUGCLONE_DOCKER_GID"] == "123", "an explicit value wins"
+    monkeypatch.setattr(stack_mod, "docker_socket_gid", lambda: None)
+    assert "BUGCLONE_DOCKER_GID" not in stack.env({}), "without a local socket the compose default applies"
+
+
+@pytest.mark.req("FR-44", "NFR-25")
+def test_only_the_metrics_token_is_readable_by_its_group(
+    scripts: tuple[ModuleType, ModuleType], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stack_mod, _ = scripts
+    token_file = stack_mod.metrics_token_path(tmp_path, "bctest-stack-x5")
+    stack_mod.write_private(token_file, "an-existing-synthetic-scrape-token-value\n")
+    stack_mod.ensure_metrics_token(token_file)
+    operator = tmp_path / "token"
+    stack_mod.write_private(operator, "synthetic\n")
+    if os.name == "posix":
+        assert token_file.stat().st_mode & 0o777 == 0o640, "an older 0600 file is upgraded"
+        assert operator.stat().st_mode & 0o777 == 0o600
+    monkeypatch.setattr(stack_mod, "file_gid", lambda path: 1001 if path == token_file else None)
+    stack = stack_mod.Stack(docker="docker", root=REPO_ROOT, observability=True, metrics_token_file=token_file)
+    assert stack.env({})["BUGCLONE_METRICS_TOKEN_GID"] == "1001"
+    overlay = (REPO_ROOT / "infrastructure" / "compose" / "compose.observability.yaml").read_text(encoding="utf-8")
+    assert "${BUGCLONE_METRICS_TOKEN_GID:-65534}" in overlay
 
 
 @pytest.mark.req("FR-48", "NFR-01")

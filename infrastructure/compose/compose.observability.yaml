@@ -52,6 +52,9 @@ services:
 
   prometheus:
     image: prom/prometheus:v3.17.0
+    # Group of the mounted scrape token (mode 0640); stack.py sets it on Linux. 65534 is the image's own group.
+    group_add:
+      - "${BUGCLONE_METRICS_TOKEN_GID:-65534}"
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
