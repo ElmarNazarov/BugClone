@@ -154,3 +154,12 @@ def test_key_classification() -> None:
     assert classify_url_param("page") is None
     assert header_kind("Proxy-Authorization") is FindingKind.AUTH_HEADER
     assert header_kind("Accept") is None
+
+
+@pytest.mark.req("FR-05")
+def test_a_declared_token_table_name_is_metadata_not_a_secret() -> None:
+    # AppSpec.auth.token_table (contracts 0.11) names the table whose rows are secrets; the name itself
+    # is exported in the resolved AppSpec and must not block the capsule.
+    assert classify_key("token_table") is None
+    assert scan_json({"auth": {"token_table": "api_tokens", "scheme": "bearer"}}).findings == []
+    assert scan_json({"auth": {"token": "Zq8vT3kLm9Rx2Wc7Yp4Nb6Hd"}}).findings

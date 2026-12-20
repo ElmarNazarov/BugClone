@@ -64,6 +64,7 @@ _METADATA_TOKENS = frozenset(
         "label",
         "placeholder",
         "field",
+        "table",
         "prompt",
         "tokens",
         "tokenizer",
