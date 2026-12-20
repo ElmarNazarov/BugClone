@@ -48,7 +48,7 @@ flowchart LR
   C --> F[Fix verification]
 ```
 
-In the [recorded demo run](docs/evidence/stack-2026-12-20.md), BugClone went from report to verified
+In the [recorded demo run](docs/evidence/stack-2026-11-29.md), BugClone went from report to verified
 fix in **135 s**. It reduced the dataset from **1,054 rows to 5**, matched **3 of 3** replays and
 produced a signed capsule of about **30 KB**.
 
