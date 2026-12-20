@@ -79,11 +79,11 @@ the compose network and Prometheus scrapes `worker:9464`.
 The API's `/metrics` is scraped by the job `bugclone-api` (`infrastructure/prometheus/api-scrape.yml`,
 loaded through `scrape_config_files`) with a dedicated bearer token: `stack.py up --observability`
 creates a random token in `{BUGCLONE_HOME}/stack/<project>/metrics-scrape-token` (mode 0600, never
-printed), passes its value to the API as `BUGCLONE_METRICS_TOKEN` and mounts the file into
-Prometheus as `credentials_file` (`BUGCLONE_METRICS_TOKEN_FILE`). The token grants nothing but
-`GET /metrics`. Without the variables Prometheus presents an empty credential and the target reports
+printed) and passes its value to the API and Prometheus as `BUGCLONE_METRICS_TOKEN`. Prometheus
+writes it to a private tmpfs file and uses it as `credentials_file`. The token grants nothing but
+`GET /metrics`. Without the variable Prometheus presents an empty credential and the target reports
 down with 401, so the overlay never weakens API authentication. Started with `docker compose`
-directly, set both variables yourself. The API accepts the token once wave4/api implements
+directly, set the variable yourself. The API accepts the token once wave4/api implements
 INTERFACES 8; until then the target reports down with 401 (`tests/e2e/test_observability_e2e.py`
 skips that check with this reason).
 

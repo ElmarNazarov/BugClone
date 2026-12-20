@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
+import yaml
 
 from bugclone_domain.enums import ApprovalStatus, ApprovalType, RunStatus
 from bugclone_domain.models.api import ApprovalOut
@@ -337,11 +339,41 @@ def test_small_profile_and_metrics_token_are_wired_into_the_stack(
         metrics_token_file=token_file,
     )
     env = observed.env({})
-    assert env["BUGCLONE_METRICS_TOKEN_FILE"] == str(token_file)
     assert env["BUGCLONE_METRICS_TOKEN"] == first.strip() and len(first.strip()) >= 32
     assert "BUGCLONE_METRICS_TOKEN" not in small.env({}), "the token is only handed out with the overlay"
     small_yaml = (REPO_ROOT / "infrastructure" / "compose" / "compose.small.yaml").read_text(encoding="utf-8")
     assert "BUGCLONE_SMALL_CPUSET:-0-3" in small_yaml
+
+
+@pytest.mark.req("FR-48", "NFR-13")
+def test_worker_gets_the_group_of_the_docker_socket(
+    scripts: tuple[ModuleType, ModuleType], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stack_mod, _ = scripts
+    stack = stack_mod.Stack(docker="docker", root=REPO_ROOT, project="bctest-stack-x4")
+    monkeypatch.setattr(stack_mod, "docker_socket_gid", lambda: 998)
+    assert stack.env({})["BUGCLONE_DOCKER_GID"] == "998"
+    assert stack.env({"BUGCLONE_DOCKER_GID": "123"})["BUGCLONE_DOCKER_GID"] == "123", "an explicit value wins"
+    monkeypatch.setattr(stack_mod, "docker_socket_gid", lambda: None)
+    assert "BUGCLONE_DOCKER_GID" not in stack.env({}), "without a local socket the compose default applies"
+
+
+@pytest.mark.req("FR-44", "NFR-25")
+def test_the_metrics_token_file_stays_private_and_is_not_mounted(
+    scripts: tuple[ModuleType, ModuleType], tmp_path: Path
+) -> None:
+    stack_mod, _ = scripts
+    token_file = stack_mod.ensure_metrics_token(stack_mod.metrics_token_path(tmp_path, "bctest-stack-x5"))
+    if os.name == "posix":
+        assert token_file.stat().st_mode & 0o777 == 0o600
+    overlay = REPO_ROOT / "infrastructure" / "compose" / "compose.observability.yaml"
+    prometheus = yaml.safe_load(overlay.read_text(encoding="utf-8"))["services"]["prometheus"]
+    assert not any("secrets" in str(volume) for volume in prometheus["volumes"]), (
+        "another user cannot read a 0600 mount"
+    )
+    assert prometheus["environment"] == {"BUGCLONE_METRICS_TOKEN": "${BUGCLONE_METRICS_TOKEN:-}"}
+    assert prometheus["tmpfs"] == ["/etc/prometheus/secrets:size=64k,mode=0700,uid=65534,gid=65534"]
+    assert "umask 077" in prometheus["entrypoint"][2]
 
 
 @pytest.mark.req("FR-48", "NFR-01")
