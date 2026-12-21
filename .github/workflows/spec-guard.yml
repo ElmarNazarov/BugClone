@@ -3,6 +3,8 @@
 name: spec-guard
 
 on:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - "docs/specifications/**"

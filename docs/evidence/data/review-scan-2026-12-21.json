@@ -1,0 +1,487 @@
+{
+  "schema_version": "bugclone.review-scan.v1",
+  "tracked_files": 1777,
+  "demo_data": {
+    "text_files_scanned": 440,
+    "email_domains": {
+      "acme.test": 2,
+      "bugclone.test": 2,
+      "corp.example": 4,
+      "corp.test": 1,
+      "example.com": 46,
+      "example.invalid": 258,
+      "example.org": 8,
+      "example.test": 45,
+      "mailbox.test": 4,
+      "shop.test": 3,
+      "x.test": 10
+    },
+    "emails_outside_reserved_domains": [],
+    "credential_shaped_strings": [
+      {
+        "file": "adapters/apps/tests/test_compose.py",
+        "line": 36,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/dependencies/tests/conftest.py",
+        "line": 257,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 71 chars>"
+      },
+      {
+        "file": "adapters/dependencies/tests/test_deps_http_stub.py",
+        "line": 272,
+        "kind": "JWT",
+        "value": "<JWT, 63 chars>"
+      },
+      {
+        "file": "adapters/dependencies/tests/test_deps_policy.py",
+        "line": 31,
+        "kind": "JWT",
+        "value": "<JWT, 49 chars>"
+      },
+      {
+        "file": "adapters/dependencies/tests/test_deps_policy.py",
+        "line": 45,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_github.py",
+        "line": 52,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_github.py",
+        "line": 125,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_github.py",
+        "line": 212,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_github.py",
+        "line": 465,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_github_action.py",
+        "line": 34,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_github_action.py",
+        "line": 265,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_publisher.py",
+        "line": 285,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 22,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 22,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 24,
+        "kind": "Slack token",
+        "value": "<Slack token, 30 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 24,
+        "kind": "Slack token",
+        "value": "<Slack token, 30 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 25,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 25,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 29,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 29 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 32,
+        "kind": "JWT",
+        "value": "<JWT, 92 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 56,
+        "kind": "private key",
+        "value": "<private key, 31 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 89,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 100,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 49 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_redaction.py",
+        "line": 132,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_registry.py",
+        "line": 69,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_secrets.py",
+        "line": 28,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_secrets.py",
+        "line": 28,
+        "kind": "Slack token",
+        "value": "<Slack token, 16 chars>"
+      },
+      {
+        "file": "adapters/integrations/tests/test_slack.py",
+        "line": 43,
+        "kind": "Slack token",
+        "value": "<Slack token, 30 chars>"
+      },
+      {
+        "file": "adapters/llm/tests/test_llm_config.py",
+        "line": 46,
+        "kind": "OpenAI/Anthropic-style key",
+        "value": "<OpenAI/Anthropic-style key, 40 chars>"
+      },
+      {
+        "file": "adapters/llm/tests/test_llm_config.py",
+        "line": 99,
+        "kind": "private key",
+        "value": "<private key, 35 chars>"
+      },
+      {
+        "file": "adapters/llm/tests/test_llm_config.py",
+        "line": 100,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "adapters/llm/tests/test_llm_config.py",
+        "line": 101,
+        "kind": "OpenAI/Anthropic-style key",
+        "value": "<OpenAI/Anthropic-style key, 39 chars>"
+      },
+      {
+        "file": "adapters/llm/tests/test_llm_config.py",
+        "line": 102,
+        "kind": "JWT",
+        "value": "<JWT, 71 chars>"
+      },
+      {
+        "file": "adapters/llm/tests/test_llm_config.py",
+        "line": 104,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 32 chars>"
+      },
+      {
+        "file": "adapters/llm/tests/test_llm_privacy_scanner.py",
+        "line": 73,
+        "kind": "private key",
+        "value": "<private key, 27 chars>"
+      },
+      {
+        "file": "apps/api/tests/test_artifacts.py",
+        "line": 93,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "apps/api/tests/test_artifacts.py",
+        "line": 98,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "apps/api/tests/test_fix_proposals_api.py",
+        "line": 135,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "apps/api/tests/test_http_basics.py",
+        "line": 48,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "apps/api/tests/test_integrations_api.py",
+        "line": 26,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "apps/api/tests/test_postgres.py",
+        "line": 107,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 77 chars>"
+      },
+      {
+        "file": "apps/api/tests/test_projects_tokens.py",
+        "line": 176,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "apps/api/tests/test_projects_tokens.py",
+        "line": 180,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "apps/api/tests/test_uploads_real.py",
+        "line": 22,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "apps/cli/tests/test_cli_real_api.py",
+        "line": 419,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "apps/cli/tests/test_cli_real_api.py",
+        "line": 467,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "mcp/server/tests/test_units.py",
+        "line": 145,
+        "kind": "JWT",
+        "value": "<JWT, 49 chars>"
+      },
+      {
+        "file": "packages/analysis/tests/test_analysis_codeindex.py",
+        "line": 87,
+        "kind": "private key",
+        "value": "<private key, 27 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 21,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 21,
+        "kind": "AWS access key id",
+        "value": "<AWS access key id, 20 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 28,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 29,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 38,
+        "kind": "Slack token",
+        "value": "<Slack token, 30 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 38,
+        "kind": "Slack token",
+        "value": "<Slack token, 30 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 40,
+        "kind": "JWT",
+        "value": "<JWT, 61 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 41,
+        "kind": "JWT",
+        "value": "<JWT, 61 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 44,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 41 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 45,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 42 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 76,
+        "kind": "private key",
+        "value": "<private key, 35 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 86,
+        "kind": "private key",
+        "value": "<private key, 31 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_detectors.py",
+        "line": 195,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_json_and_web.py",
+        "line": 64,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_json_and_web.py",
+        "line": 118,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 26 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_json_and_web.py",
+        "line": 118,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 37 chars>"
+      },
+      {
+        "file": "packages/privacy/tests/test_log_filter.py",
+        "line": 29,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 31 chars>"
+      },
+      {
+        "file": "packages/sdk-python/tests/test_real_api.py",
+        "line": 619,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "packages/sdk-python/tests/test_real_api.py",
+        "line": 671,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "packages/sdk-typescript/tests/real-api/live.ts",
+        "line": 54,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "tests/contract/test_infrastructure.py",
+        "line": 529,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 60 chars>"
+      },
+      {
+        "file": "tests/e2e/test_team_e2e.py",
+        "line": 74,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 60 chars>"
+      },
+      {
+        "file": "workers/media-worker/tests/conftest.py",
+        "line": 189,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 31 chars>"
+      },
+      {
+        "file": "workers/orchestrator/tests/test_config_and_logs.py",
+        "line": 34,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "workers/orchestrator/tests/test_config_and_logs.py",
+        "line": 35,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 36 chars>"
+      },
+      {
+        "file": "workers/orchestrator/tests/test_config_and_logs.py",
+        "line": 40,
+        "kind": "GitHub token",
+        "value": "<GitHub token, 40 chars>"
+      },
+      {
+        "file": "workers/orchestrator/tests/test_executor.py",
+        "line": 54,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 39 chars>"
+      },
+      {
+        "file": "workers/runner-launcher/tests/test_runner_units.py",
+        "line": 252,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 44 chars>"
+      },
+      {
+        "file": "workers/runner-launcher/tests/test_wave4_units.py",
+        "line": 198,
+        "kind": "connection string with password",
+        "value": "<connection string with password, 54 chars>"
+      }
+    ],
+    "proprietary_mentions": [],
+    "binary_files_for_manual_review": []
+  }
+}

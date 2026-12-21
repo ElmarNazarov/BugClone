@@ -16,6 +16,9 @@ Code is never a source of requirements. If the sources conflict, stop and record
   contracts change only through the change-control process (Master §20.7) with maintainer approval.
 - **Never fabricate tests, results, benchmarks, approvals or evidence.** A test that is skipped,
   blocked or unsupported is reported as such, with the reason.
+- **Never record a maintainer decision.** Approving the Master revision, accepting evidence and
+  confirming decisions belong to the maintainer: agents do not run `scripts/spec/maintainer.py` and
+  never write `approved: true`, `accepted: true` or `by: maintainer:<name>`.
 - **Never assign a verdict from model output.** Only the deterministic oracle and verification gate
   decide (Constitution I).
 - **Never simulate success** when a host tool is missing (tesseract, ffmpeg, Java, .NET, Android SDK,

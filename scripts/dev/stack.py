@@ -20,8 +20,9 @@ against this stack is kept.
 ``--observability`` adds ``compose.observability.yaml`` (OpenTelemetry Collector, Prometheus,
 Grafana; ``GF_ADMIN_PASSWORD`` must be set). ``up`` then also makes sure the metrics scrape token
 exists (``{BUGCLONE_HOME}/stack/<project>/metrics-scrape-token``, mode 0600, random, never printed):
-compose passes it to the API as ``BUGCLONE_METRICS_TOKEN`` and mounts the file into Prometheus,
-which scrapes the API's ``/metrics`` with it. ``--small`` adds ``compose.small.yaml`` (NFR-01 small
+compose passes it as ``BUGCLONE_METRICS_TOKEN`` to the API and to Prometheus, which scrapes the API's
+``/metrics`` with it. On Linux the worker gets the
+group of the Docker socket unless ``BUGCLONE_DOCKER_GID`` is set. ``--small`` adds ``compose.small.yaml`` (NFR-01 small
 host profile: four CPU threads, memory limits, one job at a time).
 
 ``down`` stops the stack (``--volumes`` also deletes the metadata database and the home volume) and
@@ -37,6 +38,7 @@ import argparse
 import json
 import os
 import secrets
+import stat
 import sys
 import time
 import urllib.error
@@ -56,6 +58,7 @@ TEAM_FILE = "compose.team.yaml"
 METRICS_TOKEN_NAME = "metrics-scrape-token"
 DEFAULT_PROJECT = "bugclone"
 DEFAULT_WORKER_ID = "local-worker"
+DOCKER_SOCKET = Path("/var/run/docker.sock")
 EXECUTOR_LABEL = "org.bugclone.executor_id"
 TOKEN_SCRIPT = "/usr/local/lib/bugclone/operator_token.py"
 # service -> container port published on 127.0.0.1
@@ -122,13 +125,16 @@ class Stack:
     def env(self, base: Mapping[str, str] | None = None) -> dict[str, str]:
         env = dict(os.environ if base is None else base)
         env["BUGCLONE_WORKER_ID"] = self.worker_id
+        if not env.get("BUGCLONE_DOCKER_GID"):
+            socket_gid = docker_socket_gid()
+            if socket_gid is not None:
+                env["BUGCLONE_DOCKER_GID"] = str(socket_gid)
         if self.ephemeral_ports:
             for var in PORT_VARS.values():
                 env[var] = ""
             env["BUGCLONE_PROMETHEUS_PORT"] = ""
             env["BUGCLONE_GRAFANA_PORT"] = ""
         if self.observability and self.metrics_token_file is not None and self.metrics_token_file.is_file():
-            env["BUGCLONE_METRICS_TOKEN_FILE"] = str(self.metrics_token_file)
             env["BUGCLONE_METRICS_TOKEN"] = self.metrics_token_file.read_text(encoding="utf-8").strip()
         return env
 
@@ -141,6 +147,20 @@ class Endpoints:
 
 
 # ----------------------------------------------------------------------------------- helpers
+def docker_socket_gid() -> int | None:
+    """Group of the Linux Docker socket that compose mounts into the worker; ``None`` elsewhere.
+
+    Docker Desktop on Windows and macOS presents the socket as group 0, the compose default.
+    """
+    if sys.platform != "linux":
+        return None
+    try:
+        info = DOCKER_SOCKET.stat()
+    except OSError:
+        return None
+    return info.st_gid if stat.S_ISSOCK(info.st_mode) else None
+
+
 def _capture(stack: Stack, argv: Sequence[str], timeout: float = 120) -> str:
     try:
         return devlib.capture(argv, cwd=stack.root, env=stack.env(), timeout=timeout)

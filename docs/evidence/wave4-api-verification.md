@@ -1,6 +1,6 @@
 # Evidence: wave 4 API (contracts 0.11)
 
-* **Branch:** `wave4/api` (based on `34d787e`), last commit at the time of the runs below: `e9d5a00`.
+* **Branch:** `wave4/api` (based on `dd982b5`), last commit at the time of the runs below: `43fc57f`.
 * **Report date:** 2026-12-08 (UTC times below).
 * **Who:** an automated coding agent. Nothing here is a
   maintainer review or approval; any "review" is an automated agent review.
@@ -22,8 +22,8 @@ python -m pytest -q -p no:cacheprovider -m "not docker and not e2e and not slow 
 
 | Run | Commit | UTC | Result |
 |---|---|---|---|
-| 1 | `b8981ea` | 10:32:09Z – 10:41:34Z | 6 failed, 2908 passed, 3 skipped, 147 deselected (555.96 s) |
-| 2 | `e9d5a00` | 10:50:07Z – 11:00:14Z | 6 failed, 2909 passed, 3 skipped, 147 deselected (599.34 s) |
+| 1 | `510f15a` | 10:32:09Z – 10:41:34Z | 6 failed, 2908 passed, 3 skipped, 147 deselected (555.96 s) |
+| 2 | `43fc57f` | 10:50:07Z – 11:00:14Z | 6 failed, 2909 passed, 3 skipped, 147 deselected (599.34 s) |
 
 Skips (both runs): three tests that need symbolic-link creation, which this host does not grant
 (`packages/capsule/tests/test_inspect.py:271`, `adapters/apps/tests/test_detection.py:111`,
@@ -52,7 +52,7 @@ stack containers were running on the host at the same time.
 
 ## Owned suites
 
-Non-docker selection (`-m "not docker and not e2e and not slow and not integration"`), run after `e9d5a00`:
+Non-docker selection (`-m "not docker and not e2e and not slow and not integration"`), run after `43fc57f`:
 
 | Suite | Result |
 |---|---|
@@ -102,7 +102,7 @@ python -m mypy <package>/src
 * mypy: the new modules (`services/visual_lab.py`, `services/conflicts.py`, `services/signing_key.py`,
   `routers/visual.py`, `worker_handlers.py`) and `packages/oracle` report no issues. The other owned
   packages report 138 errors in total. `git blame` shows none of them on a line changed on this branch:
-  all come from commits that are ancestors of `34d787e`.
+  all come from commits that are ancestors of `dd982b5`.
 * Spec tooling: `python scripts/spec/validate.py`, `python scripts/spec/check_traceability.py` and
   `python scripts/spec/check_contract_drift.py` each exit 0 ("OK"). The traceability check warns that some
   new API tests sit outside the `test_selectors` declared in `specs/traceability.yaml` (`apps/api/tests` is
