@@ -1,7 +1,7 @@
 ---
 feature: 006-data-engine
 generated_by: scripts/spec/analyze.py
-inputs_sha256: ad2aa645b8a0d8baa859d78ca12faa0ad45712eef1238a9e2b39601f647f1d01
+inputs_sha256: 252ce608a36c357cc2b8a47921246ab03860770910ed2537abbf386d193adefb
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `packages/engine-rs:cargo-test.txt` (no timestamp: 85 tests, 85 passed, 0 failed, 0 errors, 0 skipped); `open-tasks-006-012-junit.xml` (2026-12-21T23:00:28.889405+04:00: 3190 tests, 3183 passed, 1 failed, 0 errors, 6 skipped); recorded in docs/evidence/open-tasks-006-012-2026-12-21.md
 
 ## Checks
 
@@ -36,12 +36,12 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
 | DATA-01 PostgreSQL introspection | done | done | FR-27, T-07 | - |
-| DATA-02 Constraint graph and closure | in_progress | in_progress | NFR-09 | FR-28, T-07 |
+| DATA-02 Constraint graph and closure | done | done | FR-28, NFR-09, T-07 | - |
 | DATA-03 Dependency-aware reduction | done | done | FR-29, NFR-11, T-08 | - |
-| DATA-04 Seeded synthetic generation | in_progress | in_progress | - | G-04, FR-30, FR-32, T-07, T-08, T-09 |
-| DATA-05 Candidate loop and content addressing | in_progress | in_progress | FR-31, NFR-16, T-07, T-19 | T-13 (1 traced, none passing) |
-| DATA-06 Sanitization, leakage gates and data modes | in_progress | in_progress | T-10 | FR-33, FR-34 |
-| DATA-07 Dataset report | in_progress | in_progress | - | FR-35, T-08 |
+| DATA-04 Seeded synthetic generation | done | done | G-04, FR-30, FR-32, T-07, T-08, T-09 | - |
+| DATA-05 Candidate loop and content addressing | done | done | FR-31, NFR-16, T-07, T-13, T-19 | - |
+| DATA-06 Sanitization, leakage gates and data modes | done | done | FR-33, FR-34, T-10 | - |
+| DATA-07 Dataset report | done | done | FR-35, T-08 | - |
 
 ## Plan checklist
 

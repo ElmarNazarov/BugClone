@@ -110,3 +110,19 @@ def test_serve_command_starts_and_answers_health_checks(tmp_path: Path) -> None:
             process.kill()
             process.wait(timeout=10)
         log.close()
+
+
+@pytest.mark.req("FR-48")
+def test_create_app_builds_sibling_ports_only_on_first_use(tmp_path: Path) -> None:
+    """Regression for bbfefc5: create_app built the default ports (creating {home}/cas) at construction time."""
+    from bugclone_api.app import create_app
+    from bugclone_api.settings import Settings
+
+    home = tmp_path / "lazy-ports-home"
+    settings = Settings(home=home, database_url=f"sqlite+aiosqlite:///{(tmp_path / 'lazy.db').as_posix()}")
+    app = create_app(settings)
+    state = app.state.bugclone
+    assert not home.exists(), "building the app must not create the home directory or the artifact store"
+    assert state.ports_built is False
+    assert state.ports is state.ports
+    assert state.ports_built is True

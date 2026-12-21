@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { CapabilitiesView } from "@/features/admin/capabilities-view";
 import { TokensView } from "@/features/admin/tokens-view";
 import { WorkersView } from "@/features/admin/workers-view";
+import { ApprovalReview } from "@/features/approvals/approval-review";
 import { ApprovalsInbox, CaseApprovals } from "@/features/approvals/approvals-inbox";
 import { inboxFiltersFrom } from "@/lib/list-filters";
 import { AuditLog, localToIso } from "@/features/audit/audit-log";
@@ -353,5 +354,26 @@ describe("workers and capabilities (FR-46, FR-49)", () => {
     expect(screen.getByText("not in the trust policy")).toBeInTheDocument();
     expect(await screen.findByText("install_adapter")).toBeInTheDocument();
     expect(screen.getByRole("table", { name: t("adapters.reports") })).toBeInTheDocument();
+  });
+});
+
+describe("approval review decision (TH-11, NFR-27)", () => {
+  it("[TH-11] [NFR-27] the decision confirmation stays visible after the approval leaves PENDING", async () => {
+    // Regression for 07f258a02078: once the decided approval replaced the PENDING one, the panel
+    // switched to the "not pending" notice and the live confirmation of the decision disappeared.
+    server.use(
+      http.get(api("approvals/apr_1"), () => HttpResponse.json(makeApproval())),
+      http.post(api("approvals/apr_1/decide"), () =>
+        HttpResponse.json(makeApproval({ status: "REJECTED", approved_by: "usr_owner" })),
+      ),
+    );
+    const user = userEvent.setup();
+    renderUi(<ApprovalReview approvalId="apr_1" />, { me: { id: "usr_owner", kind: "user", display_name: "Owner", subject: "owner" } });
+    await user.click(await screen.findByRole("button", { name: t("approval.reject") }));
+    expect(await screen.findByText(t("approval.decided", { status: "Rejected" }))).toBeInTheDocument();
+    // the details already show the new status, and the confirmation is not replaced by the "not pending" notice
+    expect(await screen.findByText("Rejected")).toBeInTheDocument();
+    expect(screen.queryByText(t("approval.notPending", { status: "Rejected" }))).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("approval.reject") })).not.toBeInTheDocument();
   });
 });

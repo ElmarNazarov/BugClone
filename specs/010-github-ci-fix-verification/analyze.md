@@ -1,7 +1,7 @@
 ---
 feature: 010-github-ci-fix-verification
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 8e505c180dbf26fd09717c70b8d6c1044cf43a02f199d1870297fd86582c9059
+inputs_sha256: 39b873f06c510a1bf7153d83673bc19fd6ebec9c347030c1fb7776b5cf4a9438
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `packages/engine-rs:cargo-test.txt` (no timestamp: 85 tests, 85 passed, 0 failed, 0 errors, 0 skipped); `open-tasks-006-012-junit.xml` (2026-12-21T23:00:28.889405+04:00: 3190 tests, 3183 passed, 1 failed, 0 errors, 6 skipped); recorded in docs/evidence/open-tasks-006-012-2026-12-21.md
 
 ## Checks
 
@@ -35,8 +35,8 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
-| GHCI-01 GitHub issue importer and approval-gated publishing | in_progress | in_progress | FR-42, T-29 | T-18, T-24 |
-| GHCI-02 CI replay action and fix verification | in_progress | in_progress | FR-42, T-18, T-29 | T-24 |
+| GHCI-01 GitHub issue importer and approval-gated publishing | done | done | FR-42, T-18, T-24, T-29 | - |
+| GHCI-02 CI replay action and fix verification | done | done | FR-42, T-18, T-24, T-29 | - |
 
 ## Plan checklist
 

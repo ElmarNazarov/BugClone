@@ -1,0 +1,194 @@
+{
+  "$defs": {
+    "ConsistencyFinding": {
+      "additionalProperties": false,
+      "description": "One violation found by the composite consistency check; samples hold synthetic ids only.",
+      "properties": {
+        "code": {
+          "enum": [
+            "missing_identity",
+            "unmapped_record",
+            "duplicate_identity",
+            "dangling_reference",
+            "reset_failed",
+            "load_failed",
+            "observe_failed",
+            "application_started"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "count": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity"
+        },
+        "error_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exception class name; never its message",
+          "title": "Error Type"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "locator": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locator"
+        },
+        "sample_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Sample Ids",
+          "type": "array"
+        },
+        "store_id": {
+          "title": "Store Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "store_id"
+      ],
+      "title": "ConsistencyFinding",
+      "type": "object"
+    },
+    "StoreLoadReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "title": "Engine",
+          "type": "string"
+        },
+        "loaded": {
+          "default": false,
+          "title": "Loaded",
+          "type": "boolean"
+        },
+        "records": {
+          "default": 0,
+          "description": "Records observed under the map's bindings",
+          "minimum": 0,
+          "title": "Records",
+          "type": "integer"
+        },
+        "reset": {
+          "default": false,
+          "title": "Reset",
+          "type": "boolean"
+        },
+        "store_id": {
+          "title": "Store Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "store_id",
+        "engine"
+      ],
+      "title": "StoreLoadReceipt",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/CompositeBarrierReport",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Outcome of one composite restore behind the load barrier (FP-06, FT-04).",
+  "properties": {
+    "barrier_digest": {
+      "description": "sha256 of the canonical fixture set, map and store order",
+      "title": "Barrier Digest",
+      "type": "string"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/ConsistencyFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "fixture_set_id": {
+      "title": "Fixture Set Id",
+      "type": "string"
+    },
+    "generation": {
+      "minimum": 1,
+      "title": "Generation",
+      "type": "integer"
+    },
+    "map_id": {
+      "title": "Map Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "bugclone.composite-barrier.v1",
+      "default": "bugclone.composite-barrier.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "released",
+        "failed"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "stores": {
+      "items": {
+        "$ref": "#/$defs/StoreLoadReceipt"
+      },
+      "title": "Stores",
+      "type": "array"
+    }
+  },
+  "required": [
+    "fixture_set_id",
+    "map_id",
+    "generation",
+    "state",
+    "barrier_digest"
+  ],
+  "title": "CompositeBarrierReport",
+  "type": "object"
+}

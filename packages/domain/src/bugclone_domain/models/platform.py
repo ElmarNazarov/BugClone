@@ -4,13 +4,14 @@ fixtures, dependency/event/device profiles and experiment results."""
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
 from bugclone_domain.enums import SupportLevel
 from bugclone_domain.models.common import StrictModel, omit_empty, omit_none
-from bugclone_domain.version import ADAPTER_PROTOCOL
+from bugclone_domain.version import ADAPTER_PROTOCOL, COMPOSITE_BARRIER_SCHEMA, LOGICAL_ENTITY_MAP_SCHEMA
 
 AdapterKind = Literal[
     "app", "runtime", "datastore", "browser", "dependency", "device", "llm", "oracle", "integration", "test"
@@ -75,6 +76,115 @@ class StoreSpec(StrictModel):
     logical_entity_map_ref: str | None = None
 
 
+# ---------------------------------------------------------------------------- composite datasets (FP-06)
+_STORE_ID = r"^[A-Za-z0-9][A-Za-z0-9_\-\.]{0,63}$"
+_ENTITY_NAME = r"^[a-z][a-z0-9_]{0,63}$"
+LOGICAL_IDENTITY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}:[A-Za-z0-9][A-Za-z0-9_\-\.]{0,127}$")
+REDIS_KEY_FIELD = "$key"
+
+
+class EntityBinding(StrictModel):
+    """Where one logical entity lives in one datastore (FP-06)."""
+
+    store_id: str = Field(pattern=_STORE_ID)
+    locator: str = Field(
+        min_length=1,
+        max_length=256,
+        description="Table ('schema.table' or 'table'), collection, or Redis key template with one '{id}'",
+    )
+    key_field: str = Field(
+        min_length=1,
+        max_length=128,
+        description="Column or field holding the store-native synthetic id; '$key' for a Redis key template",
+    )
+
+    @model_validator(mode="after")
+    def _redis_template(self) -> EntityBinding:
+        if self.key_field == REDIS_KEY_FIELD and self.locator.count("{id}") != 1:
+            raise ValueError("a '$key' binding needs a key template with exactly one '{id}' placeholder")
+        return self
+
+
+class LogicalEntity(StrictModel):
+    name: str = Field(pattern=_ENTITY_NAME)
+    description: str = ""
+    bindings: list[EntityBinding] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _one_binding_per_store(self) -> LogicalEntity:
+        stores = [b.store_id for b in self.bindings]
+        if len(stores) != len(set(stores)):
+            raise ValueError(f"entity {self.name!r} binds the same store twice")
+        return self
+
+
+class CrossStoreReference(StrictModel):
+    """A field in one store holding the store-native id of an entity bound in another store."""
+
+    store_id: str = Field(pattern=_STORE_ID)
+    locator: str = Field(min_length=1, max_length=256)
+    field: str = Field(min_length=1, max_length=128)
+    target_entity: str = Field(pattern=_ENTITY_NAME)
+    target_store_id: str = Field(pattern=_STORE_ID)
+    nullable: bool = False
+
+
+class LogicalEntityMap(StrictModel):
+    """Shared logical entity map of a composite multi-store dataset (FP-06, Master §19.4)."""
+
+    schema_version: Literal["bugclone.logical-entity-map.v1"] = LOGICAL_ENTITY_MAP_SCHEMA
+    map_id: str = Field(pattern=_STORE_ID)
+    stores: list[str] = Field(min_length=2, description="Store ids (StoreSpec.store_id) the map spans")
+    entities: list[LogicalEntity] = Field(min_length=1)
+    references: list[CrossStoreReference] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _closed(self) -> LogicalEntityMap:
+        if len(self.stores) != len(set(self.stores)):
+            raise ValueError("duplicate store ids in the logical entity map")
+        names = [e.name for e in self.entities]
+        if len(names) != len(set(names)):
+            raise ValueError("duplicate entity names in the logical entity map")
+        declared = set(self.stores)
+        for entity in self.entities:
+            unknown = sorted({b.store_id for b in entity.bindings} - declared)
+            if unknown:
+                raise ValueError(f"entity {entity.name!r} binds undeclared store(s): {', '.join(unknown)}")
+        bound = {b.store_id for e in self.entities for b in e.bindings}
+        unused = sorted(declared - bound)
+        if unused:
+            raise ValueError(f"store(s) without any entity binding: {', '.join(unused)}")
+        for ref in self.references:
+            if ref.store_id not in declared:
+                raise ValueError(f"reference from undeclared store {ref.store_id!r}")
+            if ref.store_id == ref.target_store_id:
+                raise ValueError("a cross-store reference must point to another store")
+            if self.binding(ref.target_entity, ref.target_store_id) is None:
+                raise ValueError(
+                    f"reference target {ref.target_entity!r} has no binding in store {ref.target_store_id!r}"
+                )
+        return self
+
+    def entity(self, name: str) -> LogicalEntity | None:
+        return next((e for e in self.entities if e.name == name), None)
+
+    def binding(self, entity: str, store_id: str) -> EntityBinding | None:
+        found = self.entity(entity)
+        if found is None:
+            return None
+        return next((b for b in found.bindings if b.store_id == store_id), None)
+
+
+class FixtureProvenance(StrictModel):
+    """Where a composite fixture came from; only synthetic data is accepted (FP-06, Constitution)."""
+
+    source: Literal["synthetic"] = "synthetic"
+    generator: str = Field(min_length=1, max_length=128)
+    generator_version: str = Field(min_length=1, max_length=64)
+    seed: int = 0
+    schema_hashes: dict[str, str] = Field(default_factory=dict, description="store id -> schema hash")
+
+
 class StorePlan(StrictModel):
     store_id: str
     engine: str
@@ -86,11 +196,67 @@ class FixtureSet(StrictModel):
     fixture_set_id: str
     plans: list[StorePlan]
     identity_map: dict[str, dict[str, str]] = Field(
-        default_factory=dict, description="logical entity -> store -> synthetic id"
+        default_factory=dict,
+        description="logical identity '<entity>:<logical_id>' -> store id -> store-native synthetic id",
     )
     seed: int = 0
     reset_strategy: Literal["recreate", "truncate", "restore_snapshot"] = "recreate"
     verification_checks: list[str] = Field(default_factory=list)
+    logical_entity_map_ref: str | None = Field(
+        default=None, description="LogicalEntityMap.map_id of a composite dataset (added in 0.12)", exclude_if=omit_none
+    )
+    provenance: FixtureProvenance | None = Field(
+        default=None, description="Synthetic provenance (added in 0.12)", exclude_if=omit_none
+    )
+    seed_versions: dict[str, str] = Field(
+        default_factory=dict, description="store id -> seed/generator version (added in 0.12)", exclude_if=omit_empty
+    )
+
+
+ConsistencyCode = Literal[
+    "missing_identity",
+    "unmapped_record",
+    "duplicate_identity",
+    "dangling_reference",
+    "reset_failed",
+    "load_failed",
+    "observe_failed",
+    "application_started",
+]
+
+
+class ConsistencyFinding(StrictModel):
+    """One violation found by the composite consistency check; samples hold synthetic ids only."""
+
+    code: ConsistencyCode
+    store_id: str
+    entity: str | None = None
+    locator: str | None = None
+    field: str | None = None
+    count: int = Field(default=1, ge=1)
+    sample_ids: list[str] = Field(default_factory=list, max_length=5)
+    error_type: str | None = Field(default=None, description="Exception class name; never its message")
+
+
+class StoreLoadReceipt(StrictModel):
+    store_id: str
+    engine: str
+    reset: bool = False
+    loaded: bool = False
+    records: int = Field(default=0, ge=0, description="Records observed under the map's bindings")
+
+
+class CompositeBarrierReport(StrictModel):
+    """Outcome of one composite restore behind the load barrier (FP-06, FT-04)."""
+
+    schema_version: Literal["bugclone.composite-barrier.v1"] = COMPOSITE_BARRIER_SCHEMA
+    fixture_set_id: str
+    map_id: str
+    generation: int = Field(ge=1)
+    state: Literal["released", "failed"]
+    barrier_digest: str = Field(description="sha256 of the canonical fixture set, map and store order")
+    stores: list[StoreLoadReceipt] = Field(default_factory=list)
+    findings: list[ConsistencyFinding] = Field(default_factory=list)
 
 
 class DependencySpec(StrictModel):

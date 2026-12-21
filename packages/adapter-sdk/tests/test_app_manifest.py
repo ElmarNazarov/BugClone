@@ -133,7 +133,7 @@ def test_corrupt_and_hostile_yaml_is_corrupt_artifact() -> None:
     assert info.value.lifecycle_code == "schema_mismatch"
 
 
-@pytest.mark.req("FP-01")
+@pytest.mark.req("FP-01", "FR-49")
 def test_unsupported_schema_version_is_schema_mismatch() -> None:
     with pytest.raises(AdapterLifecycleError) as info:
         parse_app_manifest(VALID.replace("bugclone.app-manifest.v1", "bugclone.app-manifest.v9"))
@@ -166,7 +166,7 @@ def test_pinned_image_rules() -> None:
     assert not is_pinned_image("UPPER/case:1")
 
 
-@pytest.mark.req("FP-01", "FR-10")
+@pytest.mark.req("FP-01", "FR-10", "FR-49")
 def test_committed_json_schema_has_no_drift_and_validates_manifest() -> None:
     path = default_schema_path()
     assert path.read_text(encoding="utf-8") == render(), "run: uv run bugclone-export-app-schema"

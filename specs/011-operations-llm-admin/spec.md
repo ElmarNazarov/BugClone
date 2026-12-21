@@ -1,7 +1,7 @@
 ---
 feature: 011-operations-llm-admin
 title: "Telemetry, model providers, budgets and worker administration"
-status: in_progress
+status: implemented
 master_revision: 2.2-draft
 task_prefix: OPS
 requirements: [FR-44, FR-45, FR-46, NFR-05, NFR-14]

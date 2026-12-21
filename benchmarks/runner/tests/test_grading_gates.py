@@ -9,6 +9,7 @@ from bugclone_bench.gates import evaluate_gates, overall_status, summarize_cases
 from bugclone_bench.grading import grade_case, grade_scenario, signature_matches
 from bugclone_bench.loader import LoadedSuite
 from bugclone_bench.metrics import reproduction_metrics
+from bugclone_bench.micro.engine import ENV_BIN, ENV_IMAGE, summarize
 from bugclone_bench.results import (
     CaseResult,
     DatasetObs,
@@ -214,6 +215,47 @@ def test_engine_gate_ignores_quick_and_container_measurements() -> None:
     assert gate(engine(False, "container", 0.5)) == GateStatus.NOT_MEASURED
     assert gate(engine(False, "binary", 2.5)) == GateStatus.PASS
     assert gate(engine(False, "binary", 1.2)) == GateStatus.FAIL
+
+
+@pytest.mark.req("NFR-11", "FP-29")
+def test_container_engine_speedup_never_passes_nfr11(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression for 1dab9f36d0dd: a non-quick container-mode run (each timed call pays a ``docker run`` start)
+    was graded as an NFR-11 measurement and could PASS or FAIL the release gate."""
+    row = {
+        "rows": 100000,
+        "operation": "graph.closure",
+        "speedup": 3.0,
+        "speedup_roundtrip": 1.25,
+        "rust_process_s": 0.01,
+        "rust_roundtrip_s": 0.024,
+        "python_s": 0.03,
+    }
+    report = {"status": "OK", "results": [row], "summary": {"all_agree": True}}
+
+    def engine_gate() -> tuple[GateStatus, str]:
+        micro = summarize(report, quick=False)
+        gates = evaluate_gates(
+            summaries=[],
+            cases=[],
+            case_results=[],
+            repro=None,
+            scenarios=[],
+            scenario_results=[],
+            discovery=None,
+            micro=[micro],
+        )
+        found = next(g for g in gates if g.id == "nfr.engine")
+        return found.status, found.detail
+
+    monkeypatch.setenv(ENV_IMAGE, "bugclone/engine:dev")
+    monkeypatch.delenv(ENV_BIN, raising=False)
+    status, detail = engine_gate()
+    assert status == GateStatus.NOT_MEASURED
+    assert "container mode" in detail and "1.25" in detail and "BUGCLONE_ENGINE_BIN" in detail
+
+    monkeypatch.setenv(ENV_BIN, "bugclone-engine")
+    status, _ = engine_gate()
+    assert status == GateStatus.PASS
 
 
 @pytest.mark.req("FT-25")
