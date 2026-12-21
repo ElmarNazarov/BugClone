@@ -469,7 +469,7 @@ class AnalysingClient(FakeClient):
         return AnalysisOut(case_id=case_id, status="DONE", plan=plan, plan_approval_id="apr-plan")
 
 
-@pytest.mark.req("FR-48", "FR-09")
+@pytest.mark.req("FR-48")
 def test_the_demo_waits_for_a_running_analysis_before_choosing_a_plan(
     scripts: tuple[ModuleType, ModuleType], monkeypatch: pytest.MonkeyPatch
 ) -> None:
