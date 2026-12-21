@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Common fixture-script renderer for the relational adapters (PostgreSQL, MySQL, SQLite).
 
 The rendered script is self-contained: it opens and commits its own transaction, so runners must

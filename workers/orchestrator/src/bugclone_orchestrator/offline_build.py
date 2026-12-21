@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Offline-first image builds that fail fast (Master §7.2, FR-19).
 
 An image build runs with ``--network none`` until a human approves ``ENABLE_DEPENDENCY_EGRESS``. In that

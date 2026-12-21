@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Container health probes for the BugClone images (Docker HEALTHCHECK, compose ``--wait``).
 
 Usage inside an image: ``python /usr/local/lib/bugclone/healthcheck.py api|worker|mcp``.

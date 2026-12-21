@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Offline capsule signature verification with the deployment's published signing key (TH-12, §11.2)."""
 
 from __future__ import annotations

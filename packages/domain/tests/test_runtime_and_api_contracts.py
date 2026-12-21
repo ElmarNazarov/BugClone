@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Browser-runner file contract, upload validation, internal artifact store, event bindings and REST DTOs."""
 
 from __future__ import annotations

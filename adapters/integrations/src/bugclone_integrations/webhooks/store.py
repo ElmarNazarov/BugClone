@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Delivery-id replay protection. The API plugs in a store backed by the ``webhook_receipts`` table
 (unique (provider, delivery_id)); :class:`InMemoryDeliveryStore` serves the local profile and tests."""
 

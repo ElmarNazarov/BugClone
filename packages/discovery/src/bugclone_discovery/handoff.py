@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Finding -> reproduction handoff (BD-17, §21.7 step 7).
 
 The violated rule and the first failing episode become an ``OracleSpec``: the episode prefix replays as

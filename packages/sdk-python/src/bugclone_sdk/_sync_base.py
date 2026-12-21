@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Runtime for the synchronous client: one private event loop thread (anyio blocking portal).
 
 Running the async client on its own loop thread means the sync client works from plain scripts,

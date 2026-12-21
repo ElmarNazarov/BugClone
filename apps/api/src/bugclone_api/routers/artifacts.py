@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Artifact upload, metadata, short-lived signed downloads and masked views (FR-03, FR-05, NFR-25, TH-05/06/07,
 FP-32).
 

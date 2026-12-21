@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """In-process backend: honest BLOCKED without the orchestrator, and the local capsule replay /
 fix-verification hooks calling the orchestrator's public functions (sync or async)."""
 

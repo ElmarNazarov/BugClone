@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Engine name -> adapter factory (``get_datastore_adapter``)."""
 
 from __future__ import annotations

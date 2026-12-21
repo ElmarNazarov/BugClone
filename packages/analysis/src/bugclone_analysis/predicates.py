@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tiny, closed predicate grammar for human expected/observed statements.
 
 Supported forms (several may be joined with ``and``, ``&&``, ``;`` or newlines)::

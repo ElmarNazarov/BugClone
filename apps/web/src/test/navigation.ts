@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { vi } from "vitest";
 
 /** Mutable stand-in for the App Router used by the `next/navigation` mock in setup.ts. */

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared fixtures: migrated template SQLite DB, in-memory sibling ports and an API test environment."""
 
 from __future__ import annotations

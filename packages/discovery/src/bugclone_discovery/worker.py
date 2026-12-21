@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Outbox handlers for autonomous discovery (INTERFACES 1/2).
 
 ``handlers(ctx)`` returns the coroutines for ``discovery.campaign.start``,

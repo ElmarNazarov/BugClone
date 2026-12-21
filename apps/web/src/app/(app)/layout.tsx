@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { type ReactNode } from "react";

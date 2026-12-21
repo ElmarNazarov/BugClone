@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tool and protocol versions. Protocol versions are independent of the application version."""
 
 from typing import Final

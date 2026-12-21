@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The worker's service principal (author of approval requests, internal artifacts and capsules).
 
 Service principals can never decide approvals (``approvals.decide`` refuses non-USER kinds), so the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Idempotent run starts and the Idempotency-Key header (FR-39, NFR-15, T-20)."""
 
 from __future__ import annotations

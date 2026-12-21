@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /** Token sign-in / sign-out handlers (local mode: paste an API token). */
 import { getConfig, type WebConfig } from "@/server/config";
 import { errorResponse, isSameOriginMutation } from "@/server/http";

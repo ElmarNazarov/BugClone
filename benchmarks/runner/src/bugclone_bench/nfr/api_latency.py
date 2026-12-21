@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """NFR-02: control-plane read latency at 10 concurrent clients and 100 cases.
 
 ``python -m bugclone_bench nfr api-latency [--db sqlite|postgres|both] [--clients 10] [--cases 100]``

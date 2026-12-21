@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """FP-14 fault proxies in Docker sandboxes (``DockerRunner.attach_fault_proxy``).
 
 Placement keeps callers unchanged: the target service's container leaves the sandbox network and

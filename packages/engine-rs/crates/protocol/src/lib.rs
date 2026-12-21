@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! BugClone engine protocol (`bugclone.engine.v1`): serde types that mirror
 //! `bugclone_domain.models.engine` and `bugclone_domain.models.dataset` exactly, canonical JSON
 //! hashing identical to `bugclone_domain.canonical.content_hash`, typed failures and time budgets.

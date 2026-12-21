@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Result and report models. The JSON report schema (``benchmarks/schemas/bench-report.v1.json``) is
 generated from :class:`BenchReport` and checked for drift by the test suite."""
 

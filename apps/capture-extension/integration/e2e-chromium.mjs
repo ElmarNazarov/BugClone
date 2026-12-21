@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Real-browser end-to-end check of the built Chromium extension (run inside the
  * bugclone/browser-runner image, which ships playwright-core and Chrome for Testing):

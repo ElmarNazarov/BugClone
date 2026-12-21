@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Real-browser suite (FT-05, FP-07): the same plan runs in Chromium, Firefox and WebKit against a
  * tiny local app. An engine whose executable is not installed is SKIPPED (never faked); the suite

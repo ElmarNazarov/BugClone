@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """MongoDB adapter on recorded introspection / schema-dump documents (canonical Extended JSON)."""
 
 from __future__ import annotations

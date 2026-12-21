@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Conservative secret classification for environment variables and evidence (TH-13).
 
 Adapters never copy a value that *might* be a credential into an AppSpec, a report or a log. When in

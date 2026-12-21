@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """ExecutionReceipt helpers: infra-error receipts, merging per-executor parts, size bounding and the
 browser-runner result mapping. Pure functions shared by the launchers and the sandbox executor."""
 

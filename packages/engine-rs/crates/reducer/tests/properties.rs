@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Property tests for dependency-aware ddmin: the failure is kept, every candidate is closed
 //! under foreign keys, the result is 1-minimal on synthetic oracles, runs are deterministic and
 //! budgets are honoured (FR-29, T-08).

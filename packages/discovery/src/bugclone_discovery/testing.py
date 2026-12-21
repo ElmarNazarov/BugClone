@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """In-process sandbox for tests, previews and the offline benchmark harness.
 
 ``InProcessSandbox`` executes the same ``ExecutablePlan`` objects the Docker runner executes, against

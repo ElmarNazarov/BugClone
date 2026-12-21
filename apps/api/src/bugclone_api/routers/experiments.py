@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Experiments (Master §11, FP-13): queued flakiness / fault / cross-browser / event-order / differential
 experiments on a case. Executed by the orchestrator (``experiment.start``); results are read here."""
 

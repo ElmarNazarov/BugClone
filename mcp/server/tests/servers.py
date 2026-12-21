@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Real-socket test servers: the BugClone API and the MCP HTTP app under uvicorn on ephemeral loopback ports."""
 
 from __future__ import annotations

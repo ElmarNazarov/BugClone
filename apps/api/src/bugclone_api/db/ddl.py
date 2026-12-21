@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dialect-specific DDL that the ORM metadata cannot express (append-only audit triggers).
 
 The same statements are executed by the initial Alembic migration and by ``Base.metadata.create_all``

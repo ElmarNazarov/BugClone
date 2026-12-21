@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Render a ``@playwright/test`` TypeScript spec for the UI part of an oracle (``tests/test_ui.spec.ts``).
 
 The spec replays the compiled scenario (HTTP actions through Playwright's ``APIRequestContext``, UI

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Collect requirement IDs from tests and report traceability coverage (Master §20.5, §20.6).
 
 Sources of test evidence (static analysis only, nothing is imported or executed):

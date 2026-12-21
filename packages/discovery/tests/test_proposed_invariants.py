@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """DT-07: a campaign may run with an AI-proposed invariant that is not approved yet; its findings stay
 NEEDS_ORACLE_REVIEW and never become strict defects (BD-10)."""
 

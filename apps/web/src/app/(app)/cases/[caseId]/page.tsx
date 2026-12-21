@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { type Metadata } from "next";
 
 import { CaseDetail } from "@/features/cases/case-detail";

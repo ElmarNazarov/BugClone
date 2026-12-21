@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Comparison of a report against the stored baseline (``benchmarks/results/baseline.json``).
 
 The baseline holds flat metric values (``null`` when that metric was never measured) and the

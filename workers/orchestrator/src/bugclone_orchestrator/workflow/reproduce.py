@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """ReproduceWorkflow: ingest -> plan -> approve -> provision -> baseline -> synthesize -> reduce ->
 verify -> package -> cleanup (guide §5, Master §7.2-7.6).
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Wave-4 tools (contracts 0.11) against the real API: approval filters, run resume, the masked artifact view,
 the read-only visual timeline and the capsule signing key. Routes this API build does not serve yet answer
 with the typed ``unsupported`` error (never a simulated success)."""

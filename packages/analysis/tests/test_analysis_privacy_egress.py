@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Analysis with the privacy pre-egress scanner: a canary or secret that slipped into evidence never reaches
 the model; the deterministic analysis stands (FR-05, T-10, TH-05). Synthetic data only."""
 

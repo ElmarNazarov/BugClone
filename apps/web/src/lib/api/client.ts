@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Browser-side REST client. All calls go to the same-origin proxy (/api/proxy/...), which attaches
  * the bearer token from the httpOnly session cookie. Errors are normalised from the stable error

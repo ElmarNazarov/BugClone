@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Server-only runtime configuration. Read on every request (never inlined at build time) so one
  * standalone build can be pointed at any API through environment variables.

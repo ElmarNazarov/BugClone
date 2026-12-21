@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
 import { navigationDraft, processHookPayload, sanitizeShape, userStep, type ProcessContext } from "../src/shared/capture.js";
 import { accessibleName, cssPath, implicitRole, interactiveTarget, locatorCandidates } from "../src/shared/locators.js";

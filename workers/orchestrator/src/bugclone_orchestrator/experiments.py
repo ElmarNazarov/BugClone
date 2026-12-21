@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Experiments on a reproduced case (Master §11, §19.4 ``ExperimentResult``, FP-07, FP-11, FP-14, FP-15, BD-13).
 
 ``experiment.start`` runs the attempts and reports them through ``services.experiments``;

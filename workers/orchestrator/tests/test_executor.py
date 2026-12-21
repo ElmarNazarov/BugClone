@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Local durable executor: outbox consumption, dead-lettering, plug-ins, reaper, heartbeats, metrics."""
 
 from __future__ import annotations

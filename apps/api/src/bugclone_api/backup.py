@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Backup and restore of a BugClone home (FT-22, NFR-19).
 
 ``backup`` writes one tar archive (``bugclone.backup.v1``):

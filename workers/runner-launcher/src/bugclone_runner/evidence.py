@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Where verified executor evidence (browser screenshots) is stored.
 
 The browser runner writes screenshots into ``/out/artifacts``; the launcher copies them out, checks

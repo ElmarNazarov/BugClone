@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """PostgreSQL variant (docker): Alembic upgrade head, schema parity, SKIP LOCKED claims and audit triggers.
 
 Starts a throwaway ``postgres:16-alpine`` container named ``bctest-api-pg-*`` on an ephemeral loopback port

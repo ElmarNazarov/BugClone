@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """SDK backend: contract tests against the real control-plane API embedded in-process (no worker, so
 runs stay queued), plus a scripted SDK double for the completion paths (verdict, capsule export
 approval, canary scan, fresh replay, fix verification, discovery campaigns)."""

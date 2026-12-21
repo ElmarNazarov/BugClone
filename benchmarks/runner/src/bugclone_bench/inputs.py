@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Everything a backend needs to run one case or scenario, prepared deterministically from the suite.
 
 Nothing here talks to BugClone: oracles are loaded and bound, reference datasets are materialized,

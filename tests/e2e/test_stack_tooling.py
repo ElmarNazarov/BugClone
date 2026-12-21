@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Unit tests of the stack and demo tooling (``scripts/dev/stack.py``, ``scripts/demo/run_demo.py``).
 
 No Docker and no API: the compose argv and environment are checked as data, and the demo's approval

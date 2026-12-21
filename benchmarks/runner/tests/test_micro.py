@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Micro-benchmarks in quick mode (stack-free) and the engine summary; the containerized engine run
 is Docker-gated."""
 

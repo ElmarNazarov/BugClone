@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Build the Rust data engine in release mode and report the binary location.
 
 Usage: ``uv run python scripts/dev/build_engine.py [--root PATH] [--debug]``

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Visual comparison of two screenshots of a case (FR-16, Master §8.2 step 4) and the visual laboratory
 (FP-09): the case's visual timeline, grounding, manual OCR corrections and overlays."""
 

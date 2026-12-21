@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed media errors. Messages never contain file contents."""
 
 from __future__ import annotations

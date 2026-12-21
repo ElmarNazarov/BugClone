@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fix proposals (FP-17): queued, review-only patch suggestions; a draft pull request only via approval."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Metric names aligned with GAP-03 / DEC-013 and the Prometheus scrape token (INTERFACES 8; NFR-16)."""
 
 from __future__ import annotations

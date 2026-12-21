@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed model-provider errors (§8.4 error classes).
 
 Providers raise :class:`ModelError` internally; the public ``generate`` / ``call`` entry points turn it

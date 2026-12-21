@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Wave 4 (contracts 0.11): campaign model-call counter, typed evidence conflicts, visual timelines.
 
 Revision ID: 0004

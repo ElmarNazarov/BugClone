@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Portable Bug Capsule manifest (§11.2).
 
 The manifest hash is ``sha256`` over canonical JSON of the manifest *without* the ``signature``

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Uploads end to end through the real sibling packages (bugclone_artifacts, bugclone_media, bugclone_privacy).
 
 All content is synthetic: generated images, a hand-written HAR and fake credentials that match the

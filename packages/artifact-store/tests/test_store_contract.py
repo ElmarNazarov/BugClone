@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Behaviour shared by FilesystemCAS and S3CAS (fake client; MinIO when Docker is available)."""
 
 from __future__ import annotations

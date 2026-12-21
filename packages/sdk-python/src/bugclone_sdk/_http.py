@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """HTTP transport: auth headers, request ids, idempotency keys, bounded retries with backoff."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``POST /adapters/validate`` (FP-24, TH-07): manifest compatibility, host requirements, plugin trust on
 distribution metadata (no plugin import) and the INSTALL_ADAPTER approval for unpinned third-party adapters."""
 

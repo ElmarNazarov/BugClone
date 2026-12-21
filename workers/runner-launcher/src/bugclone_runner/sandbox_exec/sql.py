@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Read-only SQL observation backends for the sandbox executor.
 
 The psycopg backend is imported lazily: psycopg's native wheels are only installed inside the Linux

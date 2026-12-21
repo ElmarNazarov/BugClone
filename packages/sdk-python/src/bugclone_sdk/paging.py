@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Cursor paging helpers shared by the async and sync clients, the CLI and the MCP server.
 
 Every list method of the SDK takes ``cursor=`` and returns ``Page[T]`` or :class:`~bugclone_sdk.models.ListPage`

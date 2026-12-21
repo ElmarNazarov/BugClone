@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Vulnerability scan contract (NFR-26): ``scripts/spec/cve_scan.py``.
 
 No scanner or network is contacted: the subprocess runner and the OSV client are replaced with

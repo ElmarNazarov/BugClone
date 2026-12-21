@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * URL query helpers for shareable list filters (`/projects/{id}/runs?status=FAILED`). Values that
  * are not members of the API enum are dropped, so the UI never forwards arbitrary input upstream.

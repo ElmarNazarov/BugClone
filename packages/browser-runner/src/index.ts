@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 export * from "./contract.js";
 export { executePlan, PlanExecutor, newResult, classifyError, isAllowedUrl, allowedOrigins, joinServiceUrl } from "./executor.js";
 export type { ExecuteOptions, ErrorCode } from "./executor.js";

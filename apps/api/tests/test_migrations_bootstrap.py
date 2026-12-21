@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Alembic schema parity, downgrade/upgrade round trip, bootstrap idempotency and CLI (NFR-21, FR-47, FR-48)."""
 
 from __future__ import annotations

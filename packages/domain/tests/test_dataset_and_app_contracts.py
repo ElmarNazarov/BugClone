@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dataset IR metadata, typed errors and AppSpec auth / shared env contracts (0.9 additions)."""
 
 from __future__ import annotations

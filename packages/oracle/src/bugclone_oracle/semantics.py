@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Pure standard-library oracle check semantics shared by the evaluator and generated capsule tests.
 
 Everything between the ``BEGIN EMBED`` and ``END EMBED`` markers is copied verbatim into generated

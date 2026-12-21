@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dependency vulnerability scan of the three lockfiles (Master NFR-26).
 
 Usage::
@@ -223,7 +224,9 @@ def scan_python(root: Path, out: Path, osv: OsvClient, version: str, scopes: dic
         {re.split(r"\s*;", line, maxsplit=1)[0].strip() for line in exported.read_text(encoding="utf-8").splitlines()
          if re.match(r"^[A-Za-z0-9]", line)}
     )  # fmt: skip
-    requirements = out / "python-requirements-nomarkers.txt"
+    # Not named ``*requirements*.txt``: GitHub's dependency graph would parse the archived evidence
+    # snapshot as a live manifest and raise Dependabot alerts for superseded pins.
+    requirements = out / "python-pins-nomarkers.txt"
     requirements.write_text("\n".join(pins) + "\n", encoding="utf-8", newline="\n")
     exported.unlink()
     raw = out / "pip-audit.json"

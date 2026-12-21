@@ -707,6 +707,7 @@ requirements:
     stages: [12, 15, 17]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-nfr-28.md", sha256: "bda7d3751f5a5037bd0ae7bda417150ea59f26d6822f0c166088fd3423ae7bb4", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "English docs and catalogs complete (1008 keys en/ru); root README.md missing"}
+      - {kind: "review", ref: "docs/evidence/nfr-28-language-review-2026-12-21.md", sha256: "5dfdd5fbfe9f4470b4c5a8d9e87678343881ff1a9d2032f75d8a75f47844093d", recorded: "2026-12-21", result: "pass", by: "automated agent", accepted: false, note: "re-run at 1c194f3: root README present and English; 1008 en/ru keys; 26 NFR-28 vitest tests pass; Cyrillic only in intended places"}
   NFR-29:
     title: "Public demo uses fictional data only; no proprietary information or credentials"
     section: "13.3"
@@ -716,6 +717,7 @@ requirements:
     stages: [15]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-nfr-29.md", sha256: "aaa42f95a0a86f216f8a0970e437084b50b3b1377bbb452cb7ceb86cc7db554e", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "no proprietary names, binaries or real credentials; 19 test e-mails outside reserved domains (recommendation)"}
+      - {kind: "review", ref: "docs/evidence/nfr-29-demo-data-review-2026-12-21.md", sha256: "7dea7ed47317bb50b15305e6b836603aac1f881c18c187691176feb9bb6b5047", recorded: "2026-12-21", result: "pass", by: "automated agent", accepted: false, note: "re-run at 1c194f3: 0 e-mails outside reserved domains (4 domains of 2026-12-01 gone), 0 proprietary mentions, 77 credential-shaped strings all test placeholders"}
   NFR-30:
     title: "Apache-2.0 licensing, SPDX tags, NOTICE and dependency/license audit; synthetic demo data"
     section: "13.3"

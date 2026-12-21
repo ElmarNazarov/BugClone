@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Async JSONL client for the Rust constraint engine (``bugclone-engine serve``).
 
 One long-lived subprocess per client; requests are serialized, matched by ``request_id`` and

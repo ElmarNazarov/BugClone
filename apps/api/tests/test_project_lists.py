@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Project-wide listings for the web UI: approvals (effective status), artifacts and runs (paged)."""
 
 from __future__ import annotations

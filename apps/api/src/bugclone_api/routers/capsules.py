@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capsules: read, manifest, replay and verify-fix runs (FR-27..FR-31)."""
 
 from __future__ import annotations
