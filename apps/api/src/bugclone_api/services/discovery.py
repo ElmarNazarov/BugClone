@@ -21,12 +21,14 @@ from types import ModuleType
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError as SAIntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import (
     Approval,
     CampaignApproval,
     CampaignSchedule,
+    Capsule,
     CoverageSnapshot,
     DiscoveryAction,
     DiscoveryCampaign,
@@ -681,8 +683,10 @@ async def sync_finding(session: AsyncSession, finding: DiscoveryFinding) -> bool
     if run_spec is None or (run_spec.params or {}).get("finding_id") != finding.id:
         return False
     target = _VERDICT_STATUS.get(run.verdict)
-    if target is None or target == finding.status:
+    if target is None:
         return False
+    if target == finding.status:
+        return target == FindingStatus.VERIFIED_DEFECT and await _link_capsule(session, finding, run)
     if target == FindingStatus.VERIFIED_DEFECT and not _strict_evidence(run):
         return False
     if target == FindingStatus.VERIFIED_DEFECT and not await _rule_allows_strict(session, finding):
@@ -697,7 +701,32 @@ async def sync_finding(session: AsyncSession, finding: DiscoveryFinding) -> bool
     finding.status = target
     if target == FindingStatus.VERIFIED_DEFECT:
         finding.confidence = "strict"
+        await _link_capsule(session, finding, run)
     finding.spec = {**(finding.spec or {}), "reproduction": {**reproduction, "verdict": run.verdict.value}}
+    await session.flush()
+    return True
+
+
+async def _link_capsule(session: AsyncSession, finding: DiscoveryFinding, run: Run) -> bool:
+    """BD-18: a VERIFIED_DEFECT finding carries the capsule its verification run packaged (reduced
+    fixture, recorded sequence, oracle and verification), so the finding replays and exports through the
+    ordinary capsule gates. Only a built, unrevoked capsule of that very run is linked; a run whose
+    privacy gate blocked packaging links nothing. Returns whether the link changed."""
+    if finding.capsule_id is not None:
+        return False
+    named = (run.report or {}).get("capsule_id") if isinstance(run.report, Mapping) else None
+    query = select(Capsule).where(
+        Capsule.run_id == run.id,
+        Capsule.project_id == finding.project_id,
+        Capsule.revoked_at.is_(None),
+        Capsule.manifest_hash.is_not(None),
+    )
+    if isinstance(named, str) and named:
+        query = query.where(Capsule.id == named)
+    capsule = (await session.execute(query.order_by(Capsule.created_at).limit(1))).scalar_one_or_none()
+    if capsule is None:
+        return False
+    finding.capsule_id = capsule.id
     await session.flush()
     return True
 
@@ -972,6 +1001,33 @@ def invariant_scope(project_id: str, spec: InvariantSpec) -> ApprovalScope:
     )
 
 
+async def _registered_invariant(
+    session: AsyncSession, project_id: str, stored: InvariantSpec
+) -> tuple[InvariantSpecRecord, bool, Approval | None] | None:
+    """The already registered record of this invariant version (idempotent registration), or None.
+    The same version with different content is a conflict: a changed rule needs a new version."""
+    existing = (
+        await session.execute(
+            select(InvariantSpecRecord).where(
+                InvariantSpecRecord.project_id == project_id,
+                InvariantSpecRecord.invariant_id == stored.invariant_id,
+                InvariantSpecRecord.version == stored.version,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        return None
+    if content_hash(
+        InvariantSpec.model_validate(existing.spec).model_copy(update={"review_status": InvariantReviewStatus.PROPOSED})
+    ) != content_hash(stored):
+        raise IdempotencyConflictError(
+            "this invariant version already exists with different content; register a new version",
+            details={"invariant_id": stored.invariant_id, "version": stored.version},
+        )
+    approval = await session.get(Approval, existing.approval_id) if existing.approval_id else None
+    return existing, False, approval
+
+
 async def create_invariant(
     session: AsyncSession,
     *,
@@ -982,28 +1038,10 @@ async def create_invariant(
 ) -> tuple[InvariantSpecRecord, bool, Approval | None]:
     """Register an invariant version. Approval is only ever granted through APPROVE_INVARIANT (BD-11)."""
     spec = request.spec
-    existing = (
-        await session.execute(
-            select(InvariantSpecRecord).where(
-                InvariantSpecRecord.project_id == project_id,
-                InvariantSpecRecord.invariant_id == spec.invariant_id,
-                InvariantSpecRecord.version == spec.version,
-            )
-        )
-    ).scalar_one_or_none()
     stored = spec.model_copy(update={"review_status": InvariantReviewStatus.PROPOSED})
-    if existing is not None:
-        if content_hash(
-            InvariantSpec.model_validate(existing.spec).model_copy(
-                update={"review_status": InvariantReviewStatus.PROPOSED}
-            )
-        ) != content_hash(stored):
-            raise IdempotencyConflictError(
-                "this invariant version already exists with different content; register a new version",
-                details={"invariant_id": spec.invariant_id, "version": spec.version},
-            )
-        approval = await session.get(Approval, existing.approval_id) if existing.approval_id else None
-        return existing, False, approval
+    known = await _registered_invariant(session, project_id, stored)
+    if known is not None:
+        return known
     wants_approval = spec.review_status == InvariantReviewStatus.APPROVED
     if wants_approval and spec.provenance == InvariantProvenance.AI_PROPOSED:
         raise ValidationFailedError(
@@ -1020,8 +1058,17 @@ async def create_invariant(
         review_status=InvariantReviewStatus.PROPOSED,
         created_by=created_by,
     )
-    session.add(record)
-    await session.flush()
+    try:
+        async with session.begin_nested():
+            session.add(record)
+            await session.flush()
+    except SAIntegrityError:
+        # A concurrent request registered the same version first (two campaigns of one project naming
+        # one reviewed rule): answer with that record, exactly as a sequential retry would.
+        known = await _registered_invariant(session, project_id, stored)
+        if known is None:
+            raise
+        return known
     approval: Approval | None = None
     if wants_approval:
         approval = await approvals.request(
