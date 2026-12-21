@@ -48,6 +48,7 @@ The evidence registry uses the updated SHA-256 values. Measurements and results 
 | [third-party-licenses.md](third-party-licenses.md) | NFR-30 | generated runtime dependency licence table (NOTICE proposal) |
 | [evidence-cve-scan.md](evidence-cve-scan.md) | NFR-26 | dependency vulnerability scan (`scripts/spec/cve_scan.py`) |
 | [nfr-26-cve-scan-2026-12-21.md](nfr-26-cve-scan-2026-12-21.md) | NFR-26 | dependency vulnerability re-scan after the pillow 13 upgrade and the css-what override |
+| [nfr-26-image-scan-2026-12-21.md](nfr-26-image-scan-2026-12-21.md) | NFR-26 | container image scan (Trivy) of the product images and pinned third-party images; result fail |
 | [evidence-benchmarks.md](evidence-benchmarks.md) | NFR-02, NFR-03, NFR-09, NFR-11, NFR-24, FP-29, FT-25, BD-22, DT-18 | benchmark and NFR measurement runs (`python -m bugclone_bench`), reports in `benchmarks/results/` |
 | [evidence-review-nfr-01.md](evidence-review-nfr-01.md) | NFR-01 | automated agent review and resource sampling: host profiles in the docs and `doctor` |
 | [evidence-review-nfr-28.md](evidence-review-nfr-28.md) | NFR-28 | automated agent review: English-first product, translatable UI, Russian docs |
