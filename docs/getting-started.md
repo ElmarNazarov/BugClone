@@ -22,8 +22,11 @@ trust.
 Below the small profile BugClone may still start, but runs and campaigns are not expected to be
 comfortable, and the full stack with parallel runs is not supported on an 8 GiB machine. On Windows
 and macOS, give the Docker Desktop VM most of that memory (Settings → Resources). `bugclone doctor`
-checks Docker, Compose, ports and free disk space (blocked below 5 GiB, a warning below 20 GiB), but
-not CPU or memory.
+reports the host's CPU threads and memory, the CPUs and memory the Docker engine can use (`docker
+info`; on Windows and macOS that is the Docker Desktop VM) and the free disk space, and compares them
+with both profiles: below the recommended profile it says so, below the small profile it warns
+(`experimental`) with a remediation. Disk space below 5 GiB blocks, below 20 GiB warns. A small host
+never fails `doctor` on its own: smaller cases can still run.
 
 ### Software
 
@@ -161,8 +164,8 @@ first:
 uv run bugclone doctor
 ```
 
-`doctor` checks the Docker daemon and Compose version, free disk space, port availability
-(7460–7462), the runner images, the engine binary, the configured model provider and the storage
+`doctor` checks the Docker daemon and Compose version, CPU threads and memory of the host and of
+the Docker engine against the NFR-01 profiles, free disk space, port availability (7460–7462), the runner images, the engine binary, the configured model provider and the storage
 location. It never prints secrets; every check reports `ok`, `warning` or `blocked` with a
 remediation hint (`--json` for machine-readable output).
 
