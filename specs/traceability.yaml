@@ -716,7 +716,7 @@ trace:
   FP-06:
     features: [016-adapters-multistore]
     code_paths: [packages/adapter-sdk, adapters/datastores, adapters/apps, packages/engine-rs, examples]
-    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests]
+    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests, packages/domain/tests]
     acceptance: [FT-04]
   FP-07:
     features: [017-cross-browser-visual-lab]
@@ -866,7 +866,7 @@ trace:
   FT-04:
     features: [016-adapters-multistore]
     code_paths: [packages/adapter-sdk, adapters/datastores, adapters/apps, packages/engine-rs, examples]
-    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests, adapters/dependencies/tests]
+    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests, adapters/dependencies/tests, packages/domain/tests]
     acceptance: []
   FT-05:
     features: [017-cross-browser-visual-lab]
