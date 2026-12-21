@@ -116,3 +116,15 @@ def test_inputs_reach_scripts_only_through_env(workflow: dict[str, Any]) -> None
             assert "${{" not in str(step.get("run", "")), f"{job_name}: expressions go through env"
             if str(step.get("uses", "")).startswith("actions/checkout@"):
                 assert step["with"]["persist-credentials"] is False
+
+
+@pytest.mark.req("FP-29")
+def test_the_in_process_worker_of_every_shard_gets_the_dataset_engine(workflow: dict[str, Any]) -> None:
+    """Without ``BUGCLONE_ENGINE_IMAGE`` (or a native binary) the in-process worker has no dataset engine:
+    reduction is skipped and no dataset negative control can be generated, so data-caused failures are
+    never verified. The image is the one ``scripts/dev/build_images.py`` builds (default tag ``dev``)."""
+    steps = workflow["jobs"]["shard"]["steps"]
+    build = next(s for s in steps if "build_images.py" in str(s.get("run", "")))
+    assert "--only" not in str(build["run"]), "the optional engine image is built with the others"
+    run = next(s for s in steps if "bugclone_bench.shards run" in str(s.get("run", "")))
+    assert run["env"]["BUGCLONE_ENGINE_IMAGE"] == "bugclone/engine:dev"

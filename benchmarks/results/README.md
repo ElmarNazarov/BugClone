@@ -49,3 +49,13 @@ after the wave-4 merge. Interpretation: [docs/evidence/wave4-bench-docs-benchmar
 
 The full report is the workflow's merged artifact, unchanged; its BugCloneBench half is outside the
 change it was run for. Interpretation: [docs/evidence/discovery-handoff-2026-12-21.md](../../docs/evidence/discovery-handoff-2026-12-21.md).
+
+## Reports committed 2026-12-22
+
+| Report | Suite / measurement | Backend | Selection |
+|---|---|---|---|
+| `2026-12-22-discovery-bench-full` | DiscoveryBench 1.0.0 and BugCloneBench 2.0.0 in one merged report, sharded workflow `benchmark-full` run 50903972980 on commit `395d2c6` (temporary branch `verify/discovery-recall`: `fix/discovery-recall` at `9ab9cb3` plus a push trigger) | in-process API + worker per shard, real Docker sandbox, GitHub-hosted Linux runners | all 47 scenarios, all 86 cases |
+| `2026-12-22-discovery-bench-invoice-dataset-control` | DiscoveryBench, one API-invariant scenario with the dataset engine, followed to its verification verdict | in-process, real Docker sandbox, Windows host | `invoice-api-error--functional-fuzz-s1` |
+
+The full report is the workflow's merged artifact, unchanged. Interpretation:
+[docs/evidence/discovery-recall-2026-12-22.md](../../docs/evidence/discovery-recall-2026-12-22.md).

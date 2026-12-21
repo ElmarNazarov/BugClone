@@ -410,3 +410,139 @@ class WarehouseReplica:
         caller.require("accounts:read")
         rows = self.store.all("SELECT id, role, display_name, active FROM accounts ORDER BY id")
         return 200, [{**r, "active": bool(r["active"])} for r in rows]
+
+
+# ====================================================================================== demo order system
+@dataclass
+class OrderSystemReplica:
+    """In-process replica of ``examples/demo-order-system`` (JSON API, no authentication).
+
+    Follows ``examples/demo-order-system/app/orders.py``: an order closes once fully shipped, and the
+    planted defect (``overshipment``) checks a shipment only against the ordered quantity, not against what
+    was already shipped (``patches/fix-overshipment.patch`` checks the remaining quantity)."""
+
+    loaded: LoadedApp
+    overshipment: bool = True
+    store: SqliteStore = field(init=False)
+
+    def __post_init__(self) -> None:
+        assert self.loaded.dataset_schema is not None
+        self.store = SqliteStore(self.loaded.dataset_schema, self.loaded.fixture)
+
+    def reset(self) -> None:
+        self.store.reset()
+
+    def handle(self, request: HttpRequestSpec) -> tuple[int, Any]:
+        method, path, body = request.method, request.path, request.body
+        if method == "GET" and path == "/healthz":
+            return 200, {"status": "ok", "database": "ok"}
+        routes: list[tuple[str, str, Any]] = [
+            ("GET", r"/orders", self._list_orders),
+            ("POST", r"/orders", self._create_order),
+            ("GET", r"/orders/([^/]+)", self._get_order_route),
+            ("POST", r"/orders/([^/]+)/ship", self._ship),
+            ("GET", r"/customers/([^/]+)", self._customer),
+        ]
+        for verb, pattern, handler in routes:
+            match = re.fullmatch(pattern, path)
+            if verb == method and match:
+                return handler(*match.groups(), body=body, query=request.query)
+        raise ApiError(404, "NOT_FOUND", "not found")
+
+    def _order(self, order_id: int) -> dict[str, Any]:
+        row = self.store.one(
+            "SELECT o.id, o.customer_id, c.name AS customer_name, o.product_id, p.sku, p.name AS product_name,"
+            " o.ordered_quantity, o.status, o.placed_at,"
+            " COALESCE((SELECT SUM(s.quantity) FROM shipments s WHERE s.order_id = o.id), 0) AS shipped"
+            " FROM orders o JOIN customers c ON c.id = o.customer_id JOIN products p ON p.id = o.product_id"
+            " WHERE o.id = ?",
+            (order_id,),
+        )
+        if row is None:
+            raise ApiError(404, "ORDER_NOT_FOUND", "order not found")
+        shipments = self.store.all(
+            "SELECT id, quantity, shipped_at FROM shipments WHERE order_id = ? ORDER BY id", (order_id,)
+        )
+        ordered, shipped = int(row["ordered_quantity"]), int(row["shipped"])
+        return {
+            "id": row["id"],
+            "customer_id": row["customer_id"],
+            "customer_name": row["customer_name"],
+            "product_id": row["product_id"],
+            "sku": row["sku"],
+            "product_name": row["product_name"],
+            "ordered": ordered,
+            "shipped": shipped,
+            "remaining": ordered - shipped,
+            "status": row["status"],
+            "placed_at": row["placed_at"],
+            "shipments": shipments,
+        }
+
+    def _get_order_route(self, order_id: str, **_: Any) -> tuple[int, Any]:
+        return 200, self._order(_path_int(order_id, "order_id"))
+
+    def _list_orders(self, *, query: dict[str, str], **_: Any) -> tuple[int, Any]:
+        status = query.get("status")
+        limit = int(query.get("limit") or 50)
+        offset = int(query.get("offset") or 0)
+        total = self.store.one("SELECT COUNT(*) AS n FROM orders o WHERE (? IS NULL OR o.status = ?)", (status, status))
+        rows = self.store.all(
+            "SELECT o.id, o.customer_id, p.sku, o.ordered_quantity AS ordered, o.status,"
+            " COALESCE((SELECT SUM(s.quantity) FROM shipments s WHERE s.order_id = o.id), 0) AS shipped"
+            " FROM orders o JOIN products p ON p.id = o.product_id WHERE (? IS NULL OR o.status = ?)"
+            " ORDER BY o.id LIMIT ? OFFSET ?",
+            (status, status, limit, offset),
+        )
+        return 200, {"items": rows, "total": int(total["n"]) if total else 0, "limit": limit, "offset": offset}
+
+    def _create_order(self, *, body: Any, **_: Any) -> tuple[int, Any]:
+        customer_id = _int_field(body, "customer_id")
+        product_id = _int_field(body, "product_id")
+        quantity = _int_field(body, "quantity", high=1000)
+        if self.store.one("SELECT 1 AS x FROM customers WHERE id = ?", (customer_id,)) is None:
+            raise ApiError(422, "UNKNOWN_CUSTOMER", "customer does not exist")
+        if self.store.one("SELECT 1 AS x FROM products WHERE id = ?", (product_id,)) is None:
+            raise ApiError(422, "UNKNOWN_PRODUCT", "product does not exist")
+        cursor = self.store.execute(
+            "INSERT INTO orders (customer_id, product_id, ordered_quantity, status, placed_at)"
+            " VALUES (?, ?, ?, 'open', '2026-04-20')",
+            (customer_id, product_id, quantity),
+        )
+        return 201, self._order(int(cursor.lastrowid or 0))
+
+    def _ship(self, order_id: str, *, body: Any, **_: Any) -> tuple[int, Any]:
+        oid = _path_int(order_id, "order_id")
+        quantity = _int_field(body, "quantity", high=1000)
+        assert quantity is not None
+        order = self.store.one("SELECT id, ordered_quantity, status FROM orders WHERE id = ?", (oid,))
+        if order is None:
+            raise ApiError(404, "ORDER_NOT_FOUND", "order not found")
+        if order["status"] != "open":
+            raise ApiError(409, "ORDER_NOT_OPEN", "only open orders can be shipped")
+        shipped_before = int(
+            self.store.one("SELECT COALESCE(SUM(quantity), 0) AS q FROM shipments WHERE order_id = ?", (oid,))["q"]  # type: ignore[index]
+        )
+        limit = order["ordered_quantity"] if self.overshipment else order["ordered_quantity"] - shipped_before
+        if quantity > limit:
+            code = "QUANTITY_EXCEEDS_ORDER" if self.overshipment else "QUANTITY_EXCEEDS_REMAINING"
+            raise ApiError(409, code, "shipment quantity exceeds the allowed quantity")
+        cursor = self.store.execute(
+            "INSERT INTO shipments (order_id, quantity, shipped_at) VALUES (?, ?, '2026-04-20T10:00:00Z')",
+            (oid, quantity),
+        )
+        if shipped_before + quantity >= order["ordered_quantity"]:
+            self.store.execute("UPDATE orders SET status = 'fulfilled' WHERE id = ?", (oid,))
+        return 201, {"shipment_id": int(cursor.lastrowid or 0), "order": self._order(oid)}
+
+    def _customer(self, customer_id: str, **_: Any) -> tuple[int, Any]:
+        cid = _path_int(customer_id, "customer_id")
+        row = self.store.one(
+            "SELECT c.id, c.name, c.region, c.created_at,"
+            " (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id) AS order_count"
+            " FROM customers c WHERE c.id = ?",
+            (cid,),
+        )
+        if row is None:
+            raise ApiError(404, "CUSTOMER_NOT_FOUND", "customer not found")
+        return 200, row

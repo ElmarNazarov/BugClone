@@ -86,6 +86,22 @@ class EvaluationTarget:
 
 NEGATIVE_ORACLE_FILE = "oracle.json"  # tests/negative-control/oracle.json of a capsule
 SEQUENCE_NEGATIVE_NOTE = "negative control: the recorded sequence replayed without its violating step"
+DATA_NEGATIVE_NOTE = (
+    "negative control: the failure persisted without the violating step (it is caused by the data), so the "
+    "dataset negative control of the approved trigger decided"
+)
+
+
+def violation_without_trigger(spec: OracleSpec, control: OracleResult | None) -> bool:
+    """Whether a sequence negative control still shows the reference failure: it completed with passing
+    preconditions and every expected check the reference names failed again although the triggering
+    actions were removed. The violation then does not need the recorded step; it is a property of the
+    data (e.g. an API invariant probed on a stored record) and only a dataset control can refute it."""
+    if control is None or not control.preconditions_pass or not control.infrastructure_ok:
+        return False
+    named = set(spec.reference_failure.failed_check_ids)
+    failed = {a.id for a in control.assertions if a.phase == "expected" and not a.passed}
+    return bool(named) and named <= failed
 
 
 def sequence_negative_oracle(spec: OracleSpec) -> OracleSpec | None:
