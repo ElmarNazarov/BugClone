@@ -1236,15 +1236,20 @@ class ReproduceWorkflow:
                 generated = await self._generate_negative(engine, data)
                 if generated is not None:
                     fixture = generated.fixture
-                    await self._record_candidate(
-                        data,
-                        generated.candidate_hash,
-                        generated.row_count,
-                        generated.bytes,
-                        "negative_control",
-                        None,
-                        parent=data.minimal_hash,
-                    )
+                    if any(c.candidate_hash == generated.candidate_hash for c in data.candidates):
+                        # The search already evaluated this dataset (a flaky oracle may even have matched
+                        # on it): its record stands, and the control evaluation below still decides.
+                        self.limitations.append("the negative-control dataset was already evaluated during the search")
+                    else:
+                        await self._record_candidate(
+                            data,
+                            generated.candidate_hash,
+                            generated.row_count,
+                            generated.bytes,
+                            "negative_control",
+                            None,
+                            parent=data.minimal_hash,
+                        )
                 else:
                     missing = "no negative-control dataset satisfies the inverted trigger"
             else:
