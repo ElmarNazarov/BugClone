@@ -133,7 +133,9 @@ def _ready() -> str | None:
         return "Docker engine not reachable"
     for image in IMAGES.values():
         if _docker("image", "inspect", image, "--format", "{{.Id}}", timeout=30).returncode != 0:
-            return f"image {image} is not present"
+            # Pull the pinned public image instead of skipping, so CI runs the test on a fresh runner.
+            if _docker("pull", "--quiet", image, timeout=600).returncode != 0:
+                return f"image {image} is not present and could not be pulled"
     return None
 
 
