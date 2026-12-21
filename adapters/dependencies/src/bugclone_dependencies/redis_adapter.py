@@ -298,6 +298,23 @@ class RedisAdapter:
                 break
         return [await self.observe_key(k) for k in sorted(keys)]
 
+    async def scan_keys(self, pattern: str, *, max_keys: int = 100_000) -> list[str]:
+        """Every key matching ``pattern`` except the sentinel; more than ``max_keys`` is refused, not cut."""
+        keys: list[str] = []
+        async for raw in self._client.scan_iter(match=pattern, count=500):
+            key = str(_decode(raw))
+            if key == SENTINEL_KEY:
+                continue
+            keys.append(key)
+            if len(keys) > max_keys:
+                raise ValidationFailedError("too many redis keys to observe", details={"max_keys": max_keys})
+        return sorted(keys)
+
+    async def hash_field(self, key: str, field: str) -> str | None:
+        """One field of a hash key (``None`` when the key or the field is missing)."""
+        value = await self._client.hget(key, field)
+        return None if value is None else str(_decode(value))
+
     async def reset(self) -> None:
         """FLUSHDB the dedicated database and re-claim it (fresh state between attempts)."""
         await self._require_claim()

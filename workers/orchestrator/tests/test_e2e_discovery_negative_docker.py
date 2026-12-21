@@ -42,7 +42,7 @@ from test_e2e_orchestration_docker import (
     _pending_approvals,
 )
 
-from bugclone_api.db.models import DiscoveryCampaign, InvariantSpecRecord, Run
+from bugclone_api.db.models import Capsule, DiscoveryCampaign, InvariantSpecRecord, Run
 from bugclone_domain.enums import ApprovalType, FindingStatus, OracleOutcome, RunKind, RunStatus, Verdict
 from bugclone_domain.ids import new_id
 from bugclone_domain.models.oracle import VerificationSummary
@@ -134,6 +134,7 @@ async def _scenario(root: Path, repo: DemoRepo, executor_id: str) -> dict[str, A
             )
             out["verify_runs"] = [
                 {
+                    "id": run.id,
                     "case_id": run.case_id,
                     "status": run.status,
                     "verdict": run.verdict,
@@ -143,6 +144,42 @@ async def _scenario(root: Path, repo: DemoRepo, executor_id: str) -> dict[str, A
                 }
                 for run in runs
             ]
+        async with stack.ctx.database.session() as session:
+            out["capsules"] = {
+                str(run_id): str(capsule_id)
+                for capsule_id, run_id in (await session.execute(select(Capsule.id, Capsule.run_id))).all()
+            }
+        out["replays"] = []
+        for finding in out["findings"]:
+            if finding["status"] != FindingStatus.VERIFIED_DEFECT.value or not finding.get("capsule_id"):
+                continue
+            # BD-18: the verified finding's own capsule replays model-free on the authorized source.
+            replay = await stack.post(
+                f"/capsules/{finding['capsule_id']}/replays", {"source_id": source, "idempotency_key": new_id()}
+            )
+            for _ in range(12):
+                await stack.drain(executor, rounds=50)
+                async with stack.ctx.database.session() as session:
+                    current = await session.get(Run, replay["id"])
+                    assert current is not None
+                    waiting = current.status == RunStatus.WAITING_APPROVAL
+                if not waiting:
+                    break
+                for approval_id, kind in await _pending_approvals(stack, project):
+                    await stack.approve(approval_id)  # the owner approves the replay's build/launch
+                    out["approvals_decided"].append(f"replay:{kind.value}")
+            async with stack.ctx.database.session() as session:
+                replayed = await session.get(Run, replay["id"])
+                assert replayed is not None
+                out["replays"].append(
+                    {
+                        "finding_id": finding["id"],
+                        "capsule_id": finding["capsule_id"],
+                        "status": replayed.status,
+                        "verdict": replayed.verdict,
+                        "explain": await stack.explain(replayed.id),
+                    }
+                )
         out["leftover_containers"] = _containers(f"{LABEL}={executor_id}")
     return out
 
@@ -195,7 +232,7 @@ def test_an_aggregate_invariant_finding_is_verified_with_a_passing_negative_cont
         if finding["status"] == FindingStatus.VERIFIED_DEFECT.value:
             assert finding["case_id"] in by_case, "VERIFIED_DEFECT only through a DISCOVERY_VERIFY run"
     assert outcome["leftover_containers"] == [], "the campaign and the runs cleaned their sandboxes"
-    summary_line = {
+    summary_line: dict[str, Any] = {
         "campaign": {k: outcome["campaign"].get(k) for k in ("status", "episodes_done", "actions_done", "stop_reason")},
         "findings": [
             {k: f.get(k) for k in ("invariant_id", "status", "confidence", "occurrence_count")}
@@ -215,3 +252,22 @@ def test_an_aggregate_invariant_finding_is_verified_with_a_passing_negative_cont
         "seconds": outcome["seconds"],
     }
     print("E2E-SUMMARY", json.dumps(summary_line, sort_keys=True))
+
+
+@pytest.mark.req("BD-18", "DT-13", "BD-24")
+def test_a_verified_finding_replays_from_the_capsule_of_its_verification_run(outcome: dict[str, Any]) -> None:
+    """BD-18 at stack level: the VERIFIED_DEFECT finding names the capsule its DISCOVERY_VERIFY run packaged,
+    and that capsule replays in fresh sandboxes to VERIFIED_REPRODUCTION without a model (BD-24)."""
+    if "error" in outcome:
+        raise outcome["error"]
+    verified = [f for f in outcome["findings"] if f["status"] == FindingStatus.VERIFIED_DEFECT.value]
+    assert verified, outcome["findings"]
+    by_case = {r["case_id"]: r for r in outcome["verify_runs"]}
+    for finding in verified:
+        assert finding["capsule_id"], finding
+        verify_run = by_case[finding["case_id"]]
+        assert outcome["capsules"].get(verify_run["id"]) == finding["capsule_id"], "the verification run's capsule"
+    assert len(outcome["replays"]) == len(verified)
+    for replay in outcome["replays"]:
+        assert replay["status"] == RunStatus.COMPLETED, replay["explain"]
+        assert replay["verdict"] == Verdict.VERIFIED_REPRODUCTION, replay["explain"]

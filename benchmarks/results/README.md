@@ -39,3 +39,13 @@ are measurements by an automated agent, not maintainer acceptances.
 The smoke run checks the wave-4 runner changes (contracts 0.11 fields, paged run events) and the
 corrected invoice oracle on a small subset; it is not a suite result. The full locked suites run
 after the wave-4 merge. Interpretation: [docs/evidence/wave4-bench-docs-benchmarks.md](../../docs/evidence/wave4-bench-docs-benchmarks.md).
+
+## Reports committed 2026-12-21
+
+| Report | Suite / measurement | Backend | Selection |
+|---|---|---|---|
+| `2026-12-21-discovery-bench-full` | DiscoveryBench 1.0.0 (and BugCloneBench 2.0.0 in the same merged report), sharded workflow `benchmark-full` run 50886368329 on commit `a482338` (branch `fix/discovery-handoff`) | in-process API + worker per shard, real Docker sandbox, GitHub-hosted Linux runners | all 47 scenarios, all 86 cases |
+| `2026-12-21-discovery-bench-invoice-diag` | DiscoveryBench, one API-invariant scenario followed to its verification verdict | in-process, real Docker sandbox, Windows host | `invoice-api-error--functional-fuzz-s1` |
+
+The full report is the workflow's merged artifact, unchanged; its BugCloneBench half is outside the
+change it was run for. Interpretation: [docs/evidence/discovery-handoff-2026-12-21.md](../../docs/evidence/discovery-handoff-2026-12-21.md).

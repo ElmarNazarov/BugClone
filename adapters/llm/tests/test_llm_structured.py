@@ -205,7 +205,7 @@ async def test_restricted_classification_is_never_sent(schema, make_request, mak
 
 
 # --------------------------------------------------------------------------------------- budget
-@pytest.mark.req("NFR-07", "FR-45", "TH-09")
+@pytest.mark.req("NFR-07", "FR-45", "TH-09", "NFR-14")
 async def test_budget_calls_and_expiry_enforced(schema, make_request, make_lease, valid_output) -> None:
     provider = ScriptedProvider([valid_output, valid_output])
     c = caller(provider)
@@ -267,7 +267,7 @@ async def test_budget_exhaustion_during_repair_is_quota(schema, make_request, ma
 
 
 # --------------------------------------------------------------------------------------- no fallback
-@pytest.mark.req("T-27", "FR-45", "FT-13")
+@pytest.mark.req("T-27", "FR-45", "FT-13", "NFR-14")
 async def test_unavailable_provider_has_no_fallback(schema, make_request, make_lease) -> None:
     provider = ScriptedProvider([ModelErrorClass.UNAVAILABLE, {"summary": "never", "items": []}])
     c = caller(provider)
