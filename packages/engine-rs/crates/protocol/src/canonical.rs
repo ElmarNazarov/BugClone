@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Canonical JSON and `sha256:` content hashes, byte-for-byte equal to
 //! `bugclone_domain.canonical.content_hash` (Python `json.dumps(sort_keys=True,
 //! separators=(",", ":"), ensure_ascii=False, allow_nan=False)` over UTF-8).

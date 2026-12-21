@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Scoped activities (run-less activities share the receipts table) and coverage snapshot lists.
 
 Revision ID: 0003

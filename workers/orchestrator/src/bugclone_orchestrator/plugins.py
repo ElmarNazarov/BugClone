@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Worker handler plug-ins: entry-point group ``bugclone.worker_handlers`` (INTERFACES §1, §2).
 
 Each entry point value is ``"module:factory"``; ``factory(ctx)`` returns a mapping of full event

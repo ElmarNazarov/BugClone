@@ -1,27 +1,27 @@
-# Code owners (SDD-10: independent review). Team handles are placeholders for the maintainers'
-# organization; replace them when the repository is published. Later rules take precedence.
+# Code owners (SDD-10: independent review). The repository owner covers every area until more
+# maintainers join. Later rules take precedence.
 
-*                                   @bugclone/maintainers
+*                                   @ElmarNazarov
 
 # Requirements, specifications and governance
-/docs/specifications/               @bugclone/spec-owners
-/specs/                             @bugclone/spec-owners
-/.specify/                          @bugclone/spec-owners
-/scripts/spec/                      @bugclone/spec-owners
+/docs/specifications/               @ElmarNazarov
+/specs/                             @ElmarNazarov
+/.specify/                          @ElmarNazarov
+/scripts/spec/                      @ElmarNazarov
 
 # Public contracts
-/packages/domain/                   @bugclone/contract-owners
-/schemas/                           @bugclone/contract-owners
+/packages/domain/                   @ElmarNazarov
+/schemas/                           @ElmarNazarov
 
 # Security boundaries
-/workers/runner-launcher/           @bugclone/security
-/packages/privacy/                  @bugclone/security
-/packages/capsule/                  @bugclone/security
-/mcp/server/                        @bugclone/security
-/SECURITY.md                        @bugclone/security
-/docs/security-model.md             @bugclone/security
+/workers/runner-launcher/           @ElmarNazarov
+/packages/privacy/                  @ElmarNazarov
+/packages/capsule/                  @ElmarNazarov
+/mcp/server/                        @ElmarNazarov
+/SECURITY.md                        @ElmarNazarov
+/docs/security-model.md             @ElmarNazarov
 
 # Delivery and infrastructure
-/.github/                           @bugclone/release
-/infrastructure/                    @bugclone/release
-/scripts/dev/                       @bugclone/release
+/.github/                           @ElmarNazarov
+/infrastructure/                    @ElmarNazarov
+/scripts/dev/                       @ElmarNazarov

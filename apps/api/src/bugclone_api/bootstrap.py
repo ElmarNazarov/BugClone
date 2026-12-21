@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Idempotent local bootstrap: home layout, migrations, signing key and the owner token file.
 
 Running it again keeps a still-valid token (the file is the source of truth for clients); an invalid,

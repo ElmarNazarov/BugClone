@@ -18,7 +18,7 @@
     "model_provider": null,
     "model": null,
     "cache_state": "unknown",
-    "git_commit": "1a4fd10994e0e74292408b1314f30f516dde7245",
+    "git_commit": "7f4b4714a41d18f3028cd2e1df3d510b82a4167f",
     "docker_server": "29.7.2",
     "tool_version": "0.9.0",
     "bench_version": "0.9.0"

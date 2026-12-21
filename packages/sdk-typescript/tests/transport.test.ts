@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /** Errors, retries, backoff, idempotency keys and transport security. */
 import { describe, expect, it } from "vitest";
 import {

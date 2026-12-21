@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """One oracle evaluation of one candidate dataset in a sandbox (Master §7.3-7.4, FR-21..FR-26).
 
 reset database -> load fixture -> execute the compiled plan -> ``DefaultOracleEvaluator`` judges

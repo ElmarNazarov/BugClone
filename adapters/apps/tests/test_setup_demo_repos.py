@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """scripts/demo/setup_demo_repos.py: bugged + fixed commits per demo, idempotent, safe on reruns."""
 
 from __future__ import annotations

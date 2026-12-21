@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic planner (no LLM): CaseSpec + evidence + AppSpec + OpenAPI + schema -> TestPlan.
 
 Principles (FR-09, FR-19, FR-20, TH-01):

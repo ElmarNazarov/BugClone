@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic Temporal workflow: drive one run until it is terminal (imports only temporalio).
 
 Each iteration executes the ``bugclone.drive_run`` activity (one claim of the run by the shared

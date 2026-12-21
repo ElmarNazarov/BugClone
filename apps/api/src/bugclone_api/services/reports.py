@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run report assembly (``GET /runs/{id}/report``), shared with outbound publishing."""
 
 from __future__ import annotations

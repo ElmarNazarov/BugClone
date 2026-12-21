@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared pieces of the NFR measurement benchmarks: host facts, the report model, writers and helpers.
 
 Every NFR report states what ran, on which host and with which tool versions, the raw samples'

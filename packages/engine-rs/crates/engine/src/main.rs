@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `bugclone-engine`: JSONL constraint engine (`serve`), single request mode (`once`) and
 //! `--version`.
 

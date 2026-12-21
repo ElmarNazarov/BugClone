@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Autonomous discovery metadata (§21.6). Sanitized summaries only, never raw DOM/PII; large data in CAS."""
 
 from __future__ import annotations

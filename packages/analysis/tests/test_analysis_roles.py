@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """LLM-assisted roles behind StructuredCaller: cross-checks, budget and egress (FR-05, FR-18, FT-12, FT-13)."""
 
 from __future__ import annotations

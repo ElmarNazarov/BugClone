@@ -8,7 +8,7 @@ result.
 |---|---|
 | Run by | An automated coding agent. This is not a maintainer approval. |
 | Report date | 2026-11-22; full suite from 00:51:37Z to 00:58:38Z |
-| Branch | feature branch based on `071ddf8` |
+| Branch | feature branch based on `c8a9e2f` |
 | Host | Windows 11 Pro 10.0.26300 (x86_64). No Docker suites were run. |
 | Toolchain | uv 0.11.32, Python 3.12.9, Node.js v26.13.0, pnpm 10.34.10, TypeScript 7 (`tsc`), vitest 5.1.2 |
 | Data | Synthetic only: generated PNGs, `synthetic log line` text, the `examples/warehouse-crm` replica, and `ghp_SyntheticTestToken…` placeholder tokens. |

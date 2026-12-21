@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Structured and plain-text log parsing (JSON lines, logfmt, Common/Combined access log, text).
 
 Every record keeps its source line numbers (``line``/``line_end``) for exact locators (FR-08).

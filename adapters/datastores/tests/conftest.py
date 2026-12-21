@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared fixtures for the datastore adapter tests (session-scoped Docker containers, always removed)."""
 
 from __future__ import annotations

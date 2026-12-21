@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """iOS Simulator adapter (FP-19): ``xcrun simctl`` lifecycle + XCUITest execution on an authorized macOS worker.
 
 On any host other than macOS (or without Xcode / the requested simulator runtime) preflight returns a typed

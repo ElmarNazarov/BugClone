@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Cursor paging helpers (mirror `bugclone_sdk.paging`). Every list method of the client takes `cursor`
  * and returns a `Page<T>` or a `ListPage<T>` (both are `PageLike<T>`). The helpers follow `next_cursor`

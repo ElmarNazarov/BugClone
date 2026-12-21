@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic observation extraction per artifact role (guide §6, FR-08, Master §8.2).
 
 Rules:

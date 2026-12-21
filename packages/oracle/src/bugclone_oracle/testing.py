@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Builders of synthetic execution receipts and oracle results for tests of oracle consumers.
 
 They produce receipts exactly as a sandbox runner reports them (the evaluator still judges them),

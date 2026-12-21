@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Approval enforcement for outbound integration actions (§9.4, TH-11, T-21, T-29).
 
 An approval object (``ApprovalRecord`` from the domain or the ``ApprovalOut`` REST DTO) authorizes

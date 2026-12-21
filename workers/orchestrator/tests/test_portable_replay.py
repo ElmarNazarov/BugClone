@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Portable capsules (FP-28) and offline replay on a clean home (FT-24): exact prerequisites, no model calls."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Sentry REST client: issue + latest event import as sanitized evidence (FP-22).
 
 Token: a Sentry auth token / internal integration token with ``event:read`` and ``org:read``.

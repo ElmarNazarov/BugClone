@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Local redaction preview (§12.2 "redaction preview before export"). Everything shown here is
  * already redacted; the user can additionally drop events/requests/errors/artifacts and black

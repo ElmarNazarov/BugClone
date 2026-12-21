@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Full-stack demo: a fictional demo app from a bug report to a verified fix (``just demo``).
 
 ``--case`` picks the demo (default ``demo-order-system``); every case is one of the fictional apps in
@@ -626,6 +627,17 @@ class Demo:
             parts.extend(f"infrastructure: {note}" for note in notes[:5])
         except BugCloneAPIError:
             pass
+        if run.status != RunStatus.COMPLETED:
+            try:
+                events = await self.c.list_run_events(run.id, limit=1000)
+                reasons = [
+                    f"{event.state.value}: {event.payload['reason']}"
+                    for event in events.items
+                    if event.state in (RunStatus.RETRYING, RunStatus.FAILED) and event.payload.get("reason")
+                ]
+                parts.extend(list(dict.fromkeys(reasons))[-5:])
+            except BugCloneAPIError:
+                pass
         return "; ".join(parts)
 
     # ---------------------------------------------------------------- steps

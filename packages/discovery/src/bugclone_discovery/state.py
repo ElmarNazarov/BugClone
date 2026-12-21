@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Canonical state signatures (BD-03, DT-11).
 
 A state is ``role + route/operation + typed app-state summary``. The summary abstracts resource

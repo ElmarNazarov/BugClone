@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """NFR-11 benchmark: Rust engine vs the pure-Python reference on synthetic FK graphs.
 
 ``python -m bugclone_engine.bench [--sizes 10000,100000,1000000] [--repeat 3] [--memory]``

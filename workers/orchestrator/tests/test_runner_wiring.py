@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Runner wiring of the worker: synthetic tokens after every reset, screenshots as stored artifacts."""
 
 from __future__ import annotations
@@ -150,6 +151,15 @@ def test_the_token_table_is_excluded_from_the_dataset_schema() -> None:
     assert all(fk.ref_table != "public.api_tokens" for t in trimmed.tables for fk in t.foreign_keys)
     assert without_token_table(schema, None) is schema
     assert token_table_of(_warehouse_spec()) is None
+
+
+@pytest.mark.req("FR-28", "TH-13")
+def test_columns_of_the_token_table_are_not_sent_as_sensitive_columns() -> None:
+    from bugclone_orchestrator.workflow.target import without_token_columns
+
+    columns = ["public.users.email", "public.api_tokens.token_sha256", "api_tokens.account"]
+    assert without_token_columns(columns, "api_tokens") == ["public.users.email"]
+    assert without_token_columns(columns, None) == columns
 
 
 @pytest.mark.req("FR-28", "FR-25", "TH-13")

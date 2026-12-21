@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BudgetLease enforcement (NFR-07, TH-09).
 
 A :class:`~bugclone_domain.models.llm.BudgetLease` is reserved by the orchestrator from the run's

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The whole product on the real Docker stack: compose up healthy, the web and MCP front doors, the demo
 cases from report to verified fix through the SDK and the CLIs, and a teardown that leaves nothing.
 

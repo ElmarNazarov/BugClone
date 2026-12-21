@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Typed value semantics: exact decimals, ISO-8601 temporals, key normalization and column type
 //! checks. Fixture values are `null | bool | int | string`; decimals, dates and times arrive as
 //! strings and are interpreted through the column type.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``GET /me``: the authenticated principal, its roles and effective token scopes."""
 
 from __future__ import annotations

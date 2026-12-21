@@ -9,10 +9,10 @@ dependencies = [
   "pydantic>=2.9,<3",
   "h11>=0.16,<0.17",
   "httpx>=0.28,<1",
-  "redis>=5.2,<7",
+  "redis>=5.2,<9",
   "aio-pika>=9.5,<11",
-  "aiokafka>=0.12,<0.14",
-  "websockets>=14,<16",
+  "aiokafka>=0.12,<0.16",
+  "websockets>=14,<18",
 ]
 
 [project.scripts]

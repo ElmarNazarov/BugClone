@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The SDK against the REAL ``bugclone_api`` app (temp home, migrated SQLite, in-process ASGI transport).
 
 Every wave-2 route the SDK gained is called through ``BugCloneClient`` and decoded by its typed models; worker

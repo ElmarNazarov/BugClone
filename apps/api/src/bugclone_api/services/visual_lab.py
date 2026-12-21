@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Visual laboratory over a case's stored evidence (FP-09; contracts 0.11 §5).
 
 The timeline is built from the case's validated visual artifacts (screenshots, reference screenshots,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Automated review scans (NFR-28, NFR-29, SDD-05/06/12): ``scripts/spec/review_scan.py``.
 
 Each test builds a miniature git repository with synthetic content, runs one scan and checks that the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed approvals (§9.4, TH-11, T-21, T-29).
 
 * ``request`` binds an approval to the exact ``ApprovalScope`` (project, case, run, spec hash, action,

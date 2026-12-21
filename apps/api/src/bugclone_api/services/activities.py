@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Durable activities with idempotent logical keys and authoritative receipts (FR-39, NFR-12, T-19).
 
 A *logical key* names one side-effecting step of a run (``provision:baseline``, ``oracle:<hash>:2``...).

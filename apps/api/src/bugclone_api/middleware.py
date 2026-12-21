@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Pure-ASGI middleware: request ids, security headers, metrics, body limits and Idempotency-Key.
 
 Pure ASGI (no ``BaseHTTPMiddleware``) keeps streaming responses (SSE, downloads) and uploads streaming.
@@ -202,6 +203,8 @@ class IdempotencyMiddleware:
     Keys are scoped to the caller's credential (hash of the Authorization header). Reusing a key with a
     different request yields ``409 IDEMPOTENCY_CONFLICT``; a retry while the first request is still in
     progress yields ``409 CONFLICT``. Non-2xx responses are not stored (the work was rolled back).
+    The end of the response is sent only after the key is settled, so a client that has the whole
+    response can retry at once without a false ``409 CONFLICT``.
     """
 
     def __init__(self, app: ASGIApp, *, max_body_bytes: int) -> None:
@@ -264,8 +267,10 @@ class IdempotencyMiddleware:
             return await receive()
 
         captured: dict[str, Any] = {"status": None, "headers": [], "body": bytearray(), "overflow": False}
+        final_message: Message | None = None
 
         async def capture_send(message: Message) -> None:
+            nonlocal final_message
             if message["type"] == "http.response.start":
                 captured["status"] = message["status"]
                 captured["headers"] = list(message.get("headers", []))
@@ -274,6 +279,9 @@ class IdempotencyMiddleware:
                     captured["overflow"] = True
                 else:
                     captured["body"].extend(message.get("body", b""))
+                if not message.get("more_body", False):
+                    final_message = message
+                    return
             await send(message)
 
         try:
@@ -281,6 +289,14 @@ class IdempotencyMiddleware:
         except BaseException:
             await self._release(app_state, record_id)
             raise
+        try:
+            await self._settle(app_state, record_id, captured)
+        finally:
+            if final_message is not None:
+                await send(final_message)
+
+    async def _settle(self, app_state: AppState, record_id: str, captured: dict[str, Any]) -> None:
+        """Store a 2xx response for replay, or free the key so that the request can be retried."""
         status = captured["status"]
         if status is not None and 200 <= status < 300 and not captured["overflow"]:
             headers = {

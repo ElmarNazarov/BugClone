@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``GET /me`` never fails for token scopes this server does not know (contracts 0.11 §6; FR-01, FP-25)."""
 
 from __future__ import annotations

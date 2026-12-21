@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Short-lived signed download tokens (NFR-25: default TTL <= 5 minutes) and the signing key file.
 
 Tokens are issued and verified by :mod:`bugclone_artifacts.tokens` (format ``bcd1.<payload>.<mac>``,

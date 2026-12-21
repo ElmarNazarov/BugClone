@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Source registrations (FR-07): immutable revision + optional CAS snapshot; credentials never stored."""
 
 from __future__ import annotations

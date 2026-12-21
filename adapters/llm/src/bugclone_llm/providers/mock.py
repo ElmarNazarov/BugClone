@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic mock / replay provider (CI default, no network egress).
 
 Resolution order for a request:

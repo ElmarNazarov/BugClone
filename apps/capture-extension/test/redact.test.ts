@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
 import { isSecretParam, isSensitiveField, maskText, redactUrl, truncate } from "../src/shared/redact.js";
 

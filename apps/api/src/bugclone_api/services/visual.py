@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Visual comparison of two stored screenshots of a case (Master §8.2 step 4, FR-16).
 
 Deterministic pixel comparison through ``bugclone_media.compare_images`` at identical dimensions (never

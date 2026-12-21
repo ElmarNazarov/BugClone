@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugCloneBench / BugCloneDiscoveryBench runner (Master spec §14.2-14.3, §19.7, §21.10).
 
 Public entry points:

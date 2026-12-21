@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """SDD tooling contracts: spec guard, traceability and contract drift (Master §20.4-§20.6).
 
 The scripts are run as subprocesses with ``--root`` against
@@ -1091,3 +1092,108 @@ def test_analyze_reads_vitest_junit_and_cargo_output(monkeypatch: pytest.MonkeyP
     assert not analyze._passing("packages/engine-rs/src/lib.rs::deletes_project", results, {})
     assert not analyze._passing("packages/other-rs/src/lib.rs::creates_project", results, {})
     sys.modules.pop("analyze", None)
+
+
+MAINTAINER = "scripts/spec/maintainer.py"
+
+
+@pytest.mark.req("SDD-01")
+def test_maintainer_approves_the_revision_and_records_sdd01(mini: MiniRepo, run_script: Any, run_json: RunJson) -> None:
+    manifest = json.loads(mini.read("docs/specifications/revision-manifest.json"))
+    manifest["approved"] = False
+    mini.write_json("docs/specifications/revision-manifest.json", manifest)
+    mini.edit_requirements(
+        lambda d: d["requirements"].update(
+            {"SDD-01": {**d["requirements"]["FR-01"], "verification": ["inspection", "review"]}}
+        )
+    )
+    refused = run_script(MAINTAINER, "approve-revision", "--root", str(mini.root), "--maintainer", "automated agent")
+    assert refused.returncode == 2 and "maintainer" in refused.stderr
+
+    proc = run_script(
+        MAINTAINER, "approve-revision", "--root", str(mini.root), "--maintainer", "alex", "--date", "2026-12-21"
+    )
+    assert proc.returncode == 0, proc.stderr
+    approved = json.loads(mini.read("docs/specifications/revision-manifest.json"))
+    assert approved["approved"] is True
+    assert approved["approved_by"] == "maintainer:alex"
+    assert approved["approved_at"] == "2026-12-21"
+    assert approved["constitution"] == {
+        "path": ".specify/memory/constitution.md",
+        "sha256": _digest("# Constitution\n\nTests first.\n"),
+    }
+    (item,) = mini.load_yaml("specs/requirements.yaml")["requirements"]["SDD-01"]["evidence"]
+    assert item["ref"] == "docs/specifications/revision-manifest.json"
+    assert item["by"] == "maintainer:alex" and item["accepted"] is True and item["result"] == "pass"
+    assert item["sha256"] == _digest(mini.read("docs/specifications/revision-manifest.json"))
+
+
+@pytest.mark.req("SDD-01", "SDD-09")
+def test_maintainer_cannot_approve_a_changed_master(mini: MiniRepo, run_script: Any) -> None:
+    mini.write("docs/specifications/technical-specification.md", MASTER + "\nA silent edit.\n")
+    proc = run_script(MAINTAINER, "approve-revision", "--root", str(mini.root), "--maintainer", "alex")
+    assert proc.returncode == 2
+    assert "re-baseline" in proc.stderr
+    assert json.loads(mini.read("docs/specifications/revision-manifest.json"))["approved"] is True  # untouched
+
+
+@pytest.mark.req("SDD-11")
+def test_maintainer_accepts_only_current_passing_evidence(mini: MiniRepo, run_script: Any, run_json: RunJson) -> None:
+    mini.write("docs/evidence/pass.md", "# Pass\n")
+    mini.write("docs/evidence/partial.md", "# Partial\n")
+    for ref, result in (("docs/evidence/pass.md", "pass"), ("docs/evidence/partial.md", "partial")):
+        proc = run_script(
+            "scripts/spec/record_evidence.py", "--root", str(mini.root), "--id", "FR-02", "--kind", "review",
+            "--ref", ref, "--result", result,
+        )  # fmt: skip
+        assert proc.returncode == 0, proc.stderr
+
+    pending = run_script(MAINTAINER, "pending", "--root", str(mini.root))
+    assert pending.returncode == 0 and "FR-02" in pending.stdout and "docs/evidence/pass.md" in pending.stdout
+    assert "docs/evidence/partial.md" not in pending.stdout
+
+    partial = run_script(
+        MAINTAINER, "accept", "--root", str(mini.root), "--maintainer", "alex", "--id", "FR-02",
+        "--ref", "docs/evidence/partial.md",
+    )  # fmt: skip
+    assert partial.returncode == 2 and "only passing evidence" in partial.stderr
+
+    mini.write("docs/evidence/pass.md", "# Pass, edited later\n")
+    drift = run_script(
+        MAINTAINER, "accept", "--root", str(mini.root), "--maintainer", "alex", "--id", "FR-02",
+        "--ref", "docs/evidence/pass.md",
+    )  # fmt: skip
+    assert drift.returncode == 2 and "changed after it was recorded" in drift.stderr
+    mini.write("docs/evidence/pass.md", "# Pass\n")
+
+    for _ in range(2):  # the second run is a no-op
+        proc = run_script(
+            MAINTAINER, "accept", "--root", str(mini.root), "--maintainer", "alex", "--id", "FR-02",
+            "--ref", "docs/evidence/pass.md", "--date", "2026-12-21",
+        )  # fmt: skip
+        assert proc.returncode == 0, proc.stderr
+    items = mini.load_yaml("specs/requirements.yaml")["requirements"]["FR-02"]["evidence"]
+    accepted = [i for i in items if i.get("accepted")]
+    assert len(items) == 3 and len(accepted) == 1
+    assert accepted[0]["by"] == "maintainer:alex" and accepted[0]["ref"] == "docs/evidence/pass.md"
+    assert items[0]["by"] == "automated agent" and items[0]["accepted"] is False, "the agent's item is kept"
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 0, report["errors"]
+
+
+@pytest.mark.req("SDD-09")
+def test_maintainer_confirms_the_decision_register(mini: MiniRepo, run_script: Any) -> None:
+    mini.write(
+        "docs/specifications/decisions.md",
+        "# Decisions\n\n| ID | Level | Decision |\n|---|---|---|\n| DEC-001 | D1 | One. |\n| DEC-002 | D1 | Two. |\n\n"
+        "## Change log\n\n| Date | Change |\n|---|---|\n| 2026-12-20 | Initial register. |\n",
+    )
+    mini.write("docs/adr/0001-first.md", "# ADR 0001\n\n* **Status:** accepted\n")
+    proc = run_script(
+        MAINTAINER, "confirm-decisions", "--root", str(mini.root), "--maintainer", "alex", "--date", "2026-12-21"
+    )
+    assert proc.returncode == 0, proc.stderr
+    text = mini.read("docs/specifications/decisions.md")
+    assert text.endswith(
+        "| 2026-12-21 | Maintainer alex confirmed decisions DEC-001, DEC-002 and ADRs 0001 (SDD-09, Master §20.7). |\n"
+    )

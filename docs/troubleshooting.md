@@ -24,7 +24,8 @@ and `BUGCLONE_MCP_PORT` in the Compose `.env` file and `BUGCLONE_API_URL` for cl
 ### The worker cannot access the Docker socket
 
 Symptoms: runs fail in `PROVISIONING` with `INFRA_ERROR`, worker logs mention permission denied on
-`/var/run/docker.sock`. On Linux set `BUGCLONE_DOCKER_GID` to the socket's group ID
+`/var/run/docker.sock`. `just up` detects the socket's group on Linux. If you start the stack with
+plain `docker compose`, set `BUGCLONE_DOCKER_GID` to that group ID
 (`stat -c %g /var/run/docker.sock`) in the Compose `.env` file and restart the stack. Docker
 Desktop usually works with the default.
 

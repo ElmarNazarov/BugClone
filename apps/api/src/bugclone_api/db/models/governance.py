@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Approvals, capsules, append-only hash-chained audit log, audit exports and the transactional outbox."""
 
 from __future__ import annotations

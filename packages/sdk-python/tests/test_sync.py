@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugCloneSyncClient parity with the async client and generator drift check."""
 
 from __future__ import annotations

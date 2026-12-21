@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The team overlay live (FP-25, FP-26, FR-47): ``compose.local.yaml`` + ``compose.team.yaml`` with
 Temporal, Caddy (TLS from its local CA) and OIDC against a pinned Dex with one synthetic static user,
 plus the Helm chart rendered and schema-validated offline (no cluster).

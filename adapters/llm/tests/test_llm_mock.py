@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """MockProvider: replay by request hash, deterministic rules, minimal fallback, recording."""
 
 from __future__ import annotations

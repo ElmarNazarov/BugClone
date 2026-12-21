@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Streamable HTTP transport on real ephemeral loopback ports: bearer auth, Origin/Host checks, body limits,
 session binding, output truncation and a complete tool flow with the official SDK client (FR-41, TH-15)."""
 

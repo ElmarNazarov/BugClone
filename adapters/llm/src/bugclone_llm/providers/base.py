@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared HTTP provider machinery: bounded transport retries, error classification, size-capped
 response reading, JSON parsing, schema validation and usage accounting.
 

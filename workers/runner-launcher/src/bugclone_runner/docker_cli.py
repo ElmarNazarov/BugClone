@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Thin async wrapper around the ``docker`` CLI (argv lists, minimal environment, bounded output)."""
 
 from __future__ import annotations

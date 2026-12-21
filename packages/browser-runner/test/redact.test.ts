@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { describe, expect, test } from "vitest";
 
 import { isSecretKey, redactText, redactUrl, sanitizeErrorMessage, truncate } from "../src/redact.js";

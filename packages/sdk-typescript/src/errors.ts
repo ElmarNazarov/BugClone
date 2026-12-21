@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Typed errors built from the stable error envelope (Master spec §10.1), mirroring the Python SDK.
  * Messages come from the server envelope, which is sanitized server-side; non-envelope bodies are

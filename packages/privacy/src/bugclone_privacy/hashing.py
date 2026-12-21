@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Keyed excerpt hashes.
 
 A plain SHA-256 of a low-entropy value (an e-mail, a phone number, a short password) can be

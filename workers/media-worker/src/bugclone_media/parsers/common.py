@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared helpers for evidence parsers: bounded JSON loading, URL/text/attribute sanitizing."""
 
 from __future__ import annotations

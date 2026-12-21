@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Local git repositories of the demo apps (bugged and fixed revisions).
 
 The stack registers sources from local checkouts (``SourceCreate(kind=git_revision, repo_path=...,

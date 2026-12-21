@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { type Metadata } from "next";
 
 import { IntegrationsView } from "@/features/integrations/integrations-view";

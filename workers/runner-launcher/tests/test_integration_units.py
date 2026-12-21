@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Unit tests for the wave-2 integration contracts (no Docker engine required)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Upload validation outcome shared by the media worker and the API (FR-03, NFR-08, NFR-18, T-02).
 
 ``bugclone_media.validate_upload`` inspects a quarantined upload (magic bytes, declared type, size and

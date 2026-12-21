@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The SDK decodes responses into the published ``bugclone_domain`` DTOs, never local copies (FR-40, FP-23)."""
 
 from __future__ import annotations
