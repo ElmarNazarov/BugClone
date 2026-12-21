@@ -74,7 +74,7 @@ def payment_stubs() -> StubSet:
     )
 
 
-@pytest.mark.req("FP-10", "FT-08")
+@pytest.mark.req("FP-10", "FT-08", "FR-15")
 async def test_stateful_payment_scenario_and_sequences() -> None:
     async with StubServer(payment_stubs(), admin_token=TOKEN) as srv, httpx.AsyncClient(base_url=srv.url) as c:
         # Before the charge exists the state precondition blocks the GET rule.
@@ -118,7 +118,7 @@ async def test_matchers_reject_wrong_body_query_and_missing_header() -> None:
         assert "30" not in json.dumps(mism)
 
 
-@pytest.mark.req("FP-10", "FT-08", "T-06")
+@pytest.mark.req("FP-10", "FT-08", "T-06", "FR-15")
 async def test_unknown_endpoint_denied_and_journaled_as_mismatch() -> None:
     async with StubServer(payment_stubs(), admin_token=TOKEN) as srv, httpx.AsyncClient(base_url=srv.url) as c:
         r = await c.delete("/v1/accounts/1")
@@ -249,7 +249,7 @@ async def test_journal_redacts_credential_headers() -> None:
         assert entry.query["api_key"] == "[REDACTED]"
 
 
-@pytest.mark.req("FP-10", "TH-04", "TH-08")
+@pytest.mark.req("FP-10", "TH-04", "TH-08", "FR-15")
 async def test_record_mode_requires_allowlisted_upstream() -> None:
     with pytest.raises(PolicyDeniedError) as exc:
         StubServer(record=RecordConfig(upstream="http://127.0.0.1:9", egress_allowlist=["api.example.test"]))
