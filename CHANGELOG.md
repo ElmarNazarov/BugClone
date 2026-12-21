@@ -38,5 +38,11 @@ Release candidate of the Core product (Master §16, stage 16).
 - The Docker socket is mounted only into the worker of the local trusted profile; team and
   Kubernetes deployments use a dedicated runner host over Docker TLS.
 - All third-party images and CI actions are pinned.
+- Container image vulnerability scan (`image-scan.yml`, `scripts/dev/image_scan.py`): the product
+  images are scanned with a pinned Trivy image; any CRITICAL finding in a product image fails the
+  job, and JSON and SARIF reports are uploaded as artifacts (NFR-26).
+- The release workflow writes SPDX and CycloneDX SBOMs (pinned syft image) and `SHA256SUMS` on
+  every run and, on a tag push only, signs and attests the artifacts keylessly with cosign; only
+  the signing job receives an OIDC token (NFR-26, TH-10).
 
 [0.9.0]: https://github.com/bugclone/bugclone/releases/tag/v0.9.0
