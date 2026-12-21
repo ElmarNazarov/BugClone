@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Outbound publication targets (FP-21, FP-22; moved from ``bugclone_integrations.publisher`` in 0.11).
 
 ``POST /projects/{id}/integrations/{provider}/publish`` (:class:`~bugclone_domain.models.api.IntegrationPublishRequest`)

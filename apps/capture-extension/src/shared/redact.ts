@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Redaction applied inside the page context, BEFORE anything is persisted or leaves the tab
  * (FT-07, TH-05, §12.2): secret query parameters are stripped, free text is masked (emails, long

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """NFR-09: reference dataset scale through the Rust engine (small and medium profiles).
 
 ``python -m bugclone_bench nfr dataset-scale [--profiles small,medium] [--engine-image bugclone/engine:dev]``

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Runs, events, reports, export, approvals, plans, discovery and verify-fix through the CLI."""
 
 from __future__ import annotations

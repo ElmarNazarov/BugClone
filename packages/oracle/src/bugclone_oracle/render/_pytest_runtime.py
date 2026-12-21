@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Runtime of generated capsule pytest files (the EMBED region is copied verbatim into them).
 
 The generated module runs the compiled oracle scenario once (module-scoped fixture) against a live

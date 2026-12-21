@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Provider configuration (guide §4, §6) and destination locality.
 
 API keys are never part of the configuration: ``api_key_ref`` names where the key lives

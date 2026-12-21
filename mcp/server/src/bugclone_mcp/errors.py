@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed tool errors mapped from the API error envelope (§10.1) and from local validation.
 
 A tool failure is returned as an MCP tool result with ``isError: true`` and a structured

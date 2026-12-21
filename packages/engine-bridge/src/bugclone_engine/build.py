@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Build the Rust engine: ``python -m bugclone_engine.build [--mode auto|native|docker] [--debug]``.
 
 * ``native``: ``cargo build --release --locked`` for ``packages/engine-rs`` and a ``--version``

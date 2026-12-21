@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone external integrations (GitHub, GitLab, Jira Cloud, Linear, Slack, Sentry, Jaeger/Tempo/OTLP).
 
 Every outbound write goes through :class:`Publisher`, which requires a bound, unexpired approval and

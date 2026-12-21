@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fix proposals (FP-17, TH-11): queued generation, stored diff artifacts, never auto-applied, and a draft pull
 request only through a CREATE_PULL_REQUEST approval."""
 

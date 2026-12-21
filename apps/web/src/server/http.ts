@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /** Small HTTP helpers shared by the route handlers (error envelope, cookies, origin checks). */
 
 export type ErrorCodeLike =

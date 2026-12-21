@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Framework-agnostic webhook dispatcher: opt-in check -> size limit -> verify -> parse -> dedupe.
 
 Usage from any web framework::

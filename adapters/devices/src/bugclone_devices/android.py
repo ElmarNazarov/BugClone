@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Android emulator adapter (FP-18): clean AVD per session, adb/uiautomator automation, logcat capture.
 
 Everything goes through the Android SDK command-line tools (``adb``, ``emulator``, ``avdmanager``). The

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Public half of the deployment's capsule signing key (``GET /capsules/signing-key``, contracts 0.11 §7).
 
 The orchestrator owns the Ed25519 private key (``{home}/keys/capsule-ed25519.pem``, override

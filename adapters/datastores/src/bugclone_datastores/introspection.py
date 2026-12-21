@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Helpers shared by the adapters' ``schema_from_introspection`` implementations."""
 
 from __future__ import annotations

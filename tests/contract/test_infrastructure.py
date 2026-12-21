@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deployment infrastructure contracts (Master §5.5, §9, §12.4, §15; FP-25-FP-27, TH-03, TH-10).
 
 Static checks parse every YAML and JSON file under ``infrastructure/`` and ``.github/`` and verify

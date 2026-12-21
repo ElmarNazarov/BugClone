@@ -30,7 +30,7 @@ Constraint violations reject a candidate; budget exhaustion yields a best-found 
 
 Rust unit and property tests, Python bridge tests with a fake engine, PostgreSQL integration tests (Docker), benchmark for NFR-11.
 
-Test selectors (traceability): `packages/engine-rs`, `packages/engine-bridge/tests`, `adapters/datastores/tests`, `packages/privacy/tests`, `tests/e2e`, `adapters/apps/tests`, `apps/cli/tests`, `packages/domain/tests`, `workers/orchestrator/tests`, `workers/runner-launcher/tests`, `apps/api/tests`, `packages/capsule/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `benchmarks/runner/tests`, `tests/contract`, `workers/media-worker/tests`, `packages/artifact-store/tests`, `packages/analysis/tests`, `apps/web`, `apps/capture-extension`, `packages/sdk-typescript`, `adapters/dependencies/tests`, `adapters/integrations/tests`, `adapters/llm/tests`, `packages/oracle/tests`, `packages/browser-runner`.
+Test selectors (traceability): `packages/engine-rs`, `packages/engine-bridge/tests`, `adapters/datastores/tests`, `packages/privacy/tests`, `tests/e2e`, `adapters/apps/tests`, `apps/cli/tests`, `packages/domain/tests`, `workers/orchestrator/tests`, `workers/runner-launcher/tests`, `apps/api/tests`, `packages/capsule/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `benchmarks/runner/tests`, `tests/contract`, `workers/media-worker/tests`, `packages/artifact-store/tests`, `packages/analysis/tests`, `apps/web`, `apps/capture-extension`, `packages/sdk-typescript`, `adapters/dependencies/tests`, `adapters/integrations/tests`, `adapters/llm/tests`, `packages/oracle/tests`, `packages/browser-runner`, `packages/discovery/tests`.
 
 ## Checklist
 

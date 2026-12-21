@@ -30,7 +30,7 @@ Docs check fails on broken links or missing required docs; release dry run fails
 
 Docs check, release dry run, smoke tests of the demo on CI runners.
 
-Test selectors (traceability): `packages/adapter-sdk/tests`, `tests/contract`, `tests/e2e`, `benchmarks/runner/tests`, `adapters/apps/tests`, `apps/api/tests`, `apps/cli/tests`, `packages/domain/tests`, `workers/orchestrator/tests`, `adapters/integrations/tests`, `workers/media-worker/tests`, `workers/runner-launcher/tests`, `packages/capsule/tests`.
+Test selectors (traceability): `packages/adapter-sdk/tests`, `tests/contract`, `tests/e2e`, `benchmarks/runner/tests`, `adapters/apps/tests`, `apps/api/tests`, `apps/cli/tests`, `packages/domain/tests`, `workers/orchestrator/tests`, `adapters/integrations/tests`, `workers/media-worker/tests`, `workers/runner-launcher/tests`, `packages/capsule/tests`, `apps/web`, `packages/privacy/tests`.
 
 ## Checklist
 

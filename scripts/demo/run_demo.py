@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Full-stack demo: a fictional demo app from a bug report to a verified fix (``just demo``).
 
 ``--case`` picks the demo (default ``demo-order-system``); every case is one of the fictional apps in
@@ -233,7 +234,7 @@ CASES: dict[str, DemoCase] = {
             oracle="oracle.yaml",
             default_plan="approved-oracle",
             needs_actor_tokens=True,
-            trigger_ids=("allocation-overcommit-trigger",),
+            trigger_ids=("allocation-overcommit-trigger", "allocation-consistency-rule"),
         ),
     )
 }

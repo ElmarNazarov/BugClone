@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Application model for discovery (BD-02/BD-03): typed operations, resources and roles built from the
 approved OpenAPI document, the app manifest (AppSpec, roles, synthetic accounts) and the reference
 fixture. Nothing from the application is executed here; files are read with size and path limits.

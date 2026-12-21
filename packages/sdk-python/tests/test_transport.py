@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Error envelope mapping, retries with backoff and automatic idempotency keys."""
 
 from __future__ import annotations

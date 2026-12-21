@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { defineConfig } from "vitest/config";
 
 // Real-browser suite: launches Chromium, Firefox and WebKit through playwright-core. Each engine is

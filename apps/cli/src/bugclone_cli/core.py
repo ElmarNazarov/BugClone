@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typer plumbing: root group with exit-code mapping, default-subcommand groups, shared options."""
 
 from __future__ import annotations

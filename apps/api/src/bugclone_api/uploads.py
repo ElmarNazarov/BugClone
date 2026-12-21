@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Streaming multipart parsing for uploads (FR-03, TH-05).
 
 The request body is parsed incrementally with ``python_multipart``; the single ``file`` part is written

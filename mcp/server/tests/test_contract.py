@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tool contract (§10.4 table, §19.4, §21.8): names, strict schemas, annotations, no approval tool, CLI."""
 
 from __future__ import annotations

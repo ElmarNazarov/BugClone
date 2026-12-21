@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Experiment requests of contracts 0.11 (§8; FP-14, BD-12, BD-13): typed ``fault``, the free-form
 ``fault_profile`` validated against ``FaultProfile``, protocol semantics, version variants and pinned
 revisions. Synthetic values only."""

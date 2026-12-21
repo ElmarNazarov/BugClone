@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Property tests: redacted output never contains the planted secret, canary or sensitive value."""
 
 from __future__ import annotations

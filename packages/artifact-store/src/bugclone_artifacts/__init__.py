@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone artifact store: filesystem CAS, S3-compatible store, quarantine -> publish and signed
 download tokens (guide §6 ``bugclone_artifacts``; Master FR-04, NFR-08, NFR-25, TH-07)."""
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """HTTP helpers: header and URL redaction (Master §12.2: strip credentials, query/token values,
 cookies and auth headers)."""
 

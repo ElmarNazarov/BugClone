@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Static checks of the four fictional demo apps (no Docker): manifests, oracles, datasets, patches."""
 
 from __future__ import annotations
@@ -28,6 +29,19 @@ EXPECTED_TRIGGERS = {
     "demo-data-only": {"split-payment-trigger": [5123]},
     "warehouse-crm": {"allocation-overcommit-trigger": [3015], "pending-shipment-event-trigger": [30202]},
 }
+#: Domain rules (``forall``) shipped next to the triggers: every row of the reference data satisfies
+#: them, and so must every negative control generated from it.
+EXPECTED_RULES = {
+    "demo-order-system": [],
+    "demo-api": [],
+    "demo-data-only": [],
+    "warehouse-crm": ["allocation-consistency-rule"],
+}
+
+
+def is_witness(scoped: dict[str, Any]) -> bool:
+    """A predicate that needs *some* row (a failure trigger), as opposed to a rule for every row."""
+    return (scoped.get("quantifier", "exists") == "exists") != bool(scoped.get("negate", False))
 
 
 def load_reference(demo: str) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
@@ -214,11 +228,43 @@ def test_exactly_one_trigger_row(demo: str) -> None:
     schema, tables, triggers = load_reference(demo)
     ev = Evaluator(schema, tables)
     expected = EXPECTED_TRIGGERS[demo]
-    assert sorted(t["id"] for t in triggers) == sorted(expected)
-    for trigger in triggers:
+    witnesses = [t for t in triggers if is_witness(t)]
+    assert sorted(t["id"] for t in witnesses) == sorted(expected)
+    for trigger in witnesses:
         matches = ev.matching(trigger)
         assert len(matches) == 1, f"{trigger['id']}: {len(matches)} rows"
         assert [m["id"] for m in matches] == expected[trigger["id"]]
+
+
+@pytest.mark.req("T-08", "FR-25")
+@pytest.mark.parametrize("demo", DEMOS)
+def test_reference_rules_hold_for_every_row(demo: str) -> None:
+    schema, tables, triggers = load_reference(demo)
+    ev = Evaluator(schema, tables)
+    rules = [t for t in triggers if not is_witness(t)]
+    assert sorted(r["id"] for r in rules) == sorted(EXPECTED_RULES[demo])
+    for rule in rules:
+        rows = tables[rule["scope_table"]]
+        assert len(ev.matching(rule)) == len(rows), rule["id"]
+
+
+@pytest.mark.req("FR-25", "T-13")
+def test_warehouse_rule_rejects_a_control_that_drops_a_confirmed_allocation() -> None:
+    """The stored ``allocated_quantity`` is what the API's confirm step adds to. Dropping order 3015's
+    confirmed allocation 30151 makes the trigger false but leaves the stored 10 units, so confirming
+    reservation 30152 still over-allocates: such a near copy is no negative control. The consistency
+    rule must refuse it (the engine then has to repair the stored total instead)."""
+    schema, tables, triggers = load_reference("warehouse-crm")
+    by_id = {t["id"]: t for t in triggers}
+    trigger, rule = by_id["allocation-overcommit-trigger"], by_id["allocation-consistency-rule"]
+    near = {**tables, "public.allocations": [r for r in tables["public.allocations"] if r["id"] != 30151]}
+    ev = Evaluator(schema, near)
+    order = next(r for r in near["public.sales_orders"] if r["id"] == 3015)
+    assert ev.pred(trigger["predicate"], order) is False
+    assert ev.pred(rule["predicate"], order) is False
+    repaired = {**order, "allocated_quantity": 0}
+    assert ev.pred(trigger["predicate"], repaired) is False
+    assert ev.pred(rule["predicate"], repaired) is True
 
 
 @pytest.mark.req("T-09")

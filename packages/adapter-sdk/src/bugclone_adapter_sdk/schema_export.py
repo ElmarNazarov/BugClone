@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Export the JSON Schema of ``bugclone.app.yaml``.
 
 Usage: ``uv run bugclone-export-app-schema`` (writes the committed copy) or ``--check`` (exit 1 on drift).

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { http, HttpResponse, type JsonBodyType } from "msw";
 import { setupServer } from "msw/node";
 

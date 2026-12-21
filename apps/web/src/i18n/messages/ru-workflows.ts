@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import type { enWorkflows } from "@/i18n/messages/en-workflows";
 
 /** Russian strings for the wave-3 workflows (same keys as `enWorkflows`). */

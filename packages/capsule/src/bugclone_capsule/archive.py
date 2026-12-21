@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic ``.bcz`` writer and bounded, defensive readers for zip and directory capsules.
 
 Writer: entries sorted by path, fixed 1980-01-01 timestamps, fixed ``0644`` regular-file

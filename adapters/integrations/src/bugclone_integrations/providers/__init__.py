@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Provider clients. Construct them through :func:`bugclone_integrations.get_integration` or
 ``<Client>.from_config(IntegrationConfig, project_id=...)``."""
 

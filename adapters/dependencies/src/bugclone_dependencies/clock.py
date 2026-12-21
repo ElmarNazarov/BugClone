@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic clock for virtualized dependencies (``DependencySpec.clock_profile``)."""
 
 from __future__ import annotations

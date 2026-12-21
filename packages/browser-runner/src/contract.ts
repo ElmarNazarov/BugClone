@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Browser-runner I/O contract (implementation guide §6, "Browser runner contract").
  *

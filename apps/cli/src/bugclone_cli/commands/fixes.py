@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fix proposals (FP-17): review-only diffs, never applied; a draft pull request only after a human approval.
 
 Exit codes of `fix wait` and `fix create --wait`: 0 = PROPOSED or REJECTED (decided), 12 = NEEDS_INPUT,

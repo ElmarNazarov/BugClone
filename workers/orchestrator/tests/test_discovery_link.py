@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Discovery in the worker: DISCOVERY_VERIFY runs, verdict adoption, approval reconcile, schedule tick.
 
 The application is the in-process Demo Order System double (``FakeRunner``); the discovery finding is a

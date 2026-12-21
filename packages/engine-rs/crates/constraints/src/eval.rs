@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Predicate DSL evaluation with SQL three-valued logic (§7.5 "Compile predicates").
 //!
 //! Semantics (documented in the engine README):

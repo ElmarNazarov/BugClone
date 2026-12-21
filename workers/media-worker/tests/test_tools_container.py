@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Media tool resolution and the locked-down container mode, with a stand-in ``docker`` CLI.
 
 The real container runs are in ``test_media_container_docker.py`` (marked ``docker``/``slow``).

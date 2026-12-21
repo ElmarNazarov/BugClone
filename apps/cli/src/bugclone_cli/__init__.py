@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone command-line interface."""
 
 from bugclone_domain.version import TOOL_VERSION

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Initial control plane schema: Master §6.1 + §19.4 + §21.6 tables and append-only audit triggers.
 
 Revision ID: 0001

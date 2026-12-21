@@ -1,7 +1,7 @@
 ---
 feature: 016-adapters-multistore
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 9fa2de9e976a4c1fa04fe6cf1ff4675014c724365d670a2e2448de3939624955
+inputs_sha256: 185afd5fb36693b94f949ca22b30f67b1c82279f9556e6932f1cb4fe7cf8235b
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 2840 tests, 2835 passed, 2 failed, 0 errors, 3 skipped); recorded in docs/evidence/wave4-bench-docs-sdd-review.md
+Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
 
 ## Checks
 

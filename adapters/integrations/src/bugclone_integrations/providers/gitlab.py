@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """GitLab REST v4 client: issue + note import and approval-gated note upsert (FP-21).
 
 Token scopes: ``read_api`` for import; ``api`` (or a project access token with Reporter+ role and

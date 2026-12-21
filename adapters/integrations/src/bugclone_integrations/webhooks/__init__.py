@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Signed inbound webhooks: verification, replay protection and normalized events."""
 
 from bugclone_integrations.webhooks.dispatcher import WebhookDispatcher, get_webhook_handler, webhook_providers

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Wave-4 additive contract changes (0.11): capsule manifest envelope, publish request, finding hand-off,
 evidence conflicts, the visual laboratory, lenient scopes, the signing key, FP-14 fault profiles,
 experiment arms, actor auth, capsule portability and the campaign approval transitions.

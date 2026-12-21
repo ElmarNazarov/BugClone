@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Side effects of human approval decisions that the API applies synchronously.
 
 ``DELETE_CASE`` / ``DELETE_PROJECT``: an approval consumes itself and moves the resource to DELETING in

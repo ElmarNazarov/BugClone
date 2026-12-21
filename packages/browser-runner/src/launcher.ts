@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Browser launching through playwright-core (never downloads browsers; inside the image the
  * Playwright-matched builds live in PLAYWRIGHT_BROWSERS_PATH=/ms-playwright).

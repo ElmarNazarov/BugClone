@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * URL filter parsers of the project lists. Server components (pages) call them on
  * `searchParams`, so this module must stay free of "use client" code: a function exported

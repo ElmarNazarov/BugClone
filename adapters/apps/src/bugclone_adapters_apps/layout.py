@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Intermediate, mutable description of an app built by heuristics before it becomes an AppSpec."""
 
 from __future__ import annotations

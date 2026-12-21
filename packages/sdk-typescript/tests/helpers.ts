@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { BugCloneClient, type ClientOptions } from "../src/index.js";
 
 export const BASE = "http://127.0.0.1:7460";

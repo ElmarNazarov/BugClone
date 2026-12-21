@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * HSTS-preload workaround for single-label sandbox hosts (see `launchOptionsFor`).
  *

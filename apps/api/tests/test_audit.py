@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Append-only, hash-chained audit log and verified exports (FR-43, TH-11, TH-13)."""
 
 from __future__ import annotations

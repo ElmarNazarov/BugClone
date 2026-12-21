@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed EngineClient operations against the real Rust engine (skipped when it cannot run)."""
 
 from __future__ import annotations

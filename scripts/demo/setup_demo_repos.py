@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Create local git repositories for the fictional demo apps.
 
 For every demo under ``examples/`` this builds ``{BUGCLONE_HOME}/demo-repos/<name>`` with exactly

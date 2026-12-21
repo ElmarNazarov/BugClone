@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Versions of the benchmark runner and of its file formats."""
 
 from typing import Final
