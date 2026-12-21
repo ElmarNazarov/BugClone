@@ -19,9 +19,12 @@ from bugclone_orchestrator.datasets import (
     child_foreign_keys,
     derive_roots,
     load_manifest_reference,
+    named_key_value,
     negative_control_bases,
+    pin_witness,
     reduction_roots,
     referenced_rows,
+    rekey_row,
     restrict_to_schema,
     strip_transaction_control,
     token_accounts,
@@ -243,3 +246,60 @@ def test_token_accounts_alone_are_no_reduction_roots() -> None:
     assert reference.fixture is not None and reference.schema is not None
     roots = reduction_roots(reference.schema, reference.fixture, WAREHOUSE_ROOT_TABLES, {}, WAREHOUSE_ACCOUNTS)
     assert roots == []
+
+
+@pytest.mark.req("FR-30", "T-09")
+def test_the_oracle_variable_names_the_key_of_a_synthetic_witness_row() -> None:
+    """Regression (BugCloneBench synthetic share): the generator invents its own keys (order 1), while
+    the oracle exercises the row it names (``order_id: 1042``); the key value comes from the oracle."""
+    schema = _schema()
+    assert named_key_value(schema, "public.orders", {"order_id": 1042}) == 1042
+    assert named_key_value(schema, "public.orders", {"order_id": "1042"}) == 1042
+    assert named_key_value(schema, "public.orders", {"id": 7}) == 7
+    assert named_key_value(schema, "public.orders", {}) is None
+    assert named_key_value(schema, "public.orders", {"order_id": 1042, "id": 1100}) is None
+    assert named_key_value(schema, "public.customers", {"order_id": 1042}) is None
+    assert named_key_value(schema, "public.orders", {"order_id": True}) is None
+    assert named_key_value(schema, "public.unknown", {"order_id": 1042}) is None
+
+
+@pytest.mark.req("FR-30", "T-09")
+def test_a_synthetic_row_is_rekeyed_with_every_reference_to_it() -> None:
+    schema = _schema()
+    fixture = Fixture(
+        tables={
+            "public.customers": [{"id": 1, "name": "Synthetic name 1", "contact_email": "a@example.test"}],
+            "public.orders": [{"id": 1, "customer_id": 1, "product_id": 1, "ordered_quantity": 676}],
+            "public.shipments": [{"id": 1, "order_id": 1, "quantity": 671}],
+        }
+    )
+    rekeyed = rekey_row(schema, fixture, "public.orders", 1, 1042)
+    assert rekeyed is not None
+    assert [r["id"] for r in rekeyed.tables["public.orders"]] == [1042]
+    assert [r["order_id"] for r in rekeyed.tables["public.shipments"]] == [1042]
+    # other tables keep their own keys, and the input is not modified
+    assert rekeyed.tables["public.customers"] == fixture.tables["public.customers"]
+    assert rekeyed.tables["public.orders"][0]["customer_id"] == 1
+    assert fixture.tables["public.orders"][0]["id"] == 1
+    # the wanted key is taken by another row: no silent merge
+    taken = Fixture(tables={"public.orders": [{"id": 1}, {"id": 1042}]})
+    assert rekey_row(schema, taken, "public.orders", 1, 1042) is None
+    assert rekey_row(schema, fixture, "public.orders", 99, 1042) is None
+
+
+@pytest.mark.req("FR-30", "T-09")
+def test_a_pinned_witness_requires_the_trigger_on_the_named_row() -> None:
+    reference = load_manifest_reference(DEMO_DIR)
+    trigger = reference.trigger[0]
+    pinned = pin_witness(trigger, "id", 1042)
+    assert pinned.id != trigger.id and pinned.scope_table == trigger.scope_table
+    assert pinned.quantifier == "exists" and not pinned.negate
+    doc = pinned.model_dump(mode="json")["predicate"]
+    assert doc["kind"] == "and"
+    assert doc["args"][0] == {
+        "kind": "cmp",
+        "left": {"kind": "col", "table": "public.orders", "column": "id"},
+        "op": "eq",
+        "right": {"kind": "lit", "value": 1042},
+    }
+    assert doc["args"][1] == trigger.model_dump(mode="json")["predicate"]
