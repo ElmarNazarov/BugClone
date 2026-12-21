@@ -33,6 +33,7 @@ from bugclone_domain.models.oracle import (
     OracleSpec,
     ReferenceFailure,
 )
+from bugclone_oracle.signature import CATEGORY_COMPATIBLE, signature_kind
 
 RuleKind = Literal[
     "store",
@@ -440,6 +441,21 @@ def idempotency_violation(
 
 
 # ------------------------------------------------------------------------------------- API invariants
+#: Oracle-defined reference categories an API invariant may declare, in order of preference.
+_API_CATEGORIES = ("invariant_violation", "contract_violation")
+
+
+def _api_category(checks: Sequence[Any]) -> str:
+    """The reference category of an API invariant: the first oracle-defined category that every one of its
+    check kinds can produce. A rule of status checks (documented 200, denied 403) is a contract violation;
+    declaring invariant_violation there made the triage replay of the same failure DIFFERENT_FAILURE."""
+    kinds = {str(c.kind) for c in checks}
+    for category in _API_CATEGORIES:
+        if kinds and kinds <= CATEGORY_COMPATIBLE[category]:
+            return category
+    return signature_kind("invariant_violation", kinds)
+
+
 def api_invariant_oracle(spec: InvariantSpec) -> OracleSpec:
     """OracleSpec that executes an API invariant's observation requests and asserts its checks."""
     checks = [c if c.id else c.model_copy(update={"id": f"{spec.invariant_id}-{i}"}) for i, c in enumerate(spec.checks)]
@@ -450,7 +466,7 @@ def api_invariant_oracle(spec: InvariantSpec) -> OracleSpec:
         actions=[HttpAction(request=name) for name in spec.observation_requests],
         expected=checks,
         reference_failure=ReferenceFailure(
-            category="invariant_violation",
+            category=_api_category(checks),
             predicate=f"invariant {spec.invariant_id} v{spec.version}"[:500],
             failed_check_ids=[c.id for c in checks if c.id],
         ),
