@@ -3,14 +3,17 @@
 
 from __future__ import annotations
 
+import ssl
 from pathlib import Path
 
+import certifi
 import httpx
 import pytest
 import respx
 
 from bugclone_domain.errors import ValidationFailedError
 from bugclone_sdk import BugCloneClient, resolve_api_url, resolve_token
+from bugclone_sdk._http import RetryPolicy, Transport, tls_context
 from bugclone_sdk.config import check_transport_security, is_loopback_host, resolve_link
 
 
@@ -102,6 +105,20 @@ def test_plain_http_to_remote_host_is_refused(isolated_env: Path, monkeypatch: p
 def test_tls_verification_cannot_be_disabled() -> None:
     with pytest.raises(ValidationFailedError):
         BugCloneClient("https://bugclone.example.com", "t", verify=False)
+
+
+@pytest.mark.req("FR-47", "NFR-25")
+def test_transport_always_builds_a_verifying_tls_context(tmp_path: Path) -> None:
+    with pytest.raises(ValidationFailedError):
+        tls_context(False)
+    default = tls_context(True)
+    assert default.verify_mode == ssl.CERT_REQUIRED and default.check_hostname
+    bundle = tls_context(certifi.where())
+    assert bundle.verify_mode == ssl.CERT_REQUIRED and bundle.check_hostname
+    with pytest.raises(ValidationFailedError):
+        tls_context(str(tmp_path / "missing-ca.pem"))
+    with pytest.raises(ValidationFailedError):
+        Transport("https://bugclone.example.com", "t", timeout=1.0, retry=RetryPolicy(), verify=False)
 
 
 @pytest.mark.req("NFR-25", "T-25")

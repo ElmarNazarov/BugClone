@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import os
 import random
+import ssl
 import uuid
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -13,6 +15,7 @@ from typing import Any
 import httpx
 from anyio import sleep as _sleep
 
+from bugclone_domain.errors import ValidationFailedError
 from bugclone_domain.version import TOOL_VERSION
 from bugclone_sdk.errors import BudgetExhausted, BugCloneAPIError, ConnectionFailed, error_from_response
 
@@ -25,6 +28,27 @@ MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 #: Failures where the server may have processed the request: retry only idempotent requests.
 _AMBIGUOUS = (httpx.ReadTimeout, httpx.WriteTimeout, httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError)
+
+
+def tls_context(verify: bool | str = True) -> ssl.SSLContext:
+    """A TLS context that always validates certificates and host names (FR-47).
+
+    ``True`` uses httpx's default trust store (``SSL_CERT_FILE``/``SSL_CERT_DIR`` or certifi); a string
+    is a CA bundle file or directory for private CAs. Validation cannot be turned off.
+    """
+    if verify is False:
+        raise ValidationFailedError("TLS certificate validation cannot be disabled; pass a CA bundle path")
+    if verify is True:
+        context = httpx.create_ssl_context()
+    elif isinstance(verify, str) and os.path.isdir(verify):
+        context = ssl.create_default_context(capath=verify)
+    elif isinstance(verify, str) and os.path.isfile(verify):
+        context = ssl.create_default_context(cafile=verify)
+    else:
+        raise ValidationFailedError("verify must be True or the path of a CA bundle file or directory")
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+    return context
 
 
 @dataclass(frozen=True)
@@ -70,7 +94,7 @@ class Transport:
         self.retry = retry
         headers = {"User-Agent": user_agent or USER_AGENT, "Accept": "application/json"}
         self._owns_client = http_client is None
-        self.client = http_client or httpx.AsyncClient(timeout=timeout, verify=verify, headers=headers)
+        self.client = http_client or httpx.AsyncClient(timeout=timeout, verify=tls_context(verify), headers=headers)
         self._default_headers = headers
 
     async def aclose(self) -> None:
