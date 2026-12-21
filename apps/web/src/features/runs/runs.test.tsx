@@ -89,6 +89,23 @@ describe("run timeline (FR-39, T-22, NFR-27)", () => {
     await waitFor(() => expect(announcer()).toHaveTextContent("Run status: Cancelling"));
   });
 
+  it("[FR-39] [NFR-27] the cancel confirmation takes focus on its safe choice and returns it to the trigger", async () => {
+    // Regression for d21cef546990: opening the confirmation left focus on the removed trigger
+    // (document body) and closing it did not return focus to the "Cancel run" button.
+    mockRun(() => makeRun());
+    const user = userEvent.setup();
+    renderRun();
+    const trigger = await screen.findByRole("button", { name: t("run.cancel") });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    const dialog = screen.getByRole("alertdialog", { name: t("run.cancelConfirm") });
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: t("common.back") })).toHaveFocus());
+    expect(document.body).not.toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: t("run.cancel") })).toHaveFocus());
+  });
+
   it("FR-39: failed runs can be retried with a reason", async () => {
     let retryBody: unknown = null;
     mockRun(() => makeRun({ status: "FAILED", finished_at: "2026-12-01T10:05:00Z" }), { reportStatus: 404 });

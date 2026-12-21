@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import { CAMPAIGN_POLL_MS, CampaignDetail, FindingDetail, handoffOf } from "@/features/discovery/campaign-detail";
 import { buildDiscoverySpec, DiscoveryView } from "@/features/discovery/discovery-view";
 import { regionBox, VisualComparison } from "@/features/cases/visual-comparison";
+import { type FindingHandoff } from "@/lib/api/endpoints";
 import { type CampaignOut, type DiscoverySpec, type FindingOut } from "@/lib/api/types";
 import { makeProject } from "@/test/fixtures";
 import { renderInProject, renderUi } from "@/test/render";
@@ -338,6 +339,17 @@ describe("discovery review and hand-off (FR-39, FR-44, FR-49)", () => {
     });
     // an older API that answered with the case id only still yields a case link
     expect(handoffOf({ id: "case_3" }, "fnd_1")).toMatchObject({ caseId: "case_3", status: "QUEUED" });
+  });
+
+  it("[FR-44] a hand-off status is an open string, not the intersection of the finding and hand-off enums", () => {
+    // Regression for 584e4d0: FindingHandoff intersected FindingOut["status"] with FindingReproduceOut["status"],
+    // two disjoint unions, so no real hand-off reply (QUEUED, WAITING_APPROVAL, …) type-checked.
+    expectTypeOf<FindingHandoff["status"]>().toEqualTypeOf<string | undefined>();
+    const waiting: FindingHandoff = { finding_id: "fnd_1", case_id: "case_4", plan_id: "pln_4", approval_id: "apr_4", status: "WAITING_APPROVAL" };
+    expect(handoffOf(waiting, "fnd_1")).toMatchObject({ caseId: "case_4", planId: "pln_4", approvalId: "apr_4", status: "WAITING_APPROVAL" });
+    // a status added by a newer API is carried through, not rejected
+    const future: FindingHandoff = { finding_id: "fnd_1", case_id: "case_5", status: "SCHEDULED" };
+    expect(handoffOf(future, "fnd_1")).toMatchObject({ caseId: "case_5", status: "SCHEDULED", deduplicated: false });
   });
 
   it("[FR-44] [FR-39] a campaign waiting for approval names the approval type and counts its model calls", async () => {
