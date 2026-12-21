@@ -238,6 +238,47 @@ async def test_discovery_negative_control_replays_the_sequence_without_the_viola
         assert replay.negative_control is not None and replay.negative_control.outcome == OracleOutcome.PASS
 
 
+@pytest.mark.req("BD-17", "DT-13")
+async def test_a_completed_campaign_already_has_the_verification_run_of_each_handoff(stack_factory: Any) -> None:
+    """The auto-handoff enqueues the DISCOVERY_VERIFY run before the campaign reports COMPLETED: a client that
+    sees COMPLETED finds the reproduction run of every handed-off candidate, without waiting for the outbox."""
+    from types import SimpleNamespace
+
+    async with stack_factory() as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        reference = await _verified_reference(stack, project, source)
+        finding_id, case = await _finding(stack, project, source, reference)
+        async with stack.ctx.database.transaction() as session:
+            row = await session.get(DiscoveryFinding, finding_id)
+            assert row is not None
+            # the case and reviewed plan of the hand-off exist (reproduce_finding answers them again)
+            row.spec = {**row.spec, "reproduction": {**row.spec["reproduction"], "plan_id": f"discovery-{finding_id}"}}
+            info = {
+                "campaign_id": row.campaign_id,
+                "project_id": project,
+                "created_by": row.spec["reproduction"]["requested_by"],
+            }
+            candidate = SimpleNamespace(
+                status=FindingStatus.CANDIDATE,
+                confidence="strict",
+                triage=row.spec["triage"],
+                fingerprint=row.fingerprint,
+            )
+        worker = discovery_worker.DiscoveryWorker(stack.ctx)
+        await worker._handoffs(info, SimpleNamespace(findings=[candidate]))
+        async with stack.ctx.database.session() as session:
+            runs = list((await session.execute(select(Run).where(Run.case_id == case))).scalars())
+            assert [r.kind for r in runs] == [RunKind.DISCOVERY_VERIFY], "the verification run exists at hand-off"
+            run_id = runs[0].id
+            finding = await session.get(DiscoveryFinding, finding_id)
+            assert finding is not None and finding.spec["reproduction"]["run_id"] == run_id
+        await worker.reproduce({"finding_id": finding_id, "case_id": case})  # the outbox event is idempotent
+        async with stack.ctx.database.session() as session:
+            again = list((await session.execute(select(Run.id).where(Run.case_id == case))).scalars())
+            assert again == [run_id]
+
+
 @pytest.mark.req("BD-16", "BD-17", "DT-13", "FR-25")
 async def test_a_handoff_without_a_falsifiable_trigger_uses_the_sequence_negative_control(stack_factory: Any) -> None:
     """A data-triggered (aggregate) hand-off whose trigger no dataset can falsify, and no lab reference:
