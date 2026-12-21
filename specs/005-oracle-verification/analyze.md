@@ -1,7 +1,7 @@
 ---
 feature: 005-oracle-verification
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 146c8aadd2ea0246d0daedb674b91590f6bec14d79c557db1011d9bce71dbacd
+inputs_sha256: 756b4ca98ee37fa5d9a20883e8d982f0df3ee0152c20616ff8702fa4233bae19
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `apps/capture-extension:capture-junit-merged.xml` (2026-12-21T19:41:17.273Z: 105 tests, 105 passed, 0 failed, 0 errors, 0 skipped); `apps/web/e2e:web-e2e-junit.xml` (2026-12-21T18:59:43.417Z: 69 tests, 69 passed, 0 failed, 0 errors, 0 skipped); `unit-junit-merged.xml` (2026-12-21T23:41:13.214985+04:00: 3310 tests, 3303 passed, 1 failed, 0 errors, 6 skipped); `docker-junit.xml` (2026-12-21T22:58:39.904458+04:00: 34 tests, 33 passed, 0 failed, 0 errors, 1 skipped); recorded in docs/evidence/open-tasks-001-005-2026-12-21.md
 
 ## Checks
 
@@ -35,10 +35,10 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
-| ORACLE-01 Symptom extraction and TestPlan generation | in_progress | in_progress | FR-18, FR-19, T-03, T-04 | T-15, T-27 |
+| ORACLE-01 Symptom extraction and TestPlan generation | done | done | FR-18, FR-19, T-03, T-04, T-15, T-27 | - |
 | ORACLE-02 Commit-bound code references | done | done | FR-20, T-03 | - |
-| ORACLE-03 Oracle model and evaluator | in_progress | in_progress | FR-21, T-11, T-12, T-13 | G-03 |
-| ORACLE-04 Reference reproduction | in_progress | in_progress | FR-22, T-15 | T-13 (1 traced, none passing) |
+| ORACLE-03 Oracle model and evaluator | done | done | G-03, FR-21, T-11, T-12, T-13 | - |
+| ORACLE-04 Reference reproduction | done | done | FR-22, T-13, T-15 | - |
 | ORACLE-05 Playwright and command runners | done | done | FR-23, FR-24, T-11, T-15 | - |
 | ORACLE-06 Verification gate and verdict lattice | done | done | FR-25, FR-26, NFR-22, T-11, T-12, T-13, T-14, T-18 | - |
 
