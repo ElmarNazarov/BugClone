@@ -317,9 +317,8 @@ def test_three_store_dataset_is_restored_behind_the_barrier_before_the_applicati
             # a dangling cart keeps the barrier closed: the application is stopped and stays stopped
             with pytest.raises(CompositeBarrierFailed) as failed:
                 await CompositeRestorer(dangling, runner, rid, on_report=keep)()
-            assert [(f["code"], f["store_id"]) for f in failed.value.details["findings"]] == [
-                ("dangling_reference", "cache")
-            ]
+            findings = failed.value.details["findings"]
+            assert [(f["code"], f["store_id"]) for f in findings] == [("dangling_reference", "cache")], findings
             assert await runner.services_running(rid) is False
             assert [r.state for r in reports] == ["released", "released", "failed"]
             assert "example.test" not in json.dumps([r.model_dump(mode="json") for r in reports])
