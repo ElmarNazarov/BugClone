@@ -81,8 +81,10 @@ def mongo_observed_values(document: object) -> list[str | None]:
 
 
 def redis_scan_keys(output: str) -> list[str]:
-    """Keys printed by ``redis-cli --scan`` (one per line), sorted; more than the bound is refused."""
-    keys = sorted({line for line in output.splitlines() if line})
+    """Keys printed by ``redis-cli --scan`` (one per line; quoted with ``--no-raw``), sorted; more than the
+    bound is refused."""
+    lines = [line for line in output.splitlines() if line]
+    keys = sorted({_unquote(line) if len(line) >= 2 and line[0] == line[-1] == '"' else line for line in lines})
     if len(keys) > MAX_OBSERVED_KEYS:
         raise ValidationFailedError("too many redis keys to observe", details={"max_keys": MAX_OBSERVED_KEYS})
     return keys
