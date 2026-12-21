@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Column-indexed view of a fixture, foreign-key row links and the global row graph used by
 //! closure and reduction.
 

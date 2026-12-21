@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capability report and installed adapters (FR-45, FP-01). Honest BLOCKED/unsupported entries."""
 
 from __future__ import annotations

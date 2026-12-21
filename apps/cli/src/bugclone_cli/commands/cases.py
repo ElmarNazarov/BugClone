@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Cases, plans and approvals."""
 
 from __future__ import annotations

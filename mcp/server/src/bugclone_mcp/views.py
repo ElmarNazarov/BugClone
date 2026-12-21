@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Converters from REST DTOs (``bugclone_domain.models.api``) to the compact MCP output views."""
 
 from __future__ import annotations

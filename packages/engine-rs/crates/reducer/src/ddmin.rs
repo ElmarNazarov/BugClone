@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Resumable ddmin (Zeller & Hildebrandt) over an ordered list of abstract units.
 //!
 //! The configuration is the list of units still present. Each step tests either a *subset*

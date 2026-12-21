@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Upload settings (options page). The API token lives only in `chrome.storage.local` of this
  * extension; the extension requests host permission for exactly the configured API origin.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Background capture controller. All browser APIs are behind {@link Platform} so the state
  * handling is unit-testable without a browser. Sessions live in `storage.session` (memory only)

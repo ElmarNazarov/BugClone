@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run lifecycle service shared by API routes and the orchestrator (§5.6, §7.1, FR-39, NFR-15).
 
 Rules enforced here (never in callers):

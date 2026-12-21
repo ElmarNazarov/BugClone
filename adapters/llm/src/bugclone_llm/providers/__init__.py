@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Model provider implementations (all over httpx; no vendor SDKs)."""
 
 from bugclone_llm.providers.anthropic import AnthropicProvider

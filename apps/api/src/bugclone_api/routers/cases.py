@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Cases, case evidence, analysis, plans, runs and approvals of a case (FR-02..FR-12, FR-19, FR-39)."""
 
 from __future__ import annotations

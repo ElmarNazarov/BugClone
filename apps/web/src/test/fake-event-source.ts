@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import type { EventSourceFactory, EventSourceLike } from "@/lib/api/events";
 import type { RunEventOut } from "@/lib/api/types";
 

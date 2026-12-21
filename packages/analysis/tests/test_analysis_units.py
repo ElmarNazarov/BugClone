@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Unit tests for the planner's building blocks: predicates, DDL, safe SQL, OpenAPI index, conventions."""
 
 from __future__ import annotations

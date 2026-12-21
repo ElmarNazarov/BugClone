@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Synthetic fixtures for media tests. Every input is generated here; no real user data."""
 
 from __future__ import annotations

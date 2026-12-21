@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Integrations (Master §12, FP-21, FP-22): per-project configuration (secret references only), connection
 tests, GitHub issue import, approval-gated publishing and signed inbound webhooks."""
 

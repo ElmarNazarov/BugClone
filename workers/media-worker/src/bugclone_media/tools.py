@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Optional media tools (ffmpeg, ffprobe, tesseract): native, container or honest ``BLOCKED``.
 
 Resolution order for each tool (guide INTERFACES 4):

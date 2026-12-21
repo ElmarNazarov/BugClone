@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Measurement benchmarks for the quantitative NFRs (Master §13.1):
 
 * ``api_latency`` — NFR-02 API read latency at 10 concurrent clients and 100 cases;

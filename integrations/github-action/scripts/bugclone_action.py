@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Helper for the ``bugclone-verify`` composite GitHub Action (standard library only).
 
 Subcommands (all inputs arrive through environment variables, never through the shell):

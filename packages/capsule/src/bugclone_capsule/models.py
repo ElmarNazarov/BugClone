@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed inputs and results of the capsule library.
 
 ``CapsuleInputs`` carries *pre-rendered* content (tests, fixtures, schema, oracle, replay launch

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """MongoDB 7.0 end-to-end: mongosh and pymongo paths for introspection, reset and insertMany fixtures."""
 
 from __future__ import annotations

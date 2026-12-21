@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Anthropic Messages API provider. Structured output is obtained via forced tool use: a single tool
 whose ``input_schema`` is the requested schema and ``tool_choice`` pinned to that tool. The model
 id always comes from configuration (``BUGCLONE_LLM_MODEL``); nothing is hardcoded."""

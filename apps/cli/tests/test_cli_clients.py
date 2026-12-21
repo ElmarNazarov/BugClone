@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Exit codes and request shapes of the wave-2 commands (fix proposals, experiments, visual compare, adapters,
 integrations, paging) — states a live API cannot reach deterministically are mocked here; the happy paths run
 against the real app in ``test_cli_real_api.py``."""

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Artifact metadata + two-phase upload (§5.6, FR-03/04/05, TH-05/06/07).
 
 Upload: the request body is spooled (size-limited, hashed) into ``{home}/tmp``, validated

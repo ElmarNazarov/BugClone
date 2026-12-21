@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Validation of every value that becomes part of a storage path or object key.
 
 Only ``[A-Za-z0-9][A-Za-z0-9_-]{0,127}`` ids, lowercase SHA-256 hex digests and enum

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """RBAC matrix, project isolation (404 non-disclosure) and denial auditing (FR-01, FR-47, T-01, TH-07)."""
 
 from __future__ import annotations

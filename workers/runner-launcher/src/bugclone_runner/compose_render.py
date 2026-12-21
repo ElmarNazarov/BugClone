@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Generate the sandbox compose document from an approved LaunchManifest (guide §6 sandbox rules).
 
 The generated file is the launcher's own artifact: an internal (default-deny egress) network

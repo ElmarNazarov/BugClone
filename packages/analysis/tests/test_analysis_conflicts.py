@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """FT-06: UI screenshot/video with conflicting log/HTTP evidence -> evidence conflict flagged, no invented
 root cause, expected/actual diff available. All evidence is synthetic."""
 

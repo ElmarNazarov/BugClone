@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Checksum validators used to cut false positives (Luhn, IBAN mod-97, IP address scopes)."""
 
 from __future__ import annotations

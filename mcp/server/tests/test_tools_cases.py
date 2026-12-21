@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Project, source, case, evidence, analysis, plan and approval tools against the real API (FR-41, §10.4)."""
 
 from __future__ import annotations

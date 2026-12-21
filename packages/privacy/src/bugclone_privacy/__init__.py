@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone privacy toolkit: secret/PII detectors, typed redaction, canaries, leak gate and log
 redaction (guide §6, Master §9, TH-05, TH-13, T-10)."""
 

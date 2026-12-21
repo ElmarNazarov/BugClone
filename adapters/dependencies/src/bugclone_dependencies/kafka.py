@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Kafka dependency adapter (FP-12, FT-09) on aiokafka.
 
 * Topics are isolated by namespace prefix and created / deleted explicitly.

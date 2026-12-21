@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Same-origin proxy from the browser to the BugClone REST API.
  *

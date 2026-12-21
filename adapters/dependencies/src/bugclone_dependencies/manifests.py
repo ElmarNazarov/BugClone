@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """AdapterProtocol v1 manifests of the dependency adapters (FP-01, §19.2 support matrix)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Each demo reproduces its planted defect over plain HTTP/SQL, and its known-good patch fixes it.
 
 Marked ``docker``: skipped cleanly when no Linux Docker engine is reachable. All resources are

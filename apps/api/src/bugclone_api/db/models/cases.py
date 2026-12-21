@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Sources, artifact metadata, cases and case evidence (§6.1)."""
 
 from __future__ import annotations

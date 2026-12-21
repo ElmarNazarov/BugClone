@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capsule packaging extras: experiments of the reproduction (FP-07, FP-14), digests of tag images
 (FP-28, INTERFACES 5) and the manifest fields of 0.11 on a capsule built by the worker."""
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Provider configuration, key references, locality and the default egress scanner."""
 
 from __future__ import annotations

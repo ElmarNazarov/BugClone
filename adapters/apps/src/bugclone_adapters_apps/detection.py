@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Adapter detection: ``bugclone.app.yaml`` first, then read-only layout heuristics."""
 
 from __future__ import annotations

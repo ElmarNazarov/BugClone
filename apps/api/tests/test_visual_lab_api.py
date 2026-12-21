@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Visual laboratory routes (FP-09) over stored artifacts, through the real sibling packages.
 
 Images are synthetic Pillow renderings. OCR uses a stand-in tesseract that reads the expected lines from a

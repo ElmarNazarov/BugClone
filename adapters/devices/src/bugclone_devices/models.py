@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Device-adapter models that are not (yet) shared domain contracts (see README "Contract gaps")."""
 
 from __future__ import annotations

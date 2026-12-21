@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """FP-28 / FT-24: the portability document of a packaged run and its exact checks before a replay.
 
 Packaging (:func:`capsule_portability`) records what the run was verified on: the support profile, the

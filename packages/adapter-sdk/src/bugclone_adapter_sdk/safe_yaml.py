@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Bounded, data-only YAML loading for untrusted snapshot files.
 
 ``yaml.safe_load`` never constructs arbitrary objects, but alias expansion can still be abused

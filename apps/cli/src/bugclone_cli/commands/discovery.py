@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Autonomous Bug Discovery (Master spec §21.8): campaigns, findings, coverage, invariants, schedules.
 
 Exit codes of `discover run --wait` and `discover wait` (CI gate): 10 = at least one verified finding,

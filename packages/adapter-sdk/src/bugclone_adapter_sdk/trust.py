@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Plugin trust checks for the local trusted adapter registry (FP-24, stage 23 gate).
 
 Rules (evaluated *before* any plugin code is imported):

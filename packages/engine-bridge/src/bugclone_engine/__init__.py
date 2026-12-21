@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone engine bridge: async client for the Rust constraint engine (`bugclone-engine`)."""
 
 from bugclone_engine.client import (

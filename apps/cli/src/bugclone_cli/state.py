@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Per-invocation CLI state, output helpers and error reporting.
 
 Output contract (Master spec §10.2): with ``--json`` the result is written to stdout as stable JSON

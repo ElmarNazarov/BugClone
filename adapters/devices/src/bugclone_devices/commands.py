@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Subprocess plumbing shared by the device adapters.
 
 All external tools are invoked with argv lists (never a shell), with timeouts, bounded output capture and a

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Seed plans: how an approved fixture artifact is loaded into the app's database service.
 
 The adapter never opens the fixture; it only decides the load format from the artifact's media

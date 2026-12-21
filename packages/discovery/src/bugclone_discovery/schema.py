@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dependency-free JSON Schema subset (OpenAPI 3.0/3.1) used by the discovery engine.
 
 Covers what API exploration needs: local ``$ref`` resolution, ``allOf`` merging, nullable unions,

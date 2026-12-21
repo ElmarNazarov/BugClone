@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Micro-benchmarks that run without the BugClone stack: engine (NFR-11), oracle evaluation,
 capsule build/inspect and privacy scanning. ``quick`` mode is a smoke test, never a measurement."""
 

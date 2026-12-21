@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Tab stops tried before giving up: every main control must be reachable well within this. */

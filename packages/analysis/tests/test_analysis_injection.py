@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Prompt-injection handling (TH-01, T-04): instructions in evidence are data, flagged and quarantined."""
 
 from __future__ import annotations

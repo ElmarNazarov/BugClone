@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fix proposals (FP-17): review-only patch suggestions for a reproduced case.
 
 The API queues ``fix_proposal.generate``; the generator (orchestrator side) reports back with

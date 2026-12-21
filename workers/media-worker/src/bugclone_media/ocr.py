@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """OCR through the Tesseract CLI (Master §8.2 step 3), native or in the media tools container.
 
 Honest ``BLOCKED`` when neither a native Tesseract nor ``BUGCLONE_MEDIA_IMAGE`` is available.

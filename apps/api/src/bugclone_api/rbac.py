@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Role -> scope mapping (§3.1, §10.4) and effective-scope computation.
 
 Effective scopes for a request in project P = token scopes intersected with

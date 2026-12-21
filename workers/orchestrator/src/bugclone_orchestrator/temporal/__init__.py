@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Temporal backend (``BUGCLONE_WORKFLOW_BACKEND=temporal``).
 
 The Temporal workflow is a thin durable loop around the *same* run driver the local executor uses

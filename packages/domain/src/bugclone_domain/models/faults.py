@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Approved fault scenarios (FP-14, BD-12; added in 0.11).
 
 A :class:`FaultProfile` declares *which* controlled faults a fault-injection experiment (or a discovery

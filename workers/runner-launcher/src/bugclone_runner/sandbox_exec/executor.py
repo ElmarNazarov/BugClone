@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """In-sandbox plan executor: runs the ``http``, ``sql_observe``, ``wait`` and ``event`` actions of an
 ExecutablePlan phase by phase (setup -> actions -> observe) and produces an ExecutionReceipt.
 

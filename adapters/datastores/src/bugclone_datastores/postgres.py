@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """PostgreSQL datastore adapter (core): catalog introspection, fixture SQL, reset SQL, dump argv."""
 
 from __future__ import annotations

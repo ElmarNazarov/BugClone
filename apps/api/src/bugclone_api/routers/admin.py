@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Operator endpoints: workers and worker pools (FR-43, NFR-04). Require ``workers:admin``."""
 
 from __future__ import annotations

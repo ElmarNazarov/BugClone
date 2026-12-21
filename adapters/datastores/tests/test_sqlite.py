@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """SQLite adapter against real in-process databases (stdlib sqlite3)."""
 
 from __future__ import annotations

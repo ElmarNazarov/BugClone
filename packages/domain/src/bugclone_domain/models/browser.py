@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Browser runner file contract (implementation guide §6, FR-23, FP-07, FT-05).
 
 The trusted launcher writes ``/in/ui-plan.json`` (:class:`UiPlan`) into a ``bugclone/browser-runner``

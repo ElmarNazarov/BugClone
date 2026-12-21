@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Selector strategy (FR-23, FP-07): role/testid first, then text, then css. When a Selector carries
  * several strategies they are *fallbacks*, not a conjunction: the highest-priority strategy that

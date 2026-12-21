@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capsule export state after the EXPORT_CAPSULE decision, the typed manifest and the signing key route
 (contracts 0.11 §7; FR-36, TH-11). Keys are generated per test; no real key material is used."""
 

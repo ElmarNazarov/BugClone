@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run the JavaScript/TypeScript workspace tests (``pnpm -r --if-present run test``).
 
 Usage: ``uv run python scripts/dev/run_js_tests.py [--root PATH]``

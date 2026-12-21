@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Read-only SQL observations for data predicates (sum/count/column comparisons).
 
 Every identifier comes from the parsed schema (never from report text) and is validated and quoted;
