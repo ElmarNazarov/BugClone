@@ -707,6 +707,7 @@ requirements:
     stages: [12, 15, 17]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-nfr-28.md", sha256: "bda7d3751f5a5037bd0ae7bda417150ea59f26d6822f0c166088fd3423ae7bb4", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "English docs and catalogs complete (1008 keys en/ru); root README.md missing"}
+      - {kind: "review", ref: "docs/evidence/nfr-28-language-review-2026-12-21.md", sha256: "5dfdd5fbfe9f4470b4c5a8d9e87678343881ff1a9d2032f75d8a75f47844093d", recorded: "2026-12-21", result: "pass", by: "automated agent", accepted: false, note: "re-run at 1c194f3: root README present and English; 1008 en/ru keys; 26 NFR-28 vitest tests pass; Cyrillic only in intended places"}
   NFR-29:
     title: "Public demo uses fictional data only; no proprietary information or credentials"
     section: "13.3"

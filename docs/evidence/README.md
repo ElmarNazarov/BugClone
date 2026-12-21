@@ -50,6 +50,7 @@ The evidence registry uses the updated SHA-256 values. Measurements and results 
 | [evidence-benchmarks.md](evidence-benchmarks.md) | NFR-02, NFR-03, NFR-09, NFR-11, NFR-24, FP-29, FT-25, BD-22, DT-18 | benchmark and NFR measurement runs (`python -m bugclone_bench`), reports in `benchmarks/results/` |
 | [evidence-review-nfr-01.md](evidence-review-nfr-01.md) | NFR-01 | automated agent review and resource sampling: host profiles in the docs and `doctor` |
 | [evidence-review-nfr-28.md](evidence-review-nfr-28.md) | NFR-28 | automated agent review: English-first product, translatable UI, Russian docs |
+| [nfr-28-language-review-2026-12-21.md](nfr-28-language-review-2026-12-21.md) | NFR-28 | automated agent re-run of the language review: root README present, catalogs complete |
 | [evidence-review-nfr-29.md](evidence-review-nfr-29.md) | NFR-29 | automated agent review: demo data and fixtures free of real data and credentials |
 | [nfr-29-demo-data-review-2026-12-21.md](nfr-29-demo-data-review-2026-12-21.md) | NFR-29 | automated agent re-run of the demo-data review: reserved e-mail domains only, no credentials |
 | [evidence-review-sdd.md](evidence-review-sdd.md) | SDD-03, SDD-05, SDD-06, SDD-09, SDD-10, SDD-12 | automated agent review of the spec-driven workflow |
