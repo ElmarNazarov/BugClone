@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Runtime injection of synthetic environment values and actor credentials (§6.3, §9.3).
 
 AppSpec/LaunchManifest only carry env *names* (``env_keys``). The trusted launcher resolves values at

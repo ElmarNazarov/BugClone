@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Sandbox lifecycle of one run: provision once, reuse after a restart, always clean up (NFR-13).
 
 * Each provisioned sandbox is recorded in ``sandboxes`` (runtime handle, executor, expiry) and, when

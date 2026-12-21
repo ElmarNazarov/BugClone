@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Static checks of the four fictional demo apps (no Docker): manifests, oracles, datasets, patches."""
 
 from __future__ import annotations

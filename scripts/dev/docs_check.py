@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check the documentation set: required documents, relative links, anchors and file encoding.
 
 Usage: ``uv run python scripts/dev/docs_check.py [--root PATH] [--json] [--strict]``

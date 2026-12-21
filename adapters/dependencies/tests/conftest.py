@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Docker helpers for the dependency adapter tests.
 
 Every container / network / image created here is named ``bctest-...`` and removed in a finalizer.

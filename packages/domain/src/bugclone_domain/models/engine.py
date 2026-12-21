@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Python <-> Rust engine JSONL protocol (§15.2).
 
 Transport: the ``bugclone-engine`` binary reads one JSON request per line on stdin and writes one

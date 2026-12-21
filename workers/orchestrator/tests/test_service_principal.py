@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The worker's service principal is created once, also when runs start at the same moment (TH-11)."""
 
 from __future__ import annotations

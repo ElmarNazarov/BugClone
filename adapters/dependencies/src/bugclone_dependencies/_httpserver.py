@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Minimal asyncio HTTP/1.1 server on top of ``h11``.
 
 The stub server and the HTTP fault proxy need connection-level control that ASGI servers do not

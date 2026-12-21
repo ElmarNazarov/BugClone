@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """All control-plane tables (Master §6.1 + §19.4 + §21.6)."""
 
 from __future__ import annotations

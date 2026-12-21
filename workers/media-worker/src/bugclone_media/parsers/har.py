@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """HAR 1.2 parsing with privacy sanitizing (Master §12.2).
 
 The sanitized HAR keeps metadata and structure only: query values, cookies, credential headers,

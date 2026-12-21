@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Canonical JSON and hashing helpers.
 
 Canonical JSON: UTF-8, object keys sorted, no insignificant whitespace, no NaN/Infinity.

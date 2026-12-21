@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Backup and restore of a BugClone home (FT-22, NFR-19).
 
 ``backup`` writes one tar archive (``bugclone.backup.v1``):
@@ -5,8 +6,10 @@
 * ``db/bugclone.db`` - a consistent snapshot of the SQLite metadata database taken with SQLite's online backup
   API (safe while the API and workers keep writing, WAL included), or ``db/postgres.dump`` - a ``pg_dump
   --format=custom`` of the PostgreSQL database (one serializable snapshot). ``pg_dump`` runs from ``PATH``
-  when installed, otherwise from the pinned ``postgres`` image (``BUGCLONE_PG_TOOLS_IMAGE``, default
-  :data:`DEFAULT_PG_TOOLS_IMAGE`) through Docker; the password is passed through the environment, never argv.
+  when installed with the server's major version, otherwise from the pinned ``postgres`` image
+  (``BUGCLONE_PG_TOOLS_IMAGE``, default :data:`DEFAULT_PG_TOOLS_IMAGE`) through Docker when the image has the
+  server's major version, otherwise from ``PATH`` anyway; the password is passed through the environment,
+  never argv. (A newer client writes statements an older server rejects, such as ``SET transaction_timeout``.)
 * ``cas/...`` - the filesystem content-addressed store (objects, refs, markers, quarantine). With the S3 backend
   the objects stay in the bucket (bucket versioning/replication is the operator's backup) and the manifest
   says so.
@@ -34,13 +37,15 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tarfile
 import time
 from collections.abc import Iterator
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import IO, Any
@@ -170,6 +175,7 @@ class _PgTarget:
     user: str
     password: str | None
     database: str
+    server_major: int | None = None
 
 
 def _pg_target(url: str) -> _PgTarget:
@@ -185,24 +191,68 @@ def _pg_target(url: str) -> _PgTarget:
     )
 
 
+def _parse_major(text: str) -> int | None:
+    """Major version from ``pg_dump (PostgreSQL) 18.7 ...`` or an image tag such as ``16.16-alpine``."""
+    match = re.search(r"(?<![\d.])(\d+)(?:\.\d+)?", text)
+    return int(match.group(1)) if match else None
+
+
+def _tool_major(path: str) -> int | None:
+    try:
+        done = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return _parse_major(done.stdout) if done.returncode == 0 else None
+
+
+async def _pg_server_major(url: str) -> int | None:
+    from sqlalchemy import text
+
+    from bugclone_api.db import Database
+
+    db = Database(url)
+    try:
+        async with db.engine.connect() as conn:
+            value = (await conn.execute(text("SHOW server_version_num"))).scalar_one()
+        return int(value) // 10000
+    except Exception:  # an unknown version keeps the host client
+        return None
+    finally:
+        await db.dispose()
+
+
 def _pg_tool(tool: str, target: _PgTarget, args: list[str]) -> tuple[list[str], dict[str, str]]:
-    """argv + environment for ``pg_dump``/``pg_restore``: host binary, else the pinned Docker image."""
+    """argv + environment for ``pg_dump``/``pg_restore``.
+
+    The host binary when its major version matches the server's (or the server's is unknown), else the pinned
+    Docker image when its major version matches, else the host binary anyway.
+    """
     env = {**os.environ}
     if target.password:
         env["PGPASSWORD"] = target.password
     connection = ["--host", target.host, "--port", str(target.port), "--username", target.user]
     local = shutil.which(tool)
+    image = os.environ.get(PG_TOOLS_IMAGE_ENV) or DEFAULT_PG_TOOLS_IMAGE
     if local is not None:
-        return [local, *connection, *args], env
+        server = target.server_major
+        if server is None or _tool_major(local) == server:
+            return [local, *connection, *args], env
+        tag = image.rsplit(":", 1)[1] if ":" in image.rsplit("/", 1)[-1] else ""
+        if shutil.which("docker") is None or _parse_major(tag) != server:
+            return [local, *connection, *args], env
     if shutil.which("docker") is None:
         raise BackendUnavailableError(
             f"{tool} is not installed and Docker is not available",
             details={"remediation": f"install the PostgreSQL client tools ({tool}) or Docker"},
         )
-    image = os.environ.get(PG_TOOLS_IMAGE_ENV) or DEFAULT_PG_TOOLS_IMAGE
-    host = "host.docker.internal" if target.host in _LOOPBACK else target.host
-    connection[1] = host
-    argv = ["docker", "run", "--rm", "-i", "--add-host=host.docker.internal:host-gateway"]
+    argv = ["docker", "run", "--rm", "-i"]
+    if target.host in _LOOPBACK and sys.platform.startswith("linux"):
+        # A native Linux engine: the host gateway cannot reach a port published on the loopback only.
+        argv.append("--network=host")
+    else:
+        # Docker Desktop forwards host.docker.internal to the host's loopback.
+        connection[1] = "host.docker.internal" if target.host in _LOOPBACK else target.host
+        argv.append("--add-host=host.docker.internal:host-gateway")
     if target.password:
         argv += ["-e", "PGPASSWORD"]
     return [*argv, image, tool, *connection, *args], env
@@ -318,7 +368,7 @@ def create_backup(settings: Settings, out: Path, *, include_restricted: bool = T
             member = SQLITE_MEMBER
         elif dialect == "postgresql":
             db_file = staging / "postgres.dump"
-            target = _pg_target(url)
+            target = replace(_pg_target(url), server_major=asyncio.run(_pg_server_major(url)))
             argv, env = _pg_tool(
                 "pg_dump", target, ["--format=custom", "--no-owner", "--no-privileges", "--dbname", target.database]
             )
@@ -548,7 +598,7 @@ def restore_backup(archive: Path, home: Path, *, database_url: str | None = None
             assert database_url is not None
             if not asyncio.run(_pg_is_empty(database_url)):
                 raise ConflictError("the target PostgreSQL database is not empty")
-            target = _pg_target(database_url)
+            target = replace(_pg_target(database_url), server_major=asyncio.run(_pg_server_major(database_url)))
             argv, env = _pg_tool(
                 "pg_restore", target, ["--no-owner", "--no-privileges", "--exit-on-error", "--dbname", target.database]
             )

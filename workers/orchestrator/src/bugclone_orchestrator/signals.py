@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Control-flow outcomes of a workflow step.
 
 These are not errors of the platform: they tell the run driver how to leave the current attempt

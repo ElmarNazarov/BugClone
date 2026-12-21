@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed store errors. Messages never contain payload bytes, credentials or tokens."""
 
 from __future__ import annotations

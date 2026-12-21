@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Local adapter registry built on the ``bugclone.adapters`` entry-point group (FP-24).
 
 A distribution exposes adapters like this::

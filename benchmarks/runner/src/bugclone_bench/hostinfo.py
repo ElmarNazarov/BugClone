@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Hardware and environment description published with every report (Master §14.3: hardware,
 versions and cache state are part of the methodology). No hostnames, user names or secrets."""
 

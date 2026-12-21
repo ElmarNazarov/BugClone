@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capsule commands of contracts 0.11: the deployment signing key, Ed25519 signature verification (offline with a
 pinned key, or of a stored capsule by id) and local replay of workspace-snapshot capsules (``--source DIR``,
 ``--allow-dependency-egress``). The orchestrator is replaced by a double; signatures are made by the real signer.

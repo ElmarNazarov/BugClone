@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // BugClone Electron driver (FP-20).
 //
 // Protocol: one JSON object per line on stdin ({"id", "cmd", ...}); one JSON response per line on stdout

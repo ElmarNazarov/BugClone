@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Health, error envelope, request ids, security headers, CORS, body limits and metrics."""
 
 from __future__ import annotations

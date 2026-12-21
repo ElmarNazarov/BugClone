@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Record an evidence file for a requirement in ``specs/requirements.yaml`` (SDD-11, Master §20.5).
 
 Usage::

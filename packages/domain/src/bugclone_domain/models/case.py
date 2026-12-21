@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """CaseSpec v1 (§6.2)."""
 
 from __future__ import annotations

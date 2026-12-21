@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """stderr-only logging with credential redaction (stdout is reserved for the stdio protocol, §10.4)."""
 
 from __future__ import annotations

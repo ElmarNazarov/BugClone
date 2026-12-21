@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Developer and release scripts (``scripts/dev``): honest skip/blocked results, documentation
 checks and the release dry run (Master §15.3, §17; FR-48, NFR-26, TH-10).
 

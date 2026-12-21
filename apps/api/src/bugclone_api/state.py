@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Process-wide application state (``app.state.bugclone``), initialised lazily and idempotently.
 
 Lazy initialisation lets the app work both under an ASGI server (lifespan calls :meth:`ensure_ready`)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fixtures: the REAL ``bugclone_api`` app (temp home, migrated SQLite template) and MCP sessions bound to it.
 
 In-memory MCP sessions use the official SDK's memory transport; the server's REST bridge talks to the API

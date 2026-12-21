@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { proxyRequest } from "@/server/api-proxy";
 
 export const dynamic = "force-dynamic";

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Discovery hand-off of an aggregate invariant to DISCOVERY_VERIFY, end to end in Docker.
 
 Demo Order System, the DiscoveryBench ``order-overshipment`` scenario: the human-approved invariant

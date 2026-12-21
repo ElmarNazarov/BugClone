@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Per-provider, non-secret integration settings (``IntegrationConfig.settings``).
 
 Settings are strict (unknown keys rejected). Endpoint URLs must be https without credentials,

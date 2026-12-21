@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Policy compiler (FR-11, T-05, TH-02/03/04, §6.3).
 
 * :func:`validate_compose_policy` / :func:`analyze_compose` inspect a user-provided Docker Compose

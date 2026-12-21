@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """NEEDS_INPUT and HYPOTHESIS_ONLY behaviour (FR-09, FR-08, T-03): ask, never invent."""
 
 from __future__ import annotations

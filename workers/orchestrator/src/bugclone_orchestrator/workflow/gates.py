@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Human approval gates of a run (Master §7.2, FR-19, TH-11).
 
 The worker only *requests* approvals (as its service principal) and *validates* them against the

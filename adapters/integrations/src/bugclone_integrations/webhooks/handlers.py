@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Per-provider webhook verification and parsing.
 
 Verification always runs on the exact raw body *before* anything is parsed (spec §19.4: "signature

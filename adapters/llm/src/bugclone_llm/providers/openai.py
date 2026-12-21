@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """OpenAI-compatible (``/v1/chat/completions`` + ``response_format: json_schema``) and OpenAI providers."""
 
 from __future__ import annotations

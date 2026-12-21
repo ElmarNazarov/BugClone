@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone model providers and the guarded structured caller.
 
 Public API (guide §6)::

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Golden JSONL fixtures: generator in sync with the committed files, live engine replays them."""
 
 from __future__ import annotations

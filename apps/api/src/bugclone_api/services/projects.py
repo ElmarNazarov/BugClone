@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Projects and memberships (FR-01, §3.1)."""
 
 from __future__ import annotations

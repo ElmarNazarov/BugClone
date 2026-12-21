@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """API key resolution from ``api_key_ref`` (``env:NAME``, bare ``NAME`` or ``file:PATH``).
 
 The resolved key is returned as :class:`pydantic.SecretStr` so that accidental ``repr``/logging does
