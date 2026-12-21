@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import stat
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +42,15 @@ def test_build_writes_layout_manifest_and_checksums(capsule_dir: Path) -> None:
     assert listed["app/launch-template.yaml"].executable
     assert not listed["reports/privacy-report.json"].executable
     assert manifest.limitations[0].startswith("Requires an authorized checkout")
+
+
+@pytest.mark.req("FR-36", "FR-33")
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits are not modelled by Windows ACLs")
+def test_built_capsule_files_are_private_to_the_owner(capsule_dir: Path) -> None:
+    files = [p for p in capsule_dir.rglob("*") if p.is_file()]
+    assert files
+    for path in files:
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600, path.relative_to(capsule_dir).as_posix()
 
 
 @pytest.mark.req("FR-38", "T-17")
