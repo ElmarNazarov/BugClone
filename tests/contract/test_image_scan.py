@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
@@ -187,3 +188,15 @@ def test_scan_summary_blocked_without_reports(tmp_path: Path, run_json: RunJson)
     code, report = run_json(SCAN_SCRIPT, "--from-reports", "--out", str(tmp_path))
     assert code == 2
     assert report["status"] == "blocked"
+
+
+@pytest.mark.req("NFR-26")
+def test_scan_never_applies_an_unapproved_ignore_file() -> None:
+    script = _scan_module_text()
+    assert "--ignorefile" not in script and ".trivyignore" not in script
+    assert not (REPO_ROOT / ".trivyignore").exists() and not (REPO_ROOT / ".trivyignore.yaml").exists()
+    proposal = (REPO_ROOT / "security" / "trivyignore.proposed.yaml").read_text(encoding="utf-8")
+    assert proposal.startswith("# PROPOSAL - PENDING MAINTAINER APPROVAL. NOT APPLIED BY ANY SCANNER.")
+    for entry in yaml.safe_load(proposal)["vulnerabilities"]:
+        assert entry["expired_at"] and entry["purls"], entry["id"]
+        assert entry["statement"].startswith("Proposal, pending maintainer approval."), entry["id"]
