@@ -46,7 +46,7 @@ def _control(spec: OracleSpec, receipt: Any, reference: ReferenceSignature | Non
     return EVALUATOR.evaluate_sync(spec, receipt(run_id="control", **fields), reference, is_negative_control=True)
 
 
-@pytest.mark.req("FR-25", "FR-26", "T-13")
+@pytest.mark.req("FR-25", "FR-26", "T-13", "G-03")
 def test_t13_three_matching_replays_and_passing_control_verify(
     order_spec: OracleSpec, order_receipt: Any, baseline: ReferenceSignature
 ) -> None:
