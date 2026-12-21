@@ -27,6 +27,7 @@ from bugclone_api.db.models import (
     Approval,
     CampaignApproval,
     CampaignSchedule,
+    Capsule,
     CoverageSnapshot,
     DiscoveryAction,
     DiscoveryCampaign,
@@ -681,8 +682,10 @@ async def sync_finding(session: AsyncSession, finding: DiscoveryFinding) -> bool
     if run_spec is None or (run_spec.params or {}).get("finding_id") != finding.id:
         return False
     target = _VERDICT_STATUS.get(run.verdict)
-    if target is None or target == finding.status:
+    if target is None:
         return False
+    if target == finding.status:
+        return target == FindingStatus.VERIFIED_DEFECT and await _link_capsule(session, finding, run)
     if target == FindingStatus.VERIFIED_DEFECT and not _strict_evidence(run):
         return False
     if target == FindingStatus.VERIFIED_DEFECT and not await _rule_allows_strict(session, finding):
@@ -697,7 +700,32 @@ async def sync_finding(session: AsyncSession, finding: DiscoveryFinding) -> bool
     finding.status = target
     if target == FindingStatus.VERIFIED_DEFECT:
         finding.confidence = "strict"
+        await _link_capsule(session, finding, run)
     finding.spec = {**(finding.spec or {}), "reproduction": {**reproduction, "verdict": run.verdict.value}}
+    await session.flush()
+    return True
+
+
+async def _link_capsule(session: AsyncSession, finding: DiscoveryFinding, run: Run) -> bool:
+    """BD-18: a VERIFIED_DEFECT finding carries the capsule its verification run packaged (reduced
+    fixture, recorded sequence, oracle and verification), so the finding replays and exports through the
+    ordinary capsule gates. Only a built, unrevoked capsule of that very run is linked; a run whose
+    privacy gate blocked packaging links nothing. Returns whether the link changed."""
+    if finding.capsule_id is not None:
+        return False
+    named = (run.report or {}).get("capsule_id") if isinstance(run.report, Mapping) else None
+    query = select(Capsule).where(
+        Capsule.run_id == run.id,
+        Capsule.project_id == finding.project_id,
+        Capsule.revoked_at.is_(None),
+        Capsule.manifest_hash.is_not(None),
+    )
+    if isinstance(named, str) and named:
+        query = query.where(Capsule.id == named)
+    capsule = (await session.execute(query.order_by(Capsule.created_at).limit(1))).scalar_one_or_none()
+    if capsule is None:
+        return False
+    finding.capsule_id = capsule.id
     await session.flush()
     return True
 

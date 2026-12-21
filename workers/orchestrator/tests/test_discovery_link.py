@@ -16,6 +16,7 @@ from sqlalchemy import select
 
 from bugclone_api.db.models import (
     CampaignSchedule,
+    Capsule,
     DiscoveryCampaign,
     DiscoveryFinding,
     OutboxMessage,
@@ -137,6 +138,53 @@ async def test_discovery_verify_run_verifies_the_finding_against_its_lab_referen
             assert finding.spec["reproduction"]["verdict"] == Verdict.VERIFIED_REPRODUCTION.value
         out = await stack.get(f"/discovery/findings/{finding_id}")
         assert out["status"] == "VERIFIED_DEFECT"
+
+
+@pytest.mark.req("BD-18", "DT-13")
+async def test_a_verified_finding_carries_the_capsule_of_its_verification_run(stack_factory: Any) -> None:
+    """BD-18: the finding that a verification run promotes to VERIFIED_DEFECT links that run's capsule
+    (reduced fixture, recorded sequence, oracle), so the finding itself can be replayed and exported."""
+    async with stack_factory() as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        lab = await _verified_reference(stack, project, source)
+        finding_id, case = await _finding(stack, project, source, lab)
+        run_id = await _verification_run(stack, finding_id, case)
+        await stack.drain()
+
+        async with stack.ctx.database.session() as session:
+            run = await session.get(Run, run_id)
+            assert run is not None and run.verdict == Verdict.VERIFIED_REPRODUCTION, await stack.explain(run_id)
+            capsule = (await session.execute(select(Capsule).where(Capsule.run_id == run_id))).scalar_one()
+            assert capsule.manifest_hash, "the verified verification run packaged a capsule"
+            finding = await session.get(DiscoveryFinding, finding_id, populate_existing=True)
+            assert finding is not None and finding.status == FindingStatus.VERIFIED_DEFECT
+            assert finding.capsule_id == capsule.id
+            capsule_id = capsule.id
+        out = await stack.get(f"/discovery/findings/{finding_id}")
+        assert out["capsule_id"] == capsule_id
+
+
+@pytest.mark.req("BD-18", "DT-13")
+async def test_a_finding_that_is_not_verified_links_no_capsule(stack_factory: Any) -> None:
+    from bugclone_api.services import discovery as svc
+
+    async with stack_factory() as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        lab = await _verified_reference(stack, project, source)
+        finding_id, case = await _finding(stack, project, source, lab)
+        run_id = await _verification_run(stack, finding_id, case)
+        async with stack.ctx.database.transaction() as session:
+            run = await session.get(Run, run_id)
+            assert run is not None
+            run.status = RunStatus.COMPLETED
+            run.verdict = Verdict.FLAKY
+        async with stack.ctx.database.transaction() as session:
+            assert await svc.adopt_run_verdict(session, run_id) is not None
+            finding = await session.get(DiscoveryFinding, finding_id, populate_existing=True)
+            assert finding is not None and finding.status == FindingStatus.FLAKY
+            assert finding.capsule_id is None, "only a strictly verified finding is exported as a capsule"
 
 
 @pytest.mark.req("BD-16", "DT-13", "FR-25", "T-17")
