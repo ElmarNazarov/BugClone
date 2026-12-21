@@ -31,6 +31,7 @@ from bugclone_domain.models.app import (
     AppSourceLock,
     AppSpec,
     AuthSpec,
+    CompositeDatasetSpec,
     HealthcheckKind,
     HealthSpec,
     RuntimeSpec,
@@ -228,6 +229,9 @@ class AppManifest(StrictModel):
     patches: list[RelPath] = Field(default_factory=list, description="Known-good patches (demo/benchmark only)")
     runtime: RuntimeSpec | None = None
     notes: list[str] = Field(default_factory=list)
+    composite: CompositeDatasetSpec | None = Field(
+        default=None, description="Composite multi-store dataset restored behind the load barrier (FP-06)"
+    )
 
     @model_validator(mode="after")
     def _references(self) -> AppManifest:
@@ -249,6 +253,10 @@ class AppManifest(StrictModel):
             raise ValueError(f"database.service {self.database.service!r} is not a declared service")
         if self.auth.issue_command is not None and self.auth.issue_command.service not in known:
             raise ValueError("auth.issue_command.service is not a declared service")
+        if self.composite is not None:
+            unknown_stores = sorted(set(self.composite.store_services()) - known)
+            if unknown_stores:
+                raise ValueError(f"composite.stores names undeclared services {unknown_stores}")
         ids = [a.id for a in self.synthetic_accounts]
         if len(ids) != len(set(ids)):
             raise ValueError("synthetic account ids must be unique")
@@ -287,6 +295,9 @@ class AppManifest(StrictModel):
         if self.invariants:
             paths.append(self.invariants)
         paths += self.patches
+        if self.composite is not None:
+            paths += [self.composite.logical_entity_map_ref, self.composite.fixture_set_ref]
+            paths += [s.schema_ref for s in self.composite.stores if s.schema_ref]
         return paths
 
 
@@ -437,4 +448,5 @@ def app_spec_from_manifest(
         synthetic_accounts=[a.id for a in manifest.synthetic_accounts],
         notes=notes,
         auth=auth,
+        composite=manifest.composite.model_copy(deep=True) if manifest.composite is not None else None,
     )

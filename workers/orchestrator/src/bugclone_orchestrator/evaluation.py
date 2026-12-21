@@ -22,6 +22,7 @@ from bugclone_domain.enums import OracleOutcome
 from bugclone_domain.errors import BugCloneError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.dataset import DatasetSchema, Fixture
 from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature
+from bugclone_domain.models.platform import CompositeBarrierReport
 from bugclone_domain.protocols import ExecutionLimits
 from bugclone_oracle import INFRA_OUTCOMES, is_strict_match
 from bugclone_orchestrator.datasets import render_fixture_sql
@@ -39,6 +40,7 @@ class EvaluationRecord(BaseModel):
     load_error: str | None = None
     row_counts: dict[str, int] = Field(default_factory=dict)
     result: OracleResult | None = None
+    composite_barrier: CompositeBarrierReport | None = None  # FP-06: the restore before this evaluation
 
     @property
     def classification(self) -> Verdict4:
@@ -78,6 +80,8 @@ class EvaluationTarget:
     limits: ExecutionLimits
     auth: Any | None = None  # bugclone_runner.auth.AuthDeclaration that issues synthetic bearer tokens
     event_plans: Mapping[str, Any] | None = None  # EventPlanBinding by plan id (capsule event scripts)
+    # FP-06: restores a composite dataset behind the load barrier and starts the held services
+    restore_state: Callable[[], Awaitable[CompositeBarrierReport]] | None = None
 
 
 NEGATIVE_ORACLE_FILE = "oracle.json"  # tests/negative-control/oracle.json of a capsule
@@ -202,9 +206,15 @@ class Evaluator:
         run_index: int,
         negative: bool,
     ) -> EvaluationRecord:
+        barrier: CompositeBarrierReport | None = None
+        if self.target.restore_state is not None:
+            # every store is restored before the application starts; a closed barrier raises (FP-06)
+            barrier = await self.target.restore_state()
         loaded, error, counts = await self.prepare_database(fixture, fixture_sql)
         if not loaded:
             return EvaluationRecord(candidate_hash=candidate_hash, loaded=False, load_error=error)
+        if barrier is not None:
+            counts = {**counts, **{f"{r.store_id}.records": r.records for r in barrier.stores}}
         auth_error = await self.issue_tokens()
         if auth_error is not None and auth_error.startswith("auth:refused:"):
             # the dataset cannot serve the synthetic accounts (e.g. a reduction removed them)
@@ -228,7 +238,9 @@ class Evaluator:
         result = self.ctx.oracle.evaluate_sync(
             self.target.spec, receipt, reference, run_index=run_index, is_negative_control=negative
         )
-        return EvaluationRecord(candidate_hash=candidate_hash, loaded=True, row_counts=counts, result=result)
+        return EvaluationRecord(
+            candidate_hash=candidate_hash, loaded=True, row_counts=counts, result=result, composite_barrier=barrier
+        )
 
     async def evaluate(
         self,

@@ -110,6 +110,7 @@ class PolicyRule(StrEnum):
     NETWORK_NOT_ISOLATED = "network_not_isolated"
     RESERVED_LABEL_MISSING = "reserved_label_missing"
     FAULT_PROXY_INVALID = "fault_proxy_invalid"
+    COMPOSITE_STORE_DEPENDENCY = "composite_store_dependency"
 
 
 WARNING_RULES: frozenset[PolicyRule] = frozenset(
@@ -831,6 +832,8 @@ def compile_launch_manifest(
 
     proxies, proxy_violations = _check_fault_proxies(app.services, fault_proxies, profile=profile)
     violations.extend(proxy_violations)
+    held, held_violations = _held_services(app, proxies)
+    violations.extend(held_violations)
 
     runtime = _clamped_runtime(app.runtime, policy.limits)
     app_spec_hash = content_hash(app)
@@ -876,8 +879,39 @@ def compile_launch_manifest(
         auth=app.auth.model_copy(deep=True) if app.auth is not None else None,
         shared_env=[k.model_copy(deep=True) for k in app.shared_env],
         fault_proxies=proxies,
+        held_services=held if not held_violations else [],
     )
     return manifest, PolicyDecision(allowed=not violations, violations=violations)
+
+
+def _held_services(app: AppSpec, proxies: Sequence[FaultProfile]) -> tuple[list[str], list[PolicyViolation]]:
+    """FP-06: every service of a composite-dataset app that is not one of its stores is held back until the
+    load barrier is released. A store may not need a held service, and a fault proxy (placed at provision
+    time) may not sit in front of a held service."""
+    if app.composite is None:
+        return [], []
+    stores = set(app.composite.store_services())
+    held = [s.name for s in app.services if s.name not in stores]
+    violations: list[PolicyViolation] = []
+    for svc in app.services:
+        if svc.name in stores and set(svc.depends_on) - stores:
+            violations.append(
+                _violation(
+                    PolicyRule.COMPOSITE_STORE_DEPENDENCY,
+                    f"services[{svc.name}].depends_on",
+                    "a composite store starts before the barrier and cannot depend on a held service",
+                )
+            )
+    for idx, proxy in enumerate(proxies):
+        if proxy.target_service in held:
+            violations.append(
+                _violation(
+                    PolicyRule.FAULT_PROXY_INVALID,
+                    f"fault_proxies[{idx}]",
+                    "a fault proxy cannot target a service held back for the composite barrier",
+                )
+            )
+    return held, violations
 
 
 def fault_proxy_port(services: Sequence[ServiceSpec], profile: FaultProfile) -> int | None:
