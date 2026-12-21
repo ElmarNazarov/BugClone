@@ -94,6 +94,11 @@ describe("visual laboratory (FP-09, FT-06)", () => {
     );
     expect(vtt).toBe("WEBVTT\n\n00:00:00.000 --> 00:00:02.500\nPay now\n\n00:00:02.500 --> 00:00:04.000\nError → 500\n");
     expect(ocrCaptions([], null)).toBeNull();
+    const markup = ocrCaptions(
+      [obs({ id: "c", text_sanitized: "<b>A & B</b> --!> <c.x>", locator: { artifact_id: "v", kind: "frame", start_ms: 0, bbox: [0, 0, 1, 1] }, data: { type: "ocr_text" } })],
+      1000,
+    );
+    expect(markup).toBe("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n&lt;b&gt;A &amp; B&lt;/b&gt; --!&gt; &lt;c.x&gt;\n");
     expect(capabilityIssues(observations)).toEqual([
       { capability: "tesseract", status: "BLOCKED", reason: "OCR not performed: tesseract is not installed", remediation: "install tesseract-ocr in the media image", artifactId: "art_vid" },
     ]);
