@@ -71,6 +71,11 @@ Release candidate of the Core product (Master §16, stage 16).
   DiscoveryBench scenarios of one application ended `ERROR`.
 - `bugclone discover run --wait` and `discover wait` take a CI policy: `--fail-on-severity` and
   `--known-findings` (BD-21).
+- An API invariant (documented HTTP status rules) is now handed off for verification: its oracle
+  declared `invariant_violation`, a category its status checks cannot produce, so the triage replay
+  of the very failure ended `DIFFERENT_FAILURE` and the candidate never reached `VERIFIED_DEFECT`.
+- A discovery campaign reports `COMPLETED` only after the verification run of every hand-off is
+  enqueued; before, a client could see a handed-off candidate without its reproduction run.
 
 ### Security
 
