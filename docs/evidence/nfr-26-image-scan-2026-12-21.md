@@ -4,23 +4,25 @@
 
 > **Automated agent inspection, pending maintainer acceptance.** This document records what an
 > automated agent ran and saw. It is not a maintainer approval and it does not edit
-> `specs/requirements.yaml`. Result: **fail**. Every product image except `browser-runner` has
-> at least one CRITICAL finding in its OS packages, so the new image gate does not pass on the
-> current tree. NFR-26 is **not** shown to pass.
+> `specs/requirements.yaml`. Two runs are recorded. **Before** remediation, 53 CRITICAL findings
+> were in 8 of 9 product images. **After** remediation (trixie bases pinned by digest, Debian
+> security upgrade layer), **6 CRITICAL findings remain**: 3 CVEs without a fixed Debian package,
+> each in `worker` and `media-tools`. Result of both runs: **fail**. The gate stays failing until
+> a maintainer decides on these three CVEs. NFR-26 is **not** shown to pass.
 
 | Field | Value |
 |---|---|
 | Requirement | NFR-26 (release CVE scan, no unmitigated critical vulnerability in shipped dependencies; signatures and SBOM) |
 | Closes scope gap | "OS packages in container base images" of [nfr-26-cve-scan-2026-12-21.md](nfr-26-cve-scan-2026-12-21.md) |
-| Run at | 2026-12-21, about 11:20Z–11:24Z (Trivy database updated 2026-12-21T07:15:08Z) |
+| Run at | before: 2026-12-21, about 11:20Z–11:24Z; after: about 11:36Z–11:38Z (same Trivy database, updated 2026-12-21T07:15:08Z) |
 | Executed by | automated agent (NFR-26 image-scan task); not a maintainer review |
-| Tree | branch `feat/nfr-26-image-scan-sbom` off `main` `2779338`; images built from this tree |
+| Tree | branch `feat/nfr-26-image-scan-sbom` off `main` `2779338`. Before: commit `ce35bd5` (Dockerfiles as on `main`). After: the base-image remediation commit of this branch |
 | Host | Windows 11 Pro 10.0.26300, Docker Desktop (engine 29.7.2, WSL 2) |
 | Scanner | Trivy 0.77.0, `aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36`, vulnerability DB schema 2 |
-| Build command | `uv run python scripts/dev/build_images.py --tag dev` (exit 0, all 9 images built) |
-| Scan command | `uv run python scripts/dev/image_scan.py --tag dev --third-party` |
-| Exit status | `1` (gate: CRITICAL findings in product images) |
-| Raw output | [data/image-scan-2026-12-21/image-scan-summary.json](data/image-scan-2026-12-21/image-scan-summary.json): counts per image, every CRITICAL and HIGH finding with package, installed and fixed version |
+| Build command | before: `uv run python scripts/dev/build_images.py --tag dev`; after: `… --tag nfr26`. Exit 0 both times, all 9 images built |
+| Scan command | `uv run python scripts/dev/image_scan.py --tag <tag> --third-party` |
+| Exit status | `1` both times (gate: CRITICAL findings in product images) |
+| Raw output | [before](data/image-scan-2026-12-21/image-scan-summary-before.json) and [after](data/image-scan-2026-12-21/image-scan-summary-after.json) summaries: counts per image, every CRITICAL and HIGH finding with package, installed and fixed version |
 
 On the reference host, Application Control blocks the worktree's own `.venv` interpreter, so both
 scripts ran with the main checkout's virtual environment interpreter. That interpreter runs the
@@ -28,7 +30,72 @@ same code from this worktree. The per-image Trivy JSON and SARIF reports (57 MB 
 committed. The command above recreates them in `build/image-scan/`, and the `image-scan` workflow
 uploads them as an artifact.
 
-## How the scan ran
+## After remediation
+
+Changes (commit "fix(images): …" on this branch):
+
+* Every Debian-based product image moved to Debian 13.8 (trixie). Bases are pinned by tag **and**
+  digest: `python:3.12.16-slim-trixie@sha256:d3483490…` (api, mcp, worker, runner, fault-proxy;
+  Python 3.12 kept), `node:24.24.0-trixie-slim@sha256:fc3d17e5…` (web; Node 24 kept),
+  `debian:13.8-slim@sha256:faa19aad…` (engine, media-tools).
+* Every Debian runtime stage runs `apt-get -y upgrade --no-install-recommends` and removes the
+  apt lists and archives in the same layer.
+* `browser-runner` is unchanged. It has no CRITICAL finding, and its Playwright base tag must
+  match `playwright-core`.
+* Removed packages: none. `perl-base` is an essential Debian package, and the upgrade fixes it.
+  `libsqlite3-0` is needed by Python's `sqlite3` module (SQLite backend of the API). On trixie it
+  no longer has a CRITICAL finding. `libmbedcrypto16` and `libxml2` are hard dependencies of
+  FFmpeg's `libavformat61` (see below).
+* Distroless or slimmer bases were not tried. The images need `git`, FFmpeg and Tesseract, or a
+  shell-free CLI contract, so this would be a larger change.
+
+| Image | OS before → after | CRITICAL before → after | HIGH before → after | MEDIUM | LOW | UNKNOWN |
+|---|---|---:|---:|---:|---:|---:|
+| api | debian 12.13 → debian 13.8 | 6 → **0** | 140 → 71 | 175 | 139 | 20 |
+| browser-runner | ubuntu 24.04 → ubuntu 24.04 | 0 → **0** | 24 → 24 | 925 | 51 | 0 |
+| engine | debian 13.2 → debian 13.8 | 5 → **0** | 119 → 50 | 71 | 66 | 20 |
+| fault-proxy | debian 12.13 → debian 13.8 | 9 → **0** | 129 → 51 | 77 | 69 | 20 |
+| mcp | debian 12.13 → debian 13.8 | 9 → **0** | 129 → 51 | 77 | 69 | 20 |
+| media-tools | debian 13.2 → debian 13.8 | 8 → **3** | 162 → 93 | 492 | 275 | 257 |
+| runner | debian 12.13 → debian 13.8 | 9 → **0** | 129 → 51 | 82 | 70 | 20 |
+| web | debian 12.15 → debian 13.8 | 1 → **0** | 31 → 72 | 77 | 66 | 20 |
+| worker | debian 13.3 → debian 13.8 | 6 → **3** | 194 → 124 | 555 | 322 | 259 |
+| **Total** | | 53 → **6** | 1057 → 587 | 2531 | 1127 | 636 |
+
+Image IDs scanned after remediation: `bugclone/api:nfr26` `c089e6fabc05`, `bugclone/browser-runner:nfr26` `21db298f04f2`, `bugclone/engine:nfr26` `acbf56c6a40c`, `bugclone/fault-proxy:nfr26` `1028cff0e2f7`, `bugclone/mcp:nfr26` `973c6a3de3ed`, `bugclone/media-tools:nfr26` `beeba3e76ef7`, `bugclone/runner:nfr26` `3ac146302ba9`, `bugclone/web:nfr26` `2b94da0a2ea8`, `bugclone/worker:nfr26` `4dafcc09b98d`.
+
+`web` HIGH went up from 31 to 72. The trixie package set has more HIGH entries without a fix
+(`will_not_fix` or `affected`) than the bookworm one had, and no CRITICAL. The HIGH findings
+are listed in the after summary for triage.
+
+### Remaining CRITICAL findings (no fixed package in Debian 13)
+
+| CVE | Package and installed version | Status | Images | Reachability |
+|---|---|---|---|---|
+| CVE-2026-115490 | libmbedcrypto16 3.6.6-0.1~deb13u1 | affected, no fix | worker, media-tools | Only through `librist4` (rist:// protocol). `bugclone_media` runs FFmpeg with `-protocol_whitelist file` and an explicit `file:` input, and media-tools containers run with `--network none` |
+| CVE-2026-116375 | libmbedcrypto16 3.6.6-0.1~deb13u1 | affected, no fix | worker, media-tools | Same as above |
+| CVE-2026-6653 | libxml2 2.12.7+dfsg+really2.9.14-2.1+deb13u3 | affected, no fix | worker, media-tools | Hard dependency of `libavformat61`. FFmpeg parses XML for DASH or IMF manifests. The demuxer is not restricted, so a crafted evidence file may reach it: reduced, not ruled out |
+
+These are **not** suppressed. [security/trivyignore.proposed.yaml](../../security/trivyignore.proposed.yaml)
+holds proposed Trivy ignore entries with exact package versions, justifications and expiry dates,
+clearly marked as pending maintainer approval. No scanner applies the file: `image_scan.py` passes
+no `--ignorefile`, and a contract test checks this. The gate keeps failing.
+
+### Image tests after remediation
+
+The images were rebuilt from this branch and tagged `:dev` for the tests:
+
+| Suite | Result |
+|---|---|
+| `tests/contract` Docker-marked (compose render, `docker build --check`, helm, promtool, caddy, otelcol) together with the media container, engine-bridge client and fault-proxy Docker tests | 27 passed |
+| `workers/runner-launcher`, `packages/engine-bridge`, `workers/media-worker` (`-m "docker or integration"`) | 29 passed, 3 skipped (no Kubernetes cluster; host ffmpeg and tesseract not installed: host-only tests, unrelated to the images) |
+| `workers/runner-launcher/tests/test_runner_units.py` | 17 passed |
+| `workers/orchestrator/tests/test_e2e_docker.py` and `tests/e2e/test_stack_e2e.py` (one full compose stack: api, worker, web, mcp) | 5 passed, 1 xfailed (the test's own expected negative control, `WAREHOUSE_NEGATIVE_CONTROL_XFAIL`) |
+
+The tests ran with the main checkout's interpreter (see above), which imports the package sources
+of the main checkout. This branch changes no Python package code, only Dockerfiles and tests.
+
+## Before remediation: how the scan ran
 
 * Each product image (`bugclone/<name>:dev`) was exported with `docker save`. Trivy read the
   archive in a throwaway `bctest-trivy-*` container with `--network none`, `--skip-db-update` and
@@ -40,7 +107,7 @@ uploads them as an artifact.
   misconfiguration scanning were not part of this run.
 * All `bctest-` containers were removed (`--rm` plus `docker rm --force` after each run).
 
-## Product images
+## Before remediation: product images
 
 | Image | Kind | OS | CRITICAL | HIGH | MEDIUM | LOW | UNKNOWN |
 |---|---|---|---:|---:|---:|---:|---:|
@@ -86,7 +153,8 @@ Counts are per finding as Trivy reports them: one CVE in two packages, for examp
 | CVE-2026-8376 | perl-base 5.36.0-7+deb12u3 | fixed | 5.36.0-7+deb12u4 | fault-proxy, mcp, runner |
 | CVE-2026-8376 | perl-base 5.40.1-6 | fixed | 5.40.1-6+deb13u1 | engine, media-tools |
 
-What the findings show:
+What the findings showed (all addressed by the remediation above, except the three CVEs still
+open):
 
 * **Fixed upstream, stale base layers.** Most findings (`openssl`/`libssl3`, `libgnutls30`,
   `perl-base`) have a fixed Debian package. The base images are pinned to point releases
@@ -102,7 +170,7 @@ What the findings show:
   documented maintainer risk decision.
 * **`browser-runner`** (Playwright on Ubuntu 24.04) has no CRITICAL finding and 24 HIGH findings.
 
-## Third-party images (report-only)
+## Third-party images (report-only, same in both runs)
 
 | Image | Kind | OS | CRITICAL | HIGH | MEDIUM | LOW | UNKNOWN |
 |---|---|---|---:|---:|---:|---:|---:|
@@ -133,8 +201,11 @@ fixed versions). The project can only bump these pins.
 1. Accept or reject this record as NFR-26 evidence for the image-scan part. Record the entry in
    `specs/requirements.yaml` with `scripts/spec/record_evidence.py`; this agent did not edit
    that file.
-2. Decide how to remediate the CRITICAL findings: bump the base-image pins, add a security upgrade
-   step to the Dockerfiles, or approve documented risks for the unfixed packages. Until then the
-   `image-scan` workflow and the release `sbom` job fail on purpose.
-3. Decide whether CRITICAL findings in third-party compose images should also fail the gate.
+2. Decide on the three remaining CRITICAL CVEs without a fix (worker, media-tools). Options:
+   approve the entries in `security/trivyignore.proposed.yaml` as a documented risk with expiry,
+   which also requires wiring an approved ignore file into `image_scan.py`; restrict FFmpeg
+   demuxers; or wait for Debian fixes. Until then the `image-scan` workflow and the release
+   `sbom` job fail on purpose.
+3. Decide whether CRITICAL findings in third-party compose images (`postgres:16.16-alpine`,
+   `temporalio/auto-setup:1.29.7`) should also fail the gate, and whether to bump those pins.
    Currently they are report-only.
