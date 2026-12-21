@@ -322,6 +322,36 @@ def trigger_predicates() -> list[dict[str, Any]]:
             "negate": False,
         },
         {
+            # The API's confirm step adds to the stored allocated_quantity, which the trigger above
+            # cannot see (the predicate language has no status-filtered aggregate). Under this rule a
+            # negative control cannot drop a confirmed allocation and keep its stored units: the stored
+            # total must stay covered by the order's allocation rows (it is the sum of the confirmed
+            # ones; reserved rows only add to the sum).
+            "id": "allocation-consistency-rule",
+            "scope_table": orders,
+            "quantifier": "forall",
+            "description": "an order's stored allocated_quantity is covered by its allocation rows "
+            "(it is the sum of the confirmed ones)",
+            "predicate": {
+                "kind": "or",
+                "args": [
+                    {
+                        "kind": "cmp",
+                        "left": {"kind": "col", "table": orders, "column": "allocated_quantity"},
+                        "op": "eq",
+                        "right": {"kind": "lit", "value": 0},
+                    },
+                    {
+                        "kind": "cmp",
+                        "left": {"kind": "col", "table": orders, "column": "allocated_quantity"},
+                        "op": "le",
+                        "right": allocated,
+                    },
+                ],
+            },
+            "negate": False,
+        },
+        {
             "id": "pending-shipment-event-trigger",
             "scope_table": ships,
             "quantifier": "exists",
