@@ -30,7 +30,7 @@ Budget exhaustion and cancellation produce truthful partial results.
 
 Discovery tests against demo apps with seeded defects; negative suite for false positives.
 
-Test selectors (traceability): `packages/discovery/tests`, `apps/api/tests`, `workers/orchestrator/tests`, `tests/e2e`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `adapters/apps/tests`, `packages/domain/tests`, `workers/runner-launcher/tests`, `benchmarks/runner/tests`, `packages/engine-rs`, `packages/oracle/tests`.
+Test selectors (traceability): `packages/discovery/tests`, `apps/api/tests`, `workers/orchestrator/tests`, `tests/e2e`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `adapters/apps/tests`, `packages/domain/tests`, `workers/runner-launcher/tests`, `benchmarks/runner/tests`, `packages/engine-rs`, `packages/oracle/tests`, `apps/web`.
 
 ## Checklist
 
