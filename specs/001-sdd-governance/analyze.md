@@ -1,7 +1,7 @@
 ---
 feature: 001-sdd-governance
 generated_by: scripts/spec/analyze.py
-inputs_sha256: a2be7fbb5731d7637b77019f30a96afb0769b6e1206a5c54f62f22ddc056f07e
+inputs_sha256: 403be8e5143e608e60e9c8cb2fe14038202acde551e4ac3626863409e5fb4d5b
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 2840 tests, 2835 passed, 2 failed, 0 errors, 3 skipped); recorded in docs/evidence/wave4-bench-docs-sdd-review.md
+Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
 
 ## Checks
 
@@ -37,13 +37,13 @@ Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 284
 |---|---|---|---|---|
 | GOV-01 Baseline the Master revision and manifest | in_progress | in_progress | - | SDD-01 |
 | GOV-02 Generate the requirement index and traceability map | in_progress | in_progress | SDD-02 | SDD-11 |
-| GOV-03 Author feature specs, plans and tasks for every feature group | planned | planned | - | SDD-03, SDD-12 |
+| GOV-03 Author feature specs, plans and tasks for every feature group | in_progress | in_progress | - | SDD-03, SDD-12 |
 | GOV-04 Contract drift check and compatibility policy | in_progress | in_progress | - | NFR-21, SDD-04 |
 | GOV-05 Spec guard and traceability scanner | done | done | SDD-05, SDD-08 | - |
 | GOV-06 Agent rules, PR template and change control | in_progress | in_progress | SDD-06 | SDD-07, SDD-09 |
 | GOV-07 Independent review and convergence report per stage | in_progress | in_progress | - | SDD-10, SDD-11 |
-| GOV-08 Workflow guard for pull requests | in_progress | in_progress | - | SDD-03 (5 traced, none passing), SDD-05 (9 traced, none passing), SDD-12 (4 traced, none passing) |
-| GOV-09 Convergence report | in_progress | in_progress | - | SDD-10 (5 traced, none passing) |
+| GOV-08 Workflow guard for pull requests | done | done | SDD-03, SDD-05, SDD-12 | - |
+| GOV-09 Convergence report | done | done | SDD-10 | - |
 
 ## Plan checklist
 
