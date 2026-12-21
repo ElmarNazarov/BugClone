@@ -358,6 +358,7 @@ mod tests {
         assert!(r.unsupported.iter().any(|u| u.contains("opaque")));
     }
 
+    // req: T-07
     #[test]
     fn every_violation_kind_detected() {
         let r = run(

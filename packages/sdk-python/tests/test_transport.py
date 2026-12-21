@@ -91,6 +91,21 @@ async def test_approval_required_exposes_approval_id() -> None:
     assert isinstance(info.value, Forbidden)
 
 
+@pytest.mark.req("FR-40", "T-21")
+async def test_approval_required_without_an_approval_id_carries_an_empty_string() -> None:
+    """Regression for 5f2fcff: a missing approval id was ``None``, unlike the domain error's ``str`` type."""
+    with respx.mock:
+        respx.post(f"{API}/runs/r1/capsules").mock(
+            return_value=httpx.Response(403, json=envelope("APPROVAL_REQUIRED", "needs approval"))
+        )
+        async with BugCloneClient(BASE, "t", retry=NO_RETRY) as c:
+            with pytest.raises(ApprovalRequired) as info:
+                await c.request_capsule("r1")
+    assert info.value.approval_id == ""
+    assert isinstance(info.value.approval_id, str)
+    assert isinstance(ApprovalRequired("x", details={"approval_id": 42}).approval_id, str)
+
+
 @pytest.mark.req("FR-40")
 async def test_domain_error_families_are_catchable() -> None:
     with respx.mock:

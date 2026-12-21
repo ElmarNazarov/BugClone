@@ -124,7 +124,7 @@ async def test_an_approved_build_egress_is_reused_by_other_cases_of_the_same_app
         assert count == 1
 
 
-@pytest.mark.req("FR-27", "T-15")
+@pytest.mark.req("FR-27", "T-15", "G-07")
 async def test_cancel_before_claim_and_during_a_run(stack_factory: Any) -> None:
     class CancellingRunner(FakeRunner):
         stack: Any = None
@@ -388,3 +388,98 @@ async def test_crashed_worker_run_is_resumed_without_repeating_completed_activit
             ).all()
         assert duplicates == []
         assert not runner.live
+
+
+@pytest.mark.req("NFR-07", "FR-39", "T-16", "T-19")
+async def test_a_resumed_run_is_charged_once_per_candidate_evaluation(stack_factory: Any) -> None:
+    """Regression for 87abd48: candidate budget reservations were plain calls, so a crashed worker's run,
+    resumed by another claim, charged the run budget again for every evaluation it had already paid for.
+    Reservations are now activities keyed by the evaluation: the resumed run uses exactly the budget of an
+    uninterrupted one."""
+
+    class CrashingRunner(FakeRunner):
+        crash_at: int | None = None
+        calls: int = 0
+
+        async def execute_plan(self, runtime_id: str, plan: Any, **kwargs: Any) -> Any:
+            self.calls += 1
+            if self.crash_at is not None and self.calls == self.crash_at:
+                raise SimulatedCrash
+            return await super().execute_plan(runtime_id, plan, **kwargs)
+
+    async def candidates_used(stack: Any, run_id: str) -> int:
+        async with stack.ctx.database.session() as session:
+            used = (
+                await session.execute(
+                    select(UsageCounter.used).where(UsageCounter.run_id == run_id, UsageCounter.metric == "candidates")
+                )
+            ).scalar_one()
+        return int(used)
+
+    async with stack_factory(runner=CrashingRunner()) as stack:
+        case = await _case(stack)
+        plan_id, _ = await stack.submit_plan(case)
+        run_id = await stack.start_run(case, plan_id=plan_id)
+        await stack.drain()
+        assert (await stack.run(run_id))["verdict"] == Verdict.VERIFIED_REPRODUCTION.value
+        uninterrupted = await candidates_used(stack, run_id)
+    assert uninterrupted > 2, "the run reserves several candidate evaluations"
+
+    runner = CrashingRunner()
+    runner.crash_at = 5  # after the baseline, the closure and some reduction candidates were paid for
+    async with stack_factory(runner=runner) as stack:
+        case = await _case(stack)
+        plan_id, _ = await stack.submit_plan(case)
+        run_id = await stack.start_run(case, plan_id=plan_id)
+        executor = stack.executor()
+        await executor.start()
+        claim = await executor.claim_run()
+        assert claim is not None
+        with pytest.raises(SimulatedCrash):
+            await drive_run(stack.ctx, *claim)
+        charged_before_crash = await candidates_used(stack, run_id)
+        assert charged_before_crash > 1
+        async with stack.ctx.database.transaction() as session:
+            await session.execute(
+                update(Run).where(Run.id == run_id).values(lease_until=utcnow() - timedelta(seconds=1))
+            )
+            await session.execute(
+                update(Activity)
+                .where(Activity.run_id == run_id, Activity.lease_until.is_not(None))
+                .values(lease_until=utcnow() - timedelta(seconds=1))
+            )
+        runner.crash_at = None
+        await stack.drain()
+        run = await stack.run(run_id)
+        assert run["status"] == RunStatus.COMPLETED.value, await stack.explain(run_id)
+        assert run["verdict"] == Verdict.VERIFIED_REPRODUCTION.value
+        assert await candidates_used(stack, run_id) == uninterrupted
+
+
+@pytest.mark.req("FR-23", "T-12")
+async def test_infrastructure_outcomes_of_an_evaluation_are_retried_within_the_activity(stack_factory: Any) -> None:
+    """Regression for 87abd48: an evaluation that ended in an infrastructure outcome completed its activity,
+    so the infra result was stored as the evaluation's receipt instead of being retried. Each attempt is now
+    recorded under its own ``#infraN`` key and the evaluation is retried (``infra_retries``) in the same claim."""
+    runner = FakeRunner(infra_failures=2)
+    async with stack_factory(runner=runner) as stack:
+        case = await _case(stack)
+        plan_id, _ = await stack.submit_plan(case)
+        run_id = await stack.start_run(case, plan_id=plan_id)
+        await stack.drain()
+        run = await stack.run(run_id)
+        assert run["status"] == RunStatus.COMPLETED.value, await stack.explain(run_id)
+        assert run["verdict"] == Verdict.VERIFIED_REPRODUCTION.value
+        keys = [key for key, _ in await _oracle_keys(stack, run_id)]
+        infra = sorted(key for key in keys if "#infra" in key)
+        assert [key.rpartition("#")[2] for key in infra] == ["infra1", "infra2"], keys
+        assert infra[0].rpartition("#")[0] in keys, "the third attempt completed the same evaluation"
+        async with stack.ctx.database.session() as session:
+            states = (
+                await session.execute(
+                    select(RunEvent.state).where(
+                        RunEvent.run_id == run_id, RunEvent.event_type == RunEventType.STATUS_CHANGED
+                    )
+                )
+            ).scalars()
+            assert RunStatus.RETRYING not in set(states), "retried inside the evaluation, not by a new claim"

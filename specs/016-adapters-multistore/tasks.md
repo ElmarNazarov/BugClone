@@ -37,7 +37,7 @@ feature: 016-adapters-multistore
 
 - **Requirements:** FP-06, FT-04
 - **Depends on:** ADAPT-03
-- **Files:** adapters/datastores/, packages/engine-rs/
-- **Verify:** `uv run python -m pytest tests/integration -m docker -q`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: FP-06, FT-04 (run recorded in docs/evidence/open-tasks-013-022-2026-12-21.md); see [analyze.md](analyze.md)
+- **Files:** adapters/datastores/, packages/domain/
+- **Verify:** `uv run python -m pytest adapters/datastores/tests/test_composite_unit.py adapters/datastores/tests/test_docker_composite.py packages/domain/tests/test_logical_entity_map.py -q`
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/fp-06-composite-dataset-2026-12-21.md), e.g. `packages/domain/tests/test_logical_entity_map.py::test_logical_entity_map_round_trips_and_resolves_bindings`; details in [analyze.md](analyze.md)

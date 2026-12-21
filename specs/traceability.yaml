@@ -216,12 +216,12 @@ trace:
   FR-34:
     features: [006-data-engine]
     code_paths: [packages/engine-rs, packages/engine-bridge, adapters/datastores, packages/privacy, workers/orchestrator, mcp/server, packages/sdk-python, packages/sdk-typescript]
-    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, apps/api/tests, mcp/server/tests, packages/sdk-python/tests, packages/sdk-typescript/tests]
+    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, apps/api/tests, mcp/server/tests, packages/sdk-python/tests, packages/sdk-typescript/tests, workers/orchestrator/tests]
     acceptance: [T-10]
   FR-35:
     features: [006-data-engine]
     code_paths: [packages/engine-rs, packages/engine-bridge, adapters/datastores, packages/privacy, workers/orchestrator]
-    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, apps/api/tests, apps/cli/tests]
+    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, apps/api/tests, apps/cli/tests, workers/orchestrator/tests]
     acceptance: [T-08]
   FR-36:
     features: [007-capsule-replay]
@@ -481,7 +481,7 @@ trace:
   T-08:
     features: [006-data-engine]
     code_paths: [packages/engine-rs, packages/engine-bridge, adapters/datastores, packages/privacy, workers/orchestrator]
-    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, adapters/apps/tests, benchmarks/runner/tests]
+    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, adapters/apps/tests, benchmarks/runner/tests, workers/orchestrator/tests]
     acceptance: []
   T-09:
     features: [006-data-engine]
@@ -716,7 +716,7 @@ trace:
   FP-06:
     features: [016-adapters-multistore]
     code_paths: [packages/adapter-sdk, adapters/datastores, adapters/apps, packages/engine-rs, examples]
-    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests]
+    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests, packages/domain/tests]
     acceptance: [FT-04]
   FP-07:
     features: [017-cross-browser-visual-lab]
@@ -866,7 +866,7 @@ trace:
   FT-04:
     features: [016-adapters-multistore]
     code_paths: [packages/adapter-sdk, adapters/datastores, adapters/apps, packages/engine-rs, examples]
-    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests, adapters/dependencies/tests]
+    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests, adapters/dependencies/tests, packages/domain/tests]
     acceptance: []
   FT-05:
     features: [017-cross-browser-visual-lab]

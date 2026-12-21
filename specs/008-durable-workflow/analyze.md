@@ -1,7 +1,7 @@
 ---
 feature: 008-durable-workflow
 generated_by: scripts/spec/analyze.py
-inputs_sha256: bfa77d778b4a807877e772fbf20aba50749ac16ef6549d0a344ce8b47e1a9c50
+inputs_sha256: 430122244a0bbc6a1d4354c840f5fe5f59bc94c291e78bbcba780f0d85295dfc
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `packages/engine-rs:cargo-test.txt` (no timestamp: 85 tests, 85 passed, 0 failed, 0 errors, 0 skipped); `open-tasks-006-012-junit.xml` (2026-12-21T23:00:28.889405+04:00: 3190 tests, 3183 passed, 1 failed, 0 errors, 6 skipped); recorded in docs/evidence/open-tasks-006-012-2026-12-21.md
 
 ## Checks
 
@@ -35,7 +35,7 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
-| FLOW-01 Run state machine and activity receipts | in_progress | in_progress | FR-39, T-19, T-20, T-22 | G-07, T-21, T-25, T-28, T-29 |
+| FLOW-01 Run state machine and activity receipts | done | done | G-07, FR-39, T-19, T-20, T-21, T-22, T-25, T-28, T-29 | - |
 | FLOW-02 Outbox, reconciler and idempotency | done | done | NFR-03, NFR-15, T-20 | - |
 | FLOW-03 SSE progress with resumable sequences | done | done | NFR-04 | - |
 | FLOW-04 Budgets before each activity | done | done | NFR-07, T-22 | - |

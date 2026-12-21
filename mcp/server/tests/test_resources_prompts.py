@@ -170,3 +170,28 @@ async def test_prompts_are_listed_and_embed_bounded_untrusted_data(api: ApiEnv) 
         assert bad.value.error.code == types.INVALID_PARAMS
         with pytest.raises(McpError):
             await mcp.get_prompt("bugclone_interpret_reproduction", {"run_id": run["id"], "approve": "true"})
+
+
+@pytest.mark.req("FR-41")
+async def test_capsule_manifest_resource_reads_the_dedicated_manifest_endpoint(api: ApiEnv) -> None:
+    """Regression for ef8fcbd: the resource read ``manifest`` from GET /capsules/{id}, which never carries it,
+    so a built capsule was reported as "manifest not built yet"."""
+    project = await api.create_project()
+    case = await api.create_case(project["id"])
+    run = await api.create_run(case["id"])
+    await api.complete_run(run["id"])
+    async with api.mcp() as mcp:
+        requested = structured(
+            await mcp.call_tool("bugclone_request_capsule", {"run_id": run["id"], "idempotency_key": "cap-key-ef8f"})
+        )
+        capsule_id = requested["capsule"]["capsule_id"]
+        await api.build_capsule(capsule_id, project_id=project["id"], run_id=run["id"], case_id=case["id"])
+        capsule = await api.client.get(f"/api/v1/capsules/{capsule_id}", headers=api.owner.headers)
+        assert capsule.status_code == 200 and capsule.json().get("manifest") is None
+        stored = await api.client.get(f"/api/v1/capsules/{capsule_id}/manifest", headers=api.owner.headers)
+        assert stored.status_code == 200, stored.text
+        resource = resource_json(await mcp.read_resource(AnyUrl(f"bugclone://capsules/{capsule_id}/manifest")))
+    data = resource["data"]
+    assert data["capsule_id"] == capsule_id
+    assert data["manifest"] == stored.json()["manifest"]
+    assert data["manifest_hash"] == stored.json()["manifest_hash"]

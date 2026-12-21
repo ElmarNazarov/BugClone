@@ -446,7 +446,7 @@ def test_factory_builds_each_kind() -> None:
     assert type(get_provider(ProviderConfig(kind="mock", model="m"))).__name__ == "MockProvider"
 
 
-@pytest.mark.req("T-27")
+@pytest.mark.req("T-27", "NFR-14")
 async def test_budget_exhausted_provider_makes_no_request(schema, make_request, make_lease) -> None:
     with respx.mock(assert_all_called=False) as mock:
         route = mock.post("https://api.anthropic.com/v1/messages")
