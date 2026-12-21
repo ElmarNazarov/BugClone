@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Choice of the PostgreSQL client tools for backup/restore (FT-22, NFR-19).
 
 ``pg_dump``/``pg_restore`` from ``PATH`` are used only when their major version matches the server's; a newer

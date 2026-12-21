@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """PostgreSQL backup/restore drill with RPO and RTO (docker; FT-22, NFR-19).
 
 The same drill as ``test_backup_restore_drill_measures_rpo_and_rto`` (synthetic reference dataset: one
