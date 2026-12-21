@@ -357,7 +357,7 @@ describe("capsule export and download (FR-36, NFR-25, T-25)", () => {
 });
 
 describe("run events polling fallback (FR-39)", () => {
-  it("FR-40: run events JSON fallback is paged", async () => {
+  it("[FR-40] run events JSON fallback is paged", async () => {
     server.use(http.get(api("runs/run_1/events"), () => page([makeEvent(1)])));
     const { api: client } = await import("@/lib/api/endpoints");
     const events = await client.listRunEvents("run_1", 0);
