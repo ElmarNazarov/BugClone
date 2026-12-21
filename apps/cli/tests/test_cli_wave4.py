@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Wave-4 commands (contracts 0.11): visual laboratory, evidence conflicts, run resume, typed fault and
 version-variant experiments, masked artifact view, retention and the reproduce hand-off.
 

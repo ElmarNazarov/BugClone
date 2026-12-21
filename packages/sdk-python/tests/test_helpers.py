@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Pagination iterators, uploads, downloads and polling helpers."""
 
 from __future__ import annotations

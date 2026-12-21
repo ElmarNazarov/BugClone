@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Static translation of a Compose file into ServiceSpecs (nothing is run, pulled or mounted).
 
 Secrets never leave the snapshot: secret-looking or interpolated environment values become key

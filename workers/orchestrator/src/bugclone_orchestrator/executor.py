@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Local durable executor: outbox consumer, run loop, heartbeats and reaper (guide §5, NFR-12..14).
 
 * **Outbox**: messages are claimed with a claim token (``services.outbox.claim``), handled by the

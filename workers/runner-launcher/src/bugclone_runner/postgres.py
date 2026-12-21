@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """psql scripts for the disposable sandbox database: reset, fixture load and introspection.
 
 Scripts are piped to ``psql`` on stdin inside the database container (``docker compose exec -T db

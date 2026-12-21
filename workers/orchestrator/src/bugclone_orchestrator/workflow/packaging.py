@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Packaging: privacy leak gate -> ``bugclone_capsule.build_capsule`` -> ``.bcz`` -> artifact store ->
 ``services.capsules.record_built`` (Master §7.6, §11, FR-29..FR-31, TH-11).
 

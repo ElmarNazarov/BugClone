@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Bounded asyncio subprocess execution (argv lists only, never a shell).
 
 Child processes receive a *minimal* environment: the launcher never forwards arbitrary host

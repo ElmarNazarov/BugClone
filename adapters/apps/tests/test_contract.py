@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """AdapterProtocol v1 contract kit on every built-in app adapter."""
 
 from __future__ import annotations

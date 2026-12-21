@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``python -m bugclone_mcp`` entry point.
 
 * ``serve --transport stdio`` - local server for MCP hosts that spawn a process (token from

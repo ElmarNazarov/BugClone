@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``python -m bugclone_discovery`` (BD-20/21/22, DT-16/18)."""
 
 from __future__ import annotations

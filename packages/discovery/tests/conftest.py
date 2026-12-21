@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared fixtures: the in-process warehouse-crm replica, its loaded app model and sandboxes."""
 
 from __future__ import annotations

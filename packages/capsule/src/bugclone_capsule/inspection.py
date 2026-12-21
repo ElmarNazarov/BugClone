@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Inspect, verify and safely extract capsules without executing any of their content (T-16, TH-06, TH-12).
 
 ``inspect_capsule`` reports integrity and compatibility issues; ``verify_capsule`` adds signature and

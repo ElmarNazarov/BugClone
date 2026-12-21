@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Row planning and bulk generation of a fresh synthetic dataset (strategy `targeted` without a
 //! base fixture).
 //!

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Exit-code semantics (Master spec §10.2, discovery gate §21.8).
 
 | code | meaning |

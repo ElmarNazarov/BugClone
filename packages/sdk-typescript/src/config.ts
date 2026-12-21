@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Client configuration (implementation guide §4), mirroring the Python SDK:
  *

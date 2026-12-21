@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Model providers, egress scanning and the analysis roles' structured caller (FR-05, TH-05, T-10).
 
 Every :class:`bugclone_llm.StructuredCaller` the worker builds (the analysis roles and the fix

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Safe response templating for HTTP stubs (no ``eval``; a closed expression grammar).
 
 Placeholders have the form ``{{ expr }}``. A string that is exactly one placeholder is replaced by

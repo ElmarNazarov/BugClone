@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /** Pagination, list pages, polling helpers, uploads, downloads, links and query encoding. */
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Engine pins and the fixed rendering profile (FP-07 cross-browser runs).
  *

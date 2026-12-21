@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Store configuration from environment / application settings (guide §4) and ``make_store``."""
 
 from __future__ import annotations

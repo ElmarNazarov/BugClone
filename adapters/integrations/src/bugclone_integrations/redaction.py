@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Redaction gate for everything that leaves BugClone or enters it from an external tracker.
 
 ``bugclone_privacy`` (the project-wide privacy package) is not a dependency of this library, so

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Golden JSONL fixtures shared by the Rust and Python test suites.
 
 ``python -m bugclone_engine.golden --write`` regenerates ``requests.jsonl`` and ``hashes.json`` in

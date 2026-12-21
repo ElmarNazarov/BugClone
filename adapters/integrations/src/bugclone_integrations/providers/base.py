@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Common base for provider clients: construction from ``IntegrationConfig``, secret handling,
 approval-gated attachment download and the ``deliver`` contract used by the Publisher."""
 

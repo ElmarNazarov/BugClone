@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Pre-egress privacy wiring: ``privacy_scanner`` plugs ``bugclone_privacy.scan_text`` into the structured
 caller so a canary or secret in a prompt is never sent, to a local or a remote provider (FR-05, T-10)."""
 

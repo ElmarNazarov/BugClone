@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run lifecycle services: outbox atomicity, terminal immutability, claims, activities, budgets."""
 
 from __future__ import annotations

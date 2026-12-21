@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Offline verification of capsule manifest signatures (Master §11.2, TH-12; contracts 0.11).
 
 A deployment signs each capsule manifest with an Ed25519 key and publishes the public half at

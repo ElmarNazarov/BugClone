@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Electron adapter (FP-20): owner-provided Electron app in an isolated session with a fresh userData dir.
 
 The app is driven by a small Node helper (``electron_driver/driver.mjs``) that uses Playwright's Electron API

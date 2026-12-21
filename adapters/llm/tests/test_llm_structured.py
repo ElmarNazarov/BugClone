@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """StructuredCaller: egress guard, pre-egress scan, classification, budget, strict repair, no fallback."""
 
 from __future__ import annotations

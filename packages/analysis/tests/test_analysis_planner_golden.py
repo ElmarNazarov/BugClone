@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Golden planner tests for the four demo applications (guide §8)."""
 
 from __future__ import annotations

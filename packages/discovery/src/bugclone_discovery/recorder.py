@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Persistence boundary between the engine and its storage (§21.6 entities).
 
 The engine reports episodes, accepted actions, canonical states, transitions, finding occurrences,

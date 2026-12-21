@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Temporal worker process: activities wrap the local run driver; the outbox still feeds jobs.
 
 ``run.start`` starts the ``BugCloneRun`` workflow (workflow id = ``runs.workflow_id``, so a

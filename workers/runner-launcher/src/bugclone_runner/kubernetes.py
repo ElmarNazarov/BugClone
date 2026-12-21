@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Cluster execution profile (§19.2 Runtime, stage 24): one namespace per sandbox.
 
 Rendering (pure, unit-tested): Namespace with ownership labels and Pod Security labels, a

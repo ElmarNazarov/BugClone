@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Programmatic Alembic access (bootstrap, API startup, tests, workers).
 
 Alembic's environment lives in the repository ``migrations/`` folder (wheels ship a copy as

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Long store roots: Windows ``MAX_PATH`` without the LongPathsEnabled policy (FR-04, NFR-17).
 
 Every filesystem operation of the CAS uses the extended-length form for paths near ``MAX_PATH``; whatever the

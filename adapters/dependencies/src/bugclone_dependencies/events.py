@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Event plan execution over pluggable transports (FP-11, FP-12, FT-09, FT-10).
 
 An :class:`~bugclone_domain.models.platform.EventPlan` is executed step by step by

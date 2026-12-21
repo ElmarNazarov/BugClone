@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared fixtures. Test modules use fixtures only (``--import-mode=importlib`` forbids sibling imports)."""
 
 from __future__ import annotations

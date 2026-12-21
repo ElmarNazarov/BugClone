@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """CHECK constraint text -> typed predicate DSL (``bugclone_domain.models.dataset``), and back.
 
 Only a closed, value-preserving subset is translated (comparisons, arithmetic ``+ - *``, character

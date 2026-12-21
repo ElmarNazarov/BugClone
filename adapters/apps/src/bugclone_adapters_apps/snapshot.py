@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Confined, read-only access to an approved source snapshot.
 
 Adapters only *read* files through :class:`SnapshotReader`; nothing from a snapshot is imported,

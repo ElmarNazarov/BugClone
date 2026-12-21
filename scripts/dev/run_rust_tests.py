@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run the Rust engine test suite (``cargo test``) when the engine workspace is present.
 
 Usage: ``uv run python scripts/dev/run_rust_tests.py [--root PATH] [-- extra cargo test args]``

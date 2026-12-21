@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! BugClone constraint engine: schema index, table graph (SCC, load order, cycle handling),
 //! typed value semantics, predicate DSL evaluation, fixture validation and row closure.
 

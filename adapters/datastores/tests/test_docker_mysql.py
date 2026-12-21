@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """MySQL 8.4 end-to-end: introspect via aiomysql, FK-check fallback with verification, AUTO_INCREMENT, reset."""
 
 from __future__ import annotations

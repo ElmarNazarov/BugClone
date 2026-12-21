@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Worker registry, heartbeats and pool health (FR-43, NFR-04)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared synthetic oracles and receipts (no real data: totals, ids and coupons are made up)."""
 
 from __future__ import annotations

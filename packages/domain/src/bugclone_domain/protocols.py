@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Signature-level public interfaces (§15.2, §8.4, §19.4). Implementations live in their packages:
 
 * ArtifactStore      -> ``bugclone_artifacts`` (filesystem CAS, S3-compatible); trusted internal

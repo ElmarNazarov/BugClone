@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared service helpers: time, sanitization of free-form payloads, dialect-aware locking."""
 
 from __future__ import annotations

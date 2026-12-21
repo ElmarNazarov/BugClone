@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Visual comparison (FR-16): deterministic pixel diff of two case screenshots, masks, no resizing, a stored
 diff artifact, and restricted-content access rules."""
 

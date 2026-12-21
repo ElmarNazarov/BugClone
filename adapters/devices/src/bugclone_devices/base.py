@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Common lifecycle of the device adapters (FP-18..FP-20)."""
 
 from __future__ import annotations

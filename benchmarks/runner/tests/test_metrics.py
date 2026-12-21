@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Metric definitions (§14.3, §21.10): zero populations, all-flaky suites, decoys, blocked items."""
 
 from __future__ import annotations

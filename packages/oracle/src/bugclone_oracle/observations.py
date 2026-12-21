@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Scoped access to the observations of an ``ExecutionReceipt`` (implements ``semantics.Lookup``).
 
 ValueRefs resolve against the *latest* observation of a request inside the check's phase scope

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Export leak gate (Master §9.3, T-10, NFR-24).
 
 ``leak_gate`` scans an explicit list of export files and decides ``PASSED`` / ``NEEDS_REVIEW`` /

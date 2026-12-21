@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Container mode: the engine image builds, runs locked down and leaves nothing behind."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Finding classification, normalized signatures and dedup (BD-15, BD-16, DT-12, §21.6).
 
 The fingerprint is a hash over the *normalized* failure signature: rule kind, invariant id/version,

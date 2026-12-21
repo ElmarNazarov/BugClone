@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """CodeIndex: symbols, routes for FastAPI/Flask/Django/Express/NestJS, search and verification (FR-20, FP-16)."""
 
 from __future__ import annotations

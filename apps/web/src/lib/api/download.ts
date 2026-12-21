@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Artifact downloads (§10.1 "bounded approved download, short-lived route, no external URL").
  *

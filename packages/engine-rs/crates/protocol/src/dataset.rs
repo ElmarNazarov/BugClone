@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Dataset schema IR, fixtures and the predicate DSL. Mirrors `bugclone_domain.models.dataset`
 //! field by field (unknown fields are rejected like the Python `StrictModel`).
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Mutable working dataset for synthesis with an undo log. Every edit goes through checks that
 //! keep schema constraints intact (types, NOT NULL, primary keys, unique constraints and foreign
 //! keys), so solver proposals can only violate CHECK constraints and predicates, which the solver

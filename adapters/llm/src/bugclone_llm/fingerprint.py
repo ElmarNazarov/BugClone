@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Stable request fingerprints (prompt hashes) used for audit records and mock replay keys.
 
 The fingerprint covers purpose, prompt version, messages, attachment digests and the schema. It

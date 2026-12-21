@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Unit tests for the launcher building blocks (no Docker engine required)."""
 
 from __future__ import annotations
