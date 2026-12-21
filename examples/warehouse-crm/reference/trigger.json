@@ -41,6 +41,47 @@
     "negate": false
   },
   {
+    "id": "allocation-consistency-rule",
+    "scope_table": "public.sales_orders",
+    "quantifier": "forall",
+    "description": "an order's stored allocated_quantity is covered by its allocation rows (it is the sum of the confirmed ones)",
+    "predicate": {
+      "kind": "or",
+      "args": [
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "col",
+            "table": "public.sales_orders",
+            "column": "allocated_quantity"
+          },
+          "op": "eq",
+          "right": {
+            "kind": "lit",
+            "value": 0
+          }
+        },
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "col",
+            "table": "public.sales_orders",
+            "column": "allocated_quantity"
+          },
+          "op": "le",
+          "right": {
+            "kind": "agg",
+            "fn": "sum",
+            "table": "public.allocations",
+            "column": "quantity",
+            "via_fk": "allocations_order_id_fkey"
+          }
+        }
+      ]
+    },
+    "negate": false
+  },
+  {
     "id": "pending-shipment-event-trigger",
     "scope_table": "public.shipments",
     "quantifier": "exists",
