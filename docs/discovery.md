@@ -115,7 +115,7 @@ finding names its reproduction run (`FindingOut.reproduction_run_id`). The findi
 `VERIFIED_DEFECT` only when that run ends `VERIFIED_REPRODUCTION` (BD-17); otherwise it keeps its
 status with the reason. A verified finding then names the capsule its verification run packaged
 (`FindingOut.capsule_id`, BD-18): the reduced fixture, the recorded sequence and the oracle, which
-replays without a model (`POST /capsules/{capsule_id}/replay`) and exports through the usual privacy
+replays without a model (`POST /capsules/{capsule_id}/replays`) and exports through the usual privacy
 gate and approval. A finding whose verification is not strict, or whose packaging was blocked, names
 no capsule.
 
