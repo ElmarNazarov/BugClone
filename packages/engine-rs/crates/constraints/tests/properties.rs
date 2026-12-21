@@ -31,6 +31,7 @@ fn reach(n: usize, adj: &[Vec<usize>]) -> Vec<Vec<bool>> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
+    // req: FR-28, T-07
     #[test]
     fn tarjan_equals_mutual_reachability(n in 1usize..14, seed in any::<u64>()) {
         let mut g = SplitMix(seed);
@@ -51,6 +52,7 @@ proptest! {
         }
     }
 
+    // req: FR-28, T-07
     #[test]
     fn scc_load_order_respects_foreign_keys(seed in any::<u64>(), tables in 1usize..9) {
         let spec = SchemaSpec { tables, ..SchemaSpec::default() };
@@ -80,6 +82,7 @@ proptest! {
         prop_assert_eq!(SccAnalysis::new(&idx2).to_result(&idx2), a.to_result(&idx));
     }
 
+    // req: FR-28
     #[test]
     fn closure_is_sound_and_minimal(seed in any::<u64>(), tables in 1usize..6, max_rows in 0usize..12, nroots in 0usize..4, via_mask in any::<u32>()) {
         let schema = random_schema(seed, SchemaSpec { tables, ..SchemaSpec::default() });
