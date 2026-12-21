@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Workflow guard (SDD-03, SDD-05, SDD-12): ``scripts/spec/workflow_guard.py``.
 
 Each test builds a miniature git repository with one synthetic feature spec, adds the commits of a
