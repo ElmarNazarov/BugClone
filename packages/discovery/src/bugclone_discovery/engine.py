@@ -142,6 +142,7 @@ class EpisodeState:
     requests: list[RecordedRequest] = field(default_factory=list)
     executed: dict[str, int] = field(default_factory=dict)
     blocked: set[tuple[str, str]] = field(default_factory=set)
+    rejections: dict[tuple[str, str], int] = field(default_factory=dict)
     include_optional: set[str] = field(default_factory=set)
     fixture_offset: dict[str, int] = field(default_factory=dict)
     relational_offset: dict[str, int] = field(default_factory=dict)
@@ -1045,7 +1046,12 @@ class DiscoveryEngine:
             ep.include_optional.add(op_id)
             return
         if status in (404, 409):
-            ep.blocked.add((op_id, before.state_hash))
+            key = (op_id, before.state_hash)
+            ep.rejections[key] = ep.rejections.get(key, 0) + 1
+            # inputs that rotate on a rejection (fixture ids, relational numbers) get one more attempt in the
+            # same state with the next value; anything else is not retried there
+            if ep.rejections[key] >= 2 or not (main.fixture_fields or main.numeric_fields):
+                ep.blocked.add(key)
             for name in main.fixture_fields:
                 slot = f"{op_id}.{name}"
                 ep.fixture_offset[slot] = ep.fixture_offset.get(slot, 0) + 1
