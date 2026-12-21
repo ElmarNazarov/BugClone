@@ -1,7 +1,7 @@
 ---
 feature: 017-cross-browser-visual-lab
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 3b4e42343cd4ebd2c75f126ace27032dcd57f1141f985277967cc3b7c3768b7e
+inputs_sha256: ce6f835b0736d6a9087ca0fc3207d1164fa51fd27934ff424c0ef66ae1d84e46
 result: consistent
 ---
 
@@ -35,10 +35,10 @@ Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 284
 
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
-| VISUAL-01 Cross-browser profiles | in_progress | in_progress | - | FP-07 (3 traced, none passing), FT-05 (3 traced, none passing) |
+| VISUAL-01 Cross-browser profiles | in_progress | in_progress | - | FP-07 (19 traced, none passing), FT-05 (3 traced, none passing) |
 | VISUAL-02 Consent recorder | in_progress | in_progress | - | FP-08 (2 traced, none passing), FT-07 (2 traced, none passing) |
 | VISUAL-03 Visual evidence lab | done | done | FP-09, FT-06 | - |
-| VISUAL-04 English completeness and Russian translation | in_progress | in_progress | - | FP-31 (3 traced, none passing), FT-26 (1 traced, none passing) |
+| VISUAL-04 English completeness and Russian translation | in_progress | in_progress | - | FP-31 (4 traced, none passing), FT-26 (5 traced, none passing) |
 
 ## Plan checklist
 

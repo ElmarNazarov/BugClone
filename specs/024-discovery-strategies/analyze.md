@@ -1,7 +1,7 @@
 ---
 feature: 024-discovery-strategies
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 12eb711f9b0cf5726f240bdf09908268e78a99aab6e7e68bc9e434c5d92742c5
+inputs_sha256: 85c8055b1222739c510f56b07763d8a11c7cd487d1ab6d169eeea75b17f1c2a4
 result: consistent
 ---
 

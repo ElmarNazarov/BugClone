@@ -1,7 +1,7 @@
 ---
 feature: 002-projects-access-audit
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 817fbe4bc8294c470871de8adb89780bdea31ca40897361b4c62892128195900
+inputs_sha256: 32220b8a7a8c770e0f78213ad49162aea1382f2409cf39e45770dde6a69db7a8
 result: consistent
 ---
 

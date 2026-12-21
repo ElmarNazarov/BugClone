@@ -1,7 +1,7 @@
 ---
 feature: 014-quality-attributes
 generated_by: scripts/spec/analyze.py
-inputs_sha256: d1273e65aea928ce26de39f86ed94ecd00d6c6dc294ade07e98119aec5e4acbf
+inputs_sha256: 9ce464772da05d75764c048fbe1b72e16c4eae17664a657c12c2db4f599747dc
 result: consistent
 ---
 
@@ -42,7 +42,7 @@ Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 284
 | NFRQ-05 Reliability drills | done | done | NFR-12, NFR-13, NFR-15, NFR-16, NFR-17, NFR-19, T-19, T-20, T-22, T-28 | - |
 | NFRQ-06 Integrity and compatibility | done | done | NFR-18, NFR-20, NFR-21, NFR-22, T-11, T-12, T-14, T-24, T-29 | - |
 | NFRQ-07 Security and privacy proofs | done | done | NFR-23, NFR-24, NFR-25, NFR-26, T-01, T-06, T-10, T-25 | - |
-| NFRQ-08 Accessibility, localisation, demo data and licensing | in_progress | in_progress | NFR-29 | NFR-27 (3 traced, none passing), NFR-28, NFR-30, T-26 (2 traced, none passing) |
+| NFRQ-08 Accessibility, localisation, demo data and licensing | in_progress | in_progress | NFR-28, NFR-29 | NFR-27 (11 traced, none passing), NFR-30, T-26 (2 traced, none passing) |
 
 ## Plan checklist
 

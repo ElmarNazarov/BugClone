@@ -1,7 +1,7 @@
 ---
 feature: 001-sdd-governance
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 9e1302fc86473105f6ad132ca2c1273559a1aca4edeff6b584e173b7a14f5dcf
+inputs_sha256: a2be7fbb5731d7637b77019f30a96afb0769b6e1206a5c54f62f22ddc056f07e
 result: consistent
 ---
 
@@ -42,6 +42,8 @@ Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 284
 | GOV-05 Spec guard and traceability scanner | done | done | SDD-05, SDD-08 | - |
 | GOV-06 Agent rules, PR template and change control | in_progress | in_progress | SDD-06 | SDD-07, SDD-09 |
 | GOV-07 Independent review and convergence report per stage | in_progress | in_progress | - | SDD-10, SDD-11 |
+| GOV-08 Workflow guard for pull requests | in_progress | in_progress | - | SDD-03 (5 traced, none passing), SDD-05 (9 traced, none passing), SDD-12 (4 traced, none passing) |
+| GOV-09 Convergence report | in_progress | in_progress | - | SDD-10 (5 traced, none passing) |
 
 ## Plan checklist
 
