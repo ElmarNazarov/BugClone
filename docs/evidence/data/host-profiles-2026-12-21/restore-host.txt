@@ -1,0 +1,8 @@
+runner_name: GitHub Actions 1000001402
+image: ubuntu26 20261214.36.1
+4
+               total        used        free      shared  buff/cache   available
+Mem:     16759398400  1838514176 12847943680    48898048  2465878016 14920884224
+Swap:     3221221376           0  3221221376
+/usr/bin/pg_restore
+pg_restore (PostgreSQL) 18.7 (Ubuntu 18.7-1.pgdg26.04+5)
