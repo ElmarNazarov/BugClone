@@ -130,7 +130,7 @@ DENIALS: list[tuple[str, dict[str, Any], PolicyRule]] = [
 ]
 
 
-@pytest.mark.req("FR-11", "T-05", "TH-03")
+@pytest.mark.req("FR-11", "T-05", "TH-03", "G-02")
 @pytest.mark.parametrize(("case", "extra", "rule"), DENIALS, ids=[d[0] for d in DENIALS])
 def test_service_level_denials(case: str, extra: dict[str, Any], rule: PolicyRule) -> None:
     decision = validate_compose_policy(_compose(**extra))

@@ -12,8 +12,8 @@ feature: 002-projects-access-audit
 - **Depends on:** none
 - **Files:** apps/api/src/bugclone_api/auth.py, apps/api/src/bugclone_api/rbac.py, apps/api/src/bugclone_api/services/access.py, migrations/
 - **Verify:** `uv run python -m pytest apps/api tests/security -q`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: G-07 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-001-005-2026-12-21.md), e.g. `apps/api/tests/test_approvals.py::test_single_use_approval_cannot_be_reused`; details in [analyze.md](analyze.md)
 
 ### ACCESS-02 Case and source registration endpoints
 
@@ -21,8 +21,8 @@ feature: 002-projects-access-audit
 - **Depends on:** ACCESS-01
 - **Files:** apps/api/src/bugclone_api/routers/
 - **Verify:** `uv run python -m pytest apps/api -q`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: T-03 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-001-005-2026-12-21.md), e.g. `apps/api/tests/test_projects_tokens.py::test_case_create_patch_and_idempotency`; details in [analyze.md](analyze.md)
 
 ### ACCESS-03 Audit log, retention classes and deletion receipts
 
@@ -31,7 +31,7 @@ feature: 002-projects-access-audit
 - **Files:** apps/api/src/bugclone_api/services/audit.py, apps/api/src/bugclone_api/services/retention.py, apps/api/src/bugclone_api/services/deletion.py
 - **Verify:** `uv run python -m pytest apps/api tests/security -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `apps/api/tests/test_approvals.py::test_case_deletion_requires_an_approved_delete_case_approval`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-001-005-2026-12-21.md), e.g. `apps/api/tests/test_approvals.py::test_case_deletion_requires_an_approved_delete_case_approval`; details in [analyze.md](analyze.md)
 
 ### ACCESS-04 Tokens, expiry, revocation, TLS and OIDC
 
@@ -40,7 +40,7 @@ feature: 002-projects-access-audit
 - **Files:** apps/api/src/bugclone_api/auth.py, apps/api/src/bugclone_api/services/tokens.py
 - **Verify:** `uv run python -m pytest apps/api tests/security -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `apps/api/tests/test_approvals.py::test_service_principals_can_never_decide`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-001-005-2026-12-21.md), e.g. `apps/api/tests/test_approvals.py::test_service_principals_can_never_decide`; details in [analyze.md](analyze.md)
 
 ### ACCESS-05 Interface parity across CLI, SDK, REST and Web
 
@@ -48,8 +48,8 @@ feature: 002-projects-access-audit
 - **Depends on:** ACCESS-02
 - **Files:** apps/cli/, packages/sdk-python/, apps/web/
 - **Verify:** `uv run python -m pytest apps/cli packages/sdk-python -q`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: G-06, T-26 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-001-005-2026-12-21.md), e.g. `packages/sdk-python/tests/test_real_api.py::test_paged_case_lists_keep_list_semantics_and_cursor`; details in [analyze.md](analyze.md)
 
 ### ACCESS-06 Metadata read latency benchmark
 
@@ -58,4 +58,4 @@ feature: 002-projects-access-audit
 - **Files:** benchmarks/runner/
 - **Verify:** `uv run python -m pytest tests/integration -m slow -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `benchmarks/runner/tests/test_nfr.py::test_latency_percentiles_interpolate_linearly`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-001-005-2026-12-21.md), e.g. `benchmarks/runner/tests/test_nfr.py::test_latency_percentiles_interpolate_linearly`; details in [analyze.md](analyze.md)

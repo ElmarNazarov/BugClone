@@ -35,7 +35,7 @@ function readZip(zip: Uint8Array): Map<string, Uint8Array> {
   return out;
 }
 
-describe("FR-06 zip export", () => {
+describe("[FR-06] zip export", () => {
   it("computes standard CRC-32", () => {
     expect(crc32(enc.encode("123456789"))).toBe(0xcbf43926);
     expect(crc32(new Uint8Array())).toBe(0);
@@ -60,7 +60,7 @@ describe("FR-06 zip export", () => {
   });
 });
 
-describe("FR-06 upload settings", () => {
+describe("[FR-06] upload settings", () => {
   it("allows https anywhere and plain http only for a local API", () => {
     expect(normalizeApiBaseUrl("https://bugclone.example.test/")).toEqual({ url: "https://bugclone.example.test", origin: "https://bugclone.example.test" });
     expect(normalizeApiBaseUrl("http://127.0.0.1:7460/api/v1")).toEqual({ url: "http://127.0.0.1:7460", origin: "http://127.0.0.1:7460" });
@@ -127,7 +127,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 
 const SETTINGS: Settings = { ...DEFAULT_SETTINGS, api_base_url: "https://bugclone.example.test", api_token: "tok_secret", project_id: "prj_1", case_id: "case_9" };
 
-describe("FR-06 upload to the configured BugClone API", () => {
+describe("[FR-06] upload to the configured BugClone API", () => {
   it("uploads artifacts then the bundle with their roles and attaches them to the case", async () => {
     const { fetch, calls } = fakeFetch((url, _init, n) =>
       url.endsWith("/projects/prj_1/artifacts") ? json(201, { id: `art_${n}`, status: "PENDING_SCAN" }) : json(201, { artifact_id: "x" }),

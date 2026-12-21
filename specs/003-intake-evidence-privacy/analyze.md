@@ -1,7 +1,7 @@
 ---
 feature: 003-intake-evidence-privacy
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 3d7bc44a098a1e790479b030b63519d63cb70afc9c46cc0b105737455a97ea89
+inputs_sha256: 53e5c66e95e531847afb3c9a20325359baba8542ed489a9b5d93279fcd7ccc37
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `apps/capture-extension:capture-junit-merged.xml` (2026-12-21T19:41:17.273Z: 105 tests, 105 passed, 0 failed, 0 errors, 0 skipped); `apps/web/e2e:web-e2e-junit.xml` (2026-12-21T18:59:43.417Z: 69 tests, 69 passed, 0 failed, 0 errors, 0 skipped); `unit-junit-merged.xml` (2026-12-21T23:41:13.214985+04:00: 3310 tests, 3303 passed, 1 failed, 0 errors, 6 skipped); `docker-junit.xml` (2026-12-21T22:58:39.904458+04:00: 34 tests, 33 passed, 0 failed, 0 errors, 1 skipped); recorded in docs/evidence/open-tasks-001-005-2026-12-21.md
 
 ## Checks
 
@@ -35,10 +35,10 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
-| INTAKE-01 Upload validation and support matrix | in_progress | in_progress | FR-03, NFR-08, T-02 | G-01, T-03 |
-| INTAKE-02 Provenance and content-addressed storage | in_progress | in_progress | FR-04 | NFR-18, T-02 |
+| INTAKE-01 Upload validation and support matrix | done | done | G-01, FR-03, NFR-08, T-02, T-03 | - |
+| INTAKE-02 Provenance and content-addressed storage | done | done | FR-04, NFR-18, T-02 | - |
 | INTAKE-03 Privacy scanner, redactor and egress gate | done | done | FR-05, NFR-24, T-10 | - |
-| INTAKE-04 Capture SDK consent contract | in_progress | in_progress | T-10 | FR-06 (3 traced, none passing) |
+| INTAKE-04 Capture SDK consent contract | done | done | FR-06, T-10 | - |
 | INTAKE-05 Git checkout intake | done | done | FR-07, T-29 | - |
 | INTAKE-06 Fact extraction with evidence references and clarifications | done | done | FR-08, FR-09, T-03, T-04 | - |
 
