@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Static facts extracted from snapshot files (dependencies, ports, routes, env names).
 
 Everything here is text analysis of bounded files; no snapshot code is imported or executed.

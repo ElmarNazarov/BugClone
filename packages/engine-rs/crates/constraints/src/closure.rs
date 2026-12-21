@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `graph.closure`: transitive foreign-key closure of root rows (FR-28, T-08). Parents are always
 //! included; children are followed only through the foreign keys named in
 //! `include_children_via` ("exactly the needed child semantics, not all children", §7.3).

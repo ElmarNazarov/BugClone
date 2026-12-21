@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Bearer tokens: bootstrap owner token and scoped service tokens (FR-47, NFR-25).
 
 Tokens look like ``bct_<43 urlsafe chars>`` (256 bits). Only ``sha256(token)`` is stored; the plaintext

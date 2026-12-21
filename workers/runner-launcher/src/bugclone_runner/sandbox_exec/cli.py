@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``python -m bugclone_runner.sandbox_exec --plan /in/plan.json --context /in/context.json --out /out/receipt.json``
 
 Runs inside the runner image. A receipt is *always* written: invalid input or any crash produces an

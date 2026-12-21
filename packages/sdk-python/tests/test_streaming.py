@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """SSE decoding and run-event streaming with Last-Event-ID resume (NFR-04, NFR-12)."""
 
 from __future__ import annotations

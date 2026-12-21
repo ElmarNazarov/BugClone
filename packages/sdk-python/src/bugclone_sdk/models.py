@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """SDK-side helpers around the shared ``bugclone_domain`` DTOs.
 
 Since contracts 0.11 every REST shape the SDK reads or writes is published by ``bugclone_domain.models``;

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
 // End-to-end runner for the web UI (T-26, NFR-27): builds the app, starts the standalone server
 // on an ephemeral 127.0.0.1 port, starts the pinned Playwright browser server in Docker
 // (mcr.microsoft.com/playwright:v<@playwright/test version>-noble, container name `bctest-web-e2e-*`),

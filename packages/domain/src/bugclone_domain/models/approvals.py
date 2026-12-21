@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed approvals (§9.4, TH-11). An approval is bound to scope, project, case, spec hash, action,
 expiry and actor. Write/export approvals are single-consume. Agents (service principals) can request
 approvals but can never decide them."""

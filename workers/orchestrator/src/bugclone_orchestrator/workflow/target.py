@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Provisioning an application under test and wiring the evaluator (shared by all workflows)."""
 
 from __future__ import annotations
@@ -193,6 +194,13 @@ def without_token_table(schema: DatasetSchema, table: str | None) -> DatasetSche
         if t.name not in names
     ]
     return schema.model_copy(update={"tables": tables})
+
+
+def without_token_columns(columns: list[str], table: str | None, engine: str = "postgresql") -> list[str]:
+    """``columns`` without those of the auth token table, which ``without_token_table`` removed from
+    the schema: the engine refuses sensitive columns of unknown tables, and no fixture has token rows."""
+    names = token_table_names(table, engine)
+    return [column for column in columns if column.rpartition(".")[0] not in names]
 
 
 @dataclass(frozen=True)

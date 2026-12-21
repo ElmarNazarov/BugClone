@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """0.11 manifest fields filled by the builder: ``portability`` (the same document as
 ``app/portability.json``), ``negative_control_oracle_path`` and packaged ``experiments``."""
 

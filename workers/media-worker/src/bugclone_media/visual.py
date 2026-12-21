@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Visual laboratory backend (FP-09; Master §8.2 steps 3-5).
 
 :func:`build_visual_timeline` turns a case's visual evidence into a :class:`VisualTimeline`:

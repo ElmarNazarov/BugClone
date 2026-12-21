@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Defence-in-depth read authorization for ``get_stream`` (FR-01, TH-07, T-01).
 
 The API layer performs full RBAC; the store additionally refuses to stream an artifact to a

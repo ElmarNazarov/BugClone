@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Table-level constraint graph: iterative Tarjan SCC, canonical component order, topological
 //! load order of the condensation and cycle classification (§7.3, FR-28).
 //!

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Workers/pools/leases, integrations, webhooks, experiments, fix proposals, adapters, capabilities,
 device profiles (§12.4, §19.4)."""
 

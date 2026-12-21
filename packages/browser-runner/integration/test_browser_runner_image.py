@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Docker tests for the bugclone/browser-runner image (implementation guide §6 browser runner contract).
 
 The image is built from the repository root, a tiny static app runs as a sidecar container on an

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """S3-specific behaviour with the in-memory fake client (bucket privacy, integrity, layout)."""
 
 from __future__ import annotations

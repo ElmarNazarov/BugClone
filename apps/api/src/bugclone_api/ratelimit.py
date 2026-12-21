@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """In-process token buckets: per-principal request rate and per-client authentication failures.
 
 The API process is the unit of enforcement (local and single-replica team deployments). Multi-replica

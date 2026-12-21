@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """DefaultOracleEvaluator - implements ``bugclone_domain.protocols.OracleEvaluator`` (FR-21, FR-24, NFR-22).
 
 Outcome rules (Master §6.5, §7.1, §7.6), evaluated in order:

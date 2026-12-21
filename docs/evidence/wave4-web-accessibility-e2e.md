@@ -12,7 +12,7 @@ screens added in wave 4.
 | --------------- | ------------------------------------------------------------------------------------------ |
 | Report date            | 2026-12-13 (final e2e run started 10:02:25Z UTC, 175.9 s)                                   |
 | Run by          | Automated coding agent (not a maintainer)                                                  |
-| Branch / commit | `wave4/web`; the final e2e run used a working tree identical to commit `7e8a25e`           |
+| Branch / commit | `wave4/web`; the final e2e run used a working tree identical to commit `fd5167e`           |
 | Host OS         | Windows 11 Pro 10.0.26300                                                                  |
 | Node / pnpm     | Node v26.13.0, pnpm 10.34.10                                                               |
 | Docker          | Docker Desktop, engine 29.7.2 (linux/amd64)                                                |
@@ -64,7 +64,7 @@ All commands were run from the worktree root.
 
 Run 1 found a real defect: after "Resume run", the API answered with the run already back at
 work, the resume panel (shown only for `WAITING_INPUT`) disappeared and took its confirmation with
-it, so the user got no feedback. The fix (commit `ad306a2`) keeps the confirmation on the run page;
+it, so the user got no feedback. The fix (commit `649a3a4`) keeps the confirmation on the run page;
 a unit test covers it. Run 2 passed every test. Each run removed its browser container
 (`bctest-web-e2e-*`) and stopped the web server.
 

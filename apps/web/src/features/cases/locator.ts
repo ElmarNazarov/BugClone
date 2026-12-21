@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { type I18n } from "@/i18n/provider";
 import { type Locator } from "@/lib/api/types";
 

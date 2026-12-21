@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Typed BugClone REST API v1 client (Master spec §10.1, §10.3; REST table in the implementation
  * guide §7). It mirrors `bugclone_sdk.BugCloneClient` method for method (camelCase names).

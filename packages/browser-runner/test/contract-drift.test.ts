@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Contract drift check: the TypeScript mirrors must match the JSON schemas exported from
  * `bugclone_domain` (/schemas). Fails loudly when a domain field is added, removed or renamed.

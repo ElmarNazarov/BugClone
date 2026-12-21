@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Benchmark suite definitions (YAML, validated by these models).
 
 A suite file holds *templates*. A template without ``variants`` is one case; a template with

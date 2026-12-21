@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic synthetic reference datasets for benchmark cases.
 
 Every case dataset starts from the demo's own deterministic generator

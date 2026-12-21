@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """PDF inspection with pypdf: never executes JavaScript, bounds pages and object-graph walks.
 
 Active content (JavaScript, Launch actions, embedded files, RichMedia, XFA forms) is rejected at

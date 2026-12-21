@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """FP-14 fault proxy wiring in a real Docker sandbox (marked ``docker``/``slow``; skipped without an engine).
 
 A one-service sandbox runs ``python -m http.server``; the proxy takes the service's name and a client

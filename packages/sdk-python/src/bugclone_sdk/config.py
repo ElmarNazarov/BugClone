@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Client configuration from the environment (implementation guide §4).
 
 * ``BUGCLONE_API_URL`` (default ``http://127.0.0.1:7460``)

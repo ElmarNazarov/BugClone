@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The ``bugclone.app.yaml`` format: how an application source describes itself to BugClone.
 
 The file is optional. When present, app adapters use it before any heuristic. It lists services

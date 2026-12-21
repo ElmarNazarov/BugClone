@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Experiments (FP-07, FP-11, FP-14, FP-15, BD-13, FT-05, FT-11): strict attempts of the verified plan per
 kind, arms judged separately, honest blocked paths. The runner doubles extend ``orch_testkit.FakeRunner``
 with the surfaces the Docker runner offers (fault proxy hook, browser engines, UI observations)."""

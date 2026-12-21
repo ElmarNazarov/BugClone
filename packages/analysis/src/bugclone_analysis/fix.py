@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Review-only fix proposals (FP-17).
 
 A model role proposes a unified diff for files that the analysis already anchored with verified

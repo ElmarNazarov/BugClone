@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Automated review scans behind the review-verified requirements (NFR-01, NFR-28, NFR-29, SDD-03,
 SDD-05, SDD-06, SDD-09, SDD-10, SDD-12).
 

@@ -124,7 +124,8 @@ services:
       - bugclone-home:/var/lib/bugclone
       # Trusted-local only: the worker is the single component allowed to drive the Docker daemon.
       - /var/run/docker.sock:/var/run/docker.sock
-    # Group owning the socket on the daemon host: 0 on Docker Desktop; on Linux use
+    # Group owning the socket on the daemon host: 0 on Docker Desktop. stack.py (`just up`) detects it on
+    # Linux; with plain docker compose set
     # BUGCLONE_DOCKER_GID=$(getent group docker | cut -d: -f3).
     group_add:
       - "${BUGCLONE_DOCKER_GID:-0}"

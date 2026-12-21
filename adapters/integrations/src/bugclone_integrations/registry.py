@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Provider registry: ``get_integration(provider)`` -> descriptor with manifest, capability matrix,
 settings model, client factory and webhook support (FP-21).
 

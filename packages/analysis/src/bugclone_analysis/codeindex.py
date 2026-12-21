@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Read-only source index (FR-20, FP-16): files + hashes, symbols, HTTP routes, search, and
 verification of ``file:line@commit`` references.
 

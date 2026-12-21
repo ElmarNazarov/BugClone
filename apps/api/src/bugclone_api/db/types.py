@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Portable column types shared by SQLite (lite profile) and PostgreSQL (team profile).
 
 * IDs are UUIDv7 strings (``String(36)``) so both dialects store them identically.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """In-process replica of the ``examples/warehouse-crm`` demo with its two planted defects.
 
 The replica follows ``examples/warehouse-crm/app/service.py`` rule for rule (roles, visibility,

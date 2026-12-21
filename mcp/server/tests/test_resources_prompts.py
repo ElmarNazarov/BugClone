@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Resources (case/report/oracle/capsule/preview), MCP Apps UI resources and prompts against the real API."""
 
 from __future__ import annotations

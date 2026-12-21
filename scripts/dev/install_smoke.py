@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Installation smoke test (T-30): follow ``docs/getting-started.md`` in a fresh clone.
 
 Usage::

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """End to end on the Demo Order System with the real Docker runner, runner image and engine image.
 
 API (httpx ASGI) -> outbox -> local executor -> DockerRunner sandboxes (PostgreSQL 17.5 + the demo

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Optional live-driver helpers (asyncpg, aiomysql, pymongo), imported lazily.
 
 The adapters themselves are pure: they emit queries/scripts and parse results. These helpers run them

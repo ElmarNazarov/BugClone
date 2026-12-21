@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
 import { scaleRects } from "../src/background/mask.js";
 import type { ExportFile } from "../src/shared/bundle.js";

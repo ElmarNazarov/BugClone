@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Environment-driven defaults (guide §4)."""
 
 from __future__ import annotations

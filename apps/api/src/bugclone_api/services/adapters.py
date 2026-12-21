@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Adapter manifest validation and plugin trust (FP-24, TH-07).
 
 ``POST /adapters/validate`` checks a manifest against this BugClone version (protocol + compatibility range),

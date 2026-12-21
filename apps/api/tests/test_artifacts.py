@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Uploads (limits, validation, dedup, quarantine) and short-lived signed downloads (FR-03/04/05, NFR-25)."""
 
 from __future__ import annotations

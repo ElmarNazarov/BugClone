@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `candidate.generate` and `candidate.score` (§7.5, FR-30..32, T-09).
 //!
 //! Strategies:

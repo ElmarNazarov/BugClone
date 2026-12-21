@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """NFR-11: Rust engine vs the pure-Python reference at 10k / 100k / 1M rows, natively on Linux.
 
 ``python -m bugclone_bench nfr engine [--sizes 10000,100000,1000000] [--repeat 3]``

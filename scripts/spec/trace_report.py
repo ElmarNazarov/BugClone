@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Render the traceability JSON of ``check_traceability.py`` as a Markdown evidence report (SDD-02, SDD-11).
 
 Usage::

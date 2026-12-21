@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """HTTP providers against respx-mocked endpoints (no real network)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Provider-neutral report document and renderers (Markdown, Atlassian Document Format, Slack).
 
 A :class:`ReportDocument` is the only thing the Publisher renders. Renderers escape every text
