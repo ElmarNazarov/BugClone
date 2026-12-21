@@ -13,6 +13,8 @@
 //!    closure), so every candidate is closed under foreign keys by construction.
 //! 3. Attribute pass: ddmin over simplifiable non-key attributes of the best candidate; removing
 //!    a unit sets the attribute to the simplest valid value of its type (NULL, 0, '', false).
+//!    Later row passes (after an attribute pass changed the candidate) start at single-unit
+//!    granularity: one dependency-aware removal per remaining row.
 //! 4. Passes alternate until a full row pass and a full attribute pass accept nothing: the result
 //!    is then 1-minimal with respect to single dependency-aware row removals and single attribute
 //!    simplifications (`one_minimal`). Exhausting `max_evaluations` returns the best-found
@@ -439,7 +441,10 @@ pub fn reduce_next(inp: &ReduceNextInput, deadline: &Deadline) -> EngineResult<R
                         st.pass += 1;
                         let mut units = st.keep.clone();
                         shuffle(&mut units, inp.seed, &format!("rows/{}", st.pass));
-                        st.dd = Ddmin::new(units);
+                        // The rows were reduced by the earlier passes: re-check them one removal
+                        // at a time (the 1-minimality certificate) instead of a ddmin from
+                        // granularity 1, whose coarse chunks were already tried.
+                        st.dd = Ddmin::singles(units);
                         st.attr_units.clear();
                         st.phase = Phase::Rows;
                         st.changed = false;
