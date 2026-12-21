@@ -109,8 +109,7 @@ jobs:
           CASE_TIMEOUT: ${{ inputs.case_timeout || '1800' }}
           CAMPAIGN_TIMEOUT: ${{ inputs.campaign_timeout || '2400' }}
           BUGCLONE_HOME: ${{ runner.temp }}/bugclone-home
-          # The in-process worker runs the engine from the image built above (hosted runners have no
-          # host engine binary; without an engine no dataset is synthesized or reduced).
+          # the in-process worker's dataset engine (reduction, dataset negative controls), built above
           BUGCLONE_ENGINE_IMAGE: bugclone/engine:dev
         run: >-
           uv run python -m bugclone_bench.shards run

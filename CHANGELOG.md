@@ -44,6 +44,12 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Fixed
 
+- Discovery recall (BD-22): walk strategies explore sibling-first orderings and transition the
+  newest resource not yet transitioned, a rejected step is retried once with its next value, a
+  data-caused hand-off is decided by the dataset negative control of the approved trigger, the full
+  benchmark round gives the shard workers the dataset engine, and the bench scores a typed refusal as
+  the answer of an infra scenario that expects it. DiscoveryBench recall 10/24 -> 24/24 (run 50903972980).
+
 - The `warehouse-crm` demo verifies: its reference predicates carry `allocation-consistency-rule`,
   so the dataset negative control can no longer drop a confirmed allocation while keeping the stored
   `allocated_quantity` (before: negative control `MATCHED_FAILURE`, run `CANDIDATE`).

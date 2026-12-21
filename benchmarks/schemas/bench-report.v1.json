@@ -821,6 +821,31 @@
           "title": "Planted Defects",
           "type": "array"
         },
+        "refusal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The typed refusal accepted as the answer of an infra scenario that expects INFRA_ERROR",
+          "title": "Refusal"
+        },
+        "refusal_code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorCode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Typed product refusal behind an ERROR (a 4xx API error code, or the code a FAILED campaign names in its stop reason); set by the backend, never inferred from free text"
+        },
         "remediation": {
           "anyOf": [
             {
@@ -1183,6 +1208,36 @@
       ],
       "title": "EnvironmentInfo",
       "type": "object"
+    },
+    "ErrorCode": {
+      "enum": [
+        "INVALID_REQUEST",
+        "UNAUTHENTICATED",
+        "FORBIDDEN",
+        "POLICY_DENIED",
+        "NOT_FOUND",
+        "CONFLICT",
+        "IDEMPOTENCY_CONFLICT",
+        "VERSION_CONFLICT",
+        "PAYLOAD_TOO_LARGE",
+        "VALIDATION_FAILED",
+        "UNSUPPORTED_MEDIA",
+        "QUOTA_EXCEEDED",
+        "BACKEND_UNAVAILABLE",
+        "APPROVAL_REQUIRED",
+        "APPROVAL_EXPIRED",
+        "APPROVAL_SCOPE_MISMATCH",
+        "UNSUPPORTED_CONSTRAINT",
+        "UNSUPPORTED_PROFILE",
+        "BUDGET_EXHAUSTED",
+        "DEPENDENCY_MISMATCH",
+        "INTEGRITY_ERROR",
+        "ENGINE_ERROR",
+        "SCHEMA_MISMATCH",
+        "INTERNAL"
+      ],
+      "title": "ErrorCode",
+      "type": "string"
     },
     "FindingObs": {
       "additionalProperties": false,
