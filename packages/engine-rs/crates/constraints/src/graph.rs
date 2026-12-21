@@ -296,6 +296,7 @@ mod tests {
         (s, lo, r)
     }
 
+    // req: FR-28, T-07
     #[test]
     fn tarjan_finds_cycles() {
         let adj = vec![vec![1], vec![2], vec![0], vec![3], vec![]];
@@ -318,6 +319,7 @@ mod tests {
 
     const COL: &str = r#"{"name":"id","type":{"kind":"integer"},"nullable":false}"#;
 
+    // req: FR-28, T-07
     #[test]
     fn load_order_parents_first_and_cycles_classified() {
         let json = format!(
@@ -348,6 +350,7 @@ mod tests {
         assert!(!emp.deferrable && emp.loadable);
     }
 
+    // req: FR-28, T-07
     #[test]
     fn hard_cycle_is_unloadable() {
         let json = format!(

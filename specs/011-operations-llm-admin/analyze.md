@@ -1,7 +1,7 @@
 ---
 feature: 011-operations-llm-admin
 generated_by: scripts/spec/analyze.py
-inputs_sha256: c7fce26d8d8ab77ac55f162d628c2425049a3b17090aaafd3cb031f6bb1267ef
+inputs_sha256: e178b05dab19e8950d37c657c5db05fbb29167465604476c2a55ec9059a8e8c6
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `packages/engine-rs:cargo-test.txt` (no timestamp: 85 tests, 85 passed, 0 failed, 0 errors, 0 skipped); `open-tasks-006-012-junit.xml` (2026-12-21T23:00:28.889405+04:00: 3190 tests, 3183 passed, 1 failed, 0 errors, 6 skipped); recorded in docs/evidence/open-tasks-006-012-2026-12-21.md
 
 ## Checks
 
@@ -36,7 +36,7 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
 | OPS-01 Telemetry with redaction and opt-in export | done | done | FR-44, T-19, T-22 | - |
-| OPS-02 Model providers, local mode and budgets | in_progress | in_progress | FR-45, T-27 | NFR-14 |
+| OPS-02 Model providers, local mode and budgets | done | done | FR-45, NFR-14, T-27 | - |
 | OPS-03 Worker administration, quotas and fairness | done | done | FR-46, NFR-05, T-19, T-25 | - |
 
 ## Plan checklist

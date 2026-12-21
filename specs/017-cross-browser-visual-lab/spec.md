@@ -1,7 +1,7 @@
 ---
 feature: 017-cross-browser-visual-lab
 title: "Cross-browser reproduction, recorder and visual evidence lab"
-status: in_progress
+status: implemented
 master_revision: 2.2-draft
 task_prefix: VISUAL
 requirements: [FP-07, FP-08, FP-09, FP-31]
