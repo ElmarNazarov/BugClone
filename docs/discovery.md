@@ -113,7 +113,11 @@ creates a case and a reviewed plan from the finding's replayable trace, deduplic
 With contracts 0.11 the answer (`FindingReproduceOut`) names the plan and the finding, and the
 finding names its reproduction run (`FindingOut.reproduction_run_id`). The finding becomes
 `VERIFIED_DEFECT` only when that run ends `VERIFIED_REPRODUCTION` (BD-17); otherwise it keeps its
-status with the reason.
+status with the reason. A verified finding then names the capsule its verification run packaged
+(`FindingOut.capsule_id`, BD-18): the reduced fixture, the recorded sequence and the oracle, which
+replays without a model (`POST /capsules/{capsule_id}/replay`) and exports through the usual privacy
+gate and approval. A finding whose verification is not strict, or whose packaging was blocked, names
+no capsule.
 
 ## Findings
 
@@ -152,6 +156,14 @@ violated within the explored scope and budget.
   `cancel_discovery`.
 * Web UI **Discovery Lab**: campaign wizard, exploration dashboard (state graph, timeline, coverage,
   remaining budget), findings inbox, rules studio and CI/schedule configuration.
+
+In CI, `bugclone discover run --wait` and `bugclone discover wait` exit with the discovery gate code
+(10 verified finding, 12 candidates only, 0 nothing found, see [CLI](cli.md#discovery)). The CI policy
+is yours (BD-21): `--fail-on-severity high` lets only verified findings of severity `high` or
+`critical` fail the pipeline, and `--known-findings baseline.json` (a JSON list of fingerprints or a
+saved `discover findings --json` page) accepts prior findings so that they never fail it again. An
+open finding without a recorded severity is never filtered out, and findings that the policy filters
+are still listed; a remaining candidate keeps the gate at 12, never all-clear.
 
 Scheduled and CI campaigns run only against approved synthetic environments; a schedule does not
 authorize production access, network egress or model calls by itself.
