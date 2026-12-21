@@ -75,6 +75,7 @@ from bugclone_orchestrator.evaluation import (
     SEQUENCE_NEGATIVE_NOTE,
     EvaluationRecord,
     Evaluator,
+    pre_action_oracle,
     sequence_negative_oracle,
 )
 from bugclone_orchestrator.logs import get_logger
@@ -887,7 +888,7 @@ class ReproduceWorkflow:
         too. The same setup without the ``actions`` phase (the sequence negative control) must not
         fail definitively; an oracle without actions (a property of the data) is not checked.
         """
-        variant = sequence_negative_oracle(pc.oracle.spec)
+        variant = pre_action_oracle(pc.oracle.spec)
         if variant is None:
             return False
         compiled = compile_oracle(variant)

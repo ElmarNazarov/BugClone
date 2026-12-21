@@ -231,3 +231,21 @@ async def test_an_identical_synthesized_dataset_is_evaluated_once(stack_factory:
         dataset = (await stack.get(f"/runs/{run_id}/datasets"))["report"]
         evaluated = [c["candidate_hash"] for c in dataset["candidates"] if c["origin"] == "synthetic"]
         assert evaluated and len(evaluated) == len(set(evaluated)), evaluated
+
+
+@pytest.mark.req("FR-30", "FR-21", "T-09")
+def test_the_pre_action_check_keeps_only_checks_that_do_not_read_the_actions() -> None:
+    """Regression (BugCloneBench revenue cases): every expected check of the revenue oracle reads
+    the output of a command the actions run. Without the actions those checks failed, so every
+    synthesized dataset was rejected as "already violated before the triggering action". Checks
+    that read the actions are left out; with none left the dataset is not checked this way."""
+    from bugclone_orchestrator.evaluation import pre_action_oracle
+
+    revenue = OracleSpec.model_validate(
+        yaml.safe_load((DEMO_DIR.parent / "demo-data-only" / "oracle.yaml").read_text(encoding="utf-8"))
+    )
+    assert pre_action_oracle(revenue) is None
+    order = OracleSpec.model_validate(yaml.safe_load((DEMO_DIR / "oracle.yaml").read_text(encoding="utf-8")))
+    variant = pre_action_oracle(order)
+    assert variant is not None and not variant.actions
+    assert [c.id for c in variant.expected] == [c.id for c in order.expected]
