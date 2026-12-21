@@ -5,16 +5,19 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pytest
+from mcp.server.auth.provider import AccessToken
 
-from bugclone_domain.enums import ErrorCode
+from bugclone_domain.enums import ErrorCode, PrincipalKind, Scope
 from bugclone_domain.errors import ValidationFailedError
+from bugclone_domain.models.api import MeOut
 from bugclone_mcp.backend import Backend
 from bugclone_mcp.config import HttpSettings, ServerConfig, normalize_origin
 from bugclone_mcp.errors import ToolError, from_api_error, from_exception, scrub
-from bugclone_mcp.http_transport import FailureLimiter, OriginHostGuard
+from bugclone_mcp.http_transport import BugCloneUser, FailureLimiter, OriginHostGuard, http_caller
 from bugclone_mcp.logs import RedactingFilter, redact
 from bugclone_mcp.output import bound, json_size
 from bugclone_sdk.errors import ApprovalRequired, ConnectionFailed, NotFound, RateLimited
@@ -185,3 +188,26 @@ def test_compose_environment_documented_in_the_readme(tmp_path: Path) -> None:
     assert not guard.origin_ok("https://evil.example.test")
     resource = urlsplit(config.http.resource_url())
     assert (resource.scheme, resource.netloc) == ("https", "mcp.example.test")
+
+
+@pytest.mark.req("FR-41", "TH-15")
+def test_http_user_keeps_starlette_identity_and_exposes_the_principal() -> None:
+    """Regression for e7f32ce: assigning ``identity`` collided with Starlette's read-only user identity."""
+    me = MeOut(
+        id="prn-synthetic-1",
+        kind=PrincipalKind.USER,
+        subject="synthetic-user",
+        display_name="Synthetic User",
+        token_scopes=[Scope.CASE_READ, Scope.RUN_READ],
+    )
+    access = AccessToken(token=TOKEN, client_id=me.id, scopes=[s.value for s in me.token_scopes])
+    user = BugCloneUser(access, me)
+    assert user.principal is me
+    assert user.identity == me.id
+    assert user.is_authenticated is True
+    request = SimpleNamespace(scope={"user": user})
+    caller = http_caller(SimpleNamespace(request_context=SimpleNamespace(request=request)))  # type: ignore[arg-type]
+    assert caller.token == TOKEN
+    assert caller.principal_id == "prn-synthetic-1"
+    assert caller.scopes == frozenset({"case:read", "run:read"})
+    assert caller.transport == "streamable-http"
