@@ -20,7 +20,7 @@ import pytest
 import yaml
 
 from bugclone_domain.enums import ApprovalStatus, ApprovalType, RunStatus
-from bugclone_domain.models.api import ApprovalOut
+from bugclone_domain.models.api import AnalysisOut, ApprovalOut
 from bugclone_domain.models.approvals import ApprovalDecision, ApprovalScope
 from bugclone_sdk import BugCloneAPIError
 
@@ -332,7 +332,7 @@ def test_start_run_retries_a_rolled_back_conflict_with_the_same_idempotency_key(
     scripts: tuple[ModuleType, ModuleType], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, demo_mod = scripts
-    monkeypatch.setattr(demo_mod, "START_RUN_BACKOFF_S", 0.0)
+    monkeypatch.setattr(demo_mod, "CONFLICT_BACKOFF_S", 0.0)
     client = ConflictingClient(failures=2)
     demo, lines = _demo(demo_mod, client)
     run = asyncio.run(demo.start_run("case-1", "plan-1"))
@@ -344,7 +344,7 @@ def test_start_run_retries_a_rolled_back_conflict_with_the_same_idempotency_key(
     demo, _ = _demo(demo_mod, stubborn)
     with pytest.raises(BugCloneAPIError):
         asyncio.run(demo.start_run("case-1", "plan-1"))
-    assert len(stubborn.keys) == demo_mod.START_RUN_ATTEMPTS
+    assert len(stubborn.keys) == demo_mod.CONFLICT_ATTEMPTS
 
     other = ConflictingClient(failures=1, code="IDEMPOTENCY_CONFLICT")
     demo, _ = _demo(demo_mod, other)
@@ -438,3 +438,63 @@ def test_install_smoke_follows_the_marked_steps_of_the_getting_started_guide(
         install_smoke.parse_guide(guide.replace("just up\n", "just up | tee up.log\n", 1))
     with pytest.raises(install_smoke.SmokeError, match="no install-smoke block"):
         install_smoke.parse_guide(guide.replace("<!-- install-smoke: demo -->", ""))
+
+
+class AnalysingClient(FakeClient):
+    """``analyze_case``/``get_analysis`` walk through ``statuses``; ``submit_plan`` may answer ``409`` first."""
+
+    def __init__(self, statuses: list[str], plan_failures: int = 0) -> None:
+        super().__init__({})
+        self.statuses = list(statuses)
+        self.polls = 0
+        self.plan_failures = plan_failures
+        self.plan_keys: list[str | None] = []
+
+    def _next(self, case_id: str) -> AnalysisOut:
+        self.polls += 1
+        status = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
+        warnings = [f"analysis {status.lower()}; poll again for results"] if status in ("PENDING", "RUNNING") else []
+        return AnalysisOut(case_id=case_id, status=status, warnings=warnings)  # type: ignore[arg-type]
+
+    async def analyze_case(self, case_id: str) -> AnalysisOut:
+        return self._next(case_id)
+
+    async def get_analysis(self, case_id: str) -> AnalysisOut:
+        return self._next(case_id)
+
+    async def submit_plan(self, case_id: str, plan: Any, *, idempotency_key: str | None = None) -> AnalysisOut:
+        self.plan_keys.append(idempotency_key)
+        if len(self.plan_keys) <= self.plan_failures:
+            raise BugCloneAPIError("resource was modified concurrently", status_code=409, code="VERSION_CONFLICT")
+        return AnalysisOut(case_id=case_id, status="DONE", plan=plan, plan_approval_id="apr-plan")
+
+
+@pytest.mark.req("FR-48", "FR-09")
+def test_the_demo_waits_for_a_running_analysis_before_choosing_a_plan(
+    scripts: tuple[ModuleType, ModuleType], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The CI failure: the analysis answered RUNNING and the demo submitted its plan straight away."""
+    _, demo_mod = scripts
+    monkeypatch.setattr(demo_mod, "ANALYSIS_POLL_S", 0.0)
+    client = AnalysingClient(["PENDING", "RUNNING", "RUNNING", "DONE"])
+    demo, _ = _demo(demo_mod, client)
+    analysis = asyncio.run(demo.analyze("case-1"))
+    assert analysis.status == "DONE" and client.polls == 4
+
+    legacy = AnalysisOut(case_id="case-1", warnings=["analysis running; poll again for results"])
+    assert demo_mod.analysis_open(legacy), "an API without status still reports the running analysis"
+    assert not demo_mod.analysis_open(AnalysisOut(case_id="case-1", status="FAILED"))
+
+
+@pytest.mark.req("FR-48", "FR-19")
+def test_plan_submission_retries_a_rolled_back_conflict_with_the_same_idempotency_key(
+    scripts: tuple[ModuleType, ModuleType], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, demo_mod = scripts
+    monkeypatch.setattr(demo_mod, "CONFLICT_BACKOFF_S", 0.0)
+    client = AnalysingClient(["DONE"], plan_failures=2)
+    demo, lines = _demo(demo_mod, client, case="demo-api")
+    plan_id, approval_id = asyncio.run(demo.choose_plan("case-1", AnalysisOut(case_id="case-1", status="DONE")))
+    assert plan_id.startswith("demo-api-approved-") and approval_id == "apr-plan"
+    assert len(client.plan_keys) == 3 and len(set(client.plan_keys)) == 1 and client.plan_keys[0]
+    assert sum("concurrent change to the plan submission" in line for line in lines) == 2
