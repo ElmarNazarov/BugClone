@@ -30,7 +30,7 @@ Telemetry failures never fail runs; provider failures are typed and bounded.
 
 Redaction tests on exported spans, budget enforcement tests, contract tests on dashboards and collector config.
 
-Test selectors (traceability): `tests/contract`, `apps/api/tests`, `workers/orchestrator/tests`, `packages/analysis/tests`, `adapters/llm/tests`, `apps/cli/tests`, `mcp/server/tests`, `benchmarks/runner/tests`, `packages/engine-rs`, `packages/engine-bridge/tests`, `adapters/datastores/tests`, `packages/privacy/tests`, `tests/e2e`, `packages/sdk-python/tests`, `workers/runner-launcher/tests`, `adapters/apps/tests`, `packages/capsule/tests`, `packages/adapter-sdk/tests`, `packages/domain/tests`, `workers/media-worker/tests`, `packages/artifact-store/tests`, `packages/sdk-typescript/tests`, `packages/oracle/tests`, `packages/browser-runner`, `adapters/integrations/tests`.
+Test selectors (traceability): `tests/contract`, `apps/api/tests`, `workers/orchestrator/tests`, `packages/analysis/tests`, `adapters/llm/tests`, `apps/cli/tests`, `mcp/server/tests`, `benchmarks/runner/tests`, `packages/engine-rs`, `packages/engine-bridge/tests`, `adapters/datastores/tests`, `packages/privacy/tests`, `tests/e2e`, `packages/sdk-python/tests`, `workers/runner-launcher/tests`, `adapters/apps/tests`, `packages/capsule/tests`, `packages/adapter-sdk/tests`, `packages/domain/tests`, `workers/media-worker/tests`, `packages/artifact-store/tests`, `packages/sdk-typescript/tests`, `packages/oracle/tests`, `packages/browser-runner`, `adapters/integrations/tests`, `apps/web`.
 
 ## Checklist
 

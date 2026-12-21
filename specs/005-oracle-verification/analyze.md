@@ -1,7 +1,7 @@
 ---
 feature: 005-oracle-verification
 generated_by: scripts/spec/analyze.py
-inputs_sha256: e765244efd5d6280ce0e51a5e25a573d7c261803db1de4ffb82e4d1ffe95b2f4
+inputs_sha256: 146c8aadd2ea0246d0daedb674b91590f6bec14d79c557db1011d9bce71dbacd
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 2840 tests, 2835 passed, 2 failed, 0 errors, 3 skipped); recorded in docs/evidence/wave4-bench-docs-sdd-review.md
+Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
 
 ## Checks
 
@@ -38,7 +38,7 @@ Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 284
 | ORACLE-01 Symptom extraction and TestPlan generation | in_progress | in_progress | FR-18, FR-19, T-03, T-04 | T-15, T-27 |
 | ORACLE-02 Commit-bound code references | done | done | FR-20, T-03 | - |
 | ORACLE-03 Oracle model and evaluator | in_progress | in_progress | FR-21, T-11, T-12, T-13 | G-03 |
-| ORACLE-04 Reference reproduction | in_progress | in_progress | FR-22, T-15 | T-13 |
+| ORACLE-04 Reference reproduction | in_progress | in_progress | FR-22, T-15 | T-13 (1 traced, none passing) |
 | ORACLE-05 Playwright and command runners | done | done | FR-23, FR-24, T-11, T-15 | - |
 | ORACLE-06 Verification gate and verdict lattice | done | done | FR-25, FR-26, NFR-22, T-11, T-12, T-13, T-14, T-18 | - |
 
