@@ -36,7 +36,7 @@ def test_clean_export_passes_with_scope_disclaimer() -> None:
     assert report.scope == "listed-export-files"
 
 
-@pytest.mark.req("T-10", "NFR-24")
+@pytest.mark.req("T-10", "NFR-24", "FR-33")
 def test_canary_in_nested_archive_blocks_export() -> None:
     canary = make_canary()
     inner = _zip({"logs/app.log": f"INFO boot\nERROR token={canary}\n".encode()})
@@ -49,7 +49,7 @@ def test_canary_in_nested_archive_blocks_export() -> None:
     assert canary not in report.model_dump_json()
 
 
-@pytest.mark.req("T-10", "NFR-24")
+@pytest.mark.req("T-10", "NFR-24", "FR-33")
 def test_sensitive_value_in_gzip_blocks() -> None:
     report = leak_gate(
         {"dump.json.gz": gzip.compress(b'{"customer": "Rowena Ravenclaw-7781"}')},
