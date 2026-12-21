@@ -459,3 +459,60 @@ def test_doctor_checks_cpu_and_memory_against_nfr01(
         }
         if status == "experimental":
             assert check.remediation
+
+
+@pytest.mark.req("NFR-01")
+@pytest.mark.parametrize(
+    ("free", "level", "phrase"),
+    [
+        (150 * 10**9, "supported", "meets the NFR-01 reference profile (100 GB free disk)"),
+        (60 * 10**9, "supported", "below the NFR-01 reference profile (100 GB free disk)"),
+        (10 * 1024**3, "experimental", "below the NFR-01 reference profile (100 GB free disk)"),
+        (1 * 1024**3, "blocked", "below the NFR-01 reference profile (100 GB free disk)"),
+    ],
+)
+def test_doctor_compares_free_disk_with_the_nfr01_reference(
+    free: int, level: str, phrase: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    usage = types.SimpleNamespace(total=2 * free + 1, used=free, free=free)
+    monkeypatch.setattr(doctor_mod.shutil, "disk_usage", lambda path: usage)
+    check = doctor_mod.check_disk(tmp_path)
+    assert check.level.value == level
+    assert phrase in check.detail
+    assert check.facts["free_bytes"] == free
+    assert check.facts["reference_free_disk_bytes"] == 100 * 10**9
+
+
+@pytest.mark.req("NFR-01")
+@pytest.mark.parametrize(
+    ("answer", "cpu", "memory"),
+    [
+        ((0, "4 16766996480"), ("supported", "meets the small profile"), ("experimental", "below the small profile")),
+        ((0, "8 34359738368"), ("supported", "meets the NFR-01"), ("supported", "meets the NFR-01")),
+        ((0, "2 8589934592"), ("experimental", "below the small profile"), ("experimental", "below the small")),
+        ((1, ""), ("experimental", "could not be determined"), ("experimental", "could not be determined")),
+    ],
+)
+def test_doctor_checks_docker_vm_limits_against_nfr01(
+    answer: tuple[int, str], cpu: tuple[str, str], memory: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
+    checks = {c.component: c for c in doctor_mod.check_docker_resources(fake_runner({"docker info": answer}), True)}
+    assert set(checks) == {"docker-cpu", "docker-memory"}
+    for check, (level, phrase) in ((checks["docker-cpu"], cpu), (checks["docker-memory"], memory)):
+        assert check.level.value == level
+        assert phrase in check.detail
+        assert "Docker" in check.detail
+        assert not check.required
+        if level == "experimental":
+            assert check.remediation
+    if answer[0] == 0:
+        threads, mem = (int(v) for v in answer[1].split())
+        assert checks["docker-cpu"].facts["docker_cpu_threads"] == threads
+        assert checks["docker-memory"].facts["docker_memory_bytes"] == mem
+
+
+@pytest.mark.req("NFR-01")
+def test_doctor_skips_docker_vm_limits_without_an_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
+    assert doctor_mod.check_docker_resources(fake_runner({}), False) == []

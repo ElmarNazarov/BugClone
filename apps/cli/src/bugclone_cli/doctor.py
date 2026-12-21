@@ -6,8 +6,10 @@ present or absent.
 
 CPU threads and memory are compared with the NFR-01 profiles: the reference profile (Linux, 8 CPU threads,
 32 GiB RAM, 100 GB free disk) on which the performance targets are measured, and the small profile
-(4 threads, 16 GiB) that is the minimum for the demo. Below the small profile the check warns
-(``experimental``); it never blocks, because a host can still run smaller cases.
+(4 threads, 16 GiB) that is the minimum for the demo. The same comparison is made for the CPUs and memory
+the Docker engine reports (``docker info``; on Windows and macOS that is the Docker Desktop VM), and free disk
+space is compared with the reference 100 GB. Below the small profile the check warns (``experimental``); it
+never blocks, because a host can still run smaller cases.
 """
 
 from __future__ import annotations
@@ -36,13 +38,14 @@ DEFAULT_PORTS = {"api": 7460, "web": 7461, "mcp": 7462}
 #: NFR-01 reference profile (performance targets are measured on it) and the small demo minimum.
 REFERENCE_CPU_THREADS = 8
 REFERENCE_MEMORY_BYTES = 32 * 1024**3
+REFERENCE_FREE_DISK_BYTES = 100 * 10**9
 SMALL_CPU_THREADS = 4
 SMALL_MEMORY_BYTES = 16 * 1024**3
 REFERENCE_PROFILE: dict[str, object] = {
     "os": "Linux",
     "cpu_threads": REFERENCE_CPU_THREADS,
     "memory_bytes": REFERENCE_MEMORY_BYTES,
-    "free_disk_bytes": 100 * 10**9,
+    "free_disk_bytes": REFERENCE_FREE_DISK_BYTES,
 }
 SMALL_PROFILE: dict[str, object] = {"cpu_threads": SMALL_CPU_THREADS, "memory_bytes": SMALL_MEMORY_BYTES}
 REFERENCE_TEXT = "NFR-01 reference profile: Linux 8 CPU threads, 32 GiB RAM, 100 GB free disk"
@@ -151,50 +154,77 @@ def _gib(value: int) -> str:
     return f"{value / 1024**3:.1f} GiB"
 
 
+def _profile_check(component: str, value: int | None, *, unit: str, subject: str) -> Check:
+    """Compare one size (CPU threads or memory bytes) with the NFR-01 small and reference profiles."""
+    threads = unit == "threads"
+    small, reference = (
+        (SMALL_CPU_THREADS, REFERENCE_CPU_THREADS) if threads else (SMALL_MEMORY_BYTES, REFERENCE_MEMORY_BYTES)
+    )
+    shown = "unknown" if value is None else (f"{value} CPU threads" if threads else _gib(value))
+    key = component.replace("-", "_") + ("_threads" if threads else "_bytes")
+    facts: dict[str, object] = {"reference_profile": REFERENCE_PROFILE, "small_profile": SMALL_PROFILE, key: value}
+    if value is None:
+        return Check(
+            component,
+            SupportLevel.EXPERIMENTAL,
+            f"{subject} size could not be determined; {REFERENCE_TEXT}",
+            remediation=f"make sure the host meets the {SMALL_TEXT}",
+            facts=facts,
+        )
+    if value < small:
+        return Check(
+            component,
+            SupportLevel.EXPERIMENTAL,
+            f"{subject} {shown}: below the {SMALL_TEXT}",
+            remediation=f"use a host with at least the small profile; {REFERENCE_TEXT}",
+            facts=facts,
+        )
+    if value < reference:
+        return Check(
+            component,
+            SupportLevel.SUPPORTED,
+            f"{subject} {shown}: meets the small profile, below the {REFERENCE_TEXT}",
+            facts=facts,
+        )
+    return Check(component, SupportLevel.SUPPORTED, f"{subject} {shown}: meets the {REFERENCE_TEXT}", facts=facts)
+
+
 def check_host_resources(threads: int | None = None, memory: int | None = None) -> list[Check]:
     """CPU threads and memory against the NFR-01 reference and small profiles (warn below the small one)."""
     threads = cpu_threads() if threads is None else threads
     memory = memory_bytes() if memory is None else memory
-    common: dict[str, object] = {"reference_profile": REFERENCE_PROFILE, "small_profile": SMALL_PROFILE}
-    out = []
-    for component, value, small, reference, unit in (
-        ("cpu", threads, SMALL_CPU_THREADS, REFERENCE_CPU_THREADS, "threads"),
-        ("memory", memory, SMALL_MEMORY_BYTES, REFERENCE_MEMORY_BYTES, "bytes"),
-    ):
-        shown = "unknown" if value is None else (_gib(value) if unit == "bytes" else f"{value} CPU threads")
-        facts = {**common, component + ("_threads" if unit == "threads" else "_bytes"): value}
-        if value is None:
-            out.append(
-                Check(
-                    component,
-                    SupportLevel.EXPERIMENTAL,
-                    f"{component} size could not be determined; {REFERENCE_TEXT}",
-                    remediation=f"make sure the host meets the {SMALL_TEXT}",
-                    facts=facts,
-                )
+    return [
+        _profile_check("cpu", threads, unit="threads", subject="host"),
+        _profile_check("memory", memory, unit="bytes", subject="host"),
+    ]
+
+
+def _int_or_none(text: str) -> int | None:
+    try:
+        value = int(text)
+    except ValueError:
+        return None
+    return value if value > 0 else None
+
+
+def check_docker_resources(runner: Runner, docker_ok: bool) -> list[Check]:
+    """CPU threads and memory the Docker engine (the Docker Desktop VM on Windows/macOS) can give containers."""
+    docker = shutil.which("docker")
+    if not docker_ok or docker is None:
+        return []
+    code, out = _probe(runner, [docker, "info", "--format", "{{.NCPU}} {{.MemTotal}}"])
+    parts = out.split() if code == 0 else []
+    threads, memory = (_int_or_none(parts[0]), _int_or_none(parts[1])) if len(parts) == 2 else (None, None)
+    checks = [
+        _profile_check("docker-cpu", threads, unit="threads", subject="Docker engine"),
+        _profile_check("docker-memory", memory, unit="bytes", subject="Docker engine"),
+    ]
+    for check in checks:
+        if check.level != SupportLevel.SUPPORTED:
+            check.remediation = (
+                f"{check.remediation}; on Windows and macOS raise the Docker Desktop VM limits (Settings > Resources)"
             )
-        elif value < small:
-            out.append(
-                Check(
-                    component,
-                    SupportLevel.EXPERIMENTAL,
-                    f"{shown}: below the {SMALL_TEXT}",
-                    remediation=f"use a host with at least the small profile; {REFERENCE_TEXT}",
-                    facts=facts,
-                )
-            )
-        elif value < reference:
-            out.append(
-                Check(
-                    component,
-                    SupportLevel.SUPPORTED,
-                    f"{shown}: meets the small profile, below the {REFERENCE_TEXT}",
-                    facts=facts,
-                )
-            )
-        else:
-            out.append(Check(component, SupportLevel.SUPPORTED, f"{shown}: meets the {REFERENCE_TEXT}", facts=facts))
-    return out
+    return checks
 
 
 def check_packages() -> list[Check]:
@@ -340,18 +370,27 @@ def check_disk(home: Path) -> Check:
     except OSError as exc:
         return Check("disk", SupportLevel.BLOCKED, f"cannot stat {probe}: {type(exc).__name__}", required=True)
     free_gib = usage.free / 1024**3
-    facts: dict[str, object] = {"free_bytes": usage.free, "path": str(probe)}
+    facts: dict[str, object] = {
+        "free_bytes": usage.free,
+        "path": str(probe),
+        "reference_free_disk_bytes": REFERENCE_FREE_DISK_BYTES,
+    }
+    relation = "meets" if usage.free >= REFERENCE_FREE_DISK_BYTES else "below"
+    detail = f"{free_gib:.1f} GiB free; {relation} the NFR-01 reference profile (100 GB free disk)"
     if usage.free < MIN_FREE_BYTES:
         return Check(
             "disk",
             SupportLevel.BLOCKED,
-            f"{free_gib:.1f} GiB free",
+            detail,
             required=True,
             remediation="free at least 5 GiB (images, sandboxes and the artifact store need space); try `bugclone gc`",
             facts=facts,
         )
     level = SupportLevel.SUPPORTED if usage.free >= WARN_FREE_BYTES else SupportLevel.EXPERIMENTAL
-    return Check("disk", level, f"{free_gib:.1f} GiB free", required=True, facts=facts)
+    remediation = (
+        None if relation == "meets" else "free disk space with `bugclone gc` or move BUGCLONE_HOME to a larger disk"
+    )
+    return Check("disk", level, detail, required=True, remediation=remediation, facts=facts)
 
 
 def check_home(home: Path) -> Check:
@@ -432,6 +471,7 @@ def run_doctor(home: Path, api_url: str | None, token: str | None, *, runner: Ru
     docker_checks = check_docker(run)
     checks += docker_checks
     docker_ok = docker_checks[0].level == SupportLevel.SUPPORTED
+    checks += check_docker_resources(run, docker_ok)
     checks += check_images(run, docker_ok)
     checks.append(check_engine(run))
     checks.append(check_node(run))
