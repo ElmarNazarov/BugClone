@@ -50,3 +50,11 @@ feature: 025-discovery-verification-platform
 - **Verify:** `uv run python -m pytest benchmarks/runner -q`
 - **Status:** done
 - **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/discovery-handoff-2026-12-21.md), e.g. `benchmarks/runner/tests/test_cli.py::test_validate_and_schema_check`; details in [analyze.md](analyze.md)
+
+### DVER-06 Dataset negative control for data-caused findings
+
+- **Requirements:** BD-17, DT-13
+- **Depends on:** DVER-01
+- **Files:** workers/orchestrator/
+- **Verify:** `uv run python -m pytest workers/orchestrator -q`
+- **Status:** planned

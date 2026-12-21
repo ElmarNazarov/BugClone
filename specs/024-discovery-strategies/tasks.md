@@ -42,6 +42,14 @@ feature: 024-discovery-strategies
 - **Status:** done
 - **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/discovery-handoff-2026-12-21.md), e.g. `packages/discovery/tests/test_engine.py::test_coverage_report_is_honest_about_scope`; details in [analyze.md](analyze.md)
 
+### DSTRAT-06 Exploration order for two-step workflows
+
+- **Requirements:** BD-07, BD-14, DT-04
+- **Depends on:** DSTRAT-04
+- **Files:** packages/discovery/
+- **Verify:** `uv run python -m pytest packages/discovery -q`
+- **Status:** planned
+
 ### DSTRAT-05 Cross-profile conformance
 
 - **Requirements:** BD-23, DT-17
