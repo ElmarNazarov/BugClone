@@ -20,6 +20,7 @@ import { en } from "@/i18n/messages/en";
 import { enWave4 } from "@/i18n/messages/en-wave4";
 import { enWorkflows } from "@/i18n/messages/en-workflows";
 import { ru } from "@/i18n/messages/ru";
+import { ruWorkflows } from "@/i18n/messages/ru-workflows";
 import {
   APPROVAL_STATUSES,
   APPROVAL_TYPES,
@@ -171,6 +172,23 @@ describe("i18n catalogs (NFR-28 translatable UI, optional Russian)", () => {
   it("NFR-28: unknown future enum values fall back to the raw value; empty renders a dash", () => {
     expect(translateEnum("en", "verdict", "SOMETHING_NEW")).toBe("SOMETHING_NEW");
     expect(translateEnum("en", "verdict", null)).toBe("—");
+  });
+
+  it("[NFR-28] Russian workflow strings use the established terms: кейс, одобрение, материалы", () => {
+    // Regression for 0b27aea: the workflow catalog called a case «дело», an approval «согласование» and
+    // pointed to the evidence tab as «Доказательства», unlike the base catalog and the navigation.
+    const delo = /(?<![а-яё])дел(о|а|у|ом|е|ам|ами|ах)(?![а-яё])/i;
+    const soglasovanie = /согласовани[а-яё]*/i;
+    for (const [key, text] of Object.entries(ruWorkflows)) {
+      expect(text, key).not.toMatch(delo);
+      expect(text, key).not.toMatch(soglasovanie);
+    }
+    const catalog = ru as Record<string, string>;
+    expect(catalog["runs.col.case"]).toBe("Кейс");
+    expect(catalog["finding.openCase"]).toBe("Открыть кейс");
+    expect(catalog["approvals.count"]).toBe("Показано одобрений: {count}.");
+    expect(catalog["fix.prApproval"]).toBe("Pull request требует одобрения");
+    expect(catalog["lab.noMedia"]).toContain(`«${catalog["case.tab.evidence"]}»`);
   });
 
   it("TH-17: a finished run is labelled neutrally, never as success", () => {

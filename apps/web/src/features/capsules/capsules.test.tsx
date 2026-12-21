@@ -73,6 +73,23 @@ describe("sources (FR-07)", () => {
   });
 });
 
+describe("source registration form (NFR-27, NFR-28)", () => {
+  it("[NFR-27] [NFR-28] an invalid commit SHA is explained instead of repeating the field label", async () => {
+    // Regression for 4e0e8d995171: the commit field's error text reused the "Commit SHA" label,
+    // so an invalid value was flagged without saying what a valid SHA looks like.
+    server.use(http.get(api("projects/prj_demo/sources"), () => page([])));
+    const user = userEvent.setup();
+    renderInProject(<SourcesView />, makeProject());
+    expect(await screen.findByText(t("sources.empty"))).toBeInTheDocument();
+    const commit = screen.getByLabelText(t("sources.commit"), { exact: false });
+    await user.type(commit, "not-a-sha");
+    expect(commit).toHaveAttribute("aria-invalid", "true");
+    expect(commit).toHaveAccessibleDescription(expect.stringContaining(t("sources.commitInvalid")));
+    expect(t("sources.commitInvalid")).not.toBe(t("sources.commit"));
+    expect(translate("ru", "sources.commitInvalid")).not.toBe(translate("ru", "sources.commit"));
+  });
+});
+
 describe("runs on a case (FR-39, T-20, NFR-15)", () => {
   it("T-20: retrying a failed start reuses the idempotency key, then opens the run", async () => {
     const keys: Array<string | null> = [];

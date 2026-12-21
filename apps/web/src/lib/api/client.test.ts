@@ -94,6 +94,30 @@ describe("API client (FR-40 REST parity, guide §7 error envelope)", () => {
     expect(cursor).toBe("abc");
   });
 
+  it("[FR-40] aborts from another realm stay aborts instead of becoming NETWORK_ERROR", async () => {
+    // Regression for 0e211c64eda6: only same-realm DOMException aborts were recognised, so an
+    // AbortError from another realm (a plain Error named "AbortError") or a fetch rejection after
+    // the caller's signal was aborted surfaced as a NETWORK_ERROR ApiError.
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      const crossRealm = Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
+      fetchSpy.mockRejectedValueOnce(crossRealm);
+      const first = await apiRequest("healthz").catch((e: unknown) => e);
+      expect(first).toBe(crossRealm);
+      expect(first).not.toBeInstanceOf(ApiError);
+
+      const controller = new AbortController();
+      controller.abort();
+      const rejection = new TypeError("fetch failed");
+      fetchSpy.mockRejectedValueOnce(rejection);
+      const second = await apiRequest("healthz", { signal: controller.signal }).catch((e: unknown) => e);
+      expect(second).toBe(rejection);
+      expect(second).not.toBeInstanceOf(ApiError);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("FR-40: network failures become NETWORK_ERROR", async () => {
     server.use(http.get(route("projects/z"), () => HttpResponse.error()));
     await expect(api.getProject("z")).rejects.toMatchObject({ code: "NETWORK_ERROR", status: 0 });
