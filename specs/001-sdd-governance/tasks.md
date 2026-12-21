@@ -68,3 +68,21 @@ feature: 001-sdd-governance
 - **Verify:** `uv run python scripts/spec/check_traceability.py --release --scope core`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: SDD-10, SDD-11 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+
+### GOV-08 Workflow guard for pull requests
+
+- **Requirements:** SDD-03, SDD-05, SDD-12
+- **Depends on:** GOV-05
+- **Files:** scripts/spec/workflow_guard.py, tests/contract/test_workflow_guard.py, .github/workflows/ci.yml
+- **Verify:** `uv run python -m pytest tests/contract/test_workflow_guard.py -q`
+- **Status:** in_progress
+- **Evidence:** without a passing test in the recorded run (docs/evidence/wave4-bench-docs-sdd-review.md): SDD-03, SDD-05, SDD-12; the run of 2026-12-21 is in docs/evidence/sdd-03-05-12-workflow-review-2026-12-21.md; see [analyze.md](analyze.md)
+
+### GOV-09 Convergence report
+
+- **Requirements:** SDD-10
+- **Depends on:** GOV-05
+- **Files:** scripts/spec/convergence.py, tests/contract/test_convergence.py
+- **Verify:** `uv run python -m pytest tests/contract/test_convergence.py -q`
+- **Status:** in_progress
+- **Evidence:** without a passing test in the recorded run (docs/evidence/wave4-bench-docs-sdd-review.md): SDD-10; the run of 2026-12-21 is in docs/evidence/sdd-10-convergence-review-2026-12-21.md; see [analyze.md](analyze.md)

@@ -28,6 +28,8 @@ Establishes the Spec-Driven Development (SDD) control system of Master §20: the
 - Spec guard (`just spec-check`, `spec-trace`, `spec-release-check`, `spec-contract-check`) (§20.6)
 - PR template, issue forms, CODEOWNERS and CI wiring of the guards (§20.7)
 - Schema/contract compatibility policy within a major version (NFR-21)
+- Workflow guard on every pull request: test-first order, regression tests for fixes, source changes only inside a specified, unblocked feature with a consistent analyze record (`scripts/spec/workflow_guard.py`; SDD-03, SDD-05, SDD-12)
+- Convergence report of every claimed function against test results and recorded evidence (`scripts/spec/convergence.py`; SDD-10)
 
 **Out of scope**
 
@@ -78,6 +80,18 @@ Establishes the Spec-Driven Development (SDD) control system of Master §20: the
 - **When** schemas are not regenerated
 - **Then** `just spec-contract-check` fails on drift
 
+### S5. Pull request changes production code (SDD-03, SDD-05, SDD-12)
+
+- **Given** a pull request whose commits change files under `src/` or `crates/`
+- **When** CI runs `scripts/spec/workflow_guard.py --base <target>`
+- **Then** it fails when a `feat`/`fix`/`perf` commit has no test change in the same or an earlier commit of the PR, when a `fix` has no changed (or named `Regression-Test:`) test with a requirement marker, or when a changed source file is not named by an unblocked task of a feature with a consistent `analyze.md`; a `TDD-Exempt: <reason>` trailer documents an allowed exception and is listed in the report
+
+### S6. Convergence report (SDD-10)
+
+- **Given** a recorded test run
+- **When** `scripts/spec/convergence.py --results <run>` runs
+- **Then** every task recorded `done` and every feature or requirement in a claiming state is listed with the passing test or recorded evidence that supports it, and an unsupported claim fails the report; the independent review itself stays a human activity
+
 ## Acceptance criteria
 
 Each criterion is proven by the named acceptance group (tests marked with the IDs) or,
@@ -106,5 +120,7 @@ for non-test verification methods, by evidence recorded in `specs/requirements.y
 
 - **Q:** Where do the requirement and traceability indexes live?
   **A:** In `specs/` next to the feature specs (the guide's alternative `docs/specifications/` location is reserved for the Master and its manifest); recorded in `docs/specifications/decisions.md`.
+- **Q:** How is "before production implementation" (SDD-03) and "test first" (SDD-05) enforced for new work?
+  **A:** Per pull request by `scripts/spec/workflow_guard.py` in CI: the test change must be in the same or an earlier commit of the PR than the behaviour change, and the changed source must belong to an unblocked task of a feature with a consistent analyze record. It cannot prove that a test failed before the implementation; the PR template asks the author to state it. History before the guard is reported by `--units`, not rewritten.
 - **Q:** The Master is revision 2.2-draft. Is it approved?
   **A:** No. The manifest records `approved: false`; `spec-release-check` fails until a maintainer approves (SDD-01).
