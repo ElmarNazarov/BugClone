@@ -11,7 +11,7 @@ trace:
   G-01:
     features: [003-intake-evidence-privacy]
     code_paths: [workers/media-worker, packages/privacy, packages/artifact-store, apps/api, packages/analysis]
-    test_selectors: [workers/media-worker/tests, packages/privacy/tests, packages/artifact-store/tests, packages/analysis/tests]
+    test_selectors: [workers/media-worker/tests, packages/privacy/tests, packages/artifact-store/tests, packages/analysis/tests, apps/api/tests]
     acceptance: [T-02, T-03]
   G-02:
     features: [004-runtime-isolation]
@@ -121,7 +121,7 @@ trace:
   FR-15:
     features: [004-runtime-isolation]
     code_paths: [workers/runner-launcher, adapters/apps, adapters/dependencies, infrastructure]
-    test_selectors: [workers/runner-launcher/tests, adapters/apps/tests, apps/cli/tests]
+    test_selectors: [workers/runner-launcher/tests, adapters/apps/tests, apps/cli/tests, adapters/dependencies/tests]
     acceptance: [T-06]
   FR-16:
     features: [004-runtime-isolation]
@@ -171,7 +171,7 @@ trace:
   FR-25:
     features: [005-oracle-verification]
     code_paths: [packages/oracle, packages/browser-runner, packages/analysis, workers/orchestrator, packages/domain, benchmarks/runner]
-    test_selectors: [packages/oracle/tests, packages/browser-runner, packages/analysis/tests, workers/orchestrator/tests, tests/e2e, apps/cli/tests, packages/capsule/tests, benchmarks/runner/tests]
+    test_selectors: [packages/oracle/tests, packages/browser-runner, packages/analysis/tests, workers/orchestrator/tests, tests/e2e, apps/cli/tests, packages/capsule/tests, benchmarks/runner/tests, adapters/apps/tests]
     acceptance: [T-13, T-14]
   FR-26:
     features: [005-oracle-verification]
@@ -281,7 +281,7 @@ trace:
   FR-47:
     features: [002-projects-access-audit]
     code_paths: [apps/api, apps/cli, packages/sdk-python, migrations, packages/domain, mcp/server]
-    test_selectors: [apps/api/tests, tests/contract, apps/cli/tests, packages/sdk-python/tests, mcp/server/tests, tests/e2e]
+    test_selectors: [apps/api/tests, tests/contract, apps/cli/tests, packages/sdk-python/tests, mcp/server/tests, tests/e2e, packages/sdk-typescript]
     acceptance: [T-01, T-21, T-25]
   FR-48:
     features: [012-release-docs-extensibility]

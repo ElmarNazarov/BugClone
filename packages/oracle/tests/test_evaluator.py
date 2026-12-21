@@ -79,7 +79,7 @@ def test_pass_when_the_bug_is_absent(order_spec: OracleSpec, order_receipt: Any)
     assert all(a.passed for a in result.assertions)
 
 
-@pytest.mark.req("FR-21", "FR-25", "T-12")
+@pytest.mark.req("FR-21", "FR-25", "T-12", "G-03")
 def test_t12_server_error_on_a_different_endpoint_is_a_different_failure(order_spec_data: dict[str, Any]) -> None:
     order_spec_data["requests"]["recommendations"] = {"method": "GET", "path": "/recommendations"}
     order_spec_data["actions"].append({"kind": "http", "request": "recommendations"})
@@ -119,7 +119,7 @@ def test_t12_server_error_on_the_same_endpoint_with_a_different_symptom(
     assert all(a.id != "rule-2" for a in result.assertions), "unresolved checks are not reported as violations"
 
 
-@pytest.mark.req("FR-21", "NFR-22", "T-11")
+@pytest.mark.req("FR-21", "NFR-22", "T-11", "G-03")
 @pytest.mark.parametrize(
     ("receipt_kwargs", "outcome"),
     [
