@@ -96,3 +96,16 @@ def test_split_sql_script_respects_strings_and_comments() -> None:
     assert len(split_sql_script(preamble, Dialect.MYSQL)) == 2
     with pytest.raises(ValidationFailedError):
         split_sql_script("SELECT 'unterminated", Dialect.MYSQL)
+
+
+@pytest.mark.req("FT-02")
+@pytest.mark.parametrize("dialect", [Dialect.MYSQL, Dialect.POSTGRES, Dialect.SQLITE])
+@pytest.mark.parametrize("tail", ["-- trailing note\n", "-- no newline at end", "/* closing block */", "\n\n  \n"])
+def test_split_sql_script_drops_a_trailing_comment_only_statement(dialect: Dialect, tail: str) -> None:
+    """Regression for 0bfd6f61133f: the end-of-input token counted as code, so a comment after the last ``;``
+    became a comment-only statement that the driver then executed."""
+    assert split_sql_script("INSERT INTO t VALUES (1);\nUPDATE t SET v = 2;\n" + tail, dialect) == [
+        "INSERT INTO t VALUES (1)",
+        "UPDATE t SET v = 2",
+    ]
+    assert split_sql_script("-- only a comment\n", dialect) == []
