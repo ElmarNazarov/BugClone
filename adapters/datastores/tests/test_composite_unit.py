@@ -128,21 +128,27 @@ def fixture_set(**overrides: Any) -> FixtureSet:
 
 
 def payloads(pg: Any = None, docs: Any = None) -> dict[str, str]:
-    return {"pg.sql": json.dumps(PG_ROWS if pg is None else pg), "docs.json": json.dumps(DOC_ROWS if docs is None else docs)}
+    return {
+        "pg.sql": json.dumps(PG_ROWS if pg is None else pg),
+        "docs.json": json.dumps(DOC_ROWS if docs is None else docs),
+    }
 
 
 def setup(
     *, fs: FixtureSet | None = None, pg: Any = None, docs: Any = None, fail: dict[str, str] | None = None
 ) -> tuple[LoadBarrier, list[MemoryStore], FakeApp, Events]:
     events: Events = []
-    stores = [MemoryStore("pg", events, fail=(fail or {}).get("pg")), MemoryStore("docs", events, fail=(fail or {}).get("docs"))]
+    stores = [
+        MemoryStore("pg", events, fail=(fail or {}).get("pg")),
+        MemoryStore("docs", events, fail=(fail or {}).get("docs")),
+    ]
     barrier = LoadBarrier(fs or fixture_set(), ENTITY_MAP, stores, payloads(pg, docs))
     return barrier, stores, FakeApp(stores), events
 
 
 @pytest.mark.req("FP-06", "FT-04")
 async def test_application_starts_only_after_a_released_barrier() -> None:
-    barrier, stores, app, events = setup()
+    barrier, _, app, events = setup()
     assert barrier.state is BarrierState.IDLE
     with pytest.raises(PolicyDeniedError) as early:
         await barrier.start_application(app)
@@ -196,7 +202,7 @@ async def test_reset_after_a_run_needs_the_application_stopped_and_restores_the_
 
 @pytest.mark.req("FP-06", "FT-04")
 async def test_application_started_during_the_restore_fails_the_barrier() -> None:
-    barrier, _, app, events = setup()
+    barrier, _, app, _ = setup()
     probes = 0
 
     def start_behind_our_back() -> None:
@@ -273,7 +279,9 @@ async def test_an_unobservable_store_fails_the_check() -> None:
     barrier, _, app, _ = setup(fail={"docs": "keys"})
     report = await barrier.restore(app)
     assert report.state == "failed"
-    assert {(f.code, f.store_id, f.error_type) for f in report.findings} == {("observe_failed", "docs", "ConnectionError")}
+    assert {(f.code, f.store_id, f.error_type) for f in report.findings} == {
+        ("observe_failed", "docs", "ConnectionError")
+    }
 
 
 @pytest.mark.req("FP-06", "FT-04")
