@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Per-request correlation context (request id) usable from services without passing it explicitly."""
 
 from __future__ import annotations

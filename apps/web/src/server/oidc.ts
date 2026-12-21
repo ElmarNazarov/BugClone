@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * OpenID Connect sign-in (team mode, §10.1 / FR-47): authorization code flow with PKCE (S256),
  * state and nonce. The resulting token is verified against the API (GET /me) — the API performs

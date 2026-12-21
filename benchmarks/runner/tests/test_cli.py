@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``bugclone-bench`` command line: list, validate, run (blocked paths), report, micro, baseline, schema."""
 
 from __future__ import annotations

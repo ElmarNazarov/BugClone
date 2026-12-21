@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Local lifecycle and diagnostics: init, up, down, status, doctor, gc, version, profiles, mcp."""
 
 from __future__ import annotations

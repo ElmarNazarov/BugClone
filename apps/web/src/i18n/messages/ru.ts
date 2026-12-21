@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import type { Messages } from "@/i18n/messages/en";
 import { ruWave4 } from "@/i18n/messages/ru-wave4";
 import { ruWorkflows } from "@/i18n/messages/ru-workflows";

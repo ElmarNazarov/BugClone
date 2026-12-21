@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Seed-plan helpers: engine detection, the in-container client argv for MySQL, MongoDB and Redis
 and error parsing that never echoes dataset values.
 

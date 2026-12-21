@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Server-side ``status`` / ``approval_type`` filters on the case and project approval lists: pages stay
 full under a filter, cursors resume exactly after the last item, RBAC matches the other approval reads
 (contracts 0.11 route table). Synthetic data only."""

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Predicate solver: makes scoped predicates and CHECK constraints hold (or not hold) by local
 //! search over constructive edits.
 //!

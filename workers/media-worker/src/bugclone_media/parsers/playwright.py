@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Playwright ``trace.zip`` parsing (trace format v3-v8) without extracting to disk.
 
 Input values typed into fields are never reported: for ``fill``/``type``/``press``-like actions only

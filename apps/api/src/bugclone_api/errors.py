@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed error helpers on top of ``bugclone_domain.errors`` (codes the domain hierarchy has no class for)."""
 
 from __future__ import annotations

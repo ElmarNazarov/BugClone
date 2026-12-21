@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
 import { CaptureController, SESSION_PREFIX, type Platform, type Rect, type SenderInfo } from "../src/background/controller.js";
 import type { ContentCommand } from "../src/shared/messages.js";

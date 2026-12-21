@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """JSON and Markdown rendering of a :class:`BenchReport`. Output is deterministic for a given report."""
 
 from __future__ import annotations

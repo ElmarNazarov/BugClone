@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """FT-06 through the API: typed conflicts on AnalysisOut, the human resolution route and its use by the next
 analysis. The analysis runs the real ``bugclone_analysis`` package on synthetic evidence."""
 

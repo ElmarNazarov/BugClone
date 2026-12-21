@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Approval enforcement matrix and redaction of everything the Publisher sends."""
 
 from __future__ import annotations

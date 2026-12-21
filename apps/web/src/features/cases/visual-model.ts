@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Pure helpers of the visual laboratory over the contracts 0.11 `VisualTimeline` document (FP-09):
  * frame and observation lookups, request validation mirroring the API's strict models, and the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run, event, report, oracle-result, dataset, capsule, replay and verify-fix tools against the real API."""
 
 from __future__ import annotations

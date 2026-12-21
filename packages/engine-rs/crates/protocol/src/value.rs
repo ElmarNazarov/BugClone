@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Scalar values: `FixtureValue = None | bool | int | str` and arbitrary JSON integers (seeds).
 
 use std::fmt;

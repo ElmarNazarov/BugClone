@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Runs: status, event stream (SSE + JSON polling), cancel/retry, results and capsule requests."""
 
 from __future__ import annotations

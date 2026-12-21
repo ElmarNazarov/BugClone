@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Project integrations (Master §12, FP-21, FP-22): configuration with secret references only, connection
 tests, issue import, signed webhooks and approval-gated outbound publishing via ``bugclone_integrations``.
 

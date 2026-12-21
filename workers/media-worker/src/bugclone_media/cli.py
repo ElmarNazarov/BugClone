@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Command line: ``python -m bugclone_media validate|tools|observe|extract-zip|image-build`` printing JSON.
 
 Exit codes follow ``bugclone_domain.enums.ExitCode``: 0 OK, 14 DENIED (content rejected),

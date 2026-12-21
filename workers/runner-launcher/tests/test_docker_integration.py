@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Docker integration tests (marked ``docker``; skipped without a Linux Docker engine).
 
 Every resource is labelled with a unique ``bctest-`` executor id and force-removed afterwards; the

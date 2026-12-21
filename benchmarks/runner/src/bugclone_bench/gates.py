@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Release gates (Master §14.2-14.3, §17, §19.7, §21.10 and the NFR timing targets).
 
 A gate is evaluated over its *population*: every case of the suite that the gate concerns, run or

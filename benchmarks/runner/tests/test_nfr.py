@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """NFR measurement benchmarks (NFR-02 API latency, NFR-09 dataset scale, NFR-11 engine speedup).
 
 Unit tests cover the statistics, verdicts, generators and reports; the slow tests start the real

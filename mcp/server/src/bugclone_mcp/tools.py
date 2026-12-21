@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """MCP tools: thin, strictly validated calls to the REST API (§10.4 table, §19.4 ``list_capabilities``, §21.8).
 
 Every handler maps its arguments onto one or a few REST calls through ``BugCloneClient`` with the caller's

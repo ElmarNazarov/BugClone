@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Per-project data governance (FP-32, FT-23, §9.3).
 
 * ``policy_of``: the project's :class:`DataGovernancePolicy` (defaults when the project policy has none).

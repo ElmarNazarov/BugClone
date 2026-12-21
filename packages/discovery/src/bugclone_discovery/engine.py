@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Discovery engine: bounded, seeded, policy-checked exploration episodes (§21.5, §21.7).
 
 Each episode starts from a fresh synthetic state and walks the application model step by step. A

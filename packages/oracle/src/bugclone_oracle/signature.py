@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Failure signature identity (Master §6.4, §6.5, §7.6 items 1, 3, 4; FR-21, FR-22).
 
 A :class:`FailureSignature` is derived only from the approved oracle and the observations of a run;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Content script (isolated world). Injected on demand into the top frame of the one tab the user
  * is recording - never declared in the manifest. Responsibilities:

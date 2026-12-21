@@ -26,6 +26,10 @@ updates:
         versions: [">=6.156"]
       - dependency-name: sqlalchemy
         versions: [">=2.1"]
+      # mcp 2.x replaces the low-level server decorators, the in-memory test session and the error type,
+      # and MCP is a public contract (Constitution III, ADR 0013): migrate it as a planned change (PR #14).
+      - dependency-name: mcp
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
 
@@ -44,6 +48,11 @@ updates:
     directory: /packages/engine-rs
     schedule:
       interval: weekly
+    ignore:
+      # The reducer seeds ChaCha8Rng (crates/reducer, seeded_rng); a new major may change the seeded
+      # reduction order and the rand_core traits. Migrate deliberately with determinism tests (PR #7).
+      - dependency-name: rand_chacha
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
 
@@ -59,5 +68,10 @@ updates:
     directory: /infrastructure/compose
     schedule:
       interval: weekly
+    ignore:
+      # Master §3/§5 support PostgreSQL 16/17 only (ADR 0005); a newer major is a support-matrix
+      # change under Master §20.7, not a dependency bump (PR #5).
+      - dependency-name: postgres
+        versions: [">=18"]
     commit-message:
       prefix: "chore(infra)"

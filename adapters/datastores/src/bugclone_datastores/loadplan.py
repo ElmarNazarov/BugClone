@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dialect-independent fixture load planning.
 
 Given a schema, a fixture and the engine's SCC ``load_order`` this decides, row by row, an insert

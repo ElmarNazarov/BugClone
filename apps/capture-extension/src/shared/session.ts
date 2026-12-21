@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Pure session state machine for one recording tab. The background keeps sessions in
  * `chrome.storage.session` (memory only, never written to disk, cleared when the browser closes)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Stateful HTTP virtualization engine (FP-10, FT-08).
 
 A :class:`StubSet` is a versioned, allowlisted set of :class:`StubRule` objects. ``StubRule`` extends the

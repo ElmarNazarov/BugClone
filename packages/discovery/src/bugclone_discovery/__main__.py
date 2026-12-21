@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Command line: ``python -m bugclone_discovery model|bench|schedules`` (also ``bugclone-discovery``).
 
 * ``model <app-dir>``: the capability model discovery builds from an approved app snapshot.

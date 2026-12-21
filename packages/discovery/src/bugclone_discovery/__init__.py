@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone Autonomous Bug Discovery (spec §21).
 
 Bounded, seeded, policy-checked exploration of a sandboxed application: an application model built

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Project policy (Owner-controlled): profiles, providers, egress, retention, budgets, limits, data governance."""
 
 from __future__ import annotations

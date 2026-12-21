@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capsule export gating (FR-36, TH-11, T-16), project/case deletion (FR-43) and source snapshots (FR-07)."""
 
 from __future__ import annotations

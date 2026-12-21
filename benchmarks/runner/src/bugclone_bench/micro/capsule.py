@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capsule build / pack / inspect / verify throughput on a capsule made from the demo order system
 (fictional schema and the minimal synthetic trigger dataset)."""
 

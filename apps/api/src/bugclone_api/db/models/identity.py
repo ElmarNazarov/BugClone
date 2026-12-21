@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Principals, credentials, projects, memberships and HTTP idempotency records (§6.1, §10)."""
 
 from __future__ import annotations

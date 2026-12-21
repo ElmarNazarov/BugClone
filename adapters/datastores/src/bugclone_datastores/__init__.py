@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone datastore adapters: catalog introspection -> ``DatasetSchema``, fixture -> load script, reset.
 
 Public entry point: :func:`get_datastore_adapter` (``postgresql | mysql | sqlite | mongodb``).

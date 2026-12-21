@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Benchmark orchestration: select suite items, run them through a backend, grade, compute
 metrics and gates, and assemble the report (optionally compared to a committed baseline)."""
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone orchestrator: local durable executor, ReproduceWorkflow, capsule replay and fix
 verification, optional Temporal backend (INTERFACES §1-§3)."""
 

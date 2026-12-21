@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Cross-artifact consistency analysis of every feature (Master §20.3 "analyze", SDD-03, SDD-10).
 
 For each ``specs/NNN-slug/`` the script compares the four SDD artifacts with each other and with the

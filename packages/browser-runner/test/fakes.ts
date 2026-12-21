@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * In-memory stand-ins for the small part of the Playwright API the executor uses. They model a
  * page as a list of elements so that selector resolution, step semantics and evidence recording

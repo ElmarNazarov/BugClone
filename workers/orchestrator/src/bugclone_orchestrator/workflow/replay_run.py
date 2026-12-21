@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Queued REPLAY and VERIFY_FIX runs (API ``/capsules/{id}/replay`` and ``/verify-fix``).
 
 Both reuse the capsule replay core of :mod:`bugclone_orchestrator.replay` with worker semantics:

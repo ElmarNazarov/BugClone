@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone Portable Bug Capsule (Master spec §11).
 
 Build the §11.1 directory layout, pack it into a deterministic ``.bcz``, inspect it without executing

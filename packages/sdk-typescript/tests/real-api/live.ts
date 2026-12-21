@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Starts tests/real-api/harness.py (the REAL bugclone_api app on an ephemeral loopback port) and talks to
  * its line-delimited JSON control channel. The interpreter is `uv run --no-sync python` from the

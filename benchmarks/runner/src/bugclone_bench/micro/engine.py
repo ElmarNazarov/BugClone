@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Engine micro-benchmark: Rust engine vs the pure-Python reference (NFR-11), through
 ``bugclone_engine.bench`` (container mode when ``BUGCLONE_ENGINE_IMAGE`` is set)."""
 

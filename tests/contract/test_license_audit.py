@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Licence audit contract (NFR-30, ADR 0014): ``scripts/spec/license_audit.py``.
 
 The script runs against a miniature repository with fake lockfiles and fake local metadata (uv cache
@@ -285,3 +286,41 @@ def test_registry_lookups_are_limited_to_the_public_registries(audit: ModuleType
         audit._registry_json("file:///etc/passwd")
     with pytest.raises(ValueError):
         audit._registry_json("https://example.invalid/pypi/x/1/json")
+
+
+@pytest.mark.req("NFR-30")
+def test_first_party_sources_without_an_spdx_header_are_findings(audit: ModuleType, mini: dict[str, Path]) -> None:
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("git is not installed")
+    root = mini["root"]
+    _write(
+        root / "src/ok.py", "#!/usr/bin/env python3\n# -*- coding: utf-8 -*-\n# SPDX-License-Identifier: Apache-2.0\n"
+    )
+    _write(root / "src/ok.ts", "// SPDX-License-Identifier: Apache-2.0\nexport const x = 1;\n")
+    _write(root / "src/missing.rs", "fn main() {}\n")
+    _write(root / "src/missing.mjs", "#!/usr/bin/env node\nconsole.log(1);\n")
+    _write(root / "src/gen.ts", "/* eslint-disable */\n// GENERATED FILE - do not edit by hand.\nexport {};\n")
+    _write(root / "src/style.css", "body {}\n")
+    _write(root / "examples/demo/app/main.py", "print('planted defect at a fixed line')\n")
+    _write(root / "pkg/tests/fixtures/app/server.py", "print('fixture')\n")
+    _write(root / "pkg/testdata/golden/case.rs", "fn main() {}\n")
+    subprocess.run([git, "init", "-q"], cwd=root, check=True)
+    subprocess.run([git, "add", "src", "examples", "pkg"], cwd=root, check=True)
+
+    assert audit.missing_spdx_headers(root) == ["src/missing.mjs", "src/missing.rs"]
+    code, report = _run(audit, mini)
+    headers = report["first_party"]["spdx_headers"]  # type: ignore[index]
+    assert headers["required"] == 4 and headers["missing"] == ["src/missing.mjs", "src/missing.rs"]
+    assert code == 1
+    assert {f["subject"] for f in report["findings"] if f["kind"] == "spdx-missing"} == {
+        "src/missing.mjs",
+        "src/missing.rs",
+    }
+
+
+@pytest.mark.req("NFR-30")
+def test_every_first_party_source_file_in_the_repository_carries_the_apache_header(audit: ModuleType) -> None:
+    if shutil.which("git") is None or not (REPO_ROOT / ".git").exists():
+        pytest.skip("not a git checkout")
+    assert audit.missing_spdx_headers(REPO_ROOT) == [], "add `SPDX-License-Identifier: Apache-2.0` (ADR 0014)"

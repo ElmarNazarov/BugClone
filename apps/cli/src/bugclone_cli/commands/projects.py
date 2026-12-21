@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Projects, members, sources, artifacts, tokens and identity."""
 
 from __future__ import annotations

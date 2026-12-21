@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fault proxy (Toxiproxy-style, test network only): ``python -m bugclone_dependencies.fault_proxy``.
 
 * :class:`TcpFaultProxy` relays bytes to one upstream and injects latency, bandwidth limits, resets

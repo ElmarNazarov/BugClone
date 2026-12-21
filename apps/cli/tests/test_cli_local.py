@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Local commands: capsule inspect/verify/extract, replay, doctor, gc, init, up/down/status."""
 
 from __future__ import annotations

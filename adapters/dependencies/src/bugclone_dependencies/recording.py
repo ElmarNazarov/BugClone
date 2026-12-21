@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Record mode: capture upstream interactions and turn them into sanitized stub rules (FP-10).
 
 Interactions are sanitized at capture time (nothing raw is retained), then grouped by

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Mutation strategy: `mutation_index` selects one single-step mutation of the base fixture from
 //! a virtual, deterministic mutation space made of four tiers, enumerated in order:
 //!

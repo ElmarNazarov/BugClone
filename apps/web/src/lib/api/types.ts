@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Public API types for the UI: the DTOs generated from /schemas/api (contracts 0.11) plus runtime
  * lists of their enum values, so the UI can iterate options and the i18n tests can check labels.

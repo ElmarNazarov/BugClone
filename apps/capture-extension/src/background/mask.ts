@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Automatic screenshot masking: blacks out every form field / masked region reported by the
  * content script before the PNG is stored in the capture buffer.

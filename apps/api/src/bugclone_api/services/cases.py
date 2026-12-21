@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Cases and case evidence links (FR-02, FR-03, FR-04, §6.1)."""
 
 from __future__ import annotations

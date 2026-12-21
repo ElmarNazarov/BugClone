@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Integrations API (FR-40, FP-21, FP-22, TH-11): secret-ref-only configuration, connection tests, GitHub
 issue import, approval-gated publishing with exactly-once delivery, and signed, deduplicated webhooks.
 

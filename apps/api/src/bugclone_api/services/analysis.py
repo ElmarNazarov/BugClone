@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Case analysis requests, analysis results and human-reviewed test plans (FR-08..FR-12, FR-19).
 
 ``request`` only records intent (Analysis PENDING + ``case.analyze`` outbox message); a worker runs the

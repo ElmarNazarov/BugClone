@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Client-side affordances only (§10.1: "client hides buttons based on permissions, server enforces
  * independently"). Unknown roles never hide anything — the API stays the authority.

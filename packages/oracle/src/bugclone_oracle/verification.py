@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Verification gate and fix verdict (Master §7.1, §7.6, §7.7; FR-25, FR-26, NFR-20, NFR-22, TH-17).
 
 ``aggregate_verification`` rules:

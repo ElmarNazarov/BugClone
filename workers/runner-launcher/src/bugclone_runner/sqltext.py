@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Minimal PostgreSQL lexer used to inspect SQL text without executing it.
 
 It separates *code* from string literals, quoted identifiers, dollar-quoted bodies and comments so

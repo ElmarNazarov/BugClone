@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Contract drift check (Master §20.6 ``spec-contract-check``, SDD-04, NFR-21).
 
 1. Regenerates every JSON Schema from ``bugclone_domain`` in check mode (the equivalent of

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capsule signing key of this BugClone home (Ed25519, PKCS#8 PEM, mode 0600).
 
 ``{BUGCLONE_HOME}/keys/capsule-ed25519.pem`` (override: ``BUGCLONE_CAPSULE_SIGNING_KEY_FILE``) is

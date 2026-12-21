@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Source registrations (FR-07)."""
 
 from __future__ import annotations

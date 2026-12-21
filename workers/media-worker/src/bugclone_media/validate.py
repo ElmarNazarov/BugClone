@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Upload validation per artifact role and limits (FR-03, NFR-08, NFR-18, T-02, TH-06).
 
 ``validate_upload`` never raises for bad content: it returns a ``ValidationReport`` whose ``reason``

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``python -m bugclone_orchestrator worker|temporal-worker|replay|verify-fix`` (INTERFACES §3).
 
 JSON results go to stdout (``--json``), logs to stderr. Exit codes follow

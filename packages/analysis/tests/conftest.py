@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fixtures for the four demo applications of guide §8 (minimal OpenAPI, schema and source files)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Autonomous discovery: campaigns, coverage, findings, review, reproduction handoff, schedules (§21, guide §7).
 
 Scopes ``discovery:read`` / ``discovery:write``; objects of projects the caller cannot see answer 404

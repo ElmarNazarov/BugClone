@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Service and personal tokens (FR-47): create (plaintext shown once), list, revoke."""
 
 from __future__ import annotations

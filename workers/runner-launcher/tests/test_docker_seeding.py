@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Docker tests: MySQL 8 and MongoDB seed plans load through bugclone_datastores in real containers;
 Redis seed plans (FP-13) load through redis-cli inside the dedicated Redis container.
 

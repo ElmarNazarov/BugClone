@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Every REST v1 endpoint of the implementation guide §7 is reachable through a typed SDK method."""
 
 from __future__ import annotations
