@@ -307,7 +307,7 @@ def _completed_run(live: LiveApi, case_id: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------ lists / links
-@pytest.mark.req("FR-40", "FR-04", "NFR-25", "T-25")
+@pytest.mark.req("FR-40", "FR-04", "NFR-25", "T-25", "G-06")
 def test_paged_lists_project_artifacts_and_absolute_links(live: LiveApi, tmp_path: Path) -> None:
     project_id, case_id = _project_and_case(live, "Paging")
     for index in range(3):

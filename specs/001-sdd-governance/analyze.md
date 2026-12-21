@@ -1,7 +1,7 @@
 ---
 feature: 001-sdd-governance
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 403be8e5143e608e60e9c8cb2fe14038202acde551e4ac3626863409e5fb4d5b
+inputs_sha256: d1ad6f4a467e38c5742aaeeb7b8363bd3fb2c614eda55e75b88158bcbcbd2856
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `apps/capture-extension:capture-junit-merged.xml` (2026-12-21T19:41:17.273Z: 105 tests, 105 passed, 0 failed, 0 errors, 0 skipped); `apps/web/e2e:web-e2e-junit.xml` (2026-12-21T18:59:43.417Z: 69 tests, 69 passed, 0 failed, 0 errors, 0 skipped); `unit-junit-merged.xml` (2026-12-21T23:41:13.214985+04:00: 3310 tests, 3303 passed, 1 failed, 0 errors, 6 skipped); `docker-junit.xml` (2026-12-21T22:58:39.904458+04:00: 34 tests, 33 passed, 0 failed, 0 errors, 1 skipped); recorded in docs/evidence/open-tasks-001-005-2026-12-21.md
 
 ## Checks
 
@@ -38,7 +38,7 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 | GOV-01 Baseline the Master revision and manifest | in_progress | in_progress | - | SDD-01 |
 | GOV-02 Generate the requirement index and traceability map | in_progress | in_progress | SDD-02 | SDD-11 |
 | GOV-03 Author feature specs, plans and tasks for every feature group | in_progress | in_progress | - | SDD-03, SDD-12 |
-| GOV-04 Contract drift check and compatibility policy | in_progress | in_progress | - | NFR-21, SDD-04 |
+| GOV-04 Contract drift check and compatibility policy | done | done | NFR-21, SDD-04 | - |
 | GOV-05 Spec guard and traceability scanner | done | done | SDD-05, SDD-08 | - |
 | GOV-06 Agent rules, PR template and change control | in_progress | in_progress | SDD-06 | SDD-07, SDD-09 |
 | GOV-07 Independent review and convergence report per stage | in_progress | in_progress | - | SDD-10, SDD-11 |
