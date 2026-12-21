@@ -55,14 +55,15 @@ from bugclone_oracle import aggregate_verification, reference_from_result
 from bugclone_orchestrator.datasets import (
     ManifestReference,
     child_foreign_keys,
-    derive_roots,
     fixture_digest,
     load_manifest_reference,
     load_openapi,
     negative_control_bases,
+    reduction_roots,
     restrict_to_schema,
     sensitive_columns,
     sensitive_values,
+    token_accounts,
     witness_ids,
 )
 from bugclone_orchestrator.evaluation import (
@@ -838,7 +839,10 @@ class ReproduceWorkflow:
         schema = data.schema
         spec = pc.oracle.spec
         root_tables = pc.plan.fixture_strategy.root_tables
-        roots: list[RowRef] = derive_roots(schema, data.reference, root_tables, spec.variables)
+        # The synthetic accounts the evaluator mints tokens for are roots too: a candidate without them
+        # cannot be loaded as a test state (the token issue refuses it).
+        accounts = token_accounts(getattr(getattr(evaluator, "target", None), "auth", None))
+        roots: list[RowRef] = reduction_roots(schema, data.reference, root_tables, spec.variables, accounts)
         start, start_hash = data.reference, data.reference_hash
         cache: dict[str, str] = {data.reference_hash: "matched"}
         if roots:

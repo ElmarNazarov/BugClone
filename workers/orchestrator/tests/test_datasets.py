@@ -12,13 +12,19 @@ import pytest
 from orch_testkit import DATA_DIR, DEMO_DIR, REPO_ROOT, demo_trigger_holds
 
 from bugclone_datastores import get_datastore_adapter
-from bugclone_domain.models.dataset import DatasetSchema, Fixture, ScopedPredicate
+from bugclone_domain.models.dataset import DatasetSchema, Fixture, RowRef, ScopedPredicate
+from bugclone_engine import reference as engine_reference
 from bugclone_orchestrator.datasets import (
+    account_roots,
+    child_foreign_keys,
+    derive_roots,
     load_manifest_reference,
     negative_control_bases,
+    reduction_roots,
     referenced_rows,
     restrict_to_schema,
     strip_transaction_control,
+    token_accounts,
     witness_ids,
 )
 from bugclone_orchestrator.workflow.reproduce import DataState, ReproduceWorkflow
@@ -165,3 +171,75 @@ def test_warehouse_negative_control_keeps_the_stored_allocation_consistent(keep_
     confirmed = sum(r["quantity"] for r in tables["public.allocations"] if r["status"] == "confirmed")
     assert order["allocated_quantity"] == confirmed  # the stored total matches the remaining rows
     assert order["allocated_quantity"] + reservation["quantity"] <= order["order_quantity"]
+
+
+WAREHOUSE_ACCOUNTS = ["buyer-01", "buyer-02", "operator-01", "operator-02", "test-admin-01"]
+WAREHOUSE_ROOT_TABLES = ["public.sales_orders", "public.shipments"]
+
+
+def _issuer(accounts: list[str], *, issues: bool = True) -> SimpleNamespace:
+    """The parts of a runner ``AuthDeclaration`` the reduction reads."""
+    return SimpleNamespace(issues_tokens=issues, accounts=accounts)
+
+
+@pytest.mark.req("FR-29", "T-08")
+def test_roots_match_a_variable_named_after_the_last_word_of_the_table() -> None:
+    """``order_id = 3015`` names ``public.sales_orders#3015`` (the warehouse oracle). Before, only
+    ``sales_order_id`` matched: the reduction had no roots and no closure-first candidate."""
+    reference = load_manifest_reference(WAREHOUSE_DIR)
+    assert reference.fixture is not None and reference.schema is not None
+    schema, fixture = reference.schema, reference.fixture
+    expected = [RowRef(table="public.sales_orders", key=[3015])]
+    assert derive_roots(schema, fixture, ["public.sales_orders"], {"order_id": 3015}) == expected
+    assert derive_roots(schema, fixture, ["public.sales_orders"], {"sales_order_id": 3015}) == expected
+    assert derive_roots(schema, fixture, ["public.sales_orders"], {"sale_id": 3015}) == []
+    assert derive_roots(schema, fixture, ["public.sales_orders"], {"order_id": 99999}) == []
+
+
+@pytest.mark.req("FR-29", "T-08")
+def test_token_accounts_come_only_from_an_issuing_declaration() -> None:
+    assert token_accounts(_issuer(WAREHOUSE_ACCOUNTS)) == WAREHOUSE_ACCOUNTS
+    assert token_accounts(_issuer(WAREHOUSE_ACCOUNTS, issues=False)) == []
+    assert token_accounts(_issuer([])) == []  # "every valid account": nothing is required
+    assert token_accounts(None) == []
+
+
+@pytest.mark.req("FR-29", "T-08")
+def test_account_roots_match_single_column_text_keys_only() -> None:
+    reference = load_manifest_reference(WAREHOUSE_DIR)
+    assert reference.fixture is not None and reference.schema is not None
+    roots = account_roots(reference.schema, reference.fixture, [*WAREHOUSE_ACCOUNTS, "nobody-99", "3015"])
+    assert roots == [RowRef(table="public.accounts", key=[a]) for a in WAREHOUSE_ACCOUNTS]
+    assert account_roots(reference.schema, reference.fixture, []) == []
+
+
+@pytest.mark.req("FR-29", "T-08")
+def test_warehouse_closure_first_candidate_keeps_the_token_accounts() -> None:
+    """Regression (warehouse-allocation-overcommit): the evaluator mints tokens for the five synthetic
+    accounts after every fixture load and the issue command refuses a dataset without them. The
+    closure-first candidate of order 3015 lacked them (invalid), so the reduction started from all
+    942 rows and the candidate budget ran out at about 200. With the accounts as roots the
+    closure-first candidate is a loadable test state of 11 rows (benchmark bound 6..14)."""
+    reference = load_manifest_reference(WAREHOUSE_DIR)
+    schema, fixture = reference.schema, reference.fixture
+    assert fixture is not None and schema is not None
+    variables = {"order_id": 3015, "allocation_id": 30152}
+    plain = reduction_roots(schema, fixture, WAREHOUSE_ROOT_TABLES, variables, [])
+    assert plain == [RowRef(table="public.sales_orders", key=[3015])]
+    roots = reduction_roots(schema, fixture, WAREHOUSE_ROOT_TABLES, variables, WAREHOUSE_ACCOUNTS)
+    assert roots == [*plain, *(RowRef(table="public.accounts", key=[a]) for a in WAREHOUSE_ACCOUNTS)]
+    closure = engine_reference.closure(schema, fixture, roots, child_foreign_keys(schema, WAREHOUSE_ROOT_TABLES))
+    tables = closure.fixture.tables
+    assert {r["id"] for r in tables["public.accounts"]} == {*WAREHOUSE_ACCOUNTS, "buyer-07"}
+    assert {r["id"] for r in tables["public.allocations"]} == {30151, 30152}
+    assert [r["id"] for r in tables["public.sales_orders"]] == [3015]
+    assert closure.row_count == 11
+
+
+@pytest.mark.req("FR-29", "T-08")
+def test_token_accounts_alone_are_no_reduction_roots() -> None:
+    """Without a row named by the oracle there is no closure-first candidate to complete."""
+    reference = load_manifest_reference(WAREHOUSE_DIR)
+    assert reference.fixture is not None and reference.schema is not None
+    roots = reduction_roots(reference.schema, reference.fixture, WAREHOUSE_ROOT_TABLES, {}, WAREHOUSE_ACCOUNTS)
+    assert roots == []
