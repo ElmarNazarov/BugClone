@@ -22,6 +22,13 @@ invariants (version, provenance, approval), strategy runs.
 
 Fuzzing bounded by budget and allowlist; no destructive operations.
 
+## Exploration order
+
+Walk episodes alternate a plain score order and a sibling-first order per strategy; transitions target
+the newest resource they were not yet applied to; a rejected step with rotating inputs is retried once
+with the next value (see the clarification in [spec.md](spec.md)). `OrderSystemReplica` (in-process
+`examples/demo-order-system`) joins `WarehouseReplica` for Docker-free strategy tests.
+
 ## Failure handling
 
 Unsupported strategy per profile → explicit unsupported result.
