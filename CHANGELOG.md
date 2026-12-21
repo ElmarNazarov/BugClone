@@ -44,5 +44,8 @@ Release candidate of the Core product (Master §16, stage 16).
 - The release workflow writes SPDX and CycloneDX SBOMs (pinned syft image) and `SHA256SUMS` on
   every run and, on a tag push only, signs and attests the artifacts keylessly with cosign; only
   the signing job receives an OIDC token (NFR-26, TH-10).
+- All Debian-based product images moved to Debian 13.8 (trixie) bases pinned by tag and digest
+  (Python 3.12.16, Node 24.24.0) and apply pending Debian security updates at build time. This cut
+  CRITICAL image findings from 53 to 6 (NFR-26).
 
 [0.9.0]: https://github.com/bugclone/bugclone/releases/tag/v0.9.0
