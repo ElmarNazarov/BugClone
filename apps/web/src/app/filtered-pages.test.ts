@@ -12,7 +12,20 @@ const PROJECT = join(SRC, "app", "(app)", "projects", "[projectId]");
 
 /** "use client" as the first statement (after comments) makes every export a client reference on the server. */
 function isClientModule(source: string): boolean {
-  return /^\s*(\/\/[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*["']use client["']/.test(source);
+  let rest = source;
+  for (;;) {
+    rest = rest.trimStart();
+    if (rest.startsWith("//")) {
+      const end = rest.indexOf("\n");
+      rest = end === -1 ? "" : rest.slice(end + 1);
+    } else if (rest.startsWith("/*")) {
+      const end = rest.indexOf("*/", 2);
+      rest = end === -1 ? "" : rest.slice(end + 2);
+    } else {
+      break;
+    }
+  }
+  return rest.startsWith('"use client"') || rest.startsWith("'use client'");
 }
 
 function moduleOf(specifier: string): string {
