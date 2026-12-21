@@ -5,7 +5,7 @@ the agent's runs. They are not a maintainer review or approval.
 
 **Report date:** 2026-11-16 (run time 00:39–00:46 UTC)
 
-**Code:** branch `wave3/api-governance`, commit `ae1d745` (the drill test itself, `apps/api/tests/test_backup_restore.py`, is unchanged since `37b87c0`)
+**Code:** branch `wave3/api-governance`, commit `d6b8eb3` (the drill test itself, `apps/api/tests/test_backup_restore.py`, is unchanged since `ca49bbb`)
 
 ## Host (the documented reference infrastructure)
 
@@ -62,7 +62,7 @@ BUGCLONE_DRILL_REPORT=<scratch>/drillN.json \
   uv run python -m pytest -q apps/api/tests/test_backup_restore.py::test_backup_restore_drill_measures_rpo_and_rto -p no:cacheprovider
 ```
 
-The drill ran six times; every run passed (`1 passed`). Runs 1–3 used commit `37b87c0` and runs 4–6 used `ae1d745`. `ae1d745` only adds the opt-in `--exclude-restricted` flag, which the drill does not use.
+The drill ran six times; every run passed (`1 passed`). Runs 1–3 used commit `ca49bbb` and runs 4–6 used `d6b8eb3`. `d6b8eb3` only adds the opt-in `--exclude-restricted` flag, which the drill does not use.
 
 ## Raw measurements
 

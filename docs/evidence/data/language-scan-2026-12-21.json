@@ -1,0 +1,121 @@
+{
+  "schema_version": "bugclone.review-scan.v1",
+  "tracked_files": 1777,
+  "language": {
+    "root_readme": true,
+    "english_docs_scanned": 232,
+    "docs_with_cyrillic": [
+      {
+        "file": "apps/web/README.md",
+        "lines": [
+          285,
+          286
+        ],
+        "count": 2
+      },
+      {
+        "file": "docs/evidence/evidence-review-nfr-01.md",
+        "lines": [
+          23
+        ],
+        "count": 1
+      },
+      {
+        "file": "docs/evidence/evidence-review-nfr-28.md",
+        "lines": [
+          22
+        ],
+        "count": 1
+      },
+      {
+        "file": "docs/index.md",
+        "lines": [
+          16
+        ],
+        "count": 1
+      },
+      {
+        "file": "packages/oracle/README.md",
+        "lines": [
+          120,
+          121
+        ],
+        "count": 2
+      }
+    ],
+    "python_sources_scanned": 457,
+    "python_strings_with_cyrillic": [
+      {
+        "file": "packages/analysis/src/bugclone_analysis/injection.py",
+        "line": 105
+      },
+      {
+        "file": "packages/analysis/src/bugclone_analysis/injection.py",
+        "line": 109
+      },
+      {
+        "file": "packages/analysis/src/bugclone_analysis/injection.py",
+        "line": 112
+      },
+      {
+        "file": "packages/analysis/src/bugclone_analysis/injection.py",
+        "line": 116
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 35
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 41
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 74
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 79
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 84
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 29
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 54
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 59
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 60
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 67
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 67
+      },
+      {
+        "file": "workers/media-worker/src/bugclone_media/statements.py",
+        "line": 71
+      }
+    ],
+    "web_catalog_keys": {
+      "en": 1008,
+      "ru": 1008
+    },
+    "russian_docs": [
+      "docs/ru/quickstart.md"
+    ]
+  }
+}

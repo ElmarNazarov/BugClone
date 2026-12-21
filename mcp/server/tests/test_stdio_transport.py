@@ -117,7 +117,6 @@ def test_stdout_carries_only_protocol_messages_and_logs_go_to_stderr(live_api: L
         proc.stdin.write("".join(json.dumps(r) + "\n" for r in requests))
         proc.stdin.flush()
         lines = [proc.stdout.readline(), proc.stdout.readline()]
-        proc.stdin.close()
         rest, stderr = proc.communicate(timeout=60)
     finally:
         watchdog.cancel()

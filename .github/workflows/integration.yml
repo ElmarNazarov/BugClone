@@ -14,6 +14,10 @@ on:
         description: "Also run the whole-stack end-to-end suite (four demo apps, observability; about 90 minutes)"
         type: boolean
         default: false
+      filter:
+        description: "Only run the integration and Docker tests that match this pytest -k expression"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -45,14 +49,19 @@ jobs:
       - name: Build images
         run: uv run python scripts/dev/build_images.py
       - name: Integration and Docker tests
-        run: uv run python -m pytest -q -m "integration or docker" -rs
+        env:
+          PYTEST_FILTER: ${{ inputs.filter }}
+        run: uv run python -m pytest -q -m "integration or docker" -k "$PYTEST_FILTER" -rs
       - name: Security tests
+        if: ${{ !cancelled() }}
         run: uv run python -m pytest -q -m security -rs
       - name: Reliability drills
+        if: ${{ !cancelled() }}
         run: uv run python -m pytest -q -m reliability -rs
 
   e2e:
     name: End-to-end demos
+    if: ${{ !inputs.filter }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     needs: docker-suites
