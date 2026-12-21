@@ -608,7 +608,7 @@ def _invariant(**extra: Any) -> dict[str, Any]:
     return spec
 
 
-@pytest.mark.req("BD-10", "BD-22")
+@pytest.mark.req("BD-10")
 async def test_concurrent_registrations_of_one_invariant_version_share_one_record(env, code) -> None:
     """Two campaigns of one project register the same reviewed rule at the same time (the benchmark runs
     its scenarios concurrently): both requests get the one record, neither fails with a conflict."""
