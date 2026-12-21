@@ -32,7 +32,7 @@ uv run python -m pytest -q packages/domain tests/contract
 After a schema change, also regenerate the TypeScript SDK types
 (`pnpm --filter @bugclone/sdk generate:types`) and the web types (`pnpm --filter @bugclone/web gen:types`).
 
-The contract set is versioned by `version.CONTRACTS_VERSION` (currently `0.11`); the decisions below
+The contract set is versioned by `version.CONTRACTS_VERSION` (currently `0.12`); the decisions below
 say what each version added. `docs/architecture/wave4-contracts.md` documents the 0.11 additions per
 route and consumer.
 
@@ -159,6 +159,13 @@ route and consumer.
 21. **`MeOut` decodes unknown scopes leniently.** Scope strings this client does not know move to
     `unknown_scopes` before validation, so a newer server never breaks `GET /me` for an older client;
     unknown scopes grant nothing.
+22. **Composite datasets (0.12, FP-06).** `LogicalEntityMap` binds each logical entity to at most one
+    locator per store and must span at least two stores; cross-store references point to another store's
+    binding. The new `FixtureSet` fields (`logical_entity_map_ref`, `provenance`, `seed_versions`) are
+    omitted from the wire while unset, so earlier fixture sets keep their bytes. The `identity_map` key
+    format `<entity>:<logical_id>` (`LOGICAL_IDENTITY_RE`) is enforced by the composite validator, not by
+    `FixtureSet`, so existing single-store documents stay valid. `CompositeBarrierReport` findings carry
+    synthetic ids (at most five samples) and exception class names, never values or messages.
 
 ## Contract gaps
 

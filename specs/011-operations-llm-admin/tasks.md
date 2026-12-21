@@ -13,7 +13,7 @@ feature: 011-operations-llm-admin
 - **Files:** apps/api/, workers/orchestrator/, infrastructure/
 - **Verify:** `uv run python -m pytest tests/contract -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `apps/api/tests/test_audit.py::test_verified_audit_export_is_stored_as_artifact`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-006-012-2026-12-21.md), e.g. `apps/api/tests/test_audit.py::test_verified_audit_export_is_stored_as_artifact`; details in [analyze.md](analyze.md)
 
 ### OPS-02 Model providers, local mode and budgets
 
@@ -21,8 +21,8 @@ feature: 011-operations-llm-admin
 - **Depends on:** none
 - **Files:** adapters/llm/
 - **Verify:** `uv run python -m pytest adapters/llm -q`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: NFR-14 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-006-012-2026-12-21.md), e.g. `adapters/llm/tests/test_llm_config.py::test_default_is_mock_without_egress`; details in [analyze.md](analyze.md)
 
 ### OPS-03 Worker administration, quotas and fairness
 
@@ -31,4 +31,4 @@ feature: 011-operations-llm-admin
 - **Files:** apps/api/, workers/orchestrator/
 - **Verify:** `uv run python -m pytest apps/api workers/orchestrator -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `apps/api/tests/test_artifacts.py::test_without_validator_uploads_stay_quarantined`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-006-012-2026-12-21.md), e.g. `apps/api/tests/test_artifacts.py::test_without_validator_uploads_stay_quarantined`; details in [analyze.md](analyze.md)

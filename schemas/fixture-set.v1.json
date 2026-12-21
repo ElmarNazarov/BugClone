@@ -1,5 +1,48 @@
 {
   "$defs": {
+    "FixtureProvenance": {
+      "additionalProperties": false,
+      "description": "Where a composite fixture came from; only synthetic data is accepted (FP-06, Constitution).",
+      "properties": {
+        "generator": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Generator",
+          "type": "string"
+        },
+        "generator_version": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Generator Version",
+          "type": "string"
+        },
+        "schema_hashes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "store id -> schema hash",
+          "title": "Schema Hashes",
+          "type": "object"
+        },
+        "seed": {
+          "default": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "source": {
+          "const": "synthetic",
+          "default": "synthetic",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "generator",
+        "generator_version"
+      ],
+      "title": "FixtureProvenance",
+      "type": "object"
+    },
     "StorePlan": {
       "additionalProperties": false,
       "properties": {
@@ -52,9 +95,22 @@
         },
         "type": "object"
       },
-      "description": "logical entity -> store -> synthetic id",
+      "description": "logical identity '<entity>:<logical_id>' -> store id -> store-native synthetic id",
       "title": "Identity Map",
       "type": "object"
+    },
+    "logical_entity_map_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "LogicalEntityMap.map_id of a composite dataset (added in 0.12)",
+      "title": "Logical Entity Map Ref"
     },
     "plans": {
       "items": {
@@ -62,6 +118,18 @@
       },
       "title": "Plans",
       "type": "array"
+    },
+    "provenance": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FixtureProvenance"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Synthetic provenance (added in 0.12)"
     },
     "reset_strategy": {
       "default": "recreate",
@@ -77,6 +145,14 @@
       "default": 0,
       "title": "Seed",
       "type": "integer"
+    },
+    "seed_versions": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "store id -> seed/generator version (added in 0.12)",
+      "title": "Seed Versions",
+      "type": "object"
     },
     "verification_checks": {
       "items": {

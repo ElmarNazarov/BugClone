@@ -61,7 +61,7 @@ SECRET_SAMPLES: list[tuple[str, str, FindingKind]] = [
 ]
 
 
-@pytest.mark.req("FR-05", "TH-05", "T-10")
+@pytest.mark.req("FR-05", "TH-05", "T-10", "FR-33")
 @pytest.mark.parametrize(("text", "secret", "kind"), SECRET_SAMPLES)
 def test_secret_detectors_redact_and_block(text: str, secret: str, kind: FindingKind) -> None:
     result = scan_text(text)
@@ -153,7 +153,7 @@ def test_make_canary_shapes_and_detection_without_registration() -> None:
         assert result.blocked
 
 
-@pytest.mark.req("T-10", "FR-05")
+@pytest.mark.req("T-10", "FR-05", "FR-33")
 def test_explicit_canaries_and_sensitive_values_exact_match() -> None:
     canary = "my-custom-canary-value"
     sensitive = "Acme Order 77812 for Rowena"
