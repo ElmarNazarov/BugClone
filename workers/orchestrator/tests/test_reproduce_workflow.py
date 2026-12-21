@@ -3,12 +3,13 @@
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
 import yaml
-from orch_testkit import DEMO_DIR, FakeEngine, FakeRunner, demo_trigger_holds, predicate_truth
+from orch_testkit import DEMO_DIR, FAST_CONFIG, FakeEngine, FakeRunner, demo_trigger_holds, predicate_truth
 from sqlalchemy import func, select
 
 from bugclone_api.db.models import ActivityReceipt, Capsule, OracleRun, Sandbox
@@ -213,3 +214,20 @@ async def test_synthesis_does_not_manufacture_a_trigger_the_reference_does_not_s
         dataset = (await stack.get(f"/runs/{run_id}/datasets"))["report"]
         origins = [c["origin"] for c in dataset["candidates"]]
         assert origins[0] == "reference" and "synthetic" not in origins, origins
+
+
+@pytest.mark.req("FR-30", "T-09")
+async def test_an_identical_synthesized_dataset_is_evaluated_once(stack_factory: Any) -> None:
+    """Regression (BugCloneBench order-flaky-coinflip, run FAILED "an accepted candidate cannot be
+    un-accepted"): the generator returned the same rows at the next seed, the identical dataset was
+    evaluated again, the coin-flip oracle answered differently and recording the second outcome
+    failed the run. A dataset already tried is not evaluated again."""
+    engine = SynthesizingEngine(ordered=115, shipped=436, ignore_rules=True)  # same rows at every seed
+    config = dataclasses.replace(FAST_CONFIG, max_synthesis_candidates=3)
+    async with stack_factory(engine=engine, config=config) as stack:
+        _, _, run_id = await _reproduce(stack)
+        run = await stack.run(run_id)
+        assert run["status"] == RunStatus.COMPLETED.value, await stack.explain(run_id)
+        dataset = (await stack.get(f"/runs/{run_id}/datasets"))["report"]
+        evaluated = [c["candidate_hash"] for c in dataset["candidates"] if c["origin"] == "synthetic"]
+        assert evaluated and len(evaluated) == len(set(evaluated)), evaluated

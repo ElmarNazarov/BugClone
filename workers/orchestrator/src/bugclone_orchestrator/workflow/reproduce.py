@@ -764,6 +764,7 @@ class ReproduceWorkflow:
         fallback = data.signature is not None and data.reference is not None
         if engine is not None and (data.predicates or targets):
             limit = max(1, self.ctx.config.max_synthesis_candidates)
+            tried: set[str] = set()
             for index in range(limit):
                 # With a manifest signature already recorded or approved real reference data, later
                 # attempts are targeted ones with the next seed (the solver can miss a satisfiable
@@ -804,6 +805,11 @@ class ReproduceWorkflow:
                         constraint_state="violations",
                     )
                     continue
+                if generated.candidate_hash in tried:
+                    # The generator returned rows already tried at an earlier seed: evaluating them
+                    # again adds no evidence, and a flaky oracle would record a second outcome.
+                    continue
+                tried.add(generated.candidate_hash)
                 synth_key = f"eval:synth:{index}:{generated.candidate_hash}"
                 try:
                     await self._reserve_candidate(synth_key)
