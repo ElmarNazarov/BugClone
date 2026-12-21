@@ -1,0 +1,160 @@
+{
+  "$defs": {
+    "CrossStoreReference": {
+      "additionalProperties": false,
+      "description": "A field in one store holding the store-native id of an entity bound in another store.",
+      "properties": {
+        "field": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "locator": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Locator",
+          "type": "string"
+        },
+        "nullable": {
+          "default": false,
+          "title": "Nullable",
+          "type": "boolean"
+        },
+        "store_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_\\-\\.]{0,63}$",
+          "title": "Store Id",
+          "type": "string"
+        },
+        "target_entity": {
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "title": "Target Entity",
+          "type": "string"
+        },
+        "target_store_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_\\-\\.]{0,63}$",
+          "title": "Target Store Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "store_id",
+        "locator",
+        "field",
+        "target_entity",
+        "target_store_id"
+      ],
+      "title": "CrossStoreReference",
+      "type": "object"
+    },
+    "EntityBinding": {
+      "additionalProperties": false,
+      "description": "Where one logical entity lives in one datastore (FP-06).",
+      "properties": {
+        "key_field": {
+          "description": "Column or field holding the store-native synthetic id; '$key' for a Redis key template",
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Key Field",
+          "type": "string"
+        },
+        "locator": {
+          "description": "Table ('schema.table' or 'table'), collection, or Redis key template with one '{id}'",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Locator",
+          "type": "string"
+        },
+        "store_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_\\-\\.]{0,63}$",
+          "title": "Store Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "store_id",
+        "locator",
+        "key_field"
+      ],
+      "title": "EntityBinding",
+      "type": "object"
+    },
+    "LogicalEntity": {
+      "additionalProperties": false,
+      "properties": {
+        "bindings": {
+          "items": {
+            "$ref": "#/$defs/EntityBinding"
+          },
+          "minItems": 1,
+          "title": "Bindings",
+          "type": "array"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "bindings"
+      ],
+      "title": "LogicalEntity",
+      "type": "object"
+    }
+  },
+  "$id": "https://bugclone.dev/schemas/LogicalEntityMap",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Shared logical entity map of a composite multi-store dataset (FP-06, Master §19.4).",
+  "properties": {
+    "entities": {
+      "items": {
+        "$ref": "#/$defs/LogicalEntity"
+      },
+      "minItems": 1,
+      "title": "Entities",
+      "type": "array"
+    },
+    "map_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_\\-\\.]{0,63}$",
+      "title": "Map Id",
+      "type": "string"
+    },
+    "references": {
+      "items": {
+        "$ref": "#/$defs/CrossStoreReference"
+      },
+      "title": "References",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "bugclone.logical-entity-map.v1",
+      "default": "bugclone.logical-entity-map.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "stores": {
+      "description": "Store ids (StoreSpec.store_id) the map spans",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "title": "Stores",
+      "type": "array"
+    }
+  },
+  "required": [
+    "map_id",
+    "stores",
+    "entities"
+  ],
+  "title": "LogicalEntityMap",
+  "type": "object"
+}
