@@ -10,7 +10,7 @@ feature: 009-mcp-server
 
 - **Requirements:** FR-41, G-06, T-01, T-21, T-23, T-27, T-26
 - **Depends on:** none
-- **Files:** mcp/server/
+- **Files:** mcp/server/, apps/web/e2e/keyboard-flow.spec.ts
 - **Verify:** `uv run python -m pytest mcp/server -q`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: T-26 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
