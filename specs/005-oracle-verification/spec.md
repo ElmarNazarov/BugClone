@@ -1,7 +1,7 @@
 ---
 feature: 005-oracle-verification
 title: "Failure oracle, reference reproduction and verification gate"
-status: in_progress
+status: implemented
 master_revision: 2.2-draft
 task_prefix: ORACLE
 requirements: [G-03, FR-18, FR-19, FR-20, FR-21, FR-22, FR-23, FR-24, FR-25, FR-26, NFR-22]
