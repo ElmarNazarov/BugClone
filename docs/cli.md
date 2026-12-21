@@ -121,7 +121,14 @@ bugclone discover findings <campaign-id>
 bugclone discover coverage <campaign-id>
 bugclone discover cancel <campaign-id>
 bugclone discover reproduce <finding-id>
+bugclone discover wait <campaign-id> --fail-on-severity high --known-findings baseline.json
 ```
+
+`discover run --wait` and `discover wait` take the CI policy: `--fail-on-severity` (`low`, `medium`,
+`high`, `critical`) lets only verified findings at or above that severity fail the gate, and
+`--known-findings` names a baseline of accepted prior findings (a JSON list of fingerprints or a saved
+`discover findings --json` page). The JSON result then carries a `policy` object with the counts the
+gate used.
 
 Discovery exit codes reuse the table above: 10 when a confirmed finding meets the configured CI
 gate, 12 for inconclusive campaigns, 0 when no finding met the gate (which is **not** proof that the
