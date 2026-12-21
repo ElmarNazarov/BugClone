@@ -55,7 +55,7 @@ feature: 006-data-engine
 
 - **Requirements:** FR-33, FR-34, T-10
 - **Depends on:** DATA-04
-- **Files:** packages/privacy/
+- **Files:** packages/privacy/, workers/orchestrator/src/bugclone_orchestrator/workflow/reproduce.py
 - **Verify:** `uv run python -m pytest packages/privacy tests/security -q`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: FR-33, FR-34 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)

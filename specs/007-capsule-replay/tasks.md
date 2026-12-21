@@ -28,7 +28,7 @@ feature: 007-capsule-replay
 
 - **Requirements:** FR-37, G-05, T-17, T-24, T-32
 - **Depends on:** CAPSULE-02
-- **Files:** apps/cli/, packages/capsule/
+- **Files:** apps/cli/, packages/capsule/, workers/orchestrator/src/bugclone_orchestrator/replay.py
 - **Verify:** `uv run python -m pytest tests/e2e -q`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: G-05 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)

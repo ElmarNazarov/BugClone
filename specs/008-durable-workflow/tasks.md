@@ -10,7 +10,7 @@ feature: 008-durable-workflow
 
 - **Requirements:** FR-39, G-07, T-19, T-20, T-21, T-22, T-28, T-29, T-25
 - **Depends on:** none
-- **Files:** workers/orchestrator/
+- **Files:** workers/orchestrator/, apps/api/src/bugclone_api/services/runs.py
 - **Verify:** `uv run python -m pytest workers/orchestrator -q`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: G-07, T-21, T-25, T-28, T-29 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
