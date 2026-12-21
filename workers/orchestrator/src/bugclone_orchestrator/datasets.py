@@ -78,7 +78,8 @@ def derive_roots(
     schema: DatasetSchema, fixture: Fixture, root_tables: Iterable[str], variables: Mapping[str, Any]
 ) -> list[RowRef]:
     """Rows named by the oracle: a root table's single-column key equal to a variable whose name is
-    ``id``, ``<table>_id`` or ``<singular table>_id`` (``order_id = 1042`` -> ``public.orders#1042``)."""
+    ``id``, ``<table>_id`` or ``<singular table>_id`` (``order_id = 1042`` -> ``public.orders#1042``), also
+    for the last word of a snake_case table name (``order_id = 3015`` -> ``public.sales_orders#3015``)."""
     roots: list[RowRef] = []
     for table_name in root_tables:
         try:
@@ -89,13 +90,65 @@ def derive_roots(
             continue
         pk = table.primary_key[0]
         base = table_name.split(".")[-1].lower()
-        names = {"id", f"{base}_id", f"{_singular(base)}_id", f"{_singular(base)}id"}
+        names = {"id"}
+        for word in {base, base.rsplit("_", 1)[-1]}:
+            names |= {f"{word}_id", f"{_singular(word)}_id", f"{_singular(word)}id"}
         wanted = [v for k, v in variables.items() if k.lower() in names]
         for row in fixture.tables.get(table_name, []):
             if any(_same_value(row.get(pk), value) for value in wanted):
                 ref = RowRef(table=table_name, key=[row.get(pk)])
                 if ref not in roots:
                     roots.append(ref)
+    return roots
+
+
+def token_accounts(auth: Any) -> list[str]:
+    """Accounts the evaluator mints bearer tokens for after every fixture load (a runner
+    ``AuthDeclaration``). Empty when it issues no tokens or accepts every valid account."""
+    if auth is None or not getattr(auth, "issues_tokens", False):
+        return []
+    return [str(a) for a in getattr(auth, "accounts", None) or []]
+
+
+def account_roots(schema: DatasetSchema, fixture: Fixture, account_ids: Iterable[str]) -> list[RowRef]:
+    """Rows whose single-column text primary key is one of ``account_ids`` (``public.accounts#operator-01``)."""
+    wanted = {str(a) for a in account_ids}
+    roots: list[RowRef] = []
+    if not wanted:
+        return roots
+    for table in schema.tables:
+        if len(table.primary_key) != 1:
+            continue
+        pk = table.primary_key[0]
+        for row in fixture.tables.get(table.name, []):
+            value = row.get(pk)
+            if isinstance(value, str) and value in wanted:
+                ref = RowRef(table=table.name, key=[value])
+                if ref not in roots:
+                    roots.append(ref)
+    return roots
+
+
+def reduction_roots(
+    schema: DatasetSchema,
+    fixture: Fixture,
+    root_tables: Iterable[str],
+    variables: Mapping[str, Any],
+    accounts: Iterable[str] = (),
+) -> list[RowRef]:
+    """Rows a reduction never removes (FR-29): the rows named by the oracle (:func:`derive_roots`) and,
+    when there are any, the rows of the synthetic accounts the evaluator mints tokens for.
+
+    The token-issue command runs after every fixture load and refuses a dataset without those
+    accounts (``auth:refused``: the candidate is no loadable test state), so no candidate without them
+    can ever reproduce. Leaving them removable made the closure-first candidate invalid and the search
+    start from the whole reference (warehouse-crm: 942 rows, candidate budget exhausted at ~200)."""
+    roots = derive_roots(schema, fixture, root_tables, variables)
+    if not roots:
+        return roots
+    for ref in account_roots(schema, fixture, accounts):
+        if ref not in roots:
+            roots.append(ref)
     return roots
 
 
