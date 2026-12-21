@@ -88,7 +88,7 @@ async function started(p = new FakePlatform()) {
   return { c, p, s: (r as { session: CaptureSession }).session };
 }
 
-describe("FP-08 explicit opt-in recording per tab and origin", () => {
+describe("[FR-06] FP-08 explicit opt-in recording per tab and origin", () => {
   it("starts only with the origin permission and injects content before the hook", async () => {
     const p = new FakePlatform();
     p.granted.clear();
