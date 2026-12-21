@@ -756,10 +756,12 @@ class ReproduceWorkflow:
         if engine is not None and (data.predicates or targets):
             limit = max(1, self.ctx.config.max_synthesis_candidates)
             for index in range(limit):
-                # With a reference signature already recorded, later attempts are targeted ones with the
-                # next seed (the solver can miss a satisfiable trigger at one seed); a mutation copies
-                # reference rows and would not be a synthetic-only result.
-                strategy = "targeted" if index == 0 or data.reference is None or fallback else "mutation"
+                # With a manifest signature already recorded or approved real reference data, later
+                # attempts are targeted ones with the next seed (the solver can miss a satisfiable
+                # trigger at one seed): a mutation copies reference rows, so it is no synthetic-only
+                # result, and real rows are reduced locally only when synthesis fails (Master §7.3).
+                targeted_only = fallback or data.reference_real
+                strategy = "targeted" if index == 0 or data.reference is None or targeted_only else "mutation"
                 request = {
                     "schema": data.schema,
                     "predicates": data.predicates,
