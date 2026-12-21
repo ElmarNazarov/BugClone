@@ -197,3 +197,34 @@ async def test_a_rebuilt_capsule_packages_the_experiments_of_its_run(stack_facto
         assert manifest.portability is not None
         assert manifest.portability.model_dump(mode="json") == bundle.portability.model_dump(mode="json")
         assert any("offers no image_digest" in item for item in manifest.limitations)
+
+
+@pytest.mark.security
+@pytest.mark.req("FR-33", "T-10")
+async def test_a_capsule_of_a_run_whose_gate_blocked_is_marked_blocked(
+    stack_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression (BugCloneBench order-overshipment--seed-11): the leak gate blocked the run's capsule
+    (approved reference rows), a later capsule request failed in the provisional build with
+    PolicyDeniedError before the capsule row was updated, and the capsule stayed NOT_RUN: a client
+    waiting for the export waited until its own timeout. The capsule is now marked BLOCKED."""
+    import bugclone_privacy
+    from bugclone_domain.enums import CapsuleVerificationState, ExportGate
+
+    real_gate = bugclone_privacy.leak_gate
+
+    def blocking_gate(*args: Any, **kwargs: Any) -> Any:
+        return real_gate(*args, **kwargs).model_copy(update={"gate": ExportGate.BLOCKED})
+
+    monkeypatch.setattr(bugclone_privacy, "leak_gate", blocking_gate)
+    async with stack_factory() as stack:
+        _, _, run_id = await _verified_run(stack)
+        report = await stack.get(f"/runs/{run_id}/report")
+        assert any("blocked the capsule" in note for note in report["limitations"]), report["limitations"]
+        out = await stack.post(f"/runs/{run_id}/capsules", {"idempotency_key": f"bctest-{new_id()}"})
+        await stack.drain()
+        async with stack.ctx.database.session() as session:
+            capsule = await session.get(Capsule, out["id"])
+            assert capsule is not None and capsule.capsule_artifact_id is None
+            assert capsule.export_gate == ExportGate.BLOCKED
+            assert capsule.verification_state == CapsuleVerificationState.BLOCKED
