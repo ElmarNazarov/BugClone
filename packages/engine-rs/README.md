@@ -28,7 +28,7 @@ docker build -t bugclone/engine:dev packages/engine-rs                    # cont
 python -m bugclone_engine.build                                           # native, falling back to Docker
 ```
 
-The image is a two-stage build (`rust:1.92-slim-trixie` -> `debian:13.2-slim`), runs as
+The image is a two-stage build (`rust:1.92-slim-trixie` -> `debian:13.8-slim`, pinned by digest, security updates applied), runs as
 UID/GID 65532 and has `bugclone-engine` as entrypoint (`serve` by default). The Python client
 runs it with `--network none --read-only --cap-drop ALL --security-opt no-new-privileges:true`.
 

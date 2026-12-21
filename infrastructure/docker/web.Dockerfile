@@ -6,7 +6,7 @@
 # Requirements on apps/web: `output: "standalone"` in next.config (decision register GAP-02) and a
 # committed pnpm-lock.yaml (installs are frozen for reproducibility, NFR-26).
 
-ARG NODE_IMAGE=node:24.24.0-bookworm-slim
+ARG NODE_IMAGE=node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
 
 # ---------------------------------------------------------------------------- build
 FROM ${NODE_IMAGE} AS build
@@ -46,6 +46,10 @@ LABEL org.opencontainers.image.title="bugclone-web" \
       org.opencontainers.image.description="BugClone Web UI" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="0.9.0"
+# Pending Debian security updates (NFR-26 image scan gate).
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=7461 \

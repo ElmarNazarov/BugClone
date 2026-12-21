@@ -168,7 +168,7 @@ healthy start.
 
 `infrastructure/runner-images/runner/Dockerfile` builds with the repository root as context.
 `Dockerfile.dockerignore` admits only the domain and runner sources and `constraints.txt`.
-- Base image: pinned `python:3.12.12-slim-bookworm`, multi-stage, with a venv and pinned
+- Base image: pinned `python:3.12.16-slim-trixie` (tag and digest), multi-stage, with a venv and pinned
   dependencies.
 - Runs as uid/gid 10001. `/in` and `/out` are pre-owned by 10001, so anonymous volumes inherit
   that ownership.

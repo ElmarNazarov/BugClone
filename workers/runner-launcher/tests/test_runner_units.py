@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import tarfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -397,7 +398,7 @@ def test_cli_images_build_dry_run(capsys: pytest.CaptureFixture[str]) -> None:
 def test_runner_image_dockerfile_is_pinned_and_unprivileged() -> None:
     root = find_repo_root(Path(__file__).resolve())
     text = (root / "infrastructure" / "runner-images" / "runner" / "Dockerfile").read_text(encoding="utf-8")
-    assert "python:3.12.12-slim-bookworm" in text and ":latest" not in text
+    assert re.search(r"python:3\.12\.\d+-slim-\w+@sha256:[0-9a-f]{64}", text) and ":latest" not in text
     assert "USER 10001:10001" in text
     assert 'ENTRYPOINT ["python", "-m", "bugclone_runner.sandbox_exec"]' in text
     ignore = (root / "infrastructure" / "runner-images" / "runner" / "Dockerfile.dockerignore").read_text(

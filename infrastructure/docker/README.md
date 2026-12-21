@@ -36,5 +36,12 @@ engine image lives in `packages/engine-rs`.
    is served from the same event loop that claims jobs, so the endpoint answers only while the
    worker is alive. By default it binds to 127.0.0.1; the observability overlay opens it to the
    compose network.
-4. **The worker's Python base is `slim-trixie`.** The engine is built in `rust:1.92-slim-trixie`,
-   and the runtime must ship the same glibc. The API and MCP images keep `slim-bookworm`.
+4. **All Debian-based images use trixie (Debian 13).** The engine is built in
+   `rust:1.92-slim-trixie`, and the worker runtime must ship the same glibc. Since the NFR-26 image
+   scan, the API, MCP, runner and fault-proxy images use `python:3.12.16-slim-trixie` too, the Web
+   UI uses `node:24.24.0-trixie-slim`, and the engine and media-tools images use `debian:13.8-slim`.
+   Bookworm carried CRITICAL findings without a fix (zlib1g CVE-2023-45853, libsqlite3-0
+   CVE-2025-7458) that trixie does not have.
+5. **Base images are pinned by tag and digest, and every runtime stage applies pending Debian
+   security updates** (`apt-get -y upgrade --no-install-recommends`, apt lists removed in the same
+   layer). `scripts/dev/image_scan.py` and the `image-scan` workflow check the result (NFR-26).

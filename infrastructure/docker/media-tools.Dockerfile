@@ -12,7 +12,7 @@
 # mounted read-only under /in and a fresh output directory mounted at /out. The image contains no
 # entrypoint logic, no shell scripts of ours and no Python: the argv is always built by bugclone_media.
 
-ARG DEBIAN_IMAGE=debian:13.2-slim
+ARG DEBIAN_IMAGE=debian:13.8-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 FROM ${DEBIAN_IMAGE}
 
@@ -25,6 +25,7 @@ LABEL org.opencontainers.image.title="bugclone-media-tools" \
 ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
+    && apt-get -y upgrade --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         ffmpeg \
         tesseract-ocr \
