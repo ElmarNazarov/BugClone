@@ -65,7 +65,7 @@ order.
 | `oracles/duplicate-shipment-event.yaml` | Approved oracle for (b): the same event sent twice |
 | `invariants.yaml` | InvariantSpec list: `allocation-lte-order-v1`, `shipped-lte-order-v1`, `shipment-idempotency-v1`, `buyer-cannot-allocate-v1` |
 | `reference/generate.py` | Deterministic generator (seed 20260420), 942 rows, one trigger per defect |
-| `reference/dataset-schema.json`, `reference/fixture.json`, `reference/seed.sql`, `reference/trigger.json` | Reference dataset IR, SQL and trigger predicates |
+| `reference/dataset-schema.json`, `reference/fixture.json`, `reference/seed.sql`, `reference/trigger.json` | Reference dataset IR, SQL, trigger predicates and the allocation consistency rule (keeps negative controls consistent) |
 | `compose.yaml` | Manual local run only |
 
 ## Run it manually
