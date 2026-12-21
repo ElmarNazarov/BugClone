@@ -80,6 +80,10 @@ spec-contract-check:
 spec-release-check:
     uv run python scripts/spec/check_traceability.py --release
 
+# Workflow guard of the current branch against a base (SDD-03, SDD-05, SDD-12).
+spec-workflow base="origin/main":
+    uv run python scripts/spec/workflow_guard.py --base {{base}}
+
 release-dry-run:
     uv run python scripts/dev/release_dry_run.py
 

@@ -30,7 +30,7 @@ Host capability checks produce typed BLOCKED results.
 
 Platform-specific CI jobs; skipped with reason where hardware is missing.
 
-Test selectors (traceability): `adapters/devices/tests`, `packages/capsule/tests`, `benchmarks/runner/tests`, `tests/contract`, `tests/e2e`, `packages/domain/tests`, `workers/orchestrator/tests`.
+Test selectors (traceability): `adapters/devices/tests`, `packages/capsule/tests`, `benchmarks/runner/tests`, `tests/contract`, `tests/e2e`, `packages/domain/tests`, `workers/orchestrator/tests`, `apps/web`.
 
 ## Checklist
 
