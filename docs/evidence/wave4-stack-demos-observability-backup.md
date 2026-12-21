@@ -29,8 +29,8 @@ scope hash.
 
 | Run | Window (UTC) | Git revision | Project | Result |
 |---|---|---|---|---|
-| A | 10:02:26 – 10:23:41 | `d0c12ae` plus uncommitted test changes (committed as `ebca25e`) | `bctest-stack-d4731194ab` | 3 passed, 1 failed, 1 xfailed (1270.6 s) |
-| B | 10:24:12 – 10:28:06 | `c2fc3ba` (the 409 retry) plus the same test changes; `--case demo-order-system` | `bctest-stack-55b0a23d89` | 2 passed (229.2 s) |
+| A | 10:02:26 – 10:23:41 | `2b7c941` plus uncommitted test changes (committed as `81fb311`) | `bctest-stack-d4731194ab` | 3 passed, 1 failed, 1 xfailed (1270.6 s) |
+| B | 10:24:12 – 10:28:06 | `384c85e` (the 409 retry) plus the same test changes; `--case demo-order-system` | `bctest-stack-55b0a23d89` | 2 passed (229.2 s) |
 
 Run A: `docker compose up -d --wait` plus token 40.8 s, teardown 4.3 s. Run B: 26.6 s and 9.9 s.
 Both runs: front doors (API `/readyz`, web `/login`, MCP `initialize` with and without a token) ok;
@@ -59,7 +59,7 @@ Approvals decided in every passing case: `LAUNCH_PLAN`, `ENABLE_DEPENDENCY_EGRES
 **`demo-order-system` in run A** failed before any sandbox started: `POST
 /api/v1/cases/{id}/runs` answered `409 VERSION_CONFLICT` ("resource was modified concurrently;
 reload and retry") right after the plan approval. The API rolled the request back. `run_demo.py` now
-retries such a start with the same idempotency key (commit `c2fc3ba`); run B is the rerun of that
+retries such a start with the same idempotency key (commit `384c85e`); run B is the rerun of that
 case with the fix and passed.
 
 **`warehouse-crm`** ended `CANDIDATE`: the reproduction matched, but the dataset negative control
@@ -80,8 +80,8 @@ about 4 s.
 ## 2. Observability overlay live (FR-44, FP-27)
 
 Command: `BUGCLONE_E2E_RECORD_DIR=... uv run python -m pytest -p no:cacheprovider
-tests/e2e/test_observability_e2e.py -v -rs`, 10:04:13 – 10:05:21 UTC, at `d0c12ae` plus the
-uncommitted overlay and test changes committed right after as `5e35515` – `29e7e45`; project
+tests/e2e/test_observability_e2e.py -v -rs`, 10:04:13 – 10:05:21 UTC, at `2b7c941` plus the
+uncommitted overlay and test changes committed right after as `d6ae0eb` – `1f0b4d1`; project
 `bctest-obs-7b267737cc`. Result: **3 passed, 1 skipped** in 65.98 s.
 
 | Check | Result |

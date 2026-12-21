@@ -98,6 +98,7 @@ from bugclone_orchestrator.workflow.target import (
     provision,
     schema_sql_of,
     token_table_of,
+    without_token_columns,
     without_token_table,
 )
 
@@ -572,6 +573,8 @@ class ReproduceWorkflow:
                 for c in t.columns:
                     if c.sensitive and f"{t.name}.{c.name}" not in sens:
                         sens.append(f"{t.name}.{c.name}")
+        if schema is not None:
+            sens = without_token_columns(sens, token_table_of(pc.app), schema.engine)
         seed = pc.manifest_ref.seed if pc.manifest_ref.seed is not None else stable_seed(inputs.case_id, "seed")
         data = DataState(
             schema=schema,
