@@ -249,7 +249,9 @@ class BuiltinHandlers:
         from bugclone_orchestrator.workflow.inputs import SourceView, inspect_app
 
         async with self.ctx.database.transaction() as session:
-            analysis = await session.get(Analysis, analysis_id, populate_existing=True)
+            analysis = await session.get(
+                Analysis, analysis_id, populate_existing=True, with_for_update=analysis_service.row_lock(session)
+            )
             if analysis is None or analysis.case_id != case_id:
                 raise NotFoundError("analysis not found")
             if analysis.status == analysis_service.DONE:
