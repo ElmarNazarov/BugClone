@@ -377,6 +377,9 @@ def test_workflows_use_least_privilege(load_yaml: LoadYaml) -> None:
             extra = set((job.get("permissions") or {}).items()) - {("contents", "read")}
             if path.name == "codeql.yml":
                 assert extra <= {("security-events", "write"), ("actions", "read")}, job_name
+            elif path.name == "release.yml" and job_name == "sign":
+                # Keyless cosign signing of tagged releases needs the OIDC token, and only there.
+                assert extra == {("id-token", "write")}, job_name
             else:
                 assert not extra, f"{path.name}:{job_name} escalates permissions"
             assert job.get("timeout-minutes"), f"{path.name}:{job_name} needs a timeout"
