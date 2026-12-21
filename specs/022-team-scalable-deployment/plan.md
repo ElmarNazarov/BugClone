@@ -30,7 +30,7 @@ Probes, PodDisruptionBudgets and documented recovery procedures.
 
 Contract tests parse and validate compose/Helm/observability configs; docker-marked tests run `helm lint/template`, `promtool` and `caddy validate`; drills for FT-21/22.
 
-Test selectors (traceability): `apps/api/tests`, `workers/orchestrator/tests`, `benchmarks/runner/tests`, `tests/contract`, `packages/domain/tests`, `packages/sdk-python/tests`, `tests/e2e`, `apps/cli/tests`.
+Test selectors (traceability): `apps/api/tests`, `workers/orchestrator/tests`, `benchmarks/runner/tests`, `tests/contract`, `packages/domain/tests`, `packages/sdk-python/tests`, `tests/e2e`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-typescript/tests`.
 
 ## Checklist
 

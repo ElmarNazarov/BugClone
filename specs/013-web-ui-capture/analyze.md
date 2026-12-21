@@ -1,7 +1,7 @@
 ---
 feature: 013-web-ui-capture
 generated_by: scripts/spec/analyze.py
-inputs_sha256: a482e2ea8383fa7657caa8fe503db20b029db5e5d6e05dc33c27b75fb59e96e7
+inputs_sha256: e03d57ef9b30fcd1f3e93ef52cff0cf6a43736ac3248b32a37c579f49f580c9f
 result: consistent
 ---
 
@@ -36,7 +36,7 @@ Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 284
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
 | WEBUI-01 Core flows in the Web UI | in_progress | in_progress | - | G-06, FR-40, T-01, T-20, T-26 (2 traced, none passing) |
-| WEBUI-02 Accessibility gate | in_progress | in_progress | - | NFR-27 (3 traced, none passing), T-26 (2 traced, none passing) |
+| WEBUI-02 Accessibility gate | in_progress | in_progress | - | NFR-27 (11 traced, none passing), T-26 (2 traced, none passing) |
 | WEBUI-03 Capture extension consent and stripping | in_progress | in_progress | - | FR-06 (3 traced, none passing), T-10 |
 
 ## Plan checklist

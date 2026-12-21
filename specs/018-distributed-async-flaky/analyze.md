@@ -1,7 +1,7 @@
 ---
 feature: 018-distributed-async-flaky
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 5d8fe38ffd8b4aeb002ed084facd1e70dd96197e1fa4d1e530212bb4d4ce4158
+inputs_sha256: 0e946e5af8fe261eb87f569f96237422835de790c5ae4d0c473ff4fa8d118762
 result: consistent
 ---
 
@@ -38,7 +38,7 @@ Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 284
 | ASYNC-01 Stateful HTTP stubs | done | done | FP-10, FT-08 | - |
 | ASYNC-02 WebSocket and async oracle | in_progress | in_progress | - | FP-11, FT-10 |
 | ASYNC-03 Broker and Redis adapters | done | done | FP-12, FP-13, FT-09, FT-10 | - |
-| ASYNC-04 Fault scenarios and flaky diagnosis | in_progress | in_progress | FP-14, FP-15, FT-11 | FT-09 |
+| ASYNC-04 Fault scenarios and flaky diagnosis | in_progress | in_progress | FP-15, FT-11 | FP-14 (9 traced, none passing), FT-09 (4 traced, none passing) |
 
 ## Plan checklist
 
