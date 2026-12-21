@@ -14,10 +14,16 @@ from sqlalchemy import func, select
 
 from bugclone_api.db.models import ActivityReceipt, Capsule, OracleRun, Sandbox
 from bugclone_domain.enums import RunStatus, Verdict
-from bugclone_domain.models.dataset import Fixture
-from bugclone_domain.models.engine import CandidateGenerateInput, CandidateGenerateResult, GenerationProvenance
+from bugclone_domain.models.dataset import DatasetSchema, Fixture, RowRef
+from bugclone_domain.models.engine import (
+    CandidateGenerateInput,
+    CandidateGenerateResult,
+    GenerationProvenance,
+    GraphClosureResult,
+)
 from bugclone_domain.models.oracle import OracleSpec
 from bugclone_engine import reference as engine_reference
+from bugclone_orchestrator.datasets import witness_ids
 
 
 async def _reproduce(stack: Any) -> tuple[str, str, str]:
@@ -231,6 +237,55 @@ async def test_an_identical_synthesized_dataset_is_evaluated_once(stack_factory:
         dataset = (await stack.get(f"/runs/{run_id}/datasets"))["report"]
         evaluated = [c["candidate_hash"] for c in dataset["candidates"] if c["origin"] == "synthetic"]
         assert evaluated and len(evaluated) == len(set(evaluated)), evaluated
+
+
+@dataclass
+class ReferenceAsNegativeEngine(FakeEngine):
+    """Engine double whose negative-control generation hands back the reference dataset (already
+    accepted at baseline) and reports the trigger as falsified on it."""
+
+    reference: Fixture | None = None
+
+    async def closure(
+        self, schema: DatasetSchema, fixture: Fixture, roots: list[RowRef], include_children_via: list[str]
+    ) -> GraphClosureResult:
+        if self.reference is None:
+            self.reference = fixture
+        return await super().closure(schema, fixture, roots, include_children_via)
+
+    async def generate(self, request: CandidateGenerateInput) -> CandidateGenerateResult:
+        if request.strategy != "negative_control" or self.reference is None:
+            return await super().generate(request)
+        self.calls.append("generate:negative_control")
+        witnesses, rules = witness_ids(request.predicates)
+        digest, size = engine_reference.fixture_hash(self.reference)
+        return CandidateGenerateResult(
+            fixture=self.reference,
+            candidate_hash=digest,
+            row_count=self.reference.row_count(),
+            bytes=size,
+            satisfied=list(rules),
+            unsatisfied=list(witnesses),
+            provenance=GenerationProvenance(seed=request.seed, generator_version="fake-1", strategy=request.strategy),
+        )
+
+
+@pytest.mark.req("FR-25", "T-13")
+async def test_a_negative_control_dataset_already_accepted_does_not_fail_the_run(stack_factory: Any) -> None:
+    """Regression (BugCloneBench revenue-flaky-coinflip, run FAILED "an accepted candidate cannot be
+    un-accepted"): the negative-control dataset was one the search had already evaluated, and the
+    coin-flip oracle had matched on it. Recording it again as a not-accepted candidate failed the
+    run. The control is still evaluated and decides; its earlier record is kept as it was."""
+    engine = ReferenceAsNegativeEngine()
+    async with stack_factory(engine=engine) as stack:
+        _, _, run_id = await _reproduce(stack)
+        run = await stack.run(run_id)
+        assert run["status"] == RunStatus.COMPLETED.value, await stack.explain(run_id)
+        assert "generate:negative_control" in engine.calls
+        assert run["verdict"] != Verdict.VERIFIED_REPRODUCTION.value  # the reference still fails: control FAIL
+        dataset = (await stack.get(f"/runs/{run_id}/datasets"))["report"]
+        hashes = [c["candidate_hash"] for c in dataset["candidates"]]
+        assert len(hashes) == len(set(hashes)), hashes
 
 
 @pytest.mark.req("FR-30", "FR-21", "T-09")
