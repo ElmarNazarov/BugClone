@@ -98,6 +98,7 @@ pub fn closure(inp: &GraphClosureInput, deadline: &Deadline) -> EngineResult<Gra
 mod tests {
     use super::*;
 
+    // req: FR-28
     #[test]
     fn parents_always_children_only_via() {
         let inp: GraphClosureInput = serde_json::from_str(

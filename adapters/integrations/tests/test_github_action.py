@@ -313,3 +313,69 @@ def test_readme_example_workflows_are_safe() -> None:
                     assert SHA_PIN.match(uses), uses
                 if uses.startswith("actions/checkout@"):
                     assert step["with"]["persist-credentials"] is False
+
+
+MISMATCH_CLI = textwrap.dedent(
+    """
+    import json, sys
+
+    args = sys.argv[1:]
+    if args[:2] == ["capsule", "inspect"]:
+        print(json.dumps({"manifest": {"schema": "bugclone.capsule.v1", "files": 12}, "verified": True}))
+        sys.exit(0)
+    print("replay blocked: the dependency lockfile differs from the capsule", file=sys.stderr)
+    print(json.dumps({"result": {
+        "status": "FAILED",
+        "blocked": True,
+        "error_code": "PREREQUISITE_MISMATCH",
+        "message": "requirements.txt differs from the lockfile recorded in the capsule",
+        "remediation": "check out the recorded source revision or restore the locked requirements.txt",
+    }}))
+    sys.exit(13)
+    """
+)
+
+
+@pytest.mark.req("FR-42", "T-18")
+def test_verify_fix_reports_verified_on_patch_and_a_patch_that_does_not_fix_fails(
+    action, workspace, monkeypatch
+) -> None:
+    monkeypatch.setenv("BUGCLONE_MODE", "verify-fix")
+    monkeypatch.setenv("BUGCLONE_SOURCE", "src_0190f5a27c3d")
+    monkeypatch.setenv("FAKE_EXIT", "0")
+    monkeypatch.setenv("FAKE_FIX_VERDICT", "VERIFIED_ON_PATCH")
+    gate, _ = _run_all(action)
+    summary = json.loads((workspace["reports"] / "summary.json").read_text(encoding="utf-8"))
+    assert gate == 0 and summary["expectation_met"] is True
+    assert summary["verdict"] == "VERIFIED_ON_PATCH" and summary["outcome"] == "ok"
+    assert _outputs(workspace["output"])["verdict"] == "VERIFIED_ON_PATCH"
+    calls = [json.loads(line) for line in workspace["args"].read_text(encoding="utf-8").splitlines()]
+    assert calls[-1][:4] == ["verify-fix", str(workspace["capsule"]), "--source", "src_0190f5a27c3d"]
+
+    # the old failure still reproduces on the patched source: the job fails, never a pass
+    monkeypatch.setenv("FAKE_EXIT", "10")
+    monkeypatch.setenv("FAKE_FIX_VERDICT", "NOT_FIXED")
+    gate, _ = _run_all(action)
+    summary = json.loads((workspace["reports"] / "summary.json").read_text(encoding="utf-8"))
+    assert gate == 1 and summary["expectation_met"] is False and summary["verdict"] == "NOT_FIXED"
+    case = ET.parse(workspace["reports"] / "junit.xml").getroot().find("testcase")
+    assert case is not None and case.find("failure") is not None
+
+
+@pytest.mark.req("FR-42", "T-24")
+def test_a_dependency_mismatch_on_the_runner_is_an_actionable_error_not_a_pass(action, workspace, monkeypatch) -> None:
+    cli = workspace["root"] / "mismatch_cli.py"
+    cli.write_text(MISMATCH_CLI, encoding="utf-8")
+    monkeypatch.setenv("BUGCLONE_ACTION_CLI", json.dumps([sys.executable, str(cli)]))
+    gate, _ = _run_all(action)
+    assert gate == 1, "a blocked replay never passes the job"
+    summary = json.loads((workspace["reports"] / "summary.json").read_text(encoding="utf-8"))
+    assert summary["exit_code"] == 13 and summary["outcome"] == "infrastructure_error"
+    assert summary["expectation_met"] is False and summary["verdict"] == "UNKNOWN"
+    blocked = summary["result"]["result"]
+    assert blocked["blocked"] is True and blocked["error_code"] == "PREREQUISITE_MISMATCH"
+    assert "restore the locked requirements.txt" in blocked["remediation"]
+    case = ET.parse(workspace["reports"] / "junit.xml").getroot().find("testcase")
+    assert case is not None and case.find("error") is not None and case.find("failure") is None
+    assert _outputs(workspace["output"])["outcome"] == "infrastructure_error"
+    assert "lockfile differs" in (workspace["reports"] / "bugclone.log").read_text(encoding="utf-8")

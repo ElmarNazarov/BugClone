@@ -1,7 +1,7 @@
 ---
 feature: 006-data-engine
 title: "Constraint graph, reduction and synthetic data engine"
-status: in_progress
+status: implemented
 master_revision: 2.2-draft
 task_prefix: DATA
 requirements: [G-04, FR-27, FR-28, FR-29, FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, NFR-09, NFR-11, NFR-16]

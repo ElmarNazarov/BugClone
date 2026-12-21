@@ -62,7 +62,7 @@ async def ok_body(_: AdapterContext) -> int:
     return 42
 
 
-@pytest.mark.req("FP-01", "FT-01")
+@pytest.mark.req("FP-01", "FT-01", "FR-49")
 async def test_happy_lifecycle_runs_all_stages_and_redacts_evidence() -> None:
     adapter = ResourceAdapter()
     assert isinstance(adapter, LifecycleAdapter)
@@ -74,7 +74,7 @@ async def test_happy_lifecycle_runs_all_stages_and_redacts_evidence() -> None:
     assert adapter.resources == set()
 
 
-@pytest.mark.req("FT-01", "FP-01")
+@pytest.mark.req("FT-01", "FP-01", "FR-49")
 async def test_wrong_version_is_blocked_before_prepare() -> None:
     adapter = ResourceAdapter(compatibility={"bugclone": ">=5,<6"})
     outcome = await run_lifecycle(adapter, ok_body, ctx())

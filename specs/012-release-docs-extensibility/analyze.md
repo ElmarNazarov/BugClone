@@ -1,7 +1,7 @@
 ---
 feature: 012-release-docs-extensibility
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 8cea7ee52b7f69263296a88299f627f5105d45273a70c1991b23f318ce03dd5a
+inputs_sha256: 8864e1e1b91f10307380ed72b724edb8e6c49253c11d91b099cdb00f1be4816a
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `packages/engine-rs:cargo-test.txt` (no timestamp: 85 tests, 85 passed, 0 failed, 0 errors, 0 skipped); `open-tasks-006-012-junit.xml` (2026-12-21T23:00:28.889405+04:00: 3190 tests, 3183 passed, 1 failed, 0 errors, 6 skipped); recorded in docs/evidence/open-tasks-006-012-2026-12-21.md
 
 ## Checks
 
@@ -35,8 +35,8 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
-| REL-01 Documentation set and compatibility matrix | in_progress | in_progress | NFR-28 | G-08, FR-48, T-30, T-32 |
-| REL-02 Adapter protocol and SDK | in_progress | in_progress | - | FR-49 |
+| REL-01 Documentation set and compatibility matrix | done | done | G-08, FR-48, NFR-28, T-30, T-32 | - |
+| REL-02 Adapter protocol and SDK | done | done | FR-49 | - |
 | REL-03 Release dry run, SBOM inventory and scans | in_progress | in_progress | - | NFR-26 |
 | REL-04 Licensing and demo data audit | in_progress | in_progress | NFR-29 | NFR-30 |
 
