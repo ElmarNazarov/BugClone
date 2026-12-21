@@ -5,7 +5,7 @@ Writes, next to this script:
 * ``dataset-schema.json`` - DatasetSchema (bugclone.dataset-schema.v1) mirroring ../schema.sql
 * ``fixture.json``        - Fixture (bugclone.fixture.v1), about 1000 rows
 * ``seed.sql``            - the same rows as INSERT statements (manual ``docker compose`` runs)
-* ``trigger.json``        - ScopedPredicate list describing the single bug trigger
+* ``trigger.json``        - ScopedPredicate list: the single bug trigger and the stored-state domain rule
 
 Exactly one row triggers the planted defect: open order 1042 (ordered 15, already shipped 12).
 Every other open order has at least 6 units remaining, so the oracle's shipment of 6 units can
@@ -249,7 +249,10 @@ def trigger_predicates() -> list[dict[str, Any]]:
             "id": "overshipment-trigger",
             "scope_table": orders,
             "quantifier": "exists",
-            "description": f"an open order with fewer than {ORACLE_SHIP_QUANTITY} units left to ship",
+            "description": (
+                f"an open order of at least {ORACLE_SHIP_QUANTITY} units with fewer than "
+                f"{ORACLE_SHIP_QUANTITY} units left to ship"
+            ),
             "predicate": {
                 "kind": "and",
                 "args": [
@@ -258,6 +261,14 @@ def trigger_predicates() -> list[dict[str, Any]]:
                         "left": {"kind": "col", "table": orders, "column": "status"},
                         "op": "eq",
                         "right": {"kind": "lit", "value": "open"},
+                    },
+                    # the defect checks the shipment against the ordered quantity only: a shipment
+                    # larger than the whole order is refused on every revision
+                    {
+                        "kind": "cmp",
+                        "left": {"kind": "col", "table": orders, "column": "ordered_quantity"},
+                        "op": "ge",
+                        "right": {"kind": "lit", "value": ORACLE_SHIP_QUANTITY},
                     },
                     {
                         "kind": "cmp",
@@ -268,7 +279,35 @@ def trigger_predicates() -> list[dict[str, Any]]:
                 ],
             },
             "negate": False,
-        }
+        },
+        {
+            # Domain rule of every stored state: the API never records more shipped than ordered, so
+            # generated data must not start from such a state (the oracle would then fail on any
+            # revision, fixed or not).
+            "id": "shipped-within-ordered-rule",
+            "scope_table": orders,
+            "quantifier": "forall",
+            "description": "stored shipments never exceed the ordered quantity",
+            "predicate": {
+                "kind": "or",
+                "args": [
+                    # no shipment yet (SQL: the sum of no rows is NULL)
+                    {
+                        "kind": "cmp",
+                        "left": {**shipped, "fn": "count"},
+                        "op": "eq",
+                        "right": {"kind": "lit", "value": 0},
+                    },
+                    {
+                        "kind": "cmp",
+                        "left": shipped,
+                        "op": "le",
+                        "right": {"kind": "col", "table": orders, "column": "ordered_quantity"},
+                    },
+                ],
+            },
+            "negate": False,
+        },
     ]
 
 

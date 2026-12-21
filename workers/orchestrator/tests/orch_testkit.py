@@ -385,14 +385,40 @@ def _key(table: Any, row: dict[str, Any]) -> list[Any]:
 
 
 def demo_trigger_holds(fixture: Fixture) -> bool:
-    """The demo trigger: some open order has fewer than 6 units left to ship."""
+    """The demo trigger: some open order of at least 6 units has fewer than 6 units left to ship."""
     shipped: dict[Any, int] = {}
     for row in fixture.tables.get("public.shipments", []):
         shipped[row["order_id"]] = shipped.get(row["order_id"], 0) + int(row["quantity"])  # type: ignore[call-overload]
     return any(
-        o["status"] == "open" and int(o["ordered_quantity"]) - shipped.get(o["id"], 0) < 6  # type: ignore[call-overload]
+        o["status"] == "open"
+        and int(o["ordered_quantity"]) >= 6  # type: ignore[call-overload]
+        and int(o["ordered_quantity"]) - shipped.get(o["id"], 0) < 6  # type: ignore[call-overload]
         for o in fixture.tables.get("public.orders", [])
     )
+
+
+def demo_rule_holds(fixture: Fixture) -> bool:
+    """The demo domain rule: no stored order has more shipped than ordered."""
+    shipped: dict[Any, int] = {}
+    for row in fixture.tables.get("public.shipments", []):
+        shipped[row["order_id"]] = shipped.get(row["order_id"], 0) + int(row["quantity"])  # type: ignore[call-overload]
+    return all(
+        shipped.get(o["id"], 0) <= int(o["ordered_quantity"])  # type: ignore[call-overload]
+        for o in fixture.tables.get("public.orders", [])
+    )
+
+
+def predicate_truth(
+    request: CandidateGenerateInput, fixture: Fixture, witness_holds: bool
+) -> tuple[list[str], list[str]]:
+    """``(satisfied, unsatisfied)`` ids on ``fixture``: witnesses (``exists``) by ``witness_holds``, rules
+    (``forall``) by the demo domain rule."""
+    satisfied: list[str] = []
+    unsatisfied: list[str] = []
+    for p in request.predicates:
+        holds = demo_rule_holds(fixture) if p.quantifier == "forall" else witness_holds
+        (satisfied if holds != p.negate else unsatisfied).append(p.id)
+    return satisfied, unsatisfied
 
 
 @dataclass
@@ -477,16 +503,15 @@ class FakeEngine:
         # Like the real solver on the demo trigger: it cannot falsify the aggregate arithmetic, so
         # the base comes back unchanged and the trigger is reported as still holding when it does.
         fixture = request.base_fixture
-        holds = demo_trigger_holds(fixture)
-        ids = [p.id for p in request.predicates]
+        satisfied, unsatisfied = predicate_truth(request, fixture, demo_trigger_holds(fixture))
         digest, size = engine_reference.fixture_hash(fixture)
         return CandidateGenerateResult(
             fixture=fixture,
             candidate_hash=digest,
             row_count=fixture.row_count(),
             bytes=size,
-            satisfied=ids if holds else [],
-            unsatisfied=[] if holds else ids,
+            satisfied=satisfied,
+            unsatisfied=unsatisfied,
             provenance=GenerationProvenance(seed=request.seed, generator_version="fake-1", strategy=request.strategy),
         )
 
