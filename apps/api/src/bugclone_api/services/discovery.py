@@ -21,6 +21,7 @@ from types import ModuleType
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError as SAIntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import (
@@ -1000,6 +1001,33 @@ def invariant_scope(project_id: str, spec: InvariantSpec) -> ApprovalScope:
     )
 
 
+async def _registered_invariant(
+    session: AsyncSession, project_id: str, stored: InvariantSpec
+) -> tuple[InvariantSpecRecord, bool, Approval | None] | None:
+    """The already registered record of this invariant version (idempotent registration), or None.
+    The same version with different content is a conflict: a changed rule needs a new version."""
+    existing = (
+        await session.execute(
+            select(InvariantSpecRecord).where(
+                InvariantSpecRecord.project_id == project_id,
+                InvariantSpecRecord.invariant_id == stored.invariant_id,
+                InvariantSpecRecord.version == stored.version,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        return None
+    if content_hash(
+        InvariantSpec.model_validate(existing.spec).model_copy(update={"review_status": InvariantReviewStatus.PROPOSED})
+    ) != content_hash(stored):
+        raise IdempotencyConflictError(
+            "this invariant version already exists with different content; register a new version",
+            details={"invariant_id": stored.invariant_id, "version": stored.version},
+        )
+    approval = await session.get(Approval, existing.approval_id) if existing.approval_id else None
+    return existing, False, approval
+
+
 async def create_invariant(
     session: AsyncSession,
     *,
@@ -1010,28 +1038,10 @@ async def create_invariant(
 ) -> tuple[InvariantSpecRecord, bool, Approval | None]:
     """Register an invariant version. Approval is only ever granted through APPROVE_INVARIANT (BD-11)."""
     spec = request.spec
-    existing = (
-        await session.execute(
-            select(InvariantSpecRecord).where(
-                InvariantSpecRecord.project_id == project_id,
-                InvariantSpecRecord.invariant_id == spec.invariant_id,
-                InvariantSpecRecord.version == spec.version,
-            )
-        )
-    ).scalar_one_or_none()
     stored = spec.model_copy(update={"review_status": InvariantReviewStatus.PROPOSED})
-    if existing is not None:
-        if content_hash(
-            InvariantSpec.model_validate(existing.spec).model_copy(
-                update={"review_status": InvariantReviewStatus.PROPOSED}
-            )
-        ) != content_hash(stored):
-            raise IdempotencyConflictError(
-                "this invariant version already exists with different content; register a new version",
-                details={"invariant_id": spec.invariant_id, "version": spec.version},
-            )
-        approval = await session.get(Approval, existing.approval_id) if existing.approval_id else None
-        return existing, False, approval
+    known = await _registered_invariant(session, project_id, stored)
+    if known is not None:
+        return known
     wants_approval = spec.review_status == InvariantReviewStatus.APPROVED
     if wants_approval and spec.provenance == InvariantProvenance.AI_PROPOSED:
         raise ValidationFailedError(
@@ -1048,8 +1058,17 @@ async def create_invariant(
         review_status=InvariantReviewStatus.PROPOSED,
         created_by=created_by,
     )
-    session.add(record)
-    await session.flush()
+    try:
+        async with session.begin_nested():
+            session.add(record)
+            await session.flush()
+    except SAIntegrityError:
+        # A concurrent request registered the same version first (two campaigns of one project naming
+        # one reviewed rule): answer with that record, exactly as a sequential retry would.
+        known = await _registered_invariant(session, project_id, stored)
+        if known is None:
+            raise
+        return known
     approval: Approval | None = None
     if wants_approval:
         approval = await approvals.request(
