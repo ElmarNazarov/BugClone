@@ -237,7 +237,13 @@ class ReproduceWorkflow:
         pc = await self.plan(checkout, observations)
         ref = await self.provision(pc)
         data, evaluator = await self.baseline(pc, ref)
-        if data.signature is None or data.reference_real or data.reference_origin == "manifest":
+        if data.reference is None or (
+            data.signature is not None and (data.reference_real or data.reference_origin == "manifest")
+        ):
+            # Synthesis builds a dataset from the schema when there is no reference, and replaces a
+            # reference that reproduced (Master §7.5). A reference that did not reproduce is the
+            # reporter's data not showing the failure: inventing rows in the triggering state would
+            # verify a failure the report does not describe.
             await self.synthesize(pc, data, evaluator)
         if data.signature is None:
             await self.finish_without_reproduction(data)
@@ -619,7 +625,9 @@ class ReproduceWorkflow:
                 )
             )
             data.dataset_spec_id = spec.id
-        if data.reference is not None and not data.reference_real:
+        if data.reference is not None:
+            # Approved real data is evaluated locally first: synthesis replaces it only when it
+            # reproduced (Master §7.5, approved_reference_reduction).
             await self._evaluate_reference(data, evaluator, origin="reference")
         elif schema is None:
             rec = await evaluator.evaluate(
@@ -735,13 +743,14 @@ class ReproduceWorkflow:
 
     # ------------------------------------------------------------------ synthesize
     async def synthesize(self, pc: PlanContext, data: DataState, evaluator: Evaluator) -> None:
-        """Synthetic candidates first (Master §7.3, FR-30/FR-34).
+        """Synthetic candidates (Master §7.3, §7.5, FR-30/FR-34).
 
-        Runs when the baseline did not reproduce, when the reference is approved real data (reduced
-        only when synthesis fails) and when it is the manifest's reference: a synthetic-only run must
-        not be verified on reference rows when synthesized rows reproduce. With a reference signature
-        already recorded only the targeted candidate is tried (a mutation copies reference rows, so it
-        is no synthetic-only result: later attempts use the next seed), and a synthesis failure falls
+        Runs when there is no reference dataset (rows from the schema and the trigger) and when a
+        reference reproduced (the manifest's reference, or approved real data evaluated locally):
+        a synthetic-only result must not be verified on reference rows when synthesized rows
+        reproduce. Never after a reference that did not reproduce. With a reference signature
+        recorded only targeted candidates are tried (a mutation copies reference rows, so it is no
+        synthetic-only result: later attempts use the next seed), and a synthesis failure falls
         back to that reference, reported.
         """
         if data.schema is None:
@@ -752,7 +761,7 @@ class ReproduceWorkflow:
         targets = list(data.targets)
         if not data.predicates and not targets:
             targets = [TableTarget(table=t, min_rows=1) for t in pc.plan.fixture_strategy.root_tables]
-        fallback = data.signature is not None and data.reference_origin == "manifest"
+        fallback = data.signature is not None and data.reference is not None
         if engine is not None and (data.predicates or targets):
             limit = max(1, self.ctx.config.max_synthesis_candidates)
             for index in range(limit):
@@ -847,17 +856,12 @@ class ReproduceWorkflow:
                         await self.record(lambda s, ref=sig: runs.record_reference_signature(s, self.run_id, ref))
                     return
         if fallback:
-            note = "synthesis did not reproduce; reproduced on the manifest reference dataset (not synthetic-only)"
+            kind = "approved reference" if data.reference_real else "manifest reference"
+            note = f"synthesis did not reproduce; reproduced on the {kind} dataset (not synthetic-only)"
             if engine is None or not (data.predicates or targets):
-                note = "synthesis was not attempted; reproduced on the manifest reference dataset (not synthetic-only)"
+                note = f"synthesis was not attempted; reproduced on the {kind} dataset (not synthetic-only)"
             if not any(n.startswith("synthesis could not run") for n in self.limitations):
                 self.limitations.append(note)
-            return
-        if data.reference is not None and data.reference_real and data.signature is None:
-            # Approved real data is reduced only when synthesis could not reproduce (FR-28).
-            await self._evaluate_reference(data, evaluator, origin="reference")
-            if data.signature is not None:
-                self.limitations.append("reproduced on the approved reference dataset; synthesis did not reproduce")
 
     async def _violated_before_action(
         self, pc: PlanContext, evaluator: Evaluator, fixture: Fixture, digest: str

@@ -7,13 +7,15 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from orch_testkit import FakeEngine, FakeRunner, demo_trigger_holds, predicate_truth
+import yaml
+from orch_testkit import DEMO_DIR, FakeEngine, FakeRunner, demo_trigger_holds, predicate_truth
 from sqlalchemy import func, select
 
 from bugclone_api.db.models import ActivityReceipt, Capsule, OracleRun, Sandbox
 from bugclone_domain.enums import RunStatus, Verdict
 from bugclone_domain.models.dataset import Fixture
 from bugclone_domain.models.engine import CandidateGenerateInput, CandidateGenerateResult, GenerationProvenance
+from bugclone_domain.models.oracle import OracleSpec
 from bugclone_engine import reference as engine_reference
 
 
@@ -77,6 +79,7 @@ class SynthesizingEngine(FakeEngine):
     ordered: int = 676
     shipped: int = 671
     ignore_rules: bool = False
+    order_id: int = 1042
 
     async def generate(self, request: CandidateGenerateInput) -> CandidateGenerateResult:
         if request.strategy != "targeted":
@@ -85,7 +88,7 @@ class SynthesizingEngine(FakeEngine):
         if request.base_fixture is not None:
             fixture = request.base_fixture
             orders = fixture.tables.get("public.orders", [])
-            holds = demo_trigger_holds(fixture) and any(o["id"] == 1042 for o in orders)
+            holds = demo_trigger_holds(fixture) and any(o["id"] == self.order_id for o in orders)
         else:
             fixture = Fixture(
                 tables={
@@ -178,3 +181,35 @@ async def test_synthesized_state_that_already_violates_the_oracle_is_rejected(st
         assert dataset["synthetic"] is False
         report = await stack.get(f"/runs/{run_id}/report")
         assert any("already violated" in note for note in report["limitations"]), report["limitations"]
+
+
+@pytest.mark.req("FR-30", "FR-21", "T-09")
+async def test_synthesis_does_not_manufacture_a_trigger_the_reference_does_not_show(stack_factory: Any) -> None:
+    """Regression (BugCloneBench false VERIFIED on order-misattributed--order-1100 and the
+    trigger-removed decoys): the report names an order whose reference rows do not reproduce the
+    failure. Synthesis invented that order in the triggering state and the run was verified on the
+    invented rows. Synthesis now only replaces a reference that reproduced; the run ends without
+    a reproduction."""
+    text = (DEMO_DIR / "oracle.yaml").read_text(encoding="utf-8").replace("1042", "1100")
+    oracle = OracleSpec.model_validate(yaml.safe_load(text))
+    engine = SynthesizingEngine(order_id=1100)
+    async with stack_factory(engine=engine) as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        case = await stack.case(project, source)
+        plan = {
+            "plan_id": "overshipment-plan-1100",
+            "case_id": case,
+            "oracle": oracle.model_dump(mode="json", by_alias=True, exclude_none=True),
+            "fixture_strategy": {"data_mode": "synthetic_only", "root_tables": ["public.orders"]},
+            "provenance": {"planner": "human"},
+        }
+        out = await stack.post(f"/cases/{case}/plans", {"plan": plan})
+        await stack.approve(str(out["plan_approval_id"]))
+        run_id = await stack.start_run(case, plan_id=str(out["plan"]["plan_id"]))
+        await stack.drain()
+        run = await stack.run(run_id)
+        assert run["verdict"] == Verdict.NO_REPRODUCTION.value, await stack.explain(run_id)
+        dataset = (await stack.get(f"/runs/{run_id}/datasets"))["report"]
+        origins = [c["origin"] for c in dataset["candidates"]]
+        assert origins[0] == "reference" and "synthetic" not in origins, origins
