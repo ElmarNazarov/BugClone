@@ -89,7 +89,7 @@ async function started(p = new FakePlatform()) {
 }
 
 describe("FP-08 explicit opt-in recording per tab and origin", () => {
-  it("starts only with the origin permission and injects content before the hook", async () => {
+  it("[FR-06] [FP-08] starts only with the origin permission and injects content before the hook", async () => {
     const p = new FakePlatform();
     p.granted.clear();
     const c = new CaptureController(p);
@@ -164,7 +164,7 @@ describe("FT-07 scope enforcement for content traffic", () => {
     expect(stored.redactions).toEqual({ email: 1 });
   });
 
-  it("rejects items from other origins, subframes, other tabs and stale sessions", async () => {
+  it("[FT-07] rejects items from other origins, subframes, other tabs and stale sessions", async () => {
     const { c, p, s } = await started();
     const items = [clickItem()];
     expect(await c.handle({ type: "capture/items", session_id: s.session_id, items, redactions: {} }, content("https://evil.other.test/"))).toMatchObject({
