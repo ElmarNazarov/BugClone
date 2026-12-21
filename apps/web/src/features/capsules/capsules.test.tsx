@@ -74,7 +74,7 @@ describe("sources (FR-07)", () => {
 });
 
 describe("runs on a case (FR-39, T-20, NFR-15)", () => {
-  it("T-20: retrying a failed start reuses the idempotency key, then opens the run", async () => {
+  it("[T-20] retrying a failed start reuses the idempotency key, then opens the run", async () => {
     const keys: Array<string | null> = [];
     let body: RunCreate | null = null;
     server.use(
