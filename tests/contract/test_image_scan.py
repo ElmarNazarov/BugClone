@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Container image vulnerability scan contracts (NFR-26, TH-10).
 
 NFR-26 asks for a release CVE scan with no unmitigated critical vulnerability in shipped

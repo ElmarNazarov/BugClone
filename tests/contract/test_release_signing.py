@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Release SBOM and signature contracts (NFR-26, TH-10, TH-04).
 
 ``release.yml`` keeps its dry run, adds an SPDX and CycloneDX SBOM (pinned syft image) and an image

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Scan the BugClone container images for vulnerable OS and language packages (NFR-26).
 
 Usage::
