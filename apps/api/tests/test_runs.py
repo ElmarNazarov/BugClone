@@ -67,7 +67,7 @@ async def test_outbox_claim_and_mark_done(env) -> None:
         assert await outbox.pending_count(session) == 0
 
 
-@pytest.mark.req("FR-39", "T-22")
+@pytest.mark.req("FR-39", "T-22", "G-07")
 async def test_terminal_runs_are_immutable(env) -> None:
     project_id, case_id = await _project_case(env)
     async with env.tx() as session:

@@ -614,7 +614,7 @@ async def _sanitizer(path: Path, media_type: str, role: ArtifactRole) -> Sanitiz
     return SanitizedContent(data=data.replace(b"Ann", b"[REDACTED:name]"), media_type="text/plain", redaction_count=1)
 
 
-@pytest.mark.req("FR-43", "FP-32", "T-25")
+@pytest.mark.req("FR-43", "FP-32", "T-25", "G-07")
 async def test_case_deletion_removes_derived_data_and_records_a_manifest(env) -> None:
     env.ports.sanitize_content = _sanitizer
     project = await env.create_project("Structured")

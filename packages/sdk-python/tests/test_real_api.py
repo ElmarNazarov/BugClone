@@ -334,7 +334,7 @@ async def test_me_reports_the_token_scopes_and_bootstrap_flag(real: RealApi) -> 
     assert Scope.CASE_WRITE in (me.token_scopes or [])
 
 
-@pytest.mark.req("FR-40", "FR-04", "T-23")
+@pytest.mark.req("FR-40", "FR-04", "T-23", "G-06")
 async def test_paged_case_lists_keep_list_semantics_and_cursor(real: RealApi) -> None:
     sdk = real.client()
     project = await sdk.create_project(name="Paging")
