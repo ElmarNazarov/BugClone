@@ -86,7 +86,7 @@ describe("projects screens (FR-01, FR-40)", () => {
     expect(screen.getByRole("navigation", { name: "Project sections" })).toBeInTheDocument();
   });
 
-  it("FR-01: a project the user cannot see shows a not-found message", async () => {
+  it("[T-01] a project the user cannot see shows a not-found message (FR-01)", async () => {
     server.use(http.get(api("projects/prj_x"), () => envelope(404, "NOT_FOUND", "Project not found")));
     renderUi(<ProjectFrame projectId="prj_x">child</ProjectFrame>);
     expect(await screen.findByText("Not found, or you do not have access to it.")).toBeInTheDocument();

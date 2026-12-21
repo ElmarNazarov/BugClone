@@ -31,7 +31,7 @@ function campaign(overrides: Partial<CampaignOut> = {}): CampaignOut {
 }
 
 describe("discovery lab (§21, graceful degradation)", () => {
-  it("FR-40: shows a clear notice when the API has no discovery routes (404)", async () => {
+  it("[FR-40] shows a clear notice when the API has no discovery routes (404)", async () => {
     server.use(
       http.get(api("projects/prj_demo/discovery/campaigns"), () => envelope(404, "NOT_FOUND", "Not Found")),
       http.get(api("projects/prj_demo/invariants"), () => envelope(404, "NOT_FOUND", "Not Found")),

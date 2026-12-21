@@ -13,16 +13,16 @@ feature: 018-distributed-async-flaky
 - **Files:** adapters/dependencies/
 - **Verify:** `uv run python -m pytest adapters/dependencies -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md), e.g. `adapters/dependencies/tests/test_deps_http_stub.py::test_stateful_payment_scenario_and_sequences`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-013-022-2026-12-21.md), e.g. `adapters/dependencies/tests/test_deps_http_stub.py::test_stateful_payment_scenario_and_sequences`; details in [analyze.md](analyze.md)
 
 ### ASYNC-02 WebSocket and async oracle
 
 - **Requirements:** FP-11, FT-10
 - **Depends on:** none
-- **Files:** packages/oracle/
+- **Files:** packages/oracle/, adapters/dependencies/tests/test_deps_events.py, adapters/dependencies/tests/test_deps_websocket.py
 - **Verify:** `uv run python -m pytest packages/oracle -q`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: FP-11, FT-10 (run recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-013-022-2026-12-21.md), e.g. `adapters/dependencies/tests/test_deps_events.py::test_resent_confirm_shipment_processed_twice_matches_declared_bug`; details in [analyze.md](analyze.md)
 
 ### ASYNC-03 Broker and Redis adapters
 
@@ -31,7 +31,7 @@ feature: 018-distributed-async-flaky
 - **Files:** adapters/dependencies/
 - **Verify:** `uv run python -m pytest adapters/dependencies -m docker -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md), e.g. `adapters/dependencies/tests/test_deps_events.py::test_resent_confirm_shipment_processed_twice_matches_declared_bug`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-013-022-2026-12-21.md), e.g. `adapters/dependencies/tests/test_deps_events.py::test_resent_confirm_shipment_processed_twice_matches_declared_bug`; details in [analyze.md](analyze.md)
 
 ### ASYNC-04 Fault scenarios and flaky diagnosis
 
@@ -40,4 +40,4 @@ feature: 018-distributed-async-flaky
 - **Files:** workers/orchestrator/, packages/oracle/
 - **Verify:** `uv run python -m pytest workers/orchestrator packages/oracle -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md), e.g. `workers/orchestrator/tests/test_capsule_extras.py::test_a_rebuilt_capsule_packages_the_experiments_of_its_run`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-013-022-2026-12-21.md), e.g. `workers/orchestrator/tests/test_capsule_extras.py::test_a_rebuilt_capsule_packages_the_experiments_of_its_run`; details in [analyze.md](analyze.md)
