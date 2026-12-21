@@ -14,7 +14,9 @@ python -m bugclone_api backup --home "$BUGCLONE_HOME" --out /backups/bugclone-20
 ```
 
 * The API and workers may keep running: SQLite is copied with its online backup API, PostgreSQL with
-  `pg_dump --format=custom` (from `PATH`, otherwise from the pinned `BUGCLONE_PG_TOOLS_IMAGE`).
+  `pg_dump --format=custom` (from `PATH` when its major version matches the server's, otherwise from the
+  pinned `BUGCLONE_PG_TOOLS_IMAGE` when that matches, otherwise from `PATH` anyway; restore picks `pg_restore`
+  the same way, because a newer client sends statements an older server rejects).
 * The archive (`bugclone.backup.v1`) holds the database, the filesystem artifact store, `signing.key`,
   the capsule signing keys under `keys/` and a `MANIFEST.json` with the SHA-256 and size of every
   member and the time the snapshot started. The plaintext owner token is never included.
