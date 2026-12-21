@@ -1,7 +1,7 @@
 ---
 feature: 013-web-ui-capture
 title: "Web UI and browser capture extension"
-status: in_progress
+status: implemented
 master_revision: 2.2-draft
 task_prefix: WEBUI
 requirements: [G-06, FR-06, FR-40, NFR-27]

@@ -93,6 +93,35 @@ def test_trigger_hint_only_for_positive_style_plans(repro_suite: LoadedSuite) ->
     assert unknown.oracle is None and unknown.case.label == Label.UNKNOWN
 
 
+@pytest.mark.req("FP-29", "T-08")
+def test_data_decoys_and_flaky_plans_carry_no_trigger_predicates(repro_suite: LoadedSuite) -> None:
+    """Regression for ad24c02cf78c: data decoys (bugged revision, reference data without the trigger) and flaky
+    cases handed the demo's trigger predicates to the plan, so a correct product could synthesize the trigger
+    and turn a decoy into a false VERIFIED."""
+    assert isinstance(repro_suite.suite, ReproductionSuite)
+    cases = list(repro_suite.suite.expand())
+    data_decoys = [
+        c for c in cases if c.label == Label.NEGATIVE and c.revision == Revision.BUGGED and c.uses_reference_dataset
+    ]
+    flaky = [c for c in cases if c.label == Label.FLAKY]
+    assert {c.id for c in data_decoys} >= {
+        "order-trigger-removed--raised-quantity",
+        "order-misattributed--order-1100",
+        "invoice-trigger-removed--discount-set",
+        "invoice-misattributed--invoice-2078",
+        "revenue-trigger-removed",
+        "warehouse-allocation-trigger-removed",
+    }
+    assert len(flaky) >= 4
+    for case in data_decoys + flaky:
+        assert case.plan.trigger_hint is False, case.id
+        item = build_case_input(case, suite_id="s", suite_dir=repro_suite.directory, run_label="r", seed=1)
+        assert item.predicates == [] and item.root_tables == [], case.id
+    # Positive cases on the same reference data keep the hint (the field defaults to true).
+    positive = _case(repro_suite, "order-overshipment--seed-11")
+    assert positive.plan.trigger_hint is True
+
+
 @pytest.mark.req("BD-22", "DT-07")
 def test_scenario_input_resolves_invariants_and_planted_defects(discovery_suite: LoadedSuite) -> None:
     suite = discovery_suite.suite

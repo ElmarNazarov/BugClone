@@ -12,6 +12,10 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- Full benchmark rounds on GitHub Actions (`benchmark-full`, weekly and on dispatch): both locked
+  suites sharded over hosted runners (`python -m bugclone_bench.shards`) and merged into one report,
+  an anonymised raw per-case metrics export (`python -m bugclone_bench.raw_metrics`) and the public
+  benchmark methodology (`benchmarks/METHODOLOGY.md`, Master §19.7).
 - Shared domain contracts (`bugclone_domain`) with JSON Schema export for cases, AppSpec, test
   plans, oracles, oracle results, datasets, capsules, discovery specs and API DTOs.
 - Spec-driven development artifacts: constitution, Spec Kit templates, canonical requirement index

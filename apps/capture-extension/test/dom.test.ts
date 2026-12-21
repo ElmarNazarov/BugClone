@@ -23,7 +23,7 @@ function snap(html: string, opts: Partial<Parameters<typeof serializeDom>[1]> = 
 }
 
 describe("FT-07 TH-05 §12.2 masked DOM snapshot", () => {
-  it("never serializes form values or form state", () => {
+  it("[FR-06] never serializes form values or form state", () => {
     const html = `<head></head><body>
       <input id="name" type="text" value="Alice Example">
       <input type="password" value="hunter2">

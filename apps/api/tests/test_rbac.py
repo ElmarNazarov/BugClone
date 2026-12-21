@@ -75,7 +75,7 @@ async def test_rbac_matrix(env, code, operation: str) -> None:
             assert code(response) == "FORBIDDEN"
 
 
-@pytest.mark.req("FR-01", "T-01", "TH-07")
+@pytest.mark.req("FR-01", "T-01", "TH-07", "FT-20")
 @pytest.mark.security
 async def test_cross_project_access_is_indistinguishable_from_missing(env, code) -> None:
     project_a = await env.create_project("A")
@@ -163,7 +163,7 @@ async def test_service_principals_cannot_create_projects_or_own_them(env, code) 
     assert code(promote) == "POLICY_DENIED"
 
 
-@pytest.mark.req("FR-01", "T-01")
+@pytest.mark.req("FR-01", "T-01", "FT-20")
 @pytest.mark.security
 async def test_operator_system_role_only_grants_worker_admin(env) -> None:
     operator = await env.user("ops", system_roles=["operator"])

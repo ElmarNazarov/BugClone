@@ -77,7 +77,7 @@ describe("FR-23 §12.2 locator candidates (role/testid first, no values)", () =>
 });
 
 describe("FT-07 TH-05 hook payload processing", () => {
-  it("redacts network summaries before they leave the page", () => {
+  it("[FT-07] redacts network summaries before they leave the page", () => {
     const c = ctx();
     const item = processHookPayload(
       {
@@ -105,7 +105,7 @@ describe("FT-07 TH-05 hook payload processing", () => {
     expect(c.counts["query_param:access_token"]).toBe(1);
   });
 
-  it("reduces third-party requests to their origin and drops their shape", () => {
+  it("[FT-07] reduces third-party requests to their origin and drops their shape", () => {
     const item = processHookPayload(
       { type: "network", data: { kind: "xhr", method: "GET", url: "https://ads.other.test/t?id=1", status: 204, start_epoch_ms: 10_000, response_shape: { a: 1 } } },
       ctx(),
@@ -156,7 +156,7 @@ describe("§12.2 user steps never carry input values", () => {
     expect(item?.event.locator_candidates[0]).toBe("testid=pay");
   });
 
-  it("does not record inputs into password, OTP or payment fields at all", () => {
+  it("[FT-07] does not record inputs into password, OTP or payment fields at all", () => {
     const d = doc(`<input type="password" id="pw"><input autocomplete="cc-number" id="cc"><input name="title" id="t">`);
     const c = ctx();
     expect(userStep("input", d.getElementById("pw")!, ORIGIN, c)).toBeNull();
