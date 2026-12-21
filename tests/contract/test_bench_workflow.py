@@ -40,7 +40,7 @@ def _input_default(workflow: dict[str, Any], name: str) -> str:
     return str(triggers["workflow_dispatch"]["inputs"][name]["default"])
 
 
-@pytest.mark.req("FP-29", "BD-22", "NFR-26")
+@pytest.mark.req("FP-29", "FT-25", "NFR-26")
 def test_runs_on_dispatch_and_weekly_schedule(workflow: dict[str, Any]) -> None:
     triggers = workflow.get(True, workflow.get("on"))
     assert set(triggers) == {"workflow_dispatch", "schedule"}, "never on pull requests: one round is 6-10 h"
@@ -55,7 +55,7 @@ def test_runs_on_dispatch_and_weekly_schedule(workflow: dict[str, Any]) -> None:
     assert workflow["concurrency"]["cancel-in-progress"] is False
 
 
-@pytest.mark.req("FP-29", "BD-22")
+@pytest.mark.req("FP-29", "FT-25")
 def test_plan_shard_merge_jobs(workflow: dict[str, Any]) -> None:
     jobs = workflow["jobs"]
     assert set(jobs) == {"plan", "shard", "merge"}
@@ -84,7 +84,7 @@ def test_plan_shard_merge_jobs(workflow: dict[str, Any]) -> None:
     assert "GITHUB_STEP_SUMMARY" in merge_text
 
 
-@pytest.mark.req("FP-29", "BD-22")
+@pytest.mark.req("FP-29", "FT-25")
 def test_default_shards_fit_the_hosted_job_limit(workflow: dict[str, Any]) -> None:
     jobs = workflow["jobs"]
     for name, job in jobs.items():
