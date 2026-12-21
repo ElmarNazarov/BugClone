@@ -198,6 +198,26 @@ describe("visual laboratory (FP-09, FT-06)", () => {
     await waitFor(() => expect(query!.getAll("mask")).toEqual(["0,0,0.05,0.1", "0.1,0.2,0.4,0.25"]));
   });
 
+  it("[FP-09] opening the comparison compares the default pair at once and a manual re-comparison still calls the API", async () => {
+    // Regression for c27dabaec319: the panel showed nothing until "Compare" was pressed, so the
+    // default pair (latest reference vs latest screenshot) was never compared on open.
+    const queries: string[] = [];
+    server.use(
+      http.get(api("cases/case_1/visual-comparison"), ({ request }) => {
+        queries.push(new URL(request.url).searchParams.toString());
+        return HttpResponse.json({ case_id: "case_1", conclusion: "SAME", pixel_diff_ratio: 0, regions: [], dom_differences: [], notes: [] });
+      }),
+    );
+    const user = userEvent.setup();
+    renderUi(<VisualComparison caseId="case_1" images={[ref, shot]} />);
+    await waitFor(() => expect(queries).toEqual([""]));
+    const again = await screen.findByRole("button", { name: t("visual.compareAgain") });
+    await user.selectOptions(screen.getByRole("combobox", { name: t("visual.actual") }), "art_shot");
+    await user.click(again);
+    await waitFor(() => expect(queries).toHaveLength(2));
+    expect(new URLSearchParams(queries[1]).get("actual")).toBe("art_shot");
+  });
+
   it("FP-09: refuses invalid masks before calling the API and explains INCONCLUSIVE results", async () => {
     let calls = 0;
     server.use(

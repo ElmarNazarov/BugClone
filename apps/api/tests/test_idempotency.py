@@ -11,6 +11,9 @@ import pytest
 from sqlalchemy import func, select
 
 from bugclone_api.db.models import OutboxMessage, Project, Run
+from bugclone_api.services.runs import request_hash
+from bugclone_domain.enums import DataMode, RunKind, RunProfile
+from bugclone_domain.models.common import Budgets
 
 
 @pytest.mark.req("FR-39", "NFR-15", "T-20")
@@ -135,3 +138,48 @@ async def test_retry_right_after_a_failed_response_is_not_in_progress(env) -> No
     first, retry = await _retry_when_the_response_completes(env, {"name": ""}, "immediate-failed-retry")
     assert first.status_code == 422
     assert retry.status_code == 422, retry.text
+
+
+@pytest.mark.req("FR-39", "NFR-15", "T-20")
+def test_run_request_hash_covers_profile_data_mode_and_budgets() -> None:
+    """Regression for ad55922: the run request hash ignored the profile, data mode and budgets."""
+    base = {"case_id": "case-1", "kind": RunKind.REPRODUCE, "params": {"reason": None}}
+    hashes = {
+        request_hash(**base),
+        request_hash(**base, profile=RunProfile.HARDENED),
+        request_hash(**base, profile=RunProfile.LOCAL_TRUSTED),
+        request_hash(**base, data_mode=DataMode.SYNTHETIC_ONLY),
+        request_hash(**base, budgets=Budgets(max_candidates=5)),
+    }
+    assert len(hashes) == 5
+    assert request_hash(**base, profile=RunProfile.HARDENED) == request_hash(**base, profile=RunProfile.HARDENED)
+
+
+@pytest.mark.req("FR-39", "NFR-15", "T-20")
+async def test_same_run_key_with_another_profile_conflicts(env, code) -> None:
+    """Regression for ad55922: a retry that changed only the isolation profile replayed the first run."""
+    project = await env.create_project()
+    case = await env.create_case(project["id"])
+    assert case["run_profile"] == "local_trusted"
+    await env.create_run(case["id"], key="profile-change")
+    response = await env.client.post(
+        f"/api/v1/cases/{case['id']}/runs",
+        json={"idempotency_key": "profile-change", "profile": "hardened"},
+        headers=env.owner.headers,
+    )
+    assert response.status_code == 409, response.text
+    assert code(response) == "IDEMPOTENCY_CONFLICT"
+
+
+@pytest.mark.req("NFR-15", "T-20")
+async def test_idempotency_key_replay_returns_the_stored_status_headers_and_body(env) -> None:
+    """Regression for ad55922: the replay is served from the stored record columns (status, headers, body)."""
+    headers = {**env.owner.headers, "Idempotency-Key": "replay-columns-1"}
+    first = await env.client.post("/api/v1/projects", json={"name": "Replay columns"}, headers=headers)
+    assert first.status_code == 201
+    replay = await env.client.post("/api/v1/projects", json={"name": "Replay columns"}, headers=headers)
+    assert replay.status_code == first.status_code
+    assert replay.headers["idempotent-replayed"] == "true"
+    assert replay.headers["content-type"] == first.headers["content-type"]
+    assert replay.headers["content-length"] == str(len(first.content))
+    assert replay.content == first.content

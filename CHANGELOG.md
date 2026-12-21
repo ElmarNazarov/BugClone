@@ -17,6 +17,10 @@ Release candidate of the Core product (Master §16, stage 16).
   `provenance` and `seed_versions`; `bugclone_datastores.composite.LoadBarrier` restores every store
   only while the application is stopped, checks the logical mapping across stores and starts the
   application only after the barrier is released (PostgreSQL and MongoDB drivers included).
+- Full benchmark rounds on GitHub Actions (`benchmark-full`, weekly and on dispatch): both locked
+  suites sharded over hosted runners (`python -m bugclone_bench.shards`) and merged into one report,
+  an anonymised raw per-case metrics export (`python -m bugclone_bench.raw_metrics`) and the public
+  benchmark methodology (`benchmarks/METHODOLOGY.md`, Master §19.7).
 - Shared domain contracts (`bugclone_domain`) with JSON Schema export for cases, AppSpec, test
   plans, oracles, oracle results, datasets, capsules, discovery specs and API DTOs.
 - Spec-driven development artifacts: constitution, Spec Kit templates, canonical requirement index

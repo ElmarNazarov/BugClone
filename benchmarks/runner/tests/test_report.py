@@ -22,11 +22,14 @@ from bugclone_bench.baseline import (
     load_baseline,
     make_baseline,
 )
+from bugclone_bench.metrics import reproduction_metrics
 from bugclone_bench.paths import baseline_path, schemas_dir
-from bugclone_bench.report import render_markdown, report_json
-from bugclone_bench.results import BenchReport, MicroBenchResult
+from bugclone_bench.report import _repro_metrics, render_markdown, report_json
+from bugclone_bench.results import BenchReport, CaseResult, MicroBenchResult, ResultStatus
 from bugclone_bench.runner import RunConfig, run_benchmark
 from bugclone_bench.schema import BASELINE_SCHEMA_FILE, SCHEMA_FILE, baseline_schema_text, report_schema_text
+from bugclone_bench.suite import CaseFlags, Category, Label, Split
+from bugclone_domain.enums import Verdict
 
 from .conftest import FIXED_START, FakeBackend, fixed_env
 
@@ -99,6 +102,42 @@ async def test_json_report_matches_golden_and_round_trips(tmp_path: Path) -> Non
     text = report_json(report)
     check_golden("report.json", text)
     assert BenchReport.model_validate_json(text) == report
+
+
+@pytest.mark.req("FP-29", "G-08")
+def test_false_verified_breakdown_is_not_a_metrics_table_row() -> None:
+    """Regression for 11660b40f94f: the per-label false-VERIFIED bullets followed the last table row with no blank
+    line, so Markdown renderers folded them into the metrics table."""
+    results = [
+        CaseResult(
+            case_id=f"{label.value}-1",
+            template_id="t",
+            suite_id="s",
+            app="demo-order-system",
+            category=Category.BUSINESS_INVARIANT,
+            label=label,
+            split=Split.CORE,
+            flags=CaseFlags(),
+            expected_verdicts=[Verdict.NO_REPRODUCTION],
+            status=ResultStatus.COMPLETED,
+            verdict=Verdict.VERIFIED_REPRODUCTION if label == Label.NEGATIVE else Verdict.NO_REPRODUCTION,
+        )
+        for label in (Label.NEGATIVE, Label.INFRA)
+    ]
+    metrics = reproduction_metrics(results)
+    assert metrics.false_verified_by_label
+    lines = _repro_metrics(metrics)
+    first_bullet = next(i for i, line in enumerate(lines) if line.startswith("- False VERIFIED on"))
+    assert lines[first_bullet - 1] == ""
+    assert lines[first_bullet - 2].startswith("| ")
+    bullets = [line for line in lines if line.startswith("- False VERIFIED on")]
+    assert "- False VERIFIED on `negative` cases: 100.0% (1/1)" in bullets
+    assert all(lines[first_bullet + i] == bullet for i, bullet in enumerate(bullets))
+    # Without a breakdown there is no stray blank line between the table and the summary paragraph.
+    empty = _repro_metrics(reproduction_metrics([]))
+    summary = next(i for i, line in enumerate(empty) if line.startswith("Flaky cases VERIFIED:"))
+    assert empty[summary - 1] == "" and empty[summary - 2].startswith("| ")
+    assert not any(line.startswith("- False VERIFIED on") for line in empty)
 
 
 @pytest.mark.req("FP-29")

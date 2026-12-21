@@ -52,3 +52,26 @@ def test_signing_key_is_created_once_and_private(tmp_path: Path) -> None:
     pub = public_key(tmp_path)
     assert pub is not None and b"PUBLIC KEY" in pub
     assert first.key_id == again.key_id
+
+
+@pytest.mark.req("NFR-16", "TH-13")
+def test_error_text_stored_on_activities_and_outbox_is_redacted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression for 1a98133: ``error_text`` (persisted on failed activities and outbox messages) kept
+    the raw exception message, so a token or DSN password in it reached the database unredacted."""
+    from bugclone_orchestrator import context
+    from bugclone_orchestrator.context import error_text
+
+    exc = RuntimeError(
+        "upstream refused token ghp_abcdefghijklmnopqrstuvwxyz0123456789 for postgresql://app:s3cret-pass@db:5432/x"
+    )
+    text = error_text(exc)
+    assert text.startswith("RuntimeError: ") and len(text) <= 900
+    assert "ghp_abcdefghijklmnopqrstuvwxyz0123456789" not in text
+    assert "s3cret-pass" not in text
+    assert error_text(ValueError("")) == "ValueError"
+
+    def broken(_: str) -> str:
+        raise RuntimeError("scanner unavailable")
+
+    monkeypatch.setattr(context, "redact_text", broken)
+    assert error_text(exc) == "RuntimeError", "when redaction fails only the type name is stored"
