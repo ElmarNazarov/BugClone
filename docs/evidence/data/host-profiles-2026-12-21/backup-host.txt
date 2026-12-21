@@ -1,0 +1,8 @@
+runner_name: GitHub Actions 1000001374
+image: ubuntu26 20261214.36.1
+4
+               total        used        free      shared  buff/cache   available
+Mem:     16758362112  1692295168 12998213632    46383104  2460065792 15066066944
+Swap:     3221221376           0  3221221376
+/usr/bin/pg_dump
+pg_dump (PostgreSQL) 18.7 (Ubuntu 18.7-1.pgdg26.04+5)
