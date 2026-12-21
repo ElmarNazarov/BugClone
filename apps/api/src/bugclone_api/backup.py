@@ -40,6 +40,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tarfile
 import time
 from collections.abc import Iterator
@@ -243,9 +244,14 @@ def _pg_tool(tool: str, target: _PgTarget, args: list[str]) -> tuple[list[str], 
             f"{tool} is not installed and Docker is not available",
             details={"remediation": f"install the PostgreSQL client tools ({tool}) or Docker"},
         )
-    host = "host.docker.internal" if target.host in _LOOPBACK else target.host
-    connection[1] = host
-    argv = ["docker", "run", "--rm", "-i", "--add-host=host.docker.internal:host-gateway"]
+    argv = ["docker", "run", "--rm", "-i"]
+    if target.host in _LOOPBACK and sys.platform.startswith("linux"):
+        # A native Linux engine: the host gateway cannot reach a port published on the loopback only.
+        argv.append("--network=host")
+    else:
+        # Docker Desktop forwards host.docker.internal to the host's loopback.
+        connection[1] = "host.docker.internal" if target.host in _LOOPBACK else target.host
+        argv.append("--add-host=host.docker.internal:host-gateway")
     if target.password:
         argv += ["-e", "PGPASSWORD"]
     return [*argv, image, tool, *connection, *args], env

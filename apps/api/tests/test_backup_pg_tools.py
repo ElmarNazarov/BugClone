@@ -54,6 +54,28 @@ def test_pg_tool_prefers_a_client_with_the_server_major_version(
 
 
 @pytest.mark.req("FT-22", "NFR-19")
+@pytest.mark.parametrize(
+    ("platform", "expected_host", "expected_flag"),
+    [
+        ("linux", "127.0.0.1", "--network=host"),
+        ("win32", "host.docker.internal", "--add-host=host.docker.internal:host-gateway"),
+        ("darwin", "host.docker.internal", "--add-host=host.docker.internal:host-gateway"),
+    ],
+)
+def test_pg_tool_container_reaches_a_loopback_server(
+    platform: str, expected_host: str, expected_flag: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # On a Linux engine the host gateway cannot reach a port published on 127.0.0.1 only, so the client
+    # container shares the host network; Docker Desktop forwards host.docker.internal to the host loopback.
+    monkeypatch.setattr(backup.shutil, "which", _which({"docker"}))
+    monkeypatch.setattr(backup.sys, "platform", platform)
+    monkeypatch.setenv(backup.PG_TOOLS_IMAGE_ENV, "postgres:16.16-alpine")
+    argv, _ = backup._pg_tool("pg_dump", _target(16), [])
+    assert expected_flag in argv
+    assert argv[argv.index("--host") + 1] == expected_host
+
+
+@pytest.mark.req("FT-22", "NFR-19")
 def test_pg_tool_without_client_or_docker_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(backup.shutil, "which", _which(set()))
     with pytest.raises(BackendUnavailableError):
