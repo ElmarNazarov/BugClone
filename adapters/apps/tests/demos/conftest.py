@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Docker harness for the demo bug-reproduction tests (``bctest-`` prefixed, always cleaned up)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Deterministic synthetic schemas and fixtures for property tests and benchmarks. Everything is
 //! derived from a `u64` seed through SplitMix64, so failures reproduce exactly.
 

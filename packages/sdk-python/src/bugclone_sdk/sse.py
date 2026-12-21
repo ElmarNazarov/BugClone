@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Server-Sent Events decoding (WHATWG HTML "event stream interpretation")."""
 
 from __future__ import annotations

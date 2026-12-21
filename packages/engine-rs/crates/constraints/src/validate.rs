@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `graph.validate`: fixture validation against schema constraints (T-07, FR-28, FR-31).
 //!
 //! Violations are reported per row with the row key; messages name columns and constraints but

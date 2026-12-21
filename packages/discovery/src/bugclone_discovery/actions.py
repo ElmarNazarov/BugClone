@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Action vocabulary and the pre-execution action validator (§21.6 ActionSpec, DT-02).
 
 Every action the planner (or an optional model) proposes is checked here *before* anything runs:

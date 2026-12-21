@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Backup + restore + migration rehearsal (FT-22, NFR-19, NFR-21).
 
 The drill builds a home with a project, case, completed run, capsule and synthetic artifacts, backs it up with

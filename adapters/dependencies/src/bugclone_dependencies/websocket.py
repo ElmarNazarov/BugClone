@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """WebSocket event transport (FP-11, FT-10).
 
 One WebSocket connection carries JSON envelopes; the logical channel, key, correlation token, message

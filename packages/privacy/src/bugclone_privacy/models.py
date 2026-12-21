@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Public result models of the privacy scanner (guide §6 ``bugclone_privacy``).
 
 Findings never carry raw excerpts: only a keyed, truncated hash of the matched text

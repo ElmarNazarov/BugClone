@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Local Docker sandbox runner (implements ``bugclone_domain.protocols.Runner``; guide §6).
 
 Every sandbox is a generated compose project ``bc-<runtime8>`` on its own internal network

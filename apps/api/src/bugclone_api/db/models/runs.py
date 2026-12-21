@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run specs, runs, events, activities/receipts, sandboxes, datasets, candidates, oracle runs, usage."""
 
 from __future__ import annotations

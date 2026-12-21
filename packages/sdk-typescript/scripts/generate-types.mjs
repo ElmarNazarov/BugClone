@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Generate src/generated/api-types.ts from the JSON Schemas exported by bugclone_domain.
  *

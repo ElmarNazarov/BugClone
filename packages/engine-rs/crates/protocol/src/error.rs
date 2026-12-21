@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Typed engine failures (`EngineErrorCode`, §15.2).
 //!
 //! Messages and details must never contain raw dataset values, secrets or uploaded content: they

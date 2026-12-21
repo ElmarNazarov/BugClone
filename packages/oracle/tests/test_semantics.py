@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared check semantics: JSONPath subset, comparison, regex safety, normalization (FR-21, FR-22)."""
 
 from __future__ import annotations

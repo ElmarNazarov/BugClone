@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Autonomous Discovery contracts (§21.6): DiscoverySpec, ActionSpec, InvariantSpec, findings, coverage."""
 
 from __future__ import annotations

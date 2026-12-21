@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone media worker: upload validation, safe archive extraction, image/PDF/video handling,
 evidence parsers, deterministic observations and the FP-09 visual laboratory backend
 (guide §6 ``bugclone_media``)."""

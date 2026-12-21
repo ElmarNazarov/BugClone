@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """MySQL 8 datastore adapter: information_schema introspection, fixture SQL, reset SQL, dump argv.
 
 MySQL has no deferrable constraints. Cycles are loaded by (1) row ordering, (2) a nullable break

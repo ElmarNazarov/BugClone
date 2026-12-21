@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * English strings for the wave-3 workflows (project lists, experiments, fix proposals,
  * integrations, adapter trust, visual laboratory, onboarding). Merged into `en`; the Russian

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Masked DOM snapshots (capture extension ``dom-snapshot-N.html``) as element lists (FP-09).
 
 The snapshot is parsed with the standard library HTML tokenizer: nothing is executed, no external

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed adapter lifecycle errors (FP-01).
 
 Every failure an adapter reports is one of the closed :class:`LifecycleError` codes from

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Sentry event sanitization and evidence observations (FP-22; offline file import works without an account).
 
 Both shapes are accepted: the raw SDK/webhook event (``exception.values``, ``request``,

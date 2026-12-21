@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Every committed suite validates, meets its corpus size, and its datasets carry (or lack) the trigger
 exactly as the ground truth says. Trigger presence is checked with an independent test-side evaluator
 of the demo generators' trigger predicates."""

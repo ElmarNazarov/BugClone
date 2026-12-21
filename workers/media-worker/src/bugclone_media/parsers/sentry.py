@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Sentry event parsing (event JSON or an envelope containing an ``event``/``transaction`` item).
 
 Personal and request data are dropped (``user``, request headers/cookies/body, ``extra``, frame

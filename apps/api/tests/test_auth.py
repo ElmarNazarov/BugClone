@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """OIDC bearer tokens via JWKS and per-principal / per-client rate limiting (FR-47, TH-15, NFR-25)."""
 
 from __future__ import annotations

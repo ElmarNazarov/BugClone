@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Real-browser end-to-end test of the BugClone Capture extension (Chromium build).
 
 The built extension is loaded into Chrome for Testing inside the ``bugclone/browser-runner:dev``

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Adapters, experiments, integrations, workers, audit and GitHub."""
 
 from __future__ import annotations

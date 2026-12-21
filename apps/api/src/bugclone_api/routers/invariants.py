@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Project invariant registry (BD-10/BD-11): versioned InvariantSpecs approved only through APPROVE_INVARIANT."""
 
 from __future__ import annotations

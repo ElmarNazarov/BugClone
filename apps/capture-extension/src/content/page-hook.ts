@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * MAIN-world hook, injected with `chrome.scripting.executeScript({ world: "MAIN", func: pageHook })`
  * only into a tab the user is recording. It must be fully self-contained (it is serialized and

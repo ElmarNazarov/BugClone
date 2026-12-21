@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Export canonical JSON Schemas to ``/schemas`` (contract-first, checked for drift in CI).
 
 Usage: ``uv run python -m bugclone_domain.schemas --out schemas`` or ``--check`` to fail on drift.

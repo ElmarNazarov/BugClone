@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Built-in outbox handlers for every event type the API emits (INTERFACES §1).
 
 ``run.start`` / ``run.cancel`` / ``run.resume`` / ``run.terminal`` / ``approval.decided`` steer runs; ``case.analyze``,

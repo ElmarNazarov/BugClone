@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Observations, hypotheses, code references and capture evidence bundles (§4.1, §8, §12.2)."""
 
 from __future__ import annotations

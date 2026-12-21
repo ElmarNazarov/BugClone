@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed errors raised by the datastore adapters.
 
 Messages never contain raw dataset values; ``details`` carries table / column / row positions only.

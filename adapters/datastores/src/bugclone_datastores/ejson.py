@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Minimal MongoDB Extended JSON (v2) helpers that need no driver installed.
 
 Introspection documents and schema dumps travel as *canonical* EJSON text. The adapter only needs to

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
 // Generates src/lib/api/types.gen.ts from the contract-first REST DTO schemas in /schemas/api.
 //
 // Every schema file carries its own copy of the shared `$defs`. They are merged into one

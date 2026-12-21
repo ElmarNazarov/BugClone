@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """End-to-end Docker tests: every demo app in ``examples/`` reproduces its planted defect in a sandbox.
 
 For each demo the bugged tree and a patched copy are provisioned exactly as the orchestrator does:

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run lifecycle: approval waits, cancellation, budgets, retries and crash recovery (Master §7.2, T-19)."""
 
 from __future__ import annotations

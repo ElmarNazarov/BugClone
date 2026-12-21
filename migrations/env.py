@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Alembic environment for the BugClone control-plane metadata DB (SQLite lite profile and PostgreSQL).
 
 Usage:

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Flaky / concurrency laboratory (FP-15, FT-11).
 
 Runs ``N`` controlled attempts with fixed, reproducible variations (seed, timing jitter, order

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Wrap a masked DOM snapshot for preview in a sandboxed iframe. A CSP meta element blocks every
  * network fetch (images, fonts, stylesheets) so previewing never contacts the recorded site.

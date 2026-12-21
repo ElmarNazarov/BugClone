@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * T-26 / FT-26 / NFR-27: the main workflow is completed with the keyboard only — create a case,
  * review and approve the plan, start and cancel a run, download a capsule — against the built

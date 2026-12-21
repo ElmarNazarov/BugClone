@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Liveness and readiness (mounted under ``/api/v1`` and at the root)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``WorkerContext``: everything a workflow step or an outbox handler needs (INTERFACES §1).
 
 ``activity(run_id, logical_key, fn, scope=...)`` runs ``fn`` at most once per logical key, on the

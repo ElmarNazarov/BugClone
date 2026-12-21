@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { defineConfig } from "vitest/config";
 
 // Unit tests: no browsers, no network. Real-browser tests live in test/browsers and run only via

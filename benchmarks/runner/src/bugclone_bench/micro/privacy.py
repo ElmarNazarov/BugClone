@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Privacy scanning throughput: ``scan_text``, ``scan_json`` and the export ``leak_gate`` over
 synthetic logs, HAR-like JSON and capsule-like files with seeded canaries (all fictional)."""
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The REST bridge: one pooled HTTP connection set, one ``BugCloneClient`` per caller credential.
 
 The MCP server holds no data and no authority of its own (§10.4, ADR 0009). Every tool call is a thin

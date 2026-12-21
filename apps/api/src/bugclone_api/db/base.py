@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Declarative base with a deterministic constraint naming convention (stable Alembic diffs)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Security properties of the MCP surface: scoping (T-01), restricted evidence (T-23), approvals (T-21),
 no secrets in outputs, prompt-injection resistance and typed failures when the API misbehaves (T-27)."""
 

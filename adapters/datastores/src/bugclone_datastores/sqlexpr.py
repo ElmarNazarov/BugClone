@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dialect-aware tokenizer and recursive-descent parser for SQL *expressions*.
 
 Used to read CHECK constraints, column defaults and SQLite ``CREATE TABLE`` statements as returned

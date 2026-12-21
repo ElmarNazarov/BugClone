@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Record evidence of a whole-stack run (``just evidence``).
 
 Usage::

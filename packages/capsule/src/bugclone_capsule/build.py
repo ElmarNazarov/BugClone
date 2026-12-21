@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Write the capsule directory layout (§11.1) with ``manifest.json`` and ``checksums.sha256``."""
 
 from __future__ import annotations

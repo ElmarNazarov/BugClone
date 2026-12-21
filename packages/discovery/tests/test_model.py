@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Application model, schema values, store predicate compiler and state abstraction (BD-02/03/08/09/10, DT-05/11)."""
 
 from __future__ import annotations

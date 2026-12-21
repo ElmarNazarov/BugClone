@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """JSON Schema of the benchmark report (committed as ``benchmarks/schemas/bench-report.v1.json``)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """FP-09 visual laboratory backend: timeline, OCR boxes, grounding, DOM correlation, differences,
 overlays, evidence links and manual correction.
 
