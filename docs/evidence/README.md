@@ -12,7 +12,7 @@ The regenerated traceability report uses its replacement commit. The registry us
 that recorded each entry. Times and offsets come from the original reports. The original clock
 showed 2026-12-20 across multiple commits, so the calendar day of execution remains uncertain.
 The licence inventory, CVE summary and wave 4 test results use the report date in their timestamp
-fields. Original files are available in Git at `758fc36` under their original names. The historical
+fields. The historical
 review scan records a specific Git object and retains that object's own date. For benchmark JSON,
 see [report dates](../../benchmarks/results/README.md#report-dates).
 
@@ -35,6 +35,11 @@ see [report dates](../../benchmarks/results/README.md#report-dates).
 * **Synthetic data only.** Evidence never contains secrets, tokens, raw uploads, raw dataset values
   or local user paths; scanners print the kind and location of a match, not its value.
 
+## Commit references
+
+Commit IDs in these records point to the corresponding commits in the published history.
+The evidence registry uses the updated SHA-256 values. Measurements and results are unchanged.
+
 ## Records
 
 | Document | IDs | Kind |
@@ -42,10 +47,13 @@ see [report dates](../../benchmarks/results/README.md#report-dates).
 | [evidence-license-audit.md](evidence-license-audit.md) | NFR-30 | dependency licence audit (`scripts/spec/license_audit.py`) |
 | [third-party-licenses.md](third-party-licenses.md) | NFR-30 | generated runtime dependency licence table (NOTICE proposal) |
 | [evidence-cve-scan.md](evidence-cve-scan.md) | NFR-26 | dependency vulnerability scan (`scripts/spec/cve_scan.py`) |
+| [nfr-26-cve-scan-2026-12-21.md](nfr-26-cve-scan-2026-12-21.md) | NFR-26 | dependency vulnerability re-scan after the pillow 13 upgrade and the css-what override |
 | [evidence-benchmarks.md](evidence-benchmarks.md) | NFR-02, NFR-03, NFR-09, NFR-11, NFR-24, FP-29, FT-25, BD-22, DT-18 | benchmark and NFR measurement runs (`python -m bugclone_bench`), reports in `benchmarks/results/` |
 | [evidence-review-nfr-01.md](evidence-review-nfr-01.md) | NFR-01 | automated agent review and resource sampling: host profiles in the docs and `doctor` |
 | [evidence-review-nfr-28.md](evidence-review-nfr-28.md) | NFR-28 | automated agent review: English-first product, translatable UI, Russian docs |
+| [nfr-28-language-review-2026-12-21.md](nfr-28-language-review-2026-12-21.md) | NFR-28 | automated agent re-run of the language review: root README present, catalogs complete |
 | [evidence-review-nfr-29.md](evidence-review-nfr-29.md) | NFR-29 | automated agent review: demo data and fixtures free of real data and credentials |
+| [nfr-29-demo-data-review-2026-12-21.md](nfr-29-demo-data-review-2026-12-21.md) | NFR-29 | automated agent re-run of the demo-data review: reserved e-mail domains only, no credentials |
 | [evidence-review-sdd.md](evidence-review-sdd.md) | SDD-03, SDD-05, SDD-06, SDD-09, SDD-10, SDD-12 | automated agent review of the spec-driven workflow |
 | [evidence-traceability-report.md](evidence-traceability-report.md) | SDD-02, SDD-11 | requirement coverage and state report (`scripts/spec/check_traceability.py --json`) |
 | [api-governance-backup-restore-drill.md](api-governance-backup-restore-drill.md) | NFR-19, FT-22, NFR-21 | backup/restore drill: RPO gap and RTO measured on the reference dataset (wave 3) |
