@@ -289,6 +289,7 @@ mod tests {
         .unwrap()
     }
 
+    // req: FR-32, T-09
     #[test]
     fn values_type_check_and_are_deterministic() {
         let s = schema();
@@ -306,6 +307,7 @@ mod tests {
         assert_ne!(g.value(&idx, 0, 1, 3, 0), Gen { seed: JsonInt(43) }.value(&idx, 0, 1, 3, 0));
     }
 
+    // req: FR-32
     #[test]
     fn boundaries_type_check() {
         let s = schema();

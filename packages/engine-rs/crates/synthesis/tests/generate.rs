@@ -64,6 +64,7 @@ fn run(inp: &CandidateGenerateInput) -> protocol::CandidateGenerateResult {
     generate(inp, &Deadline::unlimited()).unwrap()
 }
 
+// req: FR-30, G-04, T-09
 #[test]
 fn targeted_satisfies_predicates_and_constraints() {
     let r = run(&input("targeted", 42, None));
@@ -77,6 +78,7 @@ fn targeted_satisfies_predicates_and_constraints() {
     assert_eq!(protocol::fixture_hash(&r.fixture), (r.candidate_hash.clone(), r.bytes));
 }
 
+// req: FR-32, T-09
 #[test]
 fn same_seed_same_digest_different_seed_differs() {
     let a = run(&input("targeted", 7, None));
@@ -86,6 +88,7 @@ fn same_seed_same_digest_different_seed_differs() {
     assert_ne!(a.candidate_hash, c.candidate_hash);
 }
 
+// req: G-04
 #[test]
 fn negative_control_keeps_rules_and_drops_trigger() {
     let r = run(&input("negative_control", 42, None));
@@ -114,6 +117,7 @@ fn negative_control_needs_a_witness_predicate() {
     assert_eq!(err.code, EngineErrorCode::InvalidInput);
 }
 
+// req: FR-30
 #[test]
 fn sensitive_and_forbidden_values_never_copied() {
     let base: Fixture = serde_json::from_str(
@@ -186,6 +190,7 @@ fn unsupported_predicate_is_a_typed_error() {
     assert_eq!(err.details["predicate_id"], "overship");
 }
 
+// req: FR-30
 #[test]
 fn predicate_kinds_are_solved() {
     let preds = r#"[
@@ -224,6 +229,7 @@ proptest! {
 
     /// T-09: on generated schemas (composite keys, self references, deferrable cycles) the
     /// targeted output satisfies every schema constraint and is reproducible.
+    // req: T-07, T-09
     #[test]
     fn random_schemas_generate_valid_reproducible_fixtures(seed in any::<u64>(), tables in 1usize..6, rows in 1u32..8) {
         let schema = random_schema(seed, SchemaSpec { tables, ..SchemaSpec::default() });
