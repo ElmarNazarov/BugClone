@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -182,4 +183,5 @@ def test_compose_environment_documented_in_the_readme(tmp_path: Path) -> None:
     for origin in ("https://mcp.example.test", "http://localhost:7461", None):
         assert guard.origin_ok(origin), origin
     assert not guard.origin_ok("https://evil.example.test")
-    assert config.http.resource_url().startswith("https://mcp.example.test")
+    resource = urlsplit(config.http.resource_url())
+    assert (resource.scheme, resource.netloc) == ("https", "mcp.example.test")

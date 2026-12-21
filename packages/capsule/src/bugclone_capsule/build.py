@@ -197,9 +197,10 @@ def _prepare_out_dir(out_dir: Path) -> None:
 def _write(out_dir: Path, rel: str, data: bytes) -> None:
     target = out_dir.joinpath(*rel.split("/"))
     target.parent.mkdir(parents=True, exist_ok=True)
-    with open(target, "wb") as fh:
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+    with os.fdopen(fd, "wb") as fh:
         fh.write(data)
-    os.chmod(target, 0o644)
+    os.chmod(target, 0o600)  # capsule content stays private to the building user; .bcz modes are fixed
 
 
 def manifest_bytes(manifest: CapsuleManifest) -> bytes:

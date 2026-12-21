@@ -101,8 +101,9 @@ def _tracked(root: Path) -> list[str]:
     return proc.stdout.splitlines() if proc.returncode == 0 else []
 
 
-def _redact(kind: str, value: str) -> str:
-    return f"<{kind}, {len(value)} chars>"
+def _redact(kind: str, length: int) -> str:
+    """Describe a credential-shaped match by its kind and length only; the matched text is never kept."""
+    return f"<{kind}, {length} chars>"
 
 
 # ----------------------------------------------------------------------------- language (NFR-28)
@@ -152,7 +153,7 @@ def scan_demo_data(root: Path, files: list[str]) -> dict[str, Any]:
     scanned = 0
     emails: Counter[str] = Counter()
     foreign_emails: list[dict[str, Any]] = []
-    secrets: list[dict[str, Any]] = []
+    credential_hits: list[dict[str, Any]] = []
     proprietary: list[dict[str, Any]] = []
     binaries: list[str] = []
     for rel in files:
@@ -177,14 +178,15 @@ def scan_demo_data(root: Path, files: list[str]) -> dict[str, Any]:
                     foreign_emails.append({"file": rel, "line": number, "domain": domain})
             for kind, pattern in SECRET_PATTERNS:
                 for match in pattern.finditer(line):
-                    secrets.append({"file": rel, "line": number, "kind": kind, "value": _redact(kind, match.group(0))})
+                    redacted = _redact(kind, match.end() - match.start())
+                    credential_hits.append({"file": rel, "line": number, "kind": kind, "value": redacted})
             if PROPRIETARY.search(line):
                 proprietary.append({"file": rel, "line": number})
     return {
         "text_files_scanned": scanned,
         "email_domains": dict(sorted(emails.items())),
         "emails_outside_reserved_domains": foreign_emails,
-        "credential_shaped_strings": secrets,
+        "credential_shaped_strings": credential_hits,
         "proprietary_mentions": proprietary,
         "binary_files_for_manual_review": binaries,
     }

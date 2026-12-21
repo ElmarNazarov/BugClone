@@ -292,7 +292,7 @@ def safe_extract_zip(path: Path, dest: Path, *, limits: UploadLimits, allow_nest
 def _stream_member(zf: zipfile.ZipFile, info: zipfile.ZipInfo, target: Path, budget: int, *, allow_nested: bool) -> int:
     written = 0
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(target, flags, 0o644)
+    fd = os.open(target, flags, 0o600)  # extracted uploads stay private to the worker user
     with os.fdopen(fd, "wb") as out, zf.open(info) as src:
         first = True
         while True:

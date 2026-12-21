@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import stat
+import sys
 import tarfile
 import zipfile
 from pathlib import Path
@@ -32,6 +33,15 @@ def test_extracts_regular_archive(tmp_path: Path) -> None:
     assert files == ["a.txt", "dir/b.json"]
     assert (tmp_path / "out" / "dir" / "b.json").read_bytes() == b"{}"
     assert (tmp_path / "out" / "dir" / "sub").is_dir()
+
+
+@pytest.mark.req("T-02", "TH-06")
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits are not modelled by Windows ACLs")
+def test_extracted_files_are_private_to_the_owner(tmp_path: Path) -> None:
+    archive = make_zip(tmp_path / "ok.zip", {"a.txt": b"alpha", "dir/b.json": b"{}"})
+    safe_extract_zip(archive, tmp_path / "out", limits=LIMITS)
+    for rel in ("a.txt", "dir/b.json"):
+        assert stat.S_IMODE((tmp_path / "out" / rel).stat().st_mode) == 0o600, rel
 
 
 @pytest.mark.req("T-02", "TH-06")

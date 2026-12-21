@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import stat
+import sys
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -135,6 +137,16 @@ def test_extract_valid_capsule(tmp_path: Path, capsule_bcz: Path, capsule_dir: P
             rel = path.relative_to(capsule_dir)
             assert (dest / rel).read_bytes() == path.read_bytes()
     assert inspect_capsule(dest).valid
+
+
+@pytest.mark.req("TH-06", "FR-36")
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits are not modelled by Windows ACLs")
+def test_extracted_capsule_files_are_private_to_the_owner(tmp_path: Path, capsule_bcz: Path) -> None:
+    dest = extract_capsule(capsule_bcz, tmp_path / "out")
+    files = [p for p in dest.rglob("*") if p.is_file()]
+    assert files
+    for path in files:
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600, path.relative_to(dest).as_posix()
 
 
 @pytest.mark.req("T-16", "T-02", "TH-06")

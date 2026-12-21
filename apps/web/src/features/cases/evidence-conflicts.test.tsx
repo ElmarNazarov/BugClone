@@ -10,6 +10,8 @@ import { renderUi } from "@/test/render";
 import { api, envelope, http, HttpResponse, server } from "@/test/server";
 
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => translate("en", key, params);
+/** A RegExp that matches `text` literally (every metacharacter, backslash included, is escaped). */
+const literal = (text: string) => new RegExp(text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
 
 /** Synthetic conflict: the screenshot shows success while the HAR records HTTP 500. */
 function makeConflict(overrides: Partial<EvidenceConflict> = {}): EvidenceConflict {
@@ -143,9 +145,9 @@ describe("evidence conflicts (FT-06)", () => {
     expect(calls).toHaveLength(0);
 
     // keyboard: Tab into the radio group, arrows move between the options
-    screen.getByRole("radio", { name: new RegExp(t("trusted.visual")) }).focus();
+    screen.getByRole("radio", { name: literal(t("trusted.visual")) }).focus();
     await user.keyboard("{ArrowDown}{ArrowDown}");
-    expect(screen.getByRole("radio", { name: new RegExp(t("trusted.both").replace(/[()]/g, "\\$&")) })).toBeChecked();
+    expect(screen.getByRole("radio", { name: literal(t("trusted.both")) })).toBeChecked();
     await user.type(screen.getByLabelText(t("conflict.note")), "the UI hides the failure");
     await user.click(submit);
     expect(await screen.findByText("store unavailable")).toBeInTheDocument();
@@ -165,7 +167,7 @@ describe("evidence conflicts (FT-06)", () => {
     const note = screen.getByLabelText(t("conflict.note"));
     await user.click(note);
     await user.paste("x".repeat(2001));
-    expect(note).toHaveAccessibleDescription(new RegExp(t("conflict.noteTooLong", { max: 2000 })));
+    expect(note).toHaveAccessibleDescription(literal(t("conflict.noteTooLong", { max: 2000 })));
     expect(screen.getByRole("button", { name: t("conflict.resolve") })).toBeDisabled();
   });
 });
