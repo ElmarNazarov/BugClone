@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Workflow guard for pull requests (Master §20.6: SDD-03, SDD-05, SDD-12).
 
 Usage::

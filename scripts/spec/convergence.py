@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Convergence report: every claimed function against its evidence (Master §20.6, SDD-10).
 
 Usage::

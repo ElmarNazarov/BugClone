@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Convergence report (SDD-10): ``scripts/spec/convergence.py``.
 
 The unit tests classify synthetic analyses; the repository test runs the CLI on the saved results of
