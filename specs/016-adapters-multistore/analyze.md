@@ -1,7 +1,7 @@
 ---
 feature: 016-adapters-multistore
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 5bab53fa5f622d3ec6f8155978c70e80e8be5c418b661e31feb387779001cabb
+inputs_sha256: 680b575c42d6e17bbf3a8fd2530ea1e9018cd78256f2bea427b09d5c537b259b
 result: consistent
 ---
 

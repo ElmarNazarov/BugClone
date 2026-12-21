@@ -37,7 +37,7 @@ feature: 016-adapters-multistore
 
 - **Requirements:** FP-06, FT-04
 - **Depends on:** ADAPT-03
-- **Files:** adapters/datastores/, packages/engine-rs/
-- **Verify:** `uv run python -m pytest tests/integration -m docker -q`
+- **Files:** adapters/datastores/, packages/domain/
+- **Verify:** `uv run python -m pytest adapters/datastores/tests/test_composite_unit.py adapters/datastores/tests/test_docker_composite.py packages/domain/tests/test_logical_entity_map.py -q`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: FP-06, FT-04 (run recorded in docs/evidence/open-tasks-013-022-2026-12-21.md); see [analyze.md](analyze.md)
