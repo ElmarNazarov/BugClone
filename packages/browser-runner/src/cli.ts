@@ -15,7 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { open, readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -123,11 +123,24 @@ function parse(argv: string[]): ParsedArgs {
   };
 }
 
+/** Type and size are checked on the open handle that is then read, so the path cannot be swapped in between. */
 async function readPng(file: string): Promise<Uint8Array> {
-  const info = await stat(file);
-  if (!info.isFile()) throw new Error("not a regular file");
-  if (info.size > MAX_PNG_BYTES) throw new Error(`file exceeds ${MAX_PNG_BYTES} bytes`);
-  return readFile(file);
+  const handle = await open(file, "r");
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error("not a regular file");
+    if (info.size > MAX_PNG_BYTES) throw new Error(`file exceeds ${MAX_PNG_BYTES} bytes`);
+    const buffer = new Uint8Array(info.size);
+    let length = 0;
+    while (length < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
+      if (bytesRead === 0) break;
+      length += bytesRead;
+    }
+    return buffer.subarray(0, length);
+  } finally {
+    await handle.close();
+  }
 }
 
 /** `--diff`: compare two screenshots; the report never contains pixel data, only counts. */
