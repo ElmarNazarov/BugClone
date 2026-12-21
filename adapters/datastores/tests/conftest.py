@@ -16,6 +16,7 @@ from ds_testkit import (
     MYSQL_IMAGE,
     PASSWORD,
     PG_IMAGE,
+    REDIS_IMAGE,
     Container,
     docker_cmd,
     start_container,
@@ -59,6 +60,21 @@ def mysql_container() -> Iterator[Container]:
             return code == 0
 
         wait_ready(ready, 180, container)
+        yield container
+    finally:
+        docker_cmd("rm", "-f", container.name, check=False)
+
+
+@pytest.fixture(scope="session")
+def redis_container() -> Iterator[Container]:
+    container = start_container("redis", REDIS_IMAGE, 6379, {}, [])
+    try:
+
+        def ready() -> bool:
+            code, out = container.exec_result("redis-cli", "ping")
+            return code == 0 and out.strip() == "PONG"
+
+        wait_ready(ready, 60, container)
         yield container
     finally:
         docker_cmd("rm", "-f", container.name, check=False)
