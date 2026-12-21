@@ -10,19 +10,20 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
-from bugclone_discovery.appmodel import LoadedApp
+from bugclone_discovery.appmodel import LoadedApp, load_app
 from bugclone_discovery.bench import GroundTruth, bench_spec, run_bench, run_campaign, score_findings
 from bugclone_discovery.engine import CampaignResult, EngineConfig
 from bugclone_discovery.findings import EngineFinding
 from bugclone_discovery.handoff import build_test_plan, derive_oracle, handoff_supported
 from bugclone_discovery.recorder import MemoryRecorder
-from bugclone_discovery.replicas import WarehouseReplica
+from bugclone_discovery.replicas import OrderSystemReplica, WarehouseReplica
 from bugclone_discovery.testing import InProcessSandbox
 from bugclone_domain.compile import compile_executable_plan
 from bugclone_domain.enums import DiscoveryCapability, DiscoveryStrategy, FindingStatus
 from bugclone_domain.errors import UnsupportedError
-from bugclone_domain.models.discovery import DiscoveryBudget, DiscoverySpec
+from bugclone_domain.models.discovery import DiscoveryBudget, DiscoverySpec, InvariantSpec
 from bugclone_oracle import DefaultOracleEvaluator
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -377,3 +378,71 @@ async def test_failed_provisioning_still_closes_the_sandbox(warehouse_app: Loade
     with pytest.raises(BackendUnavailableError):
         await _run(warehouse_app, sandbox=sandbox)
     assert sandbox.closed_reason is not None
+
+
+# ------------------------------------------------------------------ demo order system (in-process replica)
+ORDER_INVARIANTS = (
+    Path(__file__).resolve().parents[3]
+    / "benchmarks"
+    / "suites"
+    / "discovery-bench"
+    / "invariants"
+    / "order-system.yaml"
+)
+
+
+@pytest.fixture(scope="module")
+def order_app() -> LoadedApp:
+    return load_app(Path(__file__).resolve().parents[3] / "examples" / "demo-order-system")
+
+
+async def _order_campaign(app: LoadedApp, strategies: list[str], seed: int, *, overshipment: bool) -> CampaignResult:
+    invariants = [
+        InvariantSpec.model_validate(item) for item in yaml.safe_load(ORDER_INVARIANTS.read_text(encoding="utf-8"))
+    ]
+    spec = DiscoverySpec(
+        project_id="p1",
+        source_ref="src",
+        allowed_capabilities=[DiscoveryCapability.REST_CONTRACT, DiscoveryCapability.STORE_OBSERVATION],
+        strategies=strategies,
+        budget=DiscoveryBudget(),
+        seed=seed,
+    )
+    result, _ = await run_campaign(
+        app,
+        spec,
+        InProcessSandbox(OrderSystemReplica(app, overshipment=overshipment)),
+        invariants=invariants,
+        campaign_id="c-order",
+    )
+    return result
+
+
+@pytest.mark.req("BD-07", "BD-14", "DT-04")
+@pytest.mark.parametrize(("strategies", "seed"), [(["model_based"], 1), (["model_based"], 2), (["boundary_values"], 1)])
+async def test_a_rejected_step_is_retried_with_its_next_value_before_the_episode_moves_on(
+    order_app: LoadedApp, strategies: list[str], seed: int
+) -> None:
+    """A 409 on a step whose inputs rotate (relational numbers, fixture ids) gets one more attempt in the same
+    state with the next value: on the demo order system a second shipment of a partly shipped order is
+    retried instead of the episode ending, which reaches the over-shipment with the default budget."""
+    result = await _order_campaign(order_app, strategies, seed, overshipment=True)
+    candidates = _by_invariant(result.findings, FindingStatus.CANDIDATE)
+    assert "order-shipped-lte-ordered-v1" in candidates, sorted(candidates)
+    finding = candidates["order-shipped-lte-ordered-v1"]
+    assert finding.confidence == "strict" and finding.triage["outcome"] == "MATCHED_FAILURE"
+    assert finding.violation.operation_id == "ship_order"
+
+
+@pytest.mark.req("BD-15", "BD-22", "DT-14", "DT-18")
+@pytest.mark.parametrize(("strategies", "seed"), [(["model_based"], 1), (["model_based"], 2), (["boundary_values"], 1)])
+async def test_the_fixed_order_system_yields_no_strict_claim(
+    order_app: LoadedApp, strategies: list[str], seed: int
+) -> None:
+    result = await _order_campaign(order_app, strategies, seed, overshipment=False)
+    claims = [
+        f
+        for f in result.findings
+        if f.status in (FindingStatus.CANDIDATE, FindingStatus.VERIFIED_DEFECT) and f.confidence == "strict"
+    ]
+    assert claims == []
