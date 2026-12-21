@@ -78,6 +78,32 @@ Generalises BugClone through versioned runtime, datastore, browser, dependency a
 - **Then** the barrier stays closed and the report names the failing store and the error type, never its
   values
 
+### S6. Composite dataset in the reproduction path (FP-06, FT-04)
+
+- **Given** a case whose `AppSpec` declares a composite dataset (`AppSpec.composite`: at least two store
+  services, a `logical_entity_map_ref` and a `fixture_set_ref` inside the source snapshot)
+- **When** a reproduce run provisions its sandbox and evaluates the case
+- **Then** only the store services start at provision time and every other service is held back; before
+  every evaluation (baseline, verification replays, negative control) the held services are stopped, every
+  store is reset and loaded behind the load barrier, the consistency check runs, and the held services start
+  only after the barrier is released; every barrier report is stored with the run (activity receipt and run
+  report)
+
+### S7. Composite barrier fails in the reproduction path (FP-06, FT-04)
+
+- **Given** a composite fixture whose consistency check fails (for example a dangling cross-store reference)
+  or whose payload one store rejects
+- **When** the reproduce run restores it
+- **Then** the held application services are never started, the run fails with a typed validation error that
+  lists the finding codes and stores (no values), and the failed barrier report is stored with the run
+
+### S8. PostgreSQL plus Redis (FP-06, FT-04)
+
+- **Given** a composite dataset over PostgreSQL and Redis whose Redis entity is bound by a key template
+- **When** the barrier restores and checks it
+- **Then** Redis is reset only as the dedicated sandbox instance, loaded with the allowlisted seed commands,
+  and its keys are mapped back to logical identities through the key template
+
 ## Acceptance criteria
 
 Each criterion is proven by the named acceptance group (tests marked with the IDs) or,
@@ -112,8 +138,26 @@ for non-test verification methods, by evidence recorded in `specs/requirements.y
   **A:** No. Master FP-06 allows a non-atomic restore only while the application is stopped: the barrier
   refuses to restore while the application runs, resets every store before loading any, checks that the
   application was not started meanwhile, and then runs the consistency check before it releases.
+- **Q:** How does a case declare a composite dataset for the reproduction path?
+  **A:** `AppSpec.composite` (contracts 0.13) lists the store services (`stores`, each with an optional
+  snapshot-relative `schema_ref`: PostgreSQL DDL or a MongoDB schema dump; Redis needs none), the
+  snapshot-relative `logical_entity_map_ref` and the snapshot-relative `fixture_set_ref`. The map's store ids
+  are the store service names and the fixture set's `payload_ref` values are snapshot-relative paths. The
+  launch-manifest compiler holds every non-store service back (`LaunchManifest.held_services`).
+- **Q:** Which payload formats does the sandbox path load?
+  **A:** The ones the runner's seed plans already load inside the store containers: PostgreSQL `sql`,
+  MongoDB `json_documents` (a `bugclone.fixture.v1` document whose tables are `<database>.<collection>`,
+  rendered by the MongoDB adapter in the runner) and Redis `redis_commands` (the FP-13 allowlist).
+- **Q:** Does the engine synthesise or reduce composite datasets?
+  **A:** No. The composite fixture of the case is evaluated as declared; dataset synthesis and reduction stay
+  single-store (PostgreSQL) and are skipped for a composite case, which the run records as a limitation.
+- **Q:** What about the cluster profile?
+  **A:** Held services need a runner that can start them later. The local Docker runner can; the Kubernetes
+  runner returns a typed `UnsupportedError` for a manifest with held services instead of starting them early.
 - **Q:** Where does the barrier run?
   **A:** In the trusted datastore layer (`bugclone_datastores.composite`), against store drivers that implement
   a small structural protocol (reset, load, observe keys, observe field values). PostgreSQL and MongoDB
-  drivers ship with it; any other store, such as the Redis dependency adapter, plugs in through the same
-  protocol. The Rust engine is not involved: it generates per-store fixtures and is unchanged.
+  drivers ship with it, and `bugclone_dependencies.redis_composite.RedisCompositeStore` plugs the Redis
+  dependency adapter in through the same protocol. In the reproduction path the orchestrator drives the same
+  `LoadBarrier` with sandbox stores that reach each store service only through the runner (clients run inside
+  the store containers). The Rust engine is not involved: it generates per-store fixtures and is unchanged.

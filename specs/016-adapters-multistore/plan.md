@@ -25,11 +25,34 @@ Composite datasets (FP-06): `bugclone_datastores.composite` holds the store-neut
   (pymongo, run off the event loop) are the shipped drivers; they reuse the adapters' reset and fixture
   renderers. The application is any object with `is_running()` and `start()` (`ApplicationControl`).
 
-The orchestrator's single-database reproduction path is unchanged; it keeps using one PostgreSQL store.
+Reproduction path (FP-06 end to end):
+
+- Contracts: `AppSpec.composite` (`CompositeDatasetSpec`: store services with optional reset schema refs,
+  `logical_entity_map_ref`, `fixture_set_ref`) and `LaunchManifest.held_services`. The policy compiler holds
+  every service that is not a composite store and refuses unknown store services.
+- Runner: `DockerRunner.provision` starts only the services that are not held (and waits for their health);
+  `start_services`, `stop_services` and `services_running` drive the held services later.
+  `composite_reset`, `composite_load` and `composite_observe` reset, load and observe one store service
+  with the in-container clients (`psql`, `mongosh`, `redis-cli`) and reuse the seed-plan loaders. The
+  Kubernetes runner refuses held services with `UnsupportedError`.
+- Orchestrator: `bugclone_orchestrator.composite` reads the declaration from the snapshot, builds a
+  `LoadBarrier` over `SandboxCompositeStore`s and a `SandboxApplication` (the held services) and runs
+  `stop -> restore -> start` before every evaluation (`Evaluator` state hook). Each restore is an activity
+  keyed by run, runtime and evaluation, so its `CompositeBarrierReport` is the stored receipt; the run report
+  lists every barrier report (`composite_barriers`). A failed barrier raises `ValidationFailedError` with the
+  finding codes and the application stays stopped. The single-store dataset path (introspection, synthesis,
+  reduction) is skipped for a composite case and recorded as a limitation.
+- Redis: `bugclone_dependencies.redis_composite.RedisCompositeStore` wraps `RedisAdapter` (sentinel-guarded
+  reset, allowlisted seed commands); key templates are matched by `bugclone_domain.models.platform` helpers
+  that the runner's Redis observation uses as well.
 
 ## Contracts
 
 Adapter protocol vN, capability manifest schema, LogicalEntityMap schema.
+
+Contracts 0.13 (additive): `AppSpec.composite` (`CompositeDatasetSpec`, `CompositeStoreRef`) and
+`LaunchManifest.held_services`, both omitted from the wire while unset, so existing app specs and launch
+manifests keep their hashes.
 
 Contracts 0.12 (additive): `LogicalEntityMap` (`EntityBinding`, `LogicalEntity`, `CrossStoreReference`),
 `FixtureProvenance`, `CompositeBarrierReport` (`StoreLoadReceipt`, `ConsistencyFinding`) and the new
@@ -57,9 +80,15 @@ barrier `failed` with a report that names the store, the error type and syntheti
 Conformance suite per adapter (Docker), fixture equivalence tests. Composite datasets: unit tests of the
 barrier with in-memory stores, contract tests of the map, and a Docker test (`bctest-` PostgreSQL and
 MongoDB containers) proving FT-04 end to end: release, start, mutate, stop, reset to the same consistent
-state, refusal while running and a dangling reference that keeps the application stopped.
+state, refusal while running and a dangling reference that keeps the application stopped. Reproduction
+path: unit tests of the policy compiler, the runner's held services and store commands, the orchestrator's
+composite restore and the evaluator hook with recording fakes; a Docker test (`bctest-` sandbox with
+PostgreSQL, MongoDB, Redis and a synthetic application) drives the orchestrator's composite restore through
+the real `DockerRunner`: the application is not running at provision time, starts only after release, sees
+the joined state, and a dangling reference keeps it stopped. A Redis Docker test proves PostgreSQL + Redis
+through `RedisCompositeStore`.
 
-Test selectors (traceability): `packages/adapter-sdk/tests`, `adapters/datastores/tests`, `adapters/apps/tests`, `adapters/dependencies/tests`, `adapters/devices/tests`, `packages/domain/tests`, `apps/cli/tests`, `mcp/server/tests`.
+Test selectors (traceability): `packages/adapter-sdk/tests`, `adapters/datastores/tests`, `adapters/apps/tests`, `adapters/dependencies/tests`, `adapters/devices/tests`, `packages/domain/tests`, `apps/cli/tests`, `mcp/server/tests`, `workers/orchestrator/tests`, `workers/runner-launcher/tests`.
 
 ## Checklist
 
