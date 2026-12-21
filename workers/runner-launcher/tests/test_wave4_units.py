@@ -281,7 +281,7 @@ async def test_renewed_lease_extends_the_expiry_and_labels_a_marker(tmp_path: Pa
         await runner.renew_lease(RUNTIME_ID, lease.model_copy(update={"lease_id": new_id()}))
 
 
-@pytest.mark.req("NFR-13", "TH-14")
+@pytest.mark.req("NFR-13", "TH-14", "T-22", "G-07")
 async def test_renewal_is_bounded_and_fails_closed(tmp_path: Path, h: Any) -> None:
     old = datetime.now(UTC) - timedelta(seconds=MAX_SANDBOX_LIFETIME_SECONDS - 60)
     docker = FakeDocker()
