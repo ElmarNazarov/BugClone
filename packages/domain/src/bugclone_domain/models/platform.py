@@ -105,6 +105,31 @@ class EntityBinding(StrictModel):
         return self
 
 
+def _redis_template_parts(template: str) -> tuple[str, str]:
+    if template.count("{id}") != 1:
+        raise ValueError("a Redis key template needs exactly one '{id}' placeholder")
+    prefix, suffix = template.split("{id}")
+    return prefix, suffix
+
+
+def _glob_escape(text: str) -> str:
+    return "".join("\\" + c if c in "*?[]\\" else c for c in text)
+
+
+def redis_key_glob(template: str) -> str:
+    """``SCAN MATCH`` pattern of a Redis key template: glob characters escaped, ``{id}`` becomes ``*``."""
+    prefix, suffix = _redis_template_parts(template)
+    return _glob_escape(prefix) + "*" + _glob_escape(suffix)
+
+
+def redis_key_id(template: str, key: str) -> str | None:
+    """The store-native id a key holds under ``template`` (``None`` when the key does not fit it)."""
+    prefix, suffix = _redis_template_parts(template)
+    if len(key) <= len(prefix) + len(suffix) or not key.startswith(prefix) or not key.endswith(suffix):
+        return None
+    return key[len(prefix) : len(key) - len(suffix)]
+
+
 class LogicalEntity(StrictModel):
     name: str = Field(pattern=_ENTITY_NAME)
     description: str = ""

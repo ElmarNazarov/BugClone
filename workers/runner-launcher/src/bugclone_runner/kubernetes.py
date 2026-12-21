@@ -525,6 +525,14 @@ class KubernetesRunner(SandboxRunnerBase):
         self, manifest: ApprovedLaunchManifest, lease: LeaseToken, *, snapshot_dir: Path | None = None
     ) -> RuntimeRef:
         m = manifest.manifest
+        if m.held_services:
+            raise UnsupportedError(
+                "the cluster profile cannot hold services back for a composite fixture barrier (FP-06)",
+                details={
+                    "held_services": list(m.held_services),
+                    "remediation": "run composite multi-store datasets on the local Docker runner",
+                },
+            )
         decision = validate_launch_manifest(m)
         if not decision.allowed:
             raise PolicyDeniedError(

@@ -24,7 +24,17 @@ from bugclone_api.services import analysis as analysis_service
 from bugclone_api.services import runs
 from bugclone_api.services.artifacts import to_ref
 from bugclone_domain.canonical import content_hash
-from bugclone_domain.enums import ApprovalType, DataMode, ExportGate, OracleOutcome, RunKind, RunStatus, Stage, Verdict
+from bugclone_domain.enums import (
+    ApprovalType,
+    DataMode,
+    ExportGate,
+    OracleOutcome,
+    RunEventType,
+    RunKind,
+    RunStatus,
+    Stage,
+    Verdict,
+)
 from bugclone_domain.errors import (
     BackendUnavailableError,
     BudgetExhaustedError,
@@ -51,7 +61,9 @@ from bugclone_domain.models.engine import (
 )
 from bugclone_domain.models.evidence import AnalysisResult, Observation
 from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature, TestPlan, VerificationSummary
+from bugclone_domain.models.platform import CompositeBarrierReport
 from bugclone_oracle import aggregate_verification, reference_from_result
+from bugclone_orchestrator.composite import COMPOSITE_LIMITATION, CompositeRestorer, barrier_summary, load_composite
 from bugclone_orchestrator.datasets import (
     ManifestReference,
     child_foreign_keys,
@@ -547,7 +559,10 @@ class ReproduceWorkflow:
         await self.advance(RunStatus.BASELINE, "running the baseline")
         await self.handle.stage(Stage.BASELINE)
         runner = self.sandboxes.runner
-        db_service = pc.app.database_service if is_postgres(pc.app) else None
+        # FP-06: a composite dataset is restored behind the load barrier before every evaluation; the
+        # single-store dataset path (introspection, synthesis, reduction) does not apply to it.
+        composite = await asyncio.to_thread(load_composite, pc.app, pc.checkout.app_dir)
+        db_service = pc.app.database_service if is_postgres(pc.app) and composite is None else None
         schema_sql = schema_sql_of(pc.app, pc.checkout.app_dir, pc.manifest_ref.schema_sql) if db_service else None
         schema: DatasetSchema | None = None
         if db_service and schema_sql:
@@ -557,6 +572,8 @@ class ReproduceWorkflow:
 
             schema = await self.ctx.activity(self.run_id, "baseline:introspect", introspect, result_type=DatasetSchema)
             schema = without_token_table(schema, token_table_of(pc.app))
+        elif composite is not None:
+            self.limitations.append(COMPOSITE_LIMITATION)
         elif pc.app.database_service:
             self.limitations.append("the database is not PostgreSQL or has no schema SQL: datasets are not managed")
         strategy = pc.plan.fixture_strategy
@@ -603,6 +620,11 @@ class ReproduceWorkflow:
             db_service=data.db_service,
             checkpoint=self.checkpoint,
             auth=auth,
+            restore_state=(
+                CompositeRestorer(composite, runner, ref.runtime_id, on_report=self._composite_barrier)
+                if composite is not None
+                else None
+            ),
         )
         await self._load_reference(pc, data)
         if schema is not None:
@@ -628,6 +650,12 @@ class ReproduceWorkflow:
             self._absorb_baseline(data, rec)
         await self.handle.checkpoint()
         return data, evaluator
+
+    async def _composite_barrier(self, report: CompositeBarrierReport) -> None:
+        """Keep every barrier report with the run: a run event now, the run report at the end (FP-06)."""
+        summary = barrier_summary(report)
+        self.report_extra.setdefault("composite_barriers", []).append(summary)
+        await self.handle.event(RunEventType.STAGE_PROGRESS, {"composite_barrier": summary})
 
     async def checkpoint(self) -> None:
         await self.handle.checkpoint()
@@ -1185,6 +1213,11 @@ class ReproduceWorkflow:
             "dataset": self.dataset_report(data).model_dump(mode="json"),
             "limitations": self.limitations,
             "attempts": len(data.attempts),
+            **(
+                {"composite_barriers": self.report_extra["composite_barriers"]}
+                if "composite_barriers" in self.report_extra
+                else {}
+            ),
         }
         if data.schema is not None:
             final = self.dataset_report(data)

@@ -254,6 +254,58 @@ def _check_auth_and_shared_env(
                 raise ValueError(f"shared_env {key.name!r}: derive_from must name a target_database service")
 
 
+def _snapshot_relative(value: str) -> str:
+    """A snapshot-relative path: forward slashes, no root, no drive, no ``..`` segment."""
+    parts = value.split("/")
+    if not value or value.startswith("/") or "\\" in value or ":" in parts[0] or ".." in parts or "" in parts:
+        raise ValueError("must be a snapshot-relative path with forward slashes and no '..'")
+    return value
+
+
+class CompositeStoreRef(StrictModel):
+    """One store service of a composite multi-store dataset (FP-06; added in 0.13)."""
+
+    service: str = Field(pattern=SERVICE_NAME_PATTERN, description="Sandbox service of the store (= map store id)")
+    schema_ref: str | None = Field(
+        default=None,
+        description="Snapshot-relative reset schema: PostgreSQL DDL or a MongoDB schema dump (none for Redis)",
+        exclude_if=omit_none,
+    )
+
+    @field_validator("schema_ref")
+    @classmethod
+    def _relative_schema(cls, v: str | None) -> str | None:
+        return None if v is None else _snapshot_relative(v)
+
+
+class CompositeDatasetSpec(StrictModel):
+    """A composite dataset restored behind the load barrier before the application starts (FP-06; 0.13).
+
+    ``logical_entity_map_ref`` and ``fixture_set_ref`` are snapshot-relative JSON documents
+    (``LogicalEntityMap`` and ``FixtureSet``); the map's store ids are the store service names and the
+    fixture set's ``payload_ref`` values are snapshot-relative paths.
+    """
+
+    stores: list[CompositeStoreRef] = Field(min_length=2)
+    logical_entity_map_ref: str = Field(min_length=1, max_length=512)
+    fixture_set_ref: str = Field(min_length=1, max_length=512)
+
+    @field_validator("logical_entity_map_ref", "fixture_set_ref")
+    @classmethod
+    def _relative_refs(cls, v: str) -> str:
+        return _snapshot_relative(v)
+
+    @model_validator(mode="after")
+    def _unique_stores(self) -> CompositeDatasetSpec:
+        names = self.store_services()
+        if len(names) != len(set(names)):
+            raise ValueError("a composite dataset names each store service once")
+        return self
+
+    def store_services(self) -> list[str]:
+        return [s.service for s in self.stores]
+
+
 class AppSpec(StrictModel):
     schema_version: Literal["bugclone.app.v1"] = APP_SCHEMA
     source: AppSourceLock
@@ -278,10 +330,19 @@ class AppSpec(StrictModel):
         description="Injected env keys whose value several services share (added in 0.9)",
         exclude_if=omit_empty,
     )
+    composite: CompositeDatasetSpec | None = Field(
+        default=None,
+        description="Composite multi-store dataset restored behind the load barrier (FP-06; added in 0.13)",
+        exclude_if=omit_none,
+    )
 
     @model_validator(mode="after")
     def _auth_and_shared_env(self) -> AppSpec:
         _check_auth_and_shared_env(self.services, self.auth, self.shared_env)
+        if self.composite is not None:
+            unknown = sorted(set(self.composite.store_services()) - {s.name for s in self.services})
+            if unknown:
+                raise ValueError(f"composite.stores names services the app does not declare: {unknown}")
         if self.auth is not None and self.auth.accounts and self.synthetic_accounts:
             unknown = sorted(set(self.auth.accounts) - set(self.synthetic_accounts))
             if unknown:
@@ -328,11 +389,25 @@ class LaunchManifest(StrictModel):
         ),
         exclude_if=omit_empty,
     )
+    held_services: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Services the runner starts only when asked, after the composite fixture barrier is released "
+            "(FP-06; added in 0.13)"
+        ),
+        exclude_if=omit_empty,
+    )
 
     @model_validator(mode="after")
     def _auth_and_shared_env(self) -> LaunchManifest:
         _check_auth_and_shared_env(self.services, self.auth, self.shared_env)
         names = {s.name for s in self.services}
+        held = set(self.held_services)
+        if len(held) != len(self.held_services) or held - names:
+            raise ValueError("held_services must name distinct services of the manifest")
+        early = sorted(s.name for s in self.services if s.name not in held and held & set(s.depends_on))
+        if early:
+            raise ValueError(f"services that start at provision time depend on held services: {early}")
         targets = [p.target_service for p in self.fault_proxies]
         unknown = sorted(set(targets) - names)
         if unknown:
