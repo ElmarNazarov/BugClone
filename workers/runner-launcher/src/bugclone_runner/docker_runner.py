@@ -382,10 +382,14 @@ class DockerRunner(SandboxRunnerBase):
                 write_record(self.home, record)
             build_s = time.monotonic() - started
             compose_path = self._write_compose(record)
+            held = set(m.held_services)
+            # FP-06: held services (the application of a composite dataset) are created only when
+            # start_services() is called, after the load barrier was released.
+            first = [s.name for s in m.services if s.name not in held] if held else []
             up = await self.docker.compose(
                 record.project_name,
                 compose_path,
-                ["up", "--detach", "--no-build", "--pull", "missing", "--remove-orphans"],
+                ["up", "--detach", "--no-build", "--pull", "missing", "--remove-orphans", *first],
                 timeout_s=self.up_timeout_s,
             )
             if not up.ok:
@@ -394,7 +398,7 @@ class DockerRunner(SandboxRunnerBase):
                     "sandbox services failed to start",
                     details={"timed_out": up.timed_out, "log": str(sandbox_dir(self.home, runtime_id) / "logs")},
                 )
-            health = await self._wait_healthy(record)
+            health = await self._wait_healthy(record, only=set(first) if held else None)
             record.health = health
             healthy = all(h.get("healthy") for h in health.values())
             record.status = SandboxState.READY if healthy else SandboxState.UNHEALTHY
@@ -577,15 +581,81 @@ class DockerRunner(SandboxRunnerBase):
         states = await self._service_states(record)
         return {name for name, st in states.items() if st.get("state") in _RUNNING_STATES}
 
-    async def _wait_healthy(self, record: SandboxRecord) -> dict[str, dict[str, Any]]:
-        """Run every service's HealthSpec concurrently; a crashed service fails fast (FR-14)."""
+    # =========================================================================== held services (FP-06)
+    async def start_services(self, runtime_id: str, services: list[str] | None = None) -> dict[str, dict[str, Any]]:
+        """Start held services (default: all of them) and wait for their health checks.
+
+        Only services of ``LaunchManifest.held_services`` can be started or stopped later. Raises
+        ``BackendUnavailableError`` when a service does not start or does not become healthy (the
+        sandbox stays for log collection)."""
+        record = self._record(runtime_id)
+        self._require_ready(record)
+        names = self._held(record, services)
+        async with self._lock(runtime_id):
+            up = await self.docker.compose(
+                record.project_name,
+                self._compose_path(record),
+                ["up", "--detach", "--no-build", "--no-deps", "--pull", "missing", *names],
+                timeout_s=self.up_timeout_s,
+            )
+            if not up.ok:
+                self._write_log(record, "compose-up-held.log", up.stdout + up.stderr)
+                raise BackendUnavailableError(
+                    "held services failed to start", details={"services": names, "timed_out": up.timed_out}
+                )
+            health = await self._wait_healthy(record, only=set(names))
+        record.health = {**record.health, **health}
+        write_record(self.home, record)
+        unhealthy = sorted(name for name, h in health.items() if not h.get("healthy"))
+        if unhealthy:
+            raise BackendUnavailableError(
+                "held services did not become healthy",
+                details={"services": unhealthy, "remediation": "check the service health checks and logs"},
+            )
+        return health
+
+    async def stop_services(self, runtime_id: str, services: list[str] | None = None) -> list[str]:
+        """Stop held services (default: all of them); their containers stay for the next start."""
+        record = self._record(runtime_id)
+        self._require_ready(record)
+        names = self._held(record, services)
+        async with self._lock(runtime_id):
+            down = await self.docker.compose(
+                record.project_name, self._compose_path(record), ["stop", "--timeout", "10", *names], timeout_s=180
+            )
+        if not down.ok:
+            raise BackendUnavailableError("held services failed to stop", details={"services": names})
+        return names
+
+    async def services_running(self, runtime_id: str, services: list[str] | None = None) -> bool:
+        """Whether any of ``services`` (default: the held services) is running."""
+        record = self._record(runtime_id)
+        names = self._held(record, services)
+        return bool(set(names) & await self._running_services(record))
+
+    @staticmethod
+    def _held(record: SandboxRecord, services: list[str] | None) -> list[str]:
+        held = list(record.manifest.held_services)
+        names = held if services is None else list(dict.fromkeys(services))
+        outside = sorted(set(names) - set(held))
+        if outside:
+            raise ValidationFailedError(
+                "only held services are started or stopped later", details={"services": outside}
+            )
+        return names
+
+    async def _wait_healthy(self, record: SandboxRecord, *, only: set[str] | None = None) -> dict[str, dict[str, Any]]:
+        """Run every service's HealthSpec concurrently; a crashed service fails fast (FR-14).
+
+        ``only`` restricts the check to the services that were just started (held services, FP-06)."""
         m = record.manifest
+        services = [s for s in m.services if only is None or s.name in only]
         results: dict[str, dict[str, Any]] = {
-            s.name: {"healthy": False, "kind": s.healthcheck.kind.value} for s in m.services
+            s.name: {"healthy": False, "kind": s.healthcheck.kind.value} for s in services
         }
         probe_targets: list[dict[str, Any]] = []
         checks: list[asyncio.Task[None]] = []
-        for svc in m.services:
+        for svc in services:
             hc = svc.healthcheck
             port = hc.port or svc.internal_port
             if hc.kind in (HealthcheckKind.HTTP_READY, HealthcheckKind.TCP_READY) and port is None:
@@ -608,7 +678,7 @@ class DockerRunner(SandboxRunnerBase):
                 asyncio.create_task(self._probe(record, probe_name, probe_targets, timeout, interval, results))
             )
         if checks:
-            watcher = asyncio.create_task(self._watch_exits(record))
+            watcher = asyncio.create_task(self._watch_exits(record, only=only))
             all_checks = asyncio.gather(*checks, return_exceptions=True)
             try:
                 waiters: set[asyncio.Future[Any]] = {watcher, all_checks}
@@ -631,10 +701,14 @@ class DockerRunner(SandboxRunnerBase):
                 res.update(healthy=False, error=res.get("error") or "not_running", state=state)
         return results
 
-    async def _watch_exits(self, record: SandboxRecord) -> list[str]:
+    async def _watch_exits(self, record: SandboxRecord, *, only: set[str] | None = None) -> list[str]:
         while True:
             states = await self._service_states(record)
-            exited = [name for name, st in states.items() if st.get("state") in _DEAD_STATES]
+            exited = [
+                name
+                for name, st in states.items()
+                if st.get("state") in _DEAD_STATES and (only is None or name in only)
+            ]
             if exited:
                 return exited
             await asyncio.sleep(1.0)

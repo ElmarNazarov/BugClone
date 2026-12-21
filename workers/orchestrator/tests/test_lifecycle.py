@@ -124,7 +124,7 @@ async def test_an_approved_build_egress_is_reused_by_other_cases_of_the_same_app
         assert count == 1
 
 
-@pytest.mark.req("FR-27", "T-15")
+@pytest.mark.req("FR-27", "T-22", "G-07")
 async def test_cancel_before_claim_and_during_a_run(stack_factory: Any) -> None:
     class CancellingRunner(FakeRunner):
         stack: Any = None

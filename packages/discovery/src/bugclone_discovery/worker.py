@@ -761,7 +761,7 @@ class DiscoveryWorker:
                     project = await session.get(Project, info["project_id"])
                     if row is None or project is None:
                         continue
-                    await svc.reproduce_finding(
+                    handoff = await svc.reproduce_finding(
                         session,
                         row,
                         project=project,
@@ -770,6 +770,10 @@ class DiscoveryWorker:
                         approval_ttl_seconds=ttl,
                         redactor=redactor,
                     )
+                    finding_id, case_id = row.id, handoff.case_id
+                # Enqueue the verification run before the campaign reports COMPLETED, so that a client
+                # that sees COMPLETED finds it (the outbox event that follows is idempotent).
+                await self.reproduce({"finding_id": finding_id, "case_id": case_id})
             except BugCloneError as exc:
                 log.info("discovery handoff skipped for %s: %s", finding.fingerprint[:23], exc.code)
 

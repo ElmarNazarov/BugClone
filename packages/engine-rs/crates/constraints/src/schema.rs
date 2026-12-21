@@ -231,6 +231,7 @@ mod tests {
         serde_json::from_str(json).unwrap()
     }
 
+    // req: FR-28, T-07
     #[test]
     fn resolves_composite_fk() {
         let s = schema(

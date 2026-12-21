@@ -422,7 +422,7 @@ def test_reaper_ignores_other_executors(shared: Sandbox) -> None:
 
 
 # --------------------------------------------------------------------------------- lifecycle
-@pytest.mark.req("FR-12", "FR-16", "TH-14", "NFR-13")
+@pytest.mark.req("FR-12", "FR-16", "TH-14", "NFR-13", "T-22", "G-07")
 def test_isolation_cleanup_and_reaper(
     tmp_path: Path, runner_image: str, postgres_image: str, executor_id: str, h: Any
 ) -> None:

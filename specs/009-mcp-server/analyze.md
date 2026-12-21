@@ -1,7 +1,7 @@
 ---
 feature: 009-mcp-server
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 5b9fa92ea80d99324b1731a8ea9ecb2f65834abbe34ab46fef1785ba74ec1a70
+inputs_sha256: 16ed17aa97e14f3affd718861f54a6747373668c8b8b6de65ede2f9711e0ff41
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `packages/engine-rs:cargo-test.txt` (no timestamp: 85 tests, 85 passed, 0 failed, 0 errors, 0 skipped); `open-tasks-006-012-junit.xml` (2026-12-21T23:00:28.889405+04:00: 3190 tests, 3183 passed, 1 failed, 0 errors, 6 skipped); recorded in docs/evidence/open-tasks-006-012-2026-12-21.md
 
 ## Checks
 
@@ -35,7 +35,7 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
-| MCP-01 MCP tools and resources over the API service | in_progress | in_progress | G-06, FR-41, T-01, T-21, T-23, T-27 | T-26 |
+| MCP-01 MCP tools and resources over the API service | in_progress | in_progress | G-06, FR-41, T-01, T-21, T-23, T-27 | T-26 (1 traced, none passing) |
 | MCP-02 Streamable HTTP transport with auth and origin checks | done | done | FR-41, T-01, T-21, T-23, T-27 | - |
 
 ## Plan checklist

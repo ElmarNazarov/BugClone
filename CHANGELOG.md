@@ -12,6 +12,11 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- Composite multi-store datasets (FP-06, FT-04): contracts 0.12 add `LogicalEntityMap`, synthetic
+  `FixtureProvenance`, `CompositeBarrierReport` and the `FixtureSet` fields `logical_entity_map_ref`,
+  `provenance` and `seed_versions`; `bugclone_datastores.composite.LoadBarrier` restores every store
+  only while the application is stopped, checks the logical mapping across stores and starts the
+  application only after the barrier is released (PostgreSQL and MongoDB drivers included).
 - Full benchmark rounds on GitHub Actions (`benchmark-full`, weekly and on dispatch): both locked
   suites sharded over hosted runners (`python -m bugclone_bench.shards`) and merged into one report,
   an anonymised raw per-case metrics export (`python -m bugclone_bench.raw_metrics`) and the public
@@ -57,6 +62,20 @@ Release candidate of the Core product (Master §16, stage 16).
   `expected_version` is still a `VERSION_CONFLICT`. The demo waits while the analysis is
   `PENDING` or `RUNNING` (before, it only waited for `PENDING`) and retries a rolled-back plan
   submission with one idempotency key, like the run start.
+- A discovery finding promoted to `VERIFIED_DEFECT` now names the capsule its verification run
+  packaged (`FindingOut.capsule_id`), so the finding replays and exports as a capsule (BD-18).
+  Before, `capsule_id` stayed empty and the DiscoveryBench capsule replay gate failed on every
+  verified finding.
+- Registering the same invariant version from concurrent requests (two campaigns of one project)
+  answers every request with the one record instead of `409 CONFLICT`; before, concurrently run
+  DiscoveryBench scenarios of one application ended `ERROR`.
+- `bugclone discover run --wait` and `discover wait` take a CI policy: `--fail-on-severity` and
+  `--known-findings` (BD-21).
+- An API invariant (documented HTTP status rules) is now handed off for verification: its oracle
+  declared `invariant_violation`, a category its status checks cannot produce, so the triage replay
+  of the very failure ended `DIFFERENT_FAILURE` and the candidate never reached `VERIFIED_DEFECT`.
+- A discovery campaign reports `COMPLETED` only after the verification run of every hand-off is
+  enqueued; before, a client could see a handed-off candidate without its reproduction run.
 
 ### Security
 

@@ -18,7 +18,7 @@ from bugclone_privacy import (
 )
 
 
-@pytest.mark.req("FR-05", "TH-05", "T-10")
+@pytest.mark.req("FR-05", "TH-05", "T-10", "FR-33")
 @pytest.mark.usefixtures("reserved_emails_reported")
 def test_nested_json_sensitive_fields_pairs_and_embedded_documents() -> None:
     canary = make_canary()
