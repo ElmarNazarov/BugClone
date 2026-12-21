@@ -71,7 +71,7 @@ async def test_changed_spec_after_approval_is_rejected(env) -> None:
         assert consumed.status.value == "CONSUMED"
 
 
-@pytest.mark.req("TH-11", "T-21")
+@pytest.mark.req("TH-11", "T-21", "G-07")
 @pytest.mark.security
 async def test_single_use_approval_cannot_be_reused(env) -> None:
     project, case = await _setup(env)
