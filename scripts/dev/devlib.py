@@ -110,6 +110,14 @@ def capture(argv: Sequence[str], *, cwd: Path, env: Mapping[str, str] | None = N
     return completed.stdout
 
 
+def capture_quiet(argv: Sequence[str], *, cwd: Path, timeout: float = 60) -> int:
+    """Run ``argv`` discarding its output (best-effort cleanup); return the exit status."""
+    try:
+        return subprocess.run(list(argv), cwd=cwd, capture_output=True, timeout=timeout, check=False).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return 127
+
+
 def _display(arg: str) -> str:
     return f'"{arg}"' if (" " in arg or not arg) else arg
 
