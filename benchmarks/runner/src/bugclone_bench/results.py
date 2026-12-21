@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from bugclone_bench.suite import CaseFlags, Category, DiscoveryLabel, Label, Split
 from bugclone_bench.version import BENCH_REPORT_SCHEMA, BENCH_VERSION
-from bugclone_domain.enums import FindingStatus, FixVerdict, Verdict
+from bugclone_domain.enums import ErrorCode, FindingStatus, FixVerdict, Verdict
 
 
 class _Model(BaseModel):
@@ -191,6 +191,15 @@ class DiscoveryResult(_Model):
     blocked_reason: str | None = None
     remediation: str | None = None
     error: str | None = None
+    refusal_code: ErrorCode | None = Field(
+        default=None,
+        description="Typed product refusal behind an ERROR (a 4xx API error code, or the code a FAILED campaign "
+        "names in its stop reason); set by the backend, never inferred from free text",
+    )
+    refusal: str | None = Field(
+        default=None,
+        description="The typed refusal accepted as the answer of an infra scenario that expects INFRA_ERROR",
+    )
 
 
 class MicroBenchResult(_Model):

@@ -81,3 +81,14 @@ for non-test verification methods, by evidence recorded in `specs/requirements.y
 
 - **Q:** Invariant approval?
   **A:** Invariants become oracle-capable only after human approval with provenance.
+- **Q:** Which sequences do the walk strategies (model-based, coverage-guided, property-based) explore?
+  **A:** (BD-07, BD-14; §21.4 "варьирует количества, последовательности") Episodes alternate two orderings
+  per strategy. In a *sibling-first* episode a step that creates the first child of an owned parent
+  (a reservation of an order) is followed by a second child of the same parent, sized from the parent
+  (relational values), and a transition that succeeded on one child (a confirmation) is followed by
+  the same transition on its not yet transitioned sibling. In every episode a transition goes to the
+  newest owned resource it was not yet applied to, so an earlier resource is transitioned after a later
+  one instead of the newest being retried. A rejected step (404/409) whose inputs rotate (fixture ids,
+  relational numbers) gets one more attempt in the same state with the next value before it is blocked
+  there. These are general ordering rules over the application model, not scenario-specific scripts; the
+  seed still decides everything else.

@@ -7,8 +7,18 @@ Grading never changes a verdict: it only compares the product's answer with the 
 from __future__ import annotations
 
 from bugclone_bench.results import CaseResult, DiscoveryResult, FindingObs, Grade, ResultStatus, SignatureObs
-from bugclone_bench.suite import BenchCase, DefectSpec, Label, SignatureTruth
-from bugclone_domain.enums import FindingStatus, FixVerdict, Verdict
+from bugclone_bench.suite import BenchCase, DefectSpec, DiscoveryLabel, DiscoveryScenario, Label, SignatureTruth
+from bugclone_domain.enums import ErrorCode, FindingStatus, FixVerdict, Verdict
+
+#: Typed product refusals (Master §10.1): the product declined the target as invalid or unsupported.
+REFUSAL_CODES = frozenset(
+    {
+        ErrorCode.VALIDATION_FAILED,
+        ErrorCode.UNSUPPORTED_PROFILE,
+        ErrorCode.UNSUPPORTED_CONSTRAINT,
+        ErrorCode.UNSUPPORTED_MEDIA,
+    }
+)
 
 
 def signature_matches(truth: SignatureTruth, observed: SignatureObs | None) -> tuple[bool, list[str]]:
@@ -80,6 +90,35 @@ def match_defect(finding_invariant: str | None, defects: list[DefectSpec]) -> st
         if finding_invariant in defect.invariant_ids:
             return defect.id
     return None
+
+
+def expects_refusal(scenario: DiscoveryScenario) -> bool:
+    """The ground truth says the correct answer is a refusal: an infra scenario expecting INFRA_ERROR."""
+    return scenario.label == DiscoveryLabel.INFRA and FindingStatus.INFRA_ERROR in scenario.truth.expected_statuses
+
+
+def settle_refusal(scenario: DiscoveryScenario, result: DiscoveryResult) -> DiscoveryResult:
+    """Score a typed product refusal as the answer of a scenario whose truth expects it.
+
+    Only an ERROR carrying a typed refusal code (recorded by the backend from the product's own typed
+    error) on an infra scenario that expects INFRA_ERROR becomes COMPLETED; the refusal reason stays
+    visible. Everything else (untyped errors, crashes, timeouts, 5xx, refusals on any other scenario,
+    or a refusal that came with a verified finding) is returned unchanged. A refusal never confirms a
+    planted defect: infra scenarios plant none and grading still reads only verified findings.
+    """
+    if result.status != ResultStatus.ERROR or result.refusal_code not in REFUSAL_CODES:
+        return result
+    if not expects_refusal(scenario):
+        return result
+    if any(f.status == FindingStatus.VERIFIED_DEFECT for f in result.findings):
+        return result
+    return result.model_copy(
+        update={
+            "status": ResultStatus.COMPLETED,
+            "refusal": result.error or str(result.refusal_code),
+            "error": None,
+        }
+    )
 
 
 def grade_scenario(result: DiscoveryResult, planted: list[DefectSpec], *, positive: bool) -> DiscoveryResult:
