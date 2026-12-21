@@ -28,9 +28,16 @@ export function isBrowserRuntime(): boolean {
   return typeof g.window !== "undefined" && typeof g.document !== "undefined";
 }
 
+/** `value` without trailing `/` characters (a loop, not a regex: linear on long slash runs). */
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 0x2f) end -= 1;
+  return value.slice(0, end);
+}
+
 /** API origin without trailing slash and without the `/api/v1` prefix. */
 export function resolveApiUrl(explicit?: string): string {
-  let url = (explicit ?? env("BUGCLONE_API_URL") ?? DEFAULT_API_URL).trim().replace(/\/+$/u, "");
+  let url = stripTrailingSlashes((explicit ?? env("BUGCLONE_API_URL") ?? DEFAULT_API_URL).trim());
   if (url.endsWith(API_PREFIX)) url = url.slice(0, -API_PREFIX.length);
   let parsed: URL;
   try {
@@ -68,7 +75,7 @@ export function resolveLink(baseUrl: string, url: string): string {
     return target.toString();
   }
   if (!url.startsWith("/")) throw new ValidationFailedError("link must be an absolute path on the API origin");
-  return baseUrl.replace(/\/+$/u, "") + url;
+  return stripTrailingSlashes(baseUrl) + url;
 }
 
 /** `{BUGCLONE_HOME}`: explicit value, then the environment, then `~/.bugclone`. */
@@ -90,11 +97,24 @@ export async function readTokenFile(home: string): Promise<string | undefined> {
   try {
     const fs = await import("node:fs/promises");
     const path = await import("node:path");
-    const file = path.join(home, "token");
-    const info = await fs.stat(file);
-    if (!info.isFile() || info.size > MAX_TOKEN_FILE_BYTES) return undefined;
-    const token = (await fs.readFile(file, "utf8")).trim();
-    return token || undefined;
+    // One handle for the type check, the size check and the read: no window to swap the file.
+    const handle = await fs.open(path.join(home, "token"), "r");
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || info.size > MAX_TOKEN_FILE_BYTES) return undefined;
+      const buffer = new Uint8Array(MAX_TOKEN_FILE_BYTES + 1);
+      let length = 0;
+      while (length < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
+        if (bytesRead === 0) break;
+        length += bytesRead;
+      }
+      if (length > MAX_TOKEN_FILE_BYTES) return undefined;
+      const token = new TextDecoder().decode(buffer.subarray(0, length)).trim();
+      return token || undefined;
+    } finally {
+      await handle.close();
+    }
   } catch {
     return undefined;
   }
