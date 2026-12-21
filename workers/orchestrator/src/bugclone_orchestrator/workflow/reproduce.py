@@ -56,6 +56,7 @@ from bugclone_oracle import aggregate_verification, reference_from_result
 from bugclone_orchestrator.datasets import (
     ManifestReference,
     child_foreign_keys,
+    count_targets,
     fixture_digest,
     load_manifest_reference,
     load_openapi,
@@ -761,6 +762,13 @@ class ReproduceWorkflow:
         targets = list(data.targets)
         if not data.predicates and not targets:
             targets = [TableTarget(table=t, min_rows=1) for t in pc.plan.fixture_strategy.root_tables]
+        # Witnesses that count child rows ask for that many rows (the solver keeps one child).
+        for counted in count_targets(data.predicates):
+            current = next((t for t in targets if t.table == counted.table), None)
+            if current is None:
+                targets.append(counted)
+            elif current.min_rows < counted.min_rows:
+                targets[targets.index(current)] = counted
         fallback = data.signature is not None and data.reference is not None
         if engine is not None and (data.predicates or targets):
             limit = max(1, self.ctx.config.max_synthesis_candidates)

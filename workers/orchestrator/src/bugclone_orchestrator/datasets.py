@@ -20,7 +20,18 @@ from typing import Any
 from bugclone_datastores import get_datastore_adapter
 from bugclone_datastores.graph import dependency_groups
 from bugclone_domain.errors import BugCloneError, ValidationFailedError
-from bugclone_domain.models.dataset import ColumnKind, DatasetSchema, Fixture, RowRef, ScopedPredicate
+from bugclone_domain.models.dataset import (
+    AggExpr,
+    BoolPred,
+    CmpPred,
+    ColumnKind,
+    DatasetSchema,
+    Fixture,
+    LitExpr,
+    RowRef,
+    ScopedPredicate,
+    TableTarget,
+)
 from bugclone_engine.reference import fixture_hash
 
 _TX_LINE = re.compile(r"^\s*(BEGIN|COMMIT|START\s+TRANSACTION|END)\s*;\s*$", re.IGNORECASE)
@@ -310,6 +321,58 @@ def witness_ids(predicates: Iterable[ScopedPredicate]) -> tuple[list[str], list[
         needs_some = (p.quantifier == "exists") != p.negate
         (witnesses if needs_some else rules).append(p.id)
     return witnesses, rules
+
+
+#: Child rows a counted witness may ask for: a planning hint, not a cap on the generated rows.
+MAX_COUNT_TARGET = 50
+
+
+def _counted_rows(cmp: CmpPred) -> tuple[str, int] | None:
+    """``(child table, rows)`` that ``count(child) op n`` needs on one scope row, or None."""
+    left, right, op = cmp.left, cmp.right, cmp.op
+    if isinstance(right, AggExpr) and isinstance(left, LitExpr):
+        left, right = right, left
+        op = {"lt": "gt", "le": "ge", "gt": "lt", "ge": "le"}.get(op, op)
+    if not (isinstance(left, AggExpr) and left.fn == "count" and isinstance(right, LitExpr)):
+        return None
+    value = right.value
+    if isinstance(value, bool) or not isinstance(value, int | str):
+        return None
+    try:
+        n = int(value)
+    except ValueError:
+        return None
+    needed = {"gt": n + 1, "ge": n, "eq": n}.get(op)
+    if needed is None or needed < 2:
+        return None
+    return left.table, min(needed, MAX_COUNT_TARGET)
+
+
+def count_targets(predicates: Iterable[ScopedPredicate]) -> list[TableTarget]:
+    """Row targets for witnesses that count child rows (``count(payments) > 1``).
+
+    The targeted generator plans one child per parent and does not add children for such a
+    count on its own; a row target makes the planned children (all on the single scope row of a
+    fresh dataset) satisfy it. Only conjunctive positions of witnesses (``exists``, not negated)
+    ask for rows: a count under ``or``/``not`` or in a rule needs no particular row count.
+    """
+    needed: dict[str, int] = {}
+
+    def walk(pred: Any) -> None:
+        if isinstance(pred, BoolPred):
+            if pred.kind == "and":
+                for arg in pred.args:
+                    walk(arg)
+        elif isinstance(pred, CmpPred):
+            counted = _counted_rows(pred)
+            if counted is not None:
+                table, rows = counted
+                needed[table] = max(needed.get(table, 0), rows)
+
+    for p in predicates:
+        if p.quantifier == "exists" and not p.negate:
+            walk(p.predicate)
+    return [TableTarget(table=table, min_rows=rows) for table, rows in sorted(needed.items())]
 
 
 def sensitive_columns(schema: DatasetSchema, extra: Iterable[str] = ()) -> list[str]:
