@@ -25,6 +25,7 @@ DATA = Path(__file__).parent / "data"
 PG_IMAGE = "postgres:16-alpine"
 MYSQL_IMAGE = "mysql:8.4"
 MONGO_IMAGE = "mongo:7.0"
+REDIS_IMAGE = "redis:7.4-alpine"
 RESERVED_PORTS = range(7460, 7463)
 PASSWORD = "bctest"  # throwaway credential of a loopback-only test container
 
