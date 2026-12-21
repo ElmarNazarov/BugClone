@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Campaign schedules (BD-21): five-field cron expressions evaluated in UTC.
 
 Supported syntax per field: ``*``, numbers, ranges ``a-b``, lists ``a,b`` and steps ``*/n`` /

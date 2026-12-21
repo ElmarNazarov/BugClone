@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Public JSON Schema contracts (Master §20.4, SDD-04, NFR-21).
 
 * every file under ``schemas/`` is a valid JSON Schema Draft 2020-12 document, UTF-8 without BOM,

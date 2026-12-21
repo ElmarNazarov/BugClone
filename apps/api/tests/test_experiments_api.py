@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Experiments (FP-13, FR-33): validation, RBAC, idempotency, queueing via the outbox, cancellation and
 worker-side result recording."""
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Per-request time budget. Long loops call [`Deadline::tick`] and stop with a typed `BUDGET`
 //! failure instead of running unbounded.
 

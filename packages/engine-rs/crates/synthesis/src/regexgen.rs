@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Construct strings that match a regular expression by walking its high-level IR
 //! (`regex-syntax`). Variants pick different alternation branches, repetition counts and class
 //! members so the solver has several deterministic candidates.

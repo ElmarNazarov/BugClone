@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """SQL guard: exactly one read-only SELECT (Master §6.4 SQL observations; threat TH-16)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Visual laboratory contracts (FP-09; Master §8.2 steps 3-5; added in 0.11).
 
 A :class:`VisualTimeline` (``bugclone.visual-timeline.v1``) is what the media worker

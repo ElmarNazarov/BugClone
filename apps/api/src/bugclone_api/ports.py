@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Narrow interfaces to the sibling packages the API delegates to (guide §6).
 
 * ``bugclone_artifacts`` (filesystem CAS / S3, quarantine -> publish)  -> ``protocols.InternalArtifactStore``

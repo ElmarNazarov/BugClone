@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Safe OracleSpec compiler (Master stage 5: "DSL schemas and safe compiler").
 
 Wraps :func:`bugclone_domain.compile.compile_executable_plan` (stable ``pre-N``/``rule-N`` ids,

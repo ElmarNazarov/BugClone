@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Canary credentials (T-10, FR-05).
 
 A canary is a synthetic, recognisable secret planted into test material. Every canary contains the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Integration publications (approval-gated outbound publishing) and fix-proposal request tracking.
 
 Revision ID: 0002

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Compile typed store predicates (ScopedPredicate DSL) into read-only violation-count SELECTs.
 
 Every statement produced here is a single SELECT over quoted identifiers with literal values rendered

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """API settings (implementation guide §4). Every value comes from ``BUGCLONE_*`` environment variables."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Evidence parsers. Every value that leaves a parser has passed ``bugclone_privacy`` redaction."""
 
 from bugclone_media.parsers.common import ParsedRecords, json_shape, sanitize_url, url_pattern

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Extended platform contracts (§19.4): AdapterProtocol v1 manifest, capability reports, multi-store
 fixtures, dependency/event/device profiles and experiment results."""
 

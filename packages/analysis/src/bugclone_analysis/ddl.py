@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Minimal, read-only SQL DDL reader (PostgreSQL-flavoured) for planning.
 
 It extracts tables, views, columns, primary keys and foreign keys from ``schema.sql`` so that the

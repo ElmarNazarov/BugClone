@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Evidence normalisation: case statements as REPORTED facts, FR-08 confidence rules, injection
 quarantine, manual reviews of OCR lines (FP-09), and extraction of HTTP requests/statuses mentioned in
 observations and report text."""

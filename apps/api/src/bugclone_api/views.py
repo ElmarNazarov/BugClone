@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """ORM row -> public DTO conversion (``bugclone_domain.models.api``)."""
 
 from __future__ import annotations

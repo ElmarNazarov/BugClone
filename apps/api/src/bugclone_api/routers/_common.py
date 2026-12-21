@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared helpers for route modules (not a router itself: leading underscore skips discovery)."""
 
 from __future__ import annotations

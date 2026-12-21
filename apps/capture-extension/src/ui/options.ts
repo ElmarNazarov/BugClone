@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /** Options page: optional upload configuration. */
 import { api } from "../shared/browser-api.js";
 import type { BackgroundRequest, BackgroundResponse } from "../shared/messages.js";

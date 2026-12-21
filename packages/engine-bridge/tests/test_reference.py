@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The pure-Python reference agrees with the recorded Rust golden responses (no binary needed)."""
 
 from __future__ import annotations

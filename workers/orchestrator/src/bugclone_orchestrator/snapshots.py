@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Source snapshots on the worker: ``{BUGCLONE_HOME}/snapshots/<sha256>/`` (guide §4, FR-07, TH-02).
 
 The API stores a deterministic tar of the approved revision in the artifact store. The worker

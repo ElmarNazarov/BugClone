@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dataset helpers: negative-control starting points, witness predicates, fixture SQL hygiene."""
 
 from __future__ import annotations

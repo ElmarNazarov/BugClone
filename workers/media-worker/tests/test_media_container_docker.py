@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Real ffmpeg/ffprobe/tesseract runs in the locked-down media tools container (guide INTERFACES 4).
 
 Needs Docker and the image (``docker build -f infrastructure/docker/media-tools.Dockerfile -t

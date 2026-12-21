@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * The SDK against the REAL bugclone_api app (tests/real-api/harness.py: temp home, migrated SQLite,
  * uvicorn on an ephemeral loopback port). Every route the SDK gained in wave 3 is called over real

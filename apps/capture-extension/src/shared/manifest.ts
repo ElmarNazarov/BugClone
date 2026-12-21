@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * MV3 manifests for both targets, generated at build time. Minimal permissions:
  *  - `activeTab`  : screenshot of / access to the tab the user is looking at when they click the action;

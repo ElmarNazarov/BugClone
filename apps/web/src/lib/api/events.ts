@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Live run events (§10.1): Server-Sent Events through the same-origin proxy, with automatic
  * reconnect (the browser resends Last-Event-ID, which the proxy forwards) and a JSON polling

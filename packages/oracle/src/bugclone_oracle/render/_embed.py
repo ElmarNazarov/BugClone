@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Extraction of the EMBED regions that renderers copy verbatim into generated capsule tests."""
 
 from __future__ import annotations

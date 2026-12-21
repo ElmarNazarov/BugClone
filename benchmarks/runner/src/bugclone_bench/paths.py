@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Locations of the repository, the committed suites, schemas and results."""
 
 from __future__ import annotations

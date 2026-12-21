@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Deterministic, seeded value generation per column type, primary-key values and boundary
 //! values (FR-30, FR-32). Every value is derived from `(seed, label)` through SHA-256 -> ChaCha8,
 //! so output depends only on the seed, the schema and `GENERATOR_VERSION`.

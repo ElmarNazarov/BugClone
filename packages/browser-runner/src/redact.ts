@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Redaction helpers for everything the runner writes about the page (TH-05, TH-13): URLs in
  * observations, console messages, failed requests and error messages. The sandbox only holds

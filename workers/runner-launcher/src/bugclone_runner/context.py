@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Execution context handed to the in-sandbox executor (``/in/context.json``).
 
 The context carries sandbox-local endpoints and synthetic test credentials only. It is delivered with

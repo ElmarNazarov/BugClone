@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone failure oracle: SQL guard, oracle evaluation, signature identity, verification gate,
 fix verdict and capsule test renderers (Master §6.4, §6.5, §7.1, §7.6, §7.7; FR-19, FR-21-26).
 

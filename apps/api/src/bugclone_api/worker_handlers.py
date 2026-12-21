@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Outbox handlers owned by the API package (entry point group ``bugclone.worker_handlers``, name ``api``).
 
 The orchestrator worker loads ``create_handlers(ctx)`` and dispatches outbox events by type. ``ctx`` is the

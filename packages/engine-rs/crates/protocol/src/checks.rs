@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Field constraints that the Python models enforce with `Field(...)` arguments (min/max length,
 //! ranges, id pattern). Violations map to `INVALID_INPUT`.
 

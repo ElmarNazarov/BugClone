@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Provisioning an application under test and wiring the evaluator (shared by all workflows)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Approved structured deletions (FR-43, FR-44, FP-32, T-25): executed by workers from ``case.delete`` /
 ``project.delete`` jobs.
 

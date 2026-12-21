@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dataset schema IR, fixtures and the typed constraint/predicate DSL (§7.3-7.5, FR-27-35).
 
 The same IR is consumed by the Rust engine over JSONL. Rules that keep Python and Rust hashing

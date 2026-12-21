@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /** Message protocol between page hook, content script, background and extension pages. */
 import type { CaptureEvent, CaptureSession, ConsoleRecord, NetworkRecord } from "./types.js";
 

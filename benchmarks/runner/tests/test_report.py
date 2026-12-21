@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Report rendering golden tests, committed JSON schema drift, and baseline comparison.
 
 Regenerate the golden files after an intended rendering change with

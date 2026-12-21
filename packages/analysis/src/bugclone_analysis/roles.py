@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """LLM-assisted analysis roles: planner (disambiguation), investigator (hypotheses + code refs),
 reviewer (plan critic) and fix proposer - all behind :class:`StructuredCaller` with strict schemas.
 

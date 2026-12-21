@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Draft model and client-side validation of a typed fault profile (FP-14, contracts 0.11
  * `FaultProfile`). The rules mirror `bugclone_domain.models.faults`; the API validates again and its

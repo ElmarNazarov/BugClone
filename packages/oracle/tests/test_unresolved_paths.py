@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Pinning: a value reference to a response path that is absent (typically the error body of a non-2xx
 response) leaves the check unresolved; it is never a violation and never lets a run PASS or match
 (Master §6.5, §7.1 INCONCLUSIVE; FR-21, FR-22, NFR-22, T-12). Synthetic data only."""

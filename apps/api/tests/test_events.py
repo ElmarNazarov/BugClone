@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run event stream: SSE with Last-Event-ID resume and JSON polling fallback (NFR-04, FR-39, T-01)."""
 
 from __future__ import annotations

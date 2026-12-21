@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Bounded outputs (§10.4: "structured small outputs ... no giant raw payloads by default").
 
 Every structured tool result and resource body passes through :func:`bound`. Long strings and long

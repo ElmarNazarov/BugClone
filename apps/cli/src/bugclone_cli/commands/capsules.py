@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Bug Capsules: local inspect/verify/extract, API capsule operations, replay and verify-fix."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Retention job (§9.3, FP-32, FT-23): applies a project's ``RetentionPolicy`` to artifacts and metadata.
 
 * Artifacts: ``PROJECT_RESTRICTED``/``SECRET_REF`` older than ``restricted_days`` and ``PROJECT_SANITIZED``

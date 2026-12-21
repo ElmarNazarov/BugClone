@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``bugclone doctor``: host capability diagnostics (Master spec §10.2, §19.4, NFR-01).
 
 Every check returns an honest level, ``supported``, ``experimental``, ``unsupported`` or

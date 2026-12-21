@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Loading and cross-validation of committed suite files.
 
 YAML is parsed with a safe loader that rejects aliases (alias-expansion bombs). Model validation

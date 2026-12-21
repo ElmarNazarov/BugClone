@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared helpers for the whole-stack end-to-end tests (``tests/e2e``).
 
 The tests drive the real Docker stack (``infrastructure/compose/compose.local.yaml``) under a

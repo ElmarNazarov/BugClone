@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """§19.4 MCP tools against the real API: visual comparison, experiments and fix comparison (FR-41)."""
 
 from __future__ import annotations

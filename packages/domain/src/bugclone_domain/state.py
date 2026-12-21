@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run and discovery-campaign state machines (§7.1, §21.7).
 
 Run.status (process axis) and Run.verdict (quality axis) are independent. Terminal runs are

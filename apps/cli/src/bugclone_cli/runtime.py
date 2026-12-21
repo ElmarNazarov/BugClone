@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Local runtime management for ``bugclone up/down/status``.
 
 Lite mode starts ``python -m bugclone_api serve`` and ``python -m bugclone_orchestrator worker`` as

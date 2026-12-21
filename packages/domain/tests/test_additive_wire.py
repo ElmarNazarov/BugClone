@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fields added in 0.9 are additive on the wire (SDD-04, NFR-21).
 
 Documents written before a field existed must keep their exact JSON form, so content hashes stay

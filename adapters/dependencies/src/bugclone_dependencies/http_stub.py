@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """HTTP virtualization server: ``python -m bugclone_dependencies.http_stub`` (FP-10, FT-08).
 
 Modes:

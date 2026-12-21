@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * In-browser mock of the BugClone REST API for end-to-end tests. Every request the app sends to
  * the same-origin proxy (`/api/proxy/...`) is intercepted with Playwright route handlers, so the

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { render, type RenderOptions } from "@testing-library/react";
 import { type ReactElement, type ReactNode } from "react";
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * NFR-27 / FP-31 / T-26 accessibility gate: axe-core (WCAG 2.0/2.1/2.2 A and AA rules) finds no
  * violation on the main screens of the built app, in the light and dark themes, in English and

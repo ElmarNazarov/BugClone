@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """FastAPI application factory: ``create_app(settings=None, *, ports=None)``."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Strict tool input schemas and compact output schemas (tool contract v1).
 
 Inputs reject unknown fields (``additionalProperties: false``), bound every string and number, and

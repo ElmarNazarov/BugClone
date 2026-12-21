@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Build helper decisions (native cargo, Docker fallback, BLOCKED) with stubbed processes."""
 
 from __future__ import annotations

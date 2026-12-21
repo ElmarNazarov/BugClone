@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Upstream egress policy for record mode and the HTTP fault proxy (TH-04, TH-08).
 
 Default deny: an upstream is reachable only if its host is listed explicitly in the allowlist

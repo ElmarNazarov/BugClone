@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `reduce.next_candidate`: oracle-guided, dependency-aware delta debugging (§7.4, FR-29, T-08).
 //!
 //! The engine is stateless between calls: the complete search state is returned to the caller as

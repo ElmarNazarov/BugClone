@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Campaign budget accounting and stop conditions (BD-19, DT-15)."""
 
 from __future__ import annotations

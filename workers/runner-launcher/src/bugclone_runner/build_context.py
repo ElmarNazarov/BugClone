@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Sanitized build-context staging (TH-02, guide §6: build contexts exclude .git, .env*, keys).
 
 A service's build context is copied from the extracted snapshot into the sandbox directory before
