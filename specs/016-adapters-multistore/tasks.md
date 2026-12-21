@@ -41,3 +41,11 @@ feature: 016-adapters-multistore
 - **Verify:** `uv run python -m pytest adapters/datastores/tests/test_composite_unit.py adapters/datastores/tests/test_docker_composite.py packages/domain/tests/test_logical_entity_map.py -q`
 - **Status:** done
 - **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/fp-06-composite-dataset-2026-12-21.md), e.g. `packages/domain/tests/test_logical_entity_map.py::test_logical_entity_map_round_trips_and_resolves_bindings`; details in [analyze.md](analyze.md)
+
+### ADAPT-05 Composite dataset in the reproduction path
+
+- **Requirements:** FP-06, FT-04
+- **Depends on:** ADAPT-04
+- **Files:** packages/domain/, workers/runner-launcher/, workers/orchestrator/, adapters/dependencies/
+- **Verify:** `uv run python -m pytest workers/orchestrator/tests/test_composite_restore.py workers/runner-launcher/tests/test_composite_runner.py adapters/dependencies/tests/test_redis_composite.py packages/domain/tests/test_composite_app_spec.py -q` and the Docker test `workers/orchestrator/tests/test_composite_docker.py`
+- **Status:** in_progress
