@@ -37,7 +37,7 @@ feature: 001-sdd-governance
 
 - **Requirements:** SDD-04, NFR-21
 - **Depends on:** none
-- **Files:** scripts/spec/check_contract_drift.py, docs/adr/0013-api-and-schema-versioning.md
+- **Files:** scripts/spec/check_contract_drift.py, docs/adr/0013-api-and-schema-versioning.md, tests/contract/test_schemas.py, tests/contract/test_spec_tooling.py
 - **Verify:** `uv run python scripts/spec/check_contract_drift.py`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: NFR-21, SDD-04 (run recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md); see [analyze.md](analyze.md)

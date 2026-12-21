@@ -55,7 +55,7 @@ feature: 004-runtime-isolation
 
 - **Requirements:** FR-16, NFR-06, NFR-13, G-07, T-22, T-21, T-25
 - **Depends on:** RUNTIME-03
-- **Files:** workers/runner-launcher/
+- **Files:** workers/runner-launcher/, apps/api/tests/test_approvals.py, apps/api/tests/test_data_governance.py
 - **Verify:** `uv run python -m pytest tests/integration -m docker -q`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: G-07, T-21, T-22, T-25 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
@@ -64,7 +64,7 @@ feature: 004-runtime-isolation
 
 - **Requirements:** FR-17, T-16, T-17, T-24, T-32
 - **Depends on:** RUNTIME-04
-- **Files:** workers/runner-launcher/, packages/domain/
+- **Files:** workers/runner-launcher/, packages/domain/, workers/orchestrator/tests/test_portable_replay.py, packages/capsule/tests/test_build.py
 - **Verify:** `uv run python -m pytest workers/runner-launcher -q`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: T-17, T-32 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
