@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dependency licence audit and SPDX policy check (Master NFR-30, ADR 0014).
 
 Usage::
@@ -29,8 +30,11 @@ dependencies of a first-party package, ``dev`` otherwise.
 
 First-party policy: every uv workspace member, pnpm workspace package and engine crate must declare
 ``Apache-2.0``; ``LICENSE`` must be the Apache License 2.0 and ``NOTICE`` must exist; tracked source
-files are scanned for ``SPDX-License-Identifier`` headers (optional per ADR 0014, but a header naming
-another licence is a finding).
+files are scanned for ``SPDX-License-Identifier`` headers (a header naming another licence is a
+finding). Every tracked first-party code file (Python, Rust, TypeScript/JavaScript, shell,
+PowerShell) must carry ``SPDX-License-Identifier: Apache-2.0`` in its first five lines (Master NFR-30
+"SPDX tags"); exempt are ``examples/`` (demo targets whose planted defects are referenced by file and
+line), test fixtures and golden data, and files that declare themselves ``GENERATED``.
 
 Exit status: 0 when no runtime package is strong-copyleft, unknown or unresolved and the first-party
 policy holds; 1 otherwise (``--strict`` also fails on weak-copyleft runtime packages needing review
@@ -755,6 +759,15 @@ def resolve_cargo(packages: list[Package], cargo_home: Path | None, registry: bo
 SOURCE_SUFFIXES = {".py", ".rs", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".css", ".sh", ".ps1", ".sql"}
 SPDX_RE = re.compile(r"SPDX-License-Identifier:\s*([^\s*]+(?:\s+(?:OR|AND|WITH)\s+[^\s*]+)*)")
 APACHE_MARKERS = ("Apache License", "Version 2.0, January 2004")
+#: Hand-written code that must carry ``SPDX-License-Identifier: Apache-2.0`` in its first lines.
+SPDX_REQUIRED_SUFFIXES = {".py", ".rs", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".sh", ".ps1"}
+#: Tracked code that is exempt: demo target applications (oracles, cases and benchmark patches refer
+#: to their planted defects by file and line) and test fixtures / golden data whose bytes are inputs.
+SPDX_EXEMPT_PREFIXES = ("examples/",)
+SPDX_EXEMPT_SEGMENTS = ("/tests/fixtures/", "/testdata/", "/tests/data/", "/golden/")
+#: Generated files say so in their first lines and are regenerated, never edited by hand.
+GENERATED_RE = re.compile(r"\bGENERATED\b|@generated")
+HEADER_LINES = 5
 
 
 def tracked_files(root: Path) -> list[str]:
@@ -763,6 +776,36 @@ def tracked_files(root: Path) -> list[str]:
         return []
     proc = subprocess.run([git, "ls-files"], cwd=root, capture_output=True, text=True, check=False)
     return proc.stdout.splitlines() if proc.returncode == 0 else []
+
+
+def _head(path: Path) -> str:
+    try:
+        return "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[:HEADER_LINES])
+    except OSError:
+        return ""
+
+
+def spdx_required(rel: str) -> bool:
+    """Whether a tracked path is first-party hand-written code that needs the Apache-2.0 header."""
+    if Path(rel).suffix not in SPDX_REQUIRED_SUFFIXES or rel.startswith(SPDX_EXEMPT_PREFIXES):
+        return False
+    return not any(segment in f"/{rel}" for segment in SPDX_EXEMPT_SEGMENTS)
+
+
+def missing_spdx_headers(root: Path, files: Iterable[str] | None = None) -> list[str]:
+    """Tracked first-party sources without ``SPDX-License-Identifier: Apache-2.0`` (sorted)."""
+    missing: list[str] = []
+    for rel in tracked_files(root) if files is None else files:
+        path = root / rel
+        if not spdx_required(rel) or not path.is_file():
+            continue
+        head = _head(path)
+        if GENERATED_RE.search(head):
+            continue
+        match = SPDX_RE.search(head)
+        if match is None or match.group(1) != "Apache-2.0":
+            missing.append(rel)
+    return sorted(missing)
 
 
 def check_first_party(root: Path, report: AuditReport) -> None:
@@ -816,16 +859,13 @@ def check_first_party(root: Path, report: AuditReport) -> None:
 
     files = with_header = apache_header = 0
     other_header: list[str] = []
-    for rel in tracked_files(root):
+    tracked = tracked_files(root)
+    for rel in tracked:
         path = root / rel
         if path.suffix not in SOURCE_SUFFIXES or not path.is_file():
             continue
         files += 1
-        try:
-            head = "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[:5])
-        except OSError:
-            continue
-        match = SPDX_RE.search(head)
+        match = SPDX_RE.search(_head(path))
         if match:
             with_header += 1
             if match.group(1) == "Apache-2.0":
@@ -833,6 +873,13 @@ def check_first_party(root: Path, report: AuditReport) -> None:
             else:
                 other_header.append(f"{rel}: {match.group(1)}")
                 report.findings.append({"kind": "spdx-header", "subject": rel, "detail": match.group(1)})
+    required = [rel for rel in tracked if spdx_required(rel) and (root / rel).is_file()]
+    generated = [rel for rel in required if GENERATED_RE.search(_head(root / rel))]
+    missing = missing_spdx_headers(root, tracked)
+    for rel in missing:
+        report.findings.append(
+            {"kind": "spdx-missing", "subject": rel, "detail": "no `SPDX-License-Identifier: Apache-2.0` header"}
+        )
     report.first_party = {
         "manifests": manifests,
         "license_file_apache": licence_ok,
@@ -842,6 +889,9 @@ def check_first_party(root: Path, report: AuditReport) -> None:
             "with_header": with_header,
             "apache_header": apache_header,
             "other_header": other_header,
+            "required": len(required) - len(generated),
+            "generated_exempt": len(generated),
+            "missing": missing,
         },
     }
 
@@ -867,7 +917,14 @@ def evaluate(report: AuditReport, *, strict: bool) -> int:
         else:
             continue
         report.findings.append({"kind": kind, "subject": subject, "scope": pkg.scope, "detail": detail})
-    blocking = {"unresolved", "strong-copyleft", "unknown-licence", "first-party-licence", "spdx-header"}
+    blocking = {
+        "unresolved",
+        "strong-copyleft",
+        "unknown-licence",
+        "first-party-licence",
+        "spdx-header",
+        "spdx-missing",
+    }
     if strict:
         blocking.add("weak-copyleft-review")
     failed = [
