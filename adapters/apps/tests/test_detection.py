@@ -80,7 +80,7 @@ def test_invalid_manifest_is_typed_error(make_snapshot) -> None:
     assert exc.value.lifecycle_code == "corrupt_artifact"
 
 
-@pytest.mark.req("TH-02", "T-31")
+@pytest.mark.req("TH-02", "T-31", "G-02")
 def test_detection_never_executes_snapshot_code(make_snapshot, tmp_path: Path) -> None:
     sentinel = tmp_path / "executed"
     payload = f"open({str(sentinel)!r}, 'w').write('x')\n"

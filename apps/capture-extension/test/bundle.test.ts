@@ -46,7 +46,7 @@ async function sessionWithEverything(): Promise<CaptureSession> {
   return s;
 }
 
-describe("FR-06 EvidenceBundle export (.bugclone-evidence.json with hash refs)", () => {
+describe("[FR-06] EvidenceBundle export (.bugclone-evidence.json with hash refs)", () => {
   it.skipIf(!hasSchema)("produces a bundle valid against schemas/evidence-bundle.v1.json", async () => {
     const out = await buildExport(await sessionWithEverything(), emptySelection(), { now: new Date(T0 + 1000), recorderVersion: "0.9.0" });
     const validate = validator();
