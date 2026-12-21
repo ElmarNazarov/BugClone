@@ -1,7 +1,7 @@
 ---
 feature: 008-durable-workflow
 title: "Durable reproduce workflow, run lifecycle and recovery"
-status: in_progress
+status: implemented
 master_revision: 2.2-draft
 task_prefix: FLOW
 requirements: [G-07, FR-39, NFR-03, NFR-04, NFR-07, NFR-12, NFR-15, NFR-17]
