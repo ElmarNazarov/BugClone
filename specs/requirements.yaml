@@ -716,6 +716,7 @@ requirements:
     stages: [15]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-nfr-29.md", sha256: "aaa42f95a0a86f216f8a0970e437084b50b3b1377bbb452cb7ceb86cc7db554e", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "no proprietary names, binaries or real credentials; 19 test e-mails outside reserved domains (recommendation)"}
+      - {kind: "review", ref: "docs/evidence/nfr-29-demo-data-review-2026-12-21.md", sha256: "7dea7ed47317bb50b15305e6b836603aac1f881c18c187691176feb9bb6b5047", recorded: "2026-12-21", result: "pass", by: "automated agent", accepted: false, note: "re-run at 1c194f3: 0 e-mails outside reserved domains (4 domains of 2026-12-01 gone), 0 proprietary mentions, 77 credential-shaped strings all test placeholders"}
   NFR-30:
     title: "Apache-2.0 licensing, SPDX tags, NOTICE and dependency/license audit; synthetic demo data"
     section: "13.3"
