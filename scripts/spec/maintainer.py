@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Maintainer decisions: approve the Master revision, accept evidence, confirm decisions (SDD-01/09/11).
 
 Usage (run by the maintainer, never by an automated agent; AGENTS.md)::
