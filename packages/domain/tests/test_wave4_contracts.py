@@ -149,7 +149,7 @@ def _launch(**extra: Any) -> LaunchManifest:
 # ------------------------------------------------------------------------------ versions / exports
 @pytest.mark.req("SDD-04", "NFR-21")
 def test_contract_version_and_new_schema_ids_are_published() -> None:
-    assert CONTRACTS_VERSION == "0.11"
+    assert CONTRACTS_VERSION == "0.12"
     assert PROTOCOL_VERSIONS["visual_timeline"] == "bugclone.visual-timeline.v1"
     assert PROTOCOL_VERSIONS["portability"] == "bugclone.portability.v1"
     assert PROTOCOL_VERSIONS["fault_events"] == "bugclone.fault-events.v1"
