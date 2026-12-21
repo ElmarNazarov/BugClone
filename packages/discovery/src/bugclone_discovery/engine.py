@@ -82,6 +82,14 @@ MODES: dict[DiscoveryStrategy, StrategyMode] = {
 }
 
 
+# Walk episodes alternate two orderings per strategy. The first episode of each strategy, the third and so
+# on are "sibling first": a
+# step that creates the first child of an owned parent is followed by a second child of the same parent,
+# and a transition that succeeds on one child is followed by the same transition on its not yet
+# transitioned sibling (two outstanding reservations, drafts or pending payments, both confirmed): the
+# ordering a check-then-act defect needs. Even episodes keep the plain score order.
+
+
 @dataclass
 class EngineConfig:
     max_steps_per_episode: int = 12
@@ -125,6 +133,9 @@ class EpisodeState:
     strategy: DiscoveryStrategy
     mode: StrategyMode
     rng: random.Random
+    sibling_first: bool = False
+    follow_up: str | None = None
+    sibling_values: bool = False
     owned: dict[str, list[Resource]] = field(default_factory=dict)
     known: dict[str, list[Any]] = field(default_factory=dict)
     newest: str | None = None
@@ -161,6 +172,39 @@ class EpisodeState:
     def latest(self, rtype: str) -> Resource | None:
         items = self.owned.get(rtype)
         return items[-1] if items else None
+
+    def target(self, rtype: str, op: Operation | None) -> Resource | None:
+        """The owned resource an operation acts on. A transition (an operation that produces nothing) goes
+        to the newest resource it was not yet applied to, so an earlier sibling is transitioned after a
+        later one instead of the newest resource being retried; otherwise (or once every sibling went
+        through it) the newest resource."""
+        items = self.owned.get(rtype)
+        if not items:
+            return None
+        if op is not None and not op.produces:
+            fresh = [r for r in items if op.operation_id not in r.consumed]
+            if fresh:
+                return fresh[-1]
+        return items[-1]
+
+    def lone_child(self, rtype: str) -> bool:
+        """Exactly one owned resource of the type and nothing has been applied to it yet."""
+        items = self.owned.get(rtype) or []
+        return len(items) == 1 and not items[0].consumed
+
+    def plan_follow_up(self, op: Operation, target: Resource | None) -> None:
+        """Sibling-first ordering after a successful main step (see the module constant notes)."""
+        self.follow_up = None
+        if not self.sibling_first:
+            return
+        if op.produces:
+            parents = [t for t in op.consumes() if self.owned.get(t)]
+            if parents and self.lone_child(op.produces):
+                self.follow_up = op.operation_id
+        elif target is not None:
+            siblings = self.owned.get(target.rtype) or []
+            if any(r is not target and op.operation_id not in r.consumed for r in siblings):
+                self.follow_up = op.operation_id
 
     def new_key(self) -> str:
         self.key_counter += 1
@@ -223,6 +267,7 @@ class DiscoveryEngine:
         snap = snapshot_query({t: i.numeric_columns for t, i in model.tables.items()}) if self.store_enabled else None
         self.snapshot_sql, self.snapshot_labels = (snap[0], snap[1]) if snap else (None, {})
         self.infra_failures = 0
+        self.rotation = 1  # walk strategies in the round-robin schedule
 
     # ------------------------------------------------------------------ campaign
     def _strategies(self) -> list[DiscoveryStrategy]:
@@ -239,6 +284,7 @@ class DiscoveryEngine:
         if self.invariants.api_invariants and DiscoveryCapability.REST_CONTRACT in self.spec.allowed_capabilities:
             plan.append(("ep-0000-invariant-probes", None, episode_seed(self.spec.seed, 0)))
         strategies = self._strategies()
+        self.rotation = len(strategies)
         for index in range(self.spec.budget.max_episodes):
             strategy = strategies[index % len(strategies)]
             plan.append((f"ep-{index + 1:04d}-{strategy.value}", strategy, episode_seed(self.spec.seed, index + 1)))
@@ -329,6 +375,8 @@ class DiscoveryEngine:
             self.budget.episodes_used += 1
         mode = MODES.get(strategy, StrategyMode()) if strategy else StrategyMode()
         ep = EpisodeState(key, seed, strategy or DiscoveryStrategy.MODEL_BASED, mode, random.Random(seed))  # noqa: S311 - seeded exploration order, not security
+        # alternate per strategy (round-robin schedule), so every strategy runs both orderings
+        ep.sibling_first = strategy is not None and ((_episode_ordinal(key) - 1) // self.rotation) % 2 == 0
         status = "completed"
         try:
             await self.sandbox.reset()
@@ -357,7 +405,7 @@ class DiscoveryEngine:
                 break
             progressed = await self._run_step(ep, handle, move)
             ep.no_progress = 0 if progressed else ep.no_progress + 1
-            if ep.no_progress >= self.config.no_progress_limit:
+            if ep.no_progress >= self.config.no_progress_limit and ep.follow_up is None:
                 break
         return "completed"
 
@@ -410,12 +458,18 @@ class DiscoveryEngine:
         return sorted(ids, key=lambda v: (-scores.get(v, -1.0), str(v)))
 
     def _value_for_type(
-        self, rtype: str, ep: EpisodeState, context: Mapping[str, Any], actor: str | None, slot: str
+        self,
+        rtype: str,
+        ep: EpisodeState,
+        context: Mapping[str, Any],
+        actor: str | None,
+        slot: str,
+        op: Operation | None = None,
     ) -> tuple[Any, bool]:
         """(value, from_fixture) for a resource-typed input."""
-        owned = ep.owned.get(rtype)
-        if owned:
-            return owned[-1].rid, False
+        owned = ep.target(rtype, op)
+        if owned is not None:
+            return owned.rid, False
         if rtype in self.model.roles:
             accounts = self.validator.actors_for_role(rtype) or [a.id for a in self.model.role_accounts(rtype)]
             if actor in accounts:
@@ -452,7 +506,9 @@ class DiscoveryEngine:
         lo, hi = number_range(resolved)
         relational = [v for v in self._relational(name, snapshots) if lo <= v <= hi]
         slot = f"{op.operation_id}.{name}"
-        use_relational = ep.mode.values == "relational" or (ep.mode.values == "mixed" and ep.rng.random() < 0.5)
+        use_relational = (
+            ep.sibling_values or ep.mode.values == "relational" or (ep.mode.values == "mixed" and ep.rng.random() < 0.5)
+        )
         if relational and use_relational:
             return relational[ep.relational_offset.get(slot, 0) % len(relational)]
         return typical_value(self.model.resolver, schema, ep.rng, marker="bc")
@@ -468,7 +524,7 @@ class DiscoveryEngine:
         for param in op.path_params:
             if param.resource:
                 value, from_fixture = self._value_for_type(
-                    param.resource, ep, context, actor, f"{op.operation_id}.{param.name}"
+                    param.resource, ep, context, actor, f"{op.operation_id}.{param.name}", op
                 )
                 if value is None:
                     return None
@@ -503,7 +559,9 @@ class DiscoveryEngine:
                     body[name] = ep.new_key()
                 elif name in op.body_resources:
                     rtype = op.body_resources[name]
-                    value, from_fixture = self._value_for_type(rtype, ep, context, actor, f"{op.operation_id}.{name}")
+                    value, from_fixture = self._value_for_type(
+                        rtype, ep, context, actor, f"{op.operation_id}.{name}", op
+                    )
                     if value is None:
                         if required:
                             return None
@@ -533,6 +591,9 @@ class DiscoveryEngine:
         )
 
     def _select(self, ep: EpisodeState) -> list[BuiltRequest] | None:
+        follow_up = self._follow_up(ep)
+        if follow_up is not None:
+            return follow_up
         best: tuple[float, Operation, str | None] | None = None
         for op in sorted(self.model.operations.values(), key=lambda o: o.operation_id):
             if op.method == "GET" or not self.validator.operation_allowed(op.operation_id):
@@ -541,7 +602,7 @@ class DiscoveryEngine:
             owned_needed = [t for t in needed if ep.owned.get(t)]
             owner = None
             for t in owned_needed:
-                res = ep.latest(t)
+                res = ep.target(t, op)
                 owner = res.owner if res else owner
             roles = self._roles_for(op, ep, owner)
             if not roles:
@@ -573,6 +634,24 @@ class DiscoveryEngine:
             return None
         _, op, owner = best
         return self._requests_for(op, ep, owner)
+
+    def _follow_up(self, ep: EpisodeState) -> list[BuiltRequest] | None:
+        op_id, ep.follow_up = ep.follow_up, None
+        op = self.model.operations.get(op_id) if op_id else None
+        if op is None or not self.validator.operation_allowed(op.operation_id):
+            return None
+        if (op.operation_id, ep.state.state_hash) in ep.blocked:
+            return None
+        owner = None
+        for t in op.consumes():
+            res = ep.target(t, op)
+            owner = res.owner if res else owner
+        # a sibling is sized from its parent (e.g. the parent's whole open quantity), not drawn at random
+        ep.sibling_values = op.produces is not None
+        try:
+            return self._requests_for(op, ep, owner)
+        finally:
+            ep.sibling_values = False
 
     def _twin_first(self, op: Operation, roles: list[str | None]) -> list[str | None]:
         """Multi-actor mode: lead with a role that has a second synthetic account, so the step can be
@@ -891,6 +970,8 @@ class DiscoveryEngine:
         ep.actions += http_count
         self.budget.charge_actions(http_count)
         self._adapt(ep, main, main_status, state_before)
+        if main_status is not None and 200 <= main_status < 300:
+            ep.plan_follow_up(main.op, main.target)
         sql_rows = {s.name: s.rows for s in receipt.sql if s.error is None}
         for s in receipt.sql:
             if s.error is not None:
@@ -1195,6 +1276,12 @@ class DiscoveryEngine:
 class _InfraAbort(BackendUnavailableError):
     def __init__(self) -> None:
         super().__init__("the sandbox reported an infrastructure failure during the step")
+
+
+def _episode_ordinal(key: str) -> int:
+    """1-based position of a walk episode in the schedule (``ep-0001-model_based`` -> 1)."""
+    parts = key.split("-")
+    return int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
 
 
 def _id_type(key: str) -> str | None:
