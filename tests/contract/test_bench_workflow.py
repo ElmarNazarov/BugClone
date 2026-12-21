@@ -116,3 +116,13 @@ def test_inputs_reach_scripts_only_through_env(workflow: dict[str, Any]) -> None
             assert "${{" not in str(step.get("run", "")), f"{job_name}: expressions go through env"
             if str(step.get("uses", "")).startswith("actions/checkout@"):
                 assert step["with"]["persist-credentials"] is False
+
+
+@pytest.mark.req("FP-29", "FT-25")
+def test_shards_run_the_engine_from_the_image_they_build(workflow: dict[str, Any]) -> None:
+    """Regression (run 50875827446): the shards built bugclone/engine:dev but the in-process worker
+    looked for a host engine binary, which hosted runners do not have. Without an engine no dataset
+    is synthesized or reduced, so every positive case ended CANDIDATE (core.vrr 0/53)."""
+    (step,) = [s for s in workflow["jobs"]["shard"]["steps"] if "bugclone_bench.shards run" in str(s.get("run", ""))]
+    assert step["env"].get("BUGCLONE_ENGINE_IMAGE") == "bugclone/engine:dev"
+    assert "BUGCLONE_ENGINE_BIN" not in step["env"], "the binary would take precedence over the image"
