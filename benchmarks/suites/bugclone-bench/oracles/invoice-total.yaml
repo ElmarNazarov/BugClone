@@ -1,6 +1,6 @@
 # BugCloneBench copy of examples/demo-api/oracle.yaml with the invoice id parameterized.
 # Same checks, same signature. Suite 2.0.0 dropped the total-matches-lines comparison that the
-# demo oracle dropped in 5f2abae: on the bugged tree the 500 TOTAL_OVERFLOW body has no
+# demo oracle dropped in 17acc4c: on the bugged tree the 500 TOTAL_OVERFLOW body has no
 # total_cents, so that comparison could not be resolved and every bugged run ended INCONCLUSIVE
 # instead of MATCHED_FAILURE. OracleSpec v1 has no conditional checks.
 schema_version: bugclone.oracle.v1

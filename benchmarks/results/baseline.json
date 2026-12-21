@@ -10,7 +10,7 @@
     "python": "3.12.9",
     "backend": "none",
     "cache_state": "unknown",
-    "git_commit": "f3bbcf1cebd886ee27d8549b06ed2e6fa090aaa0"
+    "git_commit": "822e94eb94eb858672ff63286b4e174f094e04fc"
   },
   "notes": [
     "Micro-benchmarks measured with 'python -m bugclone_bench micro' (full mode) on the wave-2 development host (Windows 11, 20 CPUs, 64 GiB).",
