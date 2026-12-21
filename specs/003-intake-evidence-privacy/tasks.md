@@ -19,7 +19,7 @@ feature: 003-intake-evidence-privacy
 
 - **Requirements:** FR-04, NFR-18, T-02
 - **Depends on:** INTAKE-01
-- **Files:** packages/artifact-store/
+- **Files:** packages/artifact-store/, apps/api/tests/test_uploads_real.py
 - **Verify:** `uv run python -m pytest packages/artifact-store -q`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: NFR-18, T-02 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)

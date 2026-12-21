@@ -37,7 +37,7 @@ feature: 005-oracle-verification
 
 - **Requirements:** FR-22, T-13, T-15
 - **Depends on:** ORACLE-03
-- **Files:** workers/orchestrator/
+- **Files:** workers/orchestrator/, packages/oracle/tests/test_verification.py
 - **Verify:** `uv run python -m pytest workers/orchestrator -q`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: T-13 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
@@ -46,7 +46,7 @@ feature: 005-oracle-verification
 
 - **Requirements:** FR-23, FR-24, T-15, T-11
 - **Depends on:** ORACLE-03
-- **Files:** packages/browser-runner/, workers/orchestrator/
+- **Files:** packages/browser-runner/, workers/orchestrator/, packages/oracle/tests/test_docker.py
 - **Verify:** `pnpm -r test`
 - **Status:** done
 - **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `workers/orchestrator/tests/test_lifecycle.py::test_transient_infrastructure_failure_is_retried_not_judged`; details in [analyze.md](analyze.md)
