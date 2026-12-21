@@ -1,0 +1,117 @@
+{
+  "cases": {
+    "demo-api": {
+      "fix_verdict": "VERIFIED_ON_PATCH",
+      "offline_replay": "VERIFIED_REPRODUCTION",
+      "seconds": 184.9,
+      "status": "passed",
+      "timings_s": {
+        "analyze": 1.03,
+        "approve plan": 0.02,
+        "choose plan": 0.04,
+        "connect": 0.01,
+        "create case": 0.87,
+        "create project": 0.02,
+        "export capsule": 2.14,
+        "offline replay": 14.04,
+        "prepare demo sources": 0.09,
+        "reproduce": 132.83,
+        "total": 184.95,
+        "upload bugged snapshot": 1.39,
+        "upload fixed snapshot": 1.47,
+        "verify capsule": 0.66,
+        "verify fix": 30.21
+      },
+      "verdict": "VERIFIED_REPRODUCTION"
+    },
+    "demo-data-only": {
+      "fix_verdict": "VERIFIED_ON_PATCH",
+      "offline_replay": "VERIFIED_REPRODUCTION",
+      "seconds": 493.3,
+      "status": "passed",
+      "timings_s": {
+        "analyze": 1.03,
+        "approve plan": 0.03,
+        "choose plan": 0.04,
+        "connect": 0.02,
+        "create case": 0.87,
+        "create project": 0.02,
+        "export capsule": 2.13,
+        "offline replay": 21.44,
+        "prepare demo sources": 0.1,
+        "reproduce": 413.11,
+        "total": 493.28,
+        "upload bugged snapshot": 1.2,
+        "upload fixed snapshot": 1.18,
+        "verify capsule": 0.67,
+        "verify fix": 51.31
+      },
+      "verdict": "VERIFIED_REPRODUCTION"
+    },
+    "demo-order-system": {
+      "fix_verdict": "VERIFIED_ON_PATCH",
+      "offline_replay": "VERIFIED_REPRODUCTION",
+      "seconds": 114.4,
+      "status": "passed",
+      "timings_s": {
+        "analyze": 1.05,
+        "approve plan": 0.03,
+        "choose plan": 0.0,
+        "connect": 0.04,
+        "create case": 0.85,
+        "create project": 0.02,
+        "export capsule": 2.13,
+        "offline replay": 16.13,
+        "prepare demo sources": 0.1,
+        "reproduce": 51.39,
+        "total": 114.39,
+        "upload bugged snapshot": 1.29,
+        "upload fixed snapshot": 1.28,
+        "verify capsule": 0.65,
+        "verify fix": 39.28
+      },
+      "verdict": "VERIFIED_REPRODUCTION"
+    },
+    "warehouse-crm": {
+      "reason": "status COMPLETED; verdict CANDIDATE; summary: Run finished with status COMPLETED, verdict CANDIDATE.; reason: negative control did not pass (MATCHED_FAILURE)",
+      "seconds": 213.0,
+      "status": "failed",
+      "step": "reproduce"
+    }
+  },
+  "compose_up_wait_s": 24.36,
+  "finished_at": "2026-12-21T11:19:32+00:00",
+  "host": {
+    "docker_cpus": 4,
+    "docker_memory_gib": 15.61,
+    "docker_server": "29.4.2",
+    "logical_cpus_host": 4,
+    "os": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43"
+  },
+  "leftovers": {
+    "containers": [],
+    "networks": [],
+    "volumes": []
+  },
+  "profile": {
+    "compose_overlay": "infrastructure/compose/compose.small.yaml",
+    "cpuset": "0-3",
+    "memory_budget_gib": 16.0,
+    "worker_concurrency": 1
+  },
+  "project": "bctest-small-ff5b87a9",
+  "resources": {
+    "interval_s": 2.0,
+    "mean_cpu_threads": 0.591,
+    "mean_memory_gib": 0.343,
+    "peak_containers": 8,
+    "peak_cpu_threads": 2.147,
+    "peak_memory_bytes": 575731135,
+    "peak_memory_gib": 0.536,
+    "pin_failures": 0,
+    "samples": 242,
+    "sandbox_containers_pinned": 89
+  },
+  "started_at": "2026-12-21T11:02:20+00:00",
+  "within_memory_budget": true
+}
