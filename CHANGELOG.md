@@ -33,6 +33,12 @@ Release candidate of the Core product (Master §16, stage 16).
   dependency audit and the spec guard; Dependabot, issue forms and CODEOWNERS.
 - User and operator documentation, Russian quick start, contribution guide and security policy.
 
+### Fixed
+
+- The `warehouse-crm` demo verifies: its reference predicates carry `allocation-consistency-rule`,
+  so the dataset negative control can no longer drop a confirmed allocation while keeping the stored
+  `allocated_quantity` (before: negative control `MATCHED_FAILURE`, run `CANDIDATE`).
+
 ### Security
 
 - The Docker socket is mounted only into the worker of the local trusted profile; team and

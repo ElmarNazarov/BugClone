@@ -34,14 +34,14 @@ stack images (`bugclone/{api,worker,web,mcp,runner}:dev`) are missing, the tests
 4. `BUGCLONE_E2E_RECORD` (set by `scripts/dev/stack_evidence.py`) receives the timings and the
    per-case results as JSON.
 
-`warehouse-crm` is expected to fail today and reports `xfail` with the exact reason: its
-reproduction ends `CANDIDATE` because the dataset negative control still matches the failure
-(`MATCHED_FAILURE`). The trigger predicate (`sum(allocations.quantity) > order_quantity`) cannot see
-the stored `allocated_quantity` that the API's confirm check reads, so removing one allocation row
-does not remove the defect. The fix belongs to the orchestrator's negative control or to the
-predicate language (an aggregate over a filtered set); see "Cross-package requests". If the worker
-reports missing actor credentials instead, the test is skipped with that reason
-(INTERFACES 6, orchestrator).
+`warehouse-crm` needs tokens for its synthetic role accounts; if the worker reports missing actor
+credentials, the test is skipped with that reason (INTERFACES 6, orchestrator). Its dataset negative
+control used to reproduce the over-allocation (`MATCHED_FAILURE`, run `CANDIDATE`): the engine dropped
+the confirmed allocation of order 3015, which made the trigger false but left the stored
+`sales_orders.allocated_quantity` that the API's confirm step adds to. The demo's reference predicates now
+carry the rule `allocation-consistency-rule` (the stored total is covered by the order's allocation
+rows), so the engine has to repair the stored total and the control passes; see
+`examples/README.md`, decision 3.
 
 ## `test_observability_e2e.py`
 
@@ -90,10 +90,9 @@ uv run python -m pytest -q tests/e2e -m e2e -s   # also print the demo log and t
    `scripts/demo` on `sys.path` for the session and removes the modules afterwards.
 3. **Temporary homes are removed with a read-only-aware `rmtree`.** Git writes its objects
    read-only, and Windows refuses to delete them. The fixture asserts that the directory is gone.
-4. **`warehouse-crm` is `xfail`, not skipped,** because the stack and the demo work and the verdict
-   is the honest product result for that report. The test calls `pytest.xfail` only for that exact
-   failure (`negative control did not pass (MATCHED_FAILURE)`); any other failure fails the test, and
-   once the negative control is fixed the test passes without a change.
+4. **No `xfail` for `warehouse-crm`.** It used to be `xfail` for a negative control that matched the
+   failure; since the demo's consistency rule it must verify like the other cases, and any failure
+   fails the test.
 5. **The team test computes Dex's bcrypt hash with the pinned Caddy image** (`caddy hash-password`),
    so the host needs no bcrypt library.
 6. **The team test publishes the API directly on a loopback port** for the demo client and the token
@@ -109,10 +108,5 @@ uv run python -m pytest -q tests/e2e -m e2e -s   # also print the demo log and t
   with `@activity.defn(name=DRIVE_ACTIVITY)` in the class (temporalio accepts bound methods of
   decorated methods) or wrap it in a module-level async function.
 
-* **orchestrator / engine:** the dataset negative control for `warehouse-crm` should remove the
-  defect, for example by recomputing derived columns (`orders.allocated_quantity`) from the remaining
-  rows or by preferring the sequence negative control when the oracle reads stored aggregates.
-* **domain (predicate DSL):** an aggregate over a filtered set (`sum(quantity) where status =
-  'CONFIRMED'`) would let the demo's trigger name the stored value the API checks.
 * **api:** accept `BUGCLONE_METRICS_TOKEN` for `GET /metrics` (INTERFACES 8) and treat an empty value
   as unset.
