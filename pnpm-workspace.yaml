@@ -10,3 +10,8 @@ onlyBuiltDependencies:
   - "lightningcss"
   - "sharp"
   - "unrs-resolver"
+
+overrides:
+  # GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff (NFR-26): dev-only, through
+  # addons-linter > cheerio > cheerio-select/css-select, which still declare css-what ^6.
+  "css-what": "^8.1.0"
