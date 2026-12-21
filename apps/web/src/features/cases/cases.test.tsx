@@ -78,7 +78,7 @@ describe("case intake wizard (FR-02, FR-03, NFR-27)", () => {
     });
   });
 
-  it("FR-02/FR-03/T-26: walks the wizard by keyboard, uploads evidence and attaches it to the new case", async () => {
+  it("[G-06] [T-26] walks the wizard by keyboard, uploads evidence and attaches it to the new case (FR-02, FR-03)", async () => {
     let created: CaseCreate | null = null;
     const attached: unknown[] = [];
     server.use(

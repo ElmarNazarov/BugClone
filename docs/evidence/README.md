@@ -63,6 +63,7 @@ The evidence registry uses the updated SHA-256 values. Measurements and results 
 | [web-accessibility-e2e.md](web-accessibility-e2e.md) | NFR-27, FP-31, T-26, FT-26 | web UI accessibility gate (axe) and keyboard flow |
 | [stack-2026-11-29.md](stack-2026-11-29.md) | T-30 | whole-stack demo run from report to verified fix (`just evidence`) |
 | [wave4-bench-docs-sdd-review.md](wave4-bench-docs-sdd-review.md) | SDD-03, SDD-10, SDD-05, SDD-06, SDD-09, SDD-12 | wave-4 automated agent re-review of the spec-driven workflow after the analyze step and evidence-based task states |
+| [sdd-12-regression-backfill-2026-12-21.md](sdd-12-regression-backfill-2026-12-21.md) | SDD-12 | automated agent record: regression tests backfilled for the 26 historical fixes without one, with red-before/green-after evidence (not accepted) |
 | [wave4-bench-docs-benchmarks.md](wave4-bench-docs-benchmarks.md) | FP-29, BD-22, DT-07, FR-25 | wave-4 runner tests and BugCloneBench 2.0.0 / DiscoveryBench smoke run before the wave-4 merge |
 
 Benchmark reports themselves are committed under [`benchmarks/results/`](../../benchmarks/results/).
