@@ -1130,7 +1130,9 @@
         "approvals_granted": 1,
         "blocked_reason": null,
         "remediation": null,
-        "error": null
+        "error": null,
+        "refusal_code": null,
+        "refusal": null
       },
       {
         "scenario_id": "wh-buyer-expected--s1",
@@ -1172,7 +1174,9 @@
         "approvals_granted": 1,
         "blocked_reason": null,
         "remediation": null,
-        "error": null
+        "error": null,
+        "refusal_code": null,
+        "refusal": null
       },
       {
         "scenario_id": "wh-transient-fault--s1",
@@ -1214,7 +1218,9 @@
         "approvals_granted": 1,
         "blocked_reason": null,
         "remediation": null,
-        "error": null
+        "error": null,
+        "refusal_code": null,
+        "refusal": null
       }
     ],
     "metrics": {

@@ -84,11 +84,13 @@ from bugclone_orchestrator.datasets import (
     witness_ids,
 )
 from bugclone_orchestrator.evaluation import (
+    DATA_NEGATIVE_NOTE,
     SEQUENCE_NEGATIVE_NOTE,
     EvaluationRecord,
     Evaluator,
     pre_action_oracle,
     sequence_negative_oracle,
+    violation_without_trigger,
 )
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.runstate import RunHandle
@@ -1185,11 +1187,44 @@ class ReproduceWorkflow:
         spec = pc.oracle.spec
         sequence = sequence_negative_oracle(spec)
         if self.lab_reference is not None and sequence is not None:
-            return await self._sequence_negative(sequence, data, evaluator, run_index=run_index)
+            control, fixture = await self._sequence_negative(sequence, data, evaluator, run_index=run_index)
+            if not violation_without_trigger(spec, control):
+                self._use_sequence_negative(sequence)
+                return control, fixture
+            # The recorded failure is there without the violating step: it is caused by the data (an API
+            # invariant probed on a stored record), so the sequence control cannot refute it. The approved
+            # recipe's control applies instead: the same oracle on a dataset in which no trigger holds.
+            generated, missing = await self._dataset_negative(pc, data, evaluator, run_index=run_index)
+            if generated is not None:
+                self.limitations.append(DATA_NEGATIVE_NOTE)
+                return generated
+            self.limitations.append(f"{missing}; the sequence negative control stands (it did not pass)")
+            self._use_sequence_negative(sequence)
+            return control, fixture
         # A discovery hand-off replays a recorded action sequence: when no dataset can falsify its
         # trigger (a rule-only or aggregate-arithmetic witness), the sequence without the violating
         # step is the negative control (conservative: a check that needs a removed request never passes).
         handoff = sequence is not None and pc.plan.provenance.planner == "discovery"
+        generated, missing = await self._dataset_negative(pc, data, evaluator, run_index=run_index)
+        if generated is not None:
+            return generated
+        if handoff:
+            assert sequence is not None
+            self.limitations.append(f"{missing}; the discovery hand-off sequence is used instead")
+            control, fixture = await self._sequence_negative(sequence, data, evaluator, run_index=run_index)
+            self._use_sequence_negative(sequence)
+            return control, fixture
+        if missing is not None:
+            self.limitations.append(missing)
+        return None, None
+
+    async def _dataset_negative(
+        self, pc: PlanContext, data: DataState, evaluator: Evaluator, *, run_index: int
+    ) -> tuple[tuple[OracleResult | None, Fixture] | None, str | None]:
+        """The dataset negative control: the plan's known-good fixture artifact, or a near copy of the
+        minimal dataset in which no trigger (witness) predicate holds. Returns ``((result, fixture), None)``
+        when a control dataset was evaluated, else ``(None, reason)``."""
+        spec = pc.oracle.spec
         fixture: Fixture | None = None
         missing: str | None = None
         ref = spec.negative_control.fixture_ref if spec.negative_control else "generated:negative"
@@ -1216,14 +1251,8 @@ class ReproduceWorkflow:
                 missing = "negative control not generated: the dataset engine is unavailable"
         else:
             missing = "negative control not generated: no trigger predicates or dataset schema"
-        if fixture is None and handoff:
-            assert sequence is not None
-            self.limitations.append(f"{missing}; the discovery hand-off sequence is used instead")
-            return await self._sequence_negative(sequence, data, evaluator, run_index=run_index)
-        if missing is not None:
-            self.limitations.append(missing)
         if fixture is None:
-            return None, None
+            return None, missing
         digest, _ = fixture_digest(fixture)
         rec = await evaluator.evaluate(
             key=f"eval:negative:{digest}",
@@ -1233,7 +1262,11 @@ class ReproduceWorkflow:
             run_index=run_index,
             negative=True,
         )
-        return rec.result, fixture
+        return (rec.result, fixture), None
+
+    def _use_sequence_negative(self, sequence: OracleSpec) -> None:
+        self.negative_oracle = compile_oracle(sequence).spec
+        self.limitations.append(SEQUENCE_NEGATIVE_NOTE)
 
     async def _sequence_negative(
         self, variant: OracleSpec, data: DataState, evaluator: Evaluator, *, run_index: int
@@ -1252,8 +1285,6 @@ class ReproduceWorkflow:
             run_index=run_index,
             negative=True,
         )
-        self.negative_oracle = compiled.spec
-        self.limitations.append(SEQUENCE_NEGATIVE_NOTE)
         return rec.result, data.minimal
 
     async def _generate_negative(self, engine: Any, data: DataState) -> CandidateGenerateResult | None:
