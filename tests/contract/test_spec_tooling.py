@@ -17,6 +17,7 @@ import json
 import re
 import shutil
 import sys
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import ModuleType
@@ -580,6 +581,19 @@ def test_traceability_collects_python_rust_and_typescript(mini: MiniRepo, run_js
     assert any("projects.test.ts" in node for node in reqs["FR-02"]["tests"])
     assert reqs["T-01"]["coverage"] == "covered"
     assert report["files_scanned"] == 3
+
+
+@pytest.mark.req("SDD-02", "SDD-05")
+def test_typescript_title_scan_is_linear_on_backslash_runs(speclib: ModuleType) -> None:
+    trace = importlib.import_module("check_traceability")
+    try:
+        started = time.perf_counter()
+        assert trace._TS_CALL.search('it("' + "\\a" * 5000) is None
+        assert time.perf_counter() - started < 2.0
+        match = trace._TS_CALL.search('it("say \\"hi\\" [FR-02]", () => {})')
+        assert match is not None and match.group(2) == 'say \\"hi\\" [FR-02]'
+    finally:
+        sys.modules.pop("check_traceability", None)
 
 
 @pytest.mark.req("SDD-08")

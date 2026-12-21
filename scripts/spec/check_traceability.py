@@ -41,7 +41,7 @@ _RUST_REQ = re.compile(r"//\s*req:\s*([A-Z0-9 ,\-]+)")
 _RUST_FN = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)")
 _TS_CALL = re.compile(
     r"\b(?:test|it|describe)(?:\.(?:only|skip|todo|concurrent|serial|parallel|fixme|fail|slow|describe|step))*"
-    r"\s*\(\s*(['\"`])((?:\\.|(?!\1).)*?)\1",
+    r"\s*\(\s*(['\"`])((?:\\.|(?!\1)[^\\])*?)\1",
     re.DOTALL,
 )
 _TS_BRACKET = re.compile(r"\[([A-Z]{1,4}-\d{1,3}(?:\s*,\s*[A-Z]{1,4}-\d{1,3})*)\]")
