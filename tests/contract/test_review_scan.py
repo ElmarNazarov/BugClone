@@ -134,7 +134,12 @@ def test_demo_data_scan_reports_addresses_and_secrets_without_echoing_them(scan:
         ("examples/shop/seed.sql", 2, "connection string with password"),
         ("examples/shop/seed.sql", 3, "GitHub token"),
     ]
-    assert token not in json.dumps(report)
+    values = [s["value"] for s in sorted(report["credential_shaped_strings"], key=lambda s: s["line"])]
+    assert values == [
+        f"<connection string with password, {len(dsn) - len('/app')} chars>",
+        f"<GitHub token, {len(token)} chars>",
+    ]
+    assert token not in json.dumps(report) and dsn not in json.dumps(report)
     assert report["proprietary_mentions"] == [{"file": "packages/core/tests/fixtures/data.json", "line": 1}]
     assert report["binary_files_for_manual_review"] == ["examples/shop/logo.png"]
 
