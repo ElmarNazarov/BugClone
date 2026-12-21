@@ -281,10 +281,15 @@ async function sha256Hex(data: Uint8Array): Promise<string> {
   return hex(await subtle().digest("SHA-256", data as Uint8Array<ArrayBuffer>));
 }
 
+const PEM_BEGIN = "-----BEGIN PUBLIC KEY-----";
+const PEM_END = "-----END PUBLIC KEY-----";
+
 function pemBody(pem: string): Uint8Array {
-  const match = /-----BEGIN PUBLIC KEY-----([\s\S]+?)-----END PUBLIC KEY-----/u.exec(pem);
-  if (!match) throw new ValidationFailedError("signing key is not a PEM public key");
-  const base64 = match[1]!.replace(/\s+/gu, "");
+  // indexOf, not a lazy regex: linear even on input made of repeated BEGIN markers.
+  const start = pem.indexOf(PEM_BEGIN);
+  const end = start < 0 ? -1 : pem.indexOf(PEM_END, start + PEM_BEGIN.length);
+  if (end < 0) throw new ValidationFailedError("signing key is not a PEM public key");
+  const base64 = pem.slice(start + PEM_BEGIN.length, end).replace(/\s+/gu, "");
   if (!/^[A-Za-z0-9+/]+={0,2}$/u.test(base64)) throw new ValidationFailedError("signing key is not a PEM public key");
   return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 }
@@ -474,9 +479,7 @@ export async function verifyCapsuleSignature(
 export async function readManifestFile(path: string): Promise<Uint8Array> {
   const fs = await import("node:fs/promises");
   const nodePath = await import("node:path");
-  const info = await fs.stat(path);
-  const target = info.isDirectory() ? nodePath.join(path, MANIFEST_NAME) : path;
-  const handle = await fs.open(target, "r");
+  const handle = await openManifestSource(fs, nodePath, path);
   try {
     const size = (await handle.stat()).size;
     const zipped = await readZipEntry(handle, size, MANIFEST_NAME);
@@ -487,6 +490,35 @@ export async function readManifestFile(path: string): Promise<Uint8Array> {
   } finally {
     await handle.close();
   }
+}
+
+type FsPromises = typeof import("node:fs/promises");
+type FileHandle = Awaited<ReturnType<FsPromises["open"]>>;
+
+/** Open `path` (or `path/manifest.json` for a folder) and check the type on the open handle, not the path. */
+async function openManifestSource(
+  fs: FsPromises,
+  nodePath: typeof import("node:path"),
+  path: string,
+): Promise<FileHandle> {
+  let handle: FileHandle | null = null;
+  try {
+    handle = await fs.open(path, "r");
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== "EISDIR") throw error;
+  }
+  if (handle !== null) {
+    const info = await handle.stat();
+    if (info.isFile()) return handle;
+    await handle.close();
+    if (!info.isDirectory()) throw new ValidationFailedError(`${path} is not a file or a capsule folder`);
+  }
+  const inner = await fs.open(nodePath.join(path, MANIFEST_NAME), "r");
+  if (!(await inner.stat()).isFile()) {
+    await inner.close();
+    throw new ValidationFailedError(`${MANIFEST_NAME} in ${path} is not a regular file`);
+  }
+  return inner;
 }
 
 interface FileReader {
