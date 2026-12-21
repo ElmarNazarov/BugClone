@@ -118,7 +118,7 @@ def test_inputs_reach_scripts_only_through_env(workflow: dict[str, Any]) -> None
                 assert step["with"]["persist-credentials"] is False
 
 
-@pytest.mark.req("FP-29", "BD-22")
+@pytest.mark.req("FP-29")
 def test_the_in_process_worker_of_every_shard_gets_the_dataset_engine(workflow: dict[str, Any]) -> None:
     """Without ``BUGCLONE_ENGINE_IMAGE`` (or a native binary) the in-process worker has no dataset engine:
     reduction is skipped and no dataset negative control can be generated, so data-caused failures are
