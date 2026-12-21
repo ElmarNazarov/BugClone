@@ -32,7 +32,7 @@ uv run python -m pytest -q packages/domain tests/contract
 After a schema change, also regenerate the TypeScript SDK types
 (`pnpm --filter @bugclone/sdk generate:types`) and the web types (`pnpm --filter @bugclone/web gen:types`).
 
-The contract set is versioned by `version.CONTRACTS_VERSION` (currently `0.12`); the decisions below
+The contract set is versioned by `version.CONTRACTS_VERSION` (currently `0.13`); the decisions below
 say what each version added. `docs/architecture/wave4-contracts.md` documents the 0.11 additions per
 route and consumer.
 
@@ -166,6 +166,13 @@ route and consumer.
     format `<entity>:<logical_id>` (`LOGICAL_IDENTITY_RE`) is enforced by the composite validator, not by
     `FixtureSet`, so existing single-store documents stay valid. `CompositeBarrierReport` findings carry
     synthetic ids (at most five samples) and exception class names, never values or messages.
+23. **Composite datasets in the reproduction path (0.13, FP-06).** `AppSpec.composite`
+    (`CompositeDatasetSpec`) names at least two store services, each with an optional snapshot-relative reset
+    schema, plus the snapshot-relative `LogicalEntityMap` and `FixtureSet` documents; the map's store ids are
+    the store service names. `LaunchManifest.held_services` lists the services the runner starts only when
+    asked (after the barrier is released); a service started at provision time may not depend on a held one.
+    Both fields are omitted from the wire while unset, so existing app specs and launch manifests keep their
+    hashes. `redis_key_glob` and `redis_key_id` map Redis keys to ids through a `$key` binding's template.
 
 ## Contract gaps
 

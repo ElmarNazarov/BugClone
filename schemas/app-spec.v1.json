@@ -87,6 +87,69 @@
       "title": "AuthSpec",
       "type": "object"
     },
+    "CompositeDatasetSpec": {
+      "additionalProperties": false,
+      "description": "A composite dataset restored behind the load barrier before the application starts (FP-06; 0.13).\n\n``logical_entity_map_ref`` and ``fixture_set_ref`` are snapshot-relative JSON documents\n(``LogicalEntityMap`` and ``FixtureSet``); the map's store ids are the store service names and the\nfixture set's ``payload_ref`` values are snapshot-relative paths.",
+      "properties": {
+        "fixture_set_ref": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Fixture Set Ref",
+          "type": "string"
+        },
+        "logical_entity_map_ref": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Logical Entity Map Ref",
+          "type": "string"
+        },
+        "stores": {
+          "items": {
+            "$ref": "#/$defs/CompositeStoreRef"
+          },
+          "minItems": 2,
+          "title": "Stores",
+          "type": "array"
+        }
+      },
+      "required": [
+        "stores",
+        "logical_entity_map_ref",
+        "fixture_set_ref"
+      ],
+      "title": "CompositeDatasetSpec",
+      "type": "object"
+    },
+    "CompositeStoreRef": {
+      "additionalProperties": false,
+      "description": "One store service of a composite multi-store dataset (FP-06; added in 0.13).",
+      "properties": {
+        "schema_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Snapshot-relative reset schema: PostgreSQL DDL or a MongoDB schema dump (none for Redis)",
+          "title": "Schema Ref"
+        },
+        "service": {
+          "description": "Sandbox service of the store (= map store id)",
+          "pattern": "^[a-z][a-z0-9-]{0,30}$",
+          "title": "Service",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service"
+      ],
+      "title": "CompositeStoreRef",
+      "type": "object"
+    },
     "HealthSpec": {
       "additionalProperties": false,
       "properties": {
@@ -529,6 +592,18 @@
       ],
       "default": null,
       "description": "Synthetic-actor authentication (added in 0.9)"
+    },
+    "composite": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CompositeDatasetSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Composite multi-store dataset restored behind the load barrier (FP-06; added in 0.13)"
     },
     "database_service": {
       "anyOf": [
