@@ -13,7 +13,8 @@ splits every suite into shards and runs each shard in its own job:
   the schema of ``bugclone_bench run`` (``bench-report.v1``): results are concatenated in suite
   order and metrics, gates and the overall status are recomputed from them exactly as for a single
   run. Items whose shard produced no report are named in the limitations and left out of the
-  selection, so the merged report is ``INCOMPLETE`` and never ``PASS``.
+  selection, so the merged report is never ``PASS`` (``INCOMPLETE``, or ``FAIL`` when a measured
+  gate fails).
 
 Shard assignment is deterministic: the ids of a suite are sorted and dealt round-robin, so shard
 ``i`` of ``n`` holds the sorted ids at positions ``i, i+n, i+2n, ...``. It depends only on the

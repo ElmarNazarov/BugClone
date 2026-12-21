@@ -103,9 +103,9 @@ Reported without a threshold: runtime distributions per category, setup and enqu
 candidates and oracle runs per case, minimality coverage, model calls and tokens (cost only as a
 marked estimate), duplicate rate, time to first verified finding, actions, episodes and coverage.
 
-The overall status is `PASS` only when every mandatory gate passes on a complete selection; any
-subset, missing shard or unmeasured mandatory gate makes it `INCOMPLETE`, and a failed gate makes
-it `FAIL`. A missed threshold is published as missed; the release does not claim it.
+The overall status is `PASS` only when every mandatory gate passes on a complete selection. A
+failed mandatory gate makes it `FAIL`, also on a subset; otherwise any subset, missing shard or
+unmeasured mandatory gate makes it `INCOMPLETE`. A missed threshold is published as missed; the release does not claim it.
 
 ## 6. How a full round runs (sharding)
 
@@ -133,7 +133,8 @@ workflow `benchmark-full` (weekly schedule and manual dispatch) therefore runs t
 The merge refuses shards that ran with different seeds or commits, duplicated shards or items, and
 different shard counts for one suite. A shard that produced no report (job failure, timeout,
 everything `BLOCKED`) is named in the limitations together with its items; those items are left
-out of the selection and the round is `INCOMPLETE`.
+out of the selection, so the round can never be `PASS` (it is `INCOMPLETE`, or `FAIL` when a
+measured gate fails).
 
 ## 7. Published raw metrics
 
