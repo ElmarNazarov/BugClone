@@ -38,5 +38,11 @@ Release candidate of the Core product (Master §16, stage 16).
 - The Docker socket is mounted only into the worker of the local trusted profile; team and
   Kubernetes deployments use a dedicated runner host over Docker TLS.
 - All third-party images and CI actions are pinned.
+- The Python SDK always builds a certificate-validating TLS context; `verify` accepts `True` or an
+  existing CA bundle file or directory and refuses anything else.
+- Built capsule directories, extracted capsules and extracted media archives are written with
+  owner-only permissions (0600).
+- Linear-time parsing replaces backtracking-prone patterns in the TypeScript SDK (URLs, PEM keys),
+  the traceability scanner and the WebVTT caption builder, which now escapes cue markup.
 
 [0.9.0]: https://github.com/bugclone/bugclone/releases/tag/v0.9.0
