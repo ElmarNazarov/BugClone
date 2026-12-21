@@ -63,9 +63,8 @@ def test_header_allowlist_query_redaction_and_strip() -> None:
 @pytest.mark.req("TH-04", "TH-08", "T-06")
 def test_egress_allowlist_and_metadata_denial() -> None:
     assert check_upstream("http://127.0.0.1:8080/api", ["127.0.0.1:8080"]) == "http://127.0.0.1:8080"
-    assert check_upstream("https://api.sandbox.example/v1", ["*.sandbox.example"], resolve=False).startswith(
-        "https://api.sandbox.example"
-    )
+    upstream = check_upstream("https://api.sandbox.example/v1", ["*.sandbox.example"], resolve=False)
+    assert upstream == "https://api.sandbox.example:443"
     cases = {
         "ftp://127.0.0.1/": "scheme",
         "http://user:pw@127.0.0.1/": "userinfo",
