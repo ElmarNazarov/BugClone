@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """RabbitMQ dependency adapter (FP-12, FT-09) on aio-pika.
 
 * ``declare`` an isolated topology: every exchange and queue name must start with the adapter namespace

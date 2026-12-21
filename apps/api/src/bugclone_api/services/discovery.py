@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Autonomous discovery persistence and lifecycle (§21, BD-01..BD-24).
 
 API side: campaigns (create with approval gating, lazy approval reconciliation, pause/resume/cancel

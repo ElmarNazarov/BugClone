@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """One case analysis as the worker runs it (``case.analyze`` and a run's planning step).
 
 ``bugclone_analysis.analyze_case`` over the stored and the freshly extracted evidence, with:

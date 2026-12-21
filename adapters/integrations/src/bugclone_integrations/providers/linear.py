@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Linear GraphQL client: issue import and approval-gated comment upsert (FP-21).
 
 Auth: a personal API key (``api_key``, sent as the raw ``Authorization`` value) or an OAuth access

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``run.resume`` (INTERFACES 1): a ``WAITING_INPUT`` run continues after the missing input arrived;
 stale, repeated or misdirected resume messages are refused without side effects (Master §7.2)."""
 

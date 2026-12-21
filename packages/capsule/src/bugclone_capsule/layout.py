@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capsule directory layout (Master spec §11.1) and path-safety rules shared by build, inspect and extract."""
 
 from __future__ import annotations

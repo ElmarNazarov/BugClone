@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed SDK errors built from the stable error envelope (§10.1).
 
 Every class derives from :class:`BugCloneAPIError` *and* from the matching

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Public result models of capsule replay and fix verification (INTERFACES §3)."""
 
 from __future__ import annotations

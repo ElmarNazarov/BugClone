@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Locator candidates for a user step, strongest first (FR-23: role/testid preferred, text/css as
  * fallback). Format matches the BugClone Selector DSL so the planner can turn them into UiSteps:

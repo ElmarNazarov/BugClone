@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { handleOidcLogin } from "@/server/oidc";
 
 export const dynamic = "force-dynamic";

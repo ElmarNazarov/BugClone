@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Conversions between evaluation values and fixture cells, and neighbourhoods of values used
 //! by the solver to satisfy comparisons.
 

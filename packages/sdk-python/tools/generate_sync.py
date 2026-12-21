@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Generate ``bugclone_sdk/sync.py`` (BugCloneSyncClient) from the async client's signatures.
 
 Usage: ``uv run python packages/sdk-python/tools/generate_sync.py [--check]``

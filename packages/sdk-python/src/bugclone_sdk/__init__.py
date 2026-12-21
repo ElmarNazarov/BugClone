@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone Python SDK (Master spec §10.3).
 
 ```python

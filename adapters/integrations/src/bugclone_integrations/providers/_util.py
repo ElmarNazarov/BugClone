@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Small shared helpers for provider response parsing (defensive against unexpected shapes)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Defense-in-depth checks shared by build and inspection.
 
 The authoritative launch policy lives in ``bugclone_runner.validate_compose_policy`` (FR-11). The

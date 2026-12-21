@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Worker side of autonomous discovery (§21.7-21.8, BD-17, BD-21, DT-13).
 
 * **Verdict adoption**: when a ``DISCOVERY_VERIFY`` run ends, the finding it was enqueued for adopts

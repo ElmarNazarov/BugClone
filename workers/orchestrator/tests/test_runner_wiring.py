@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Runner wiring of the worker: synthetic tokens after every reset, screenshots as stored artifacts."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Failure signatures: derivation, identity and matching (FR-22, FR-25; Master §6.4)."""
 
 from __future__ import annotations

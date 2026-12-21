@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Release dry run: verify release preconditions without building or publishing anything.
 
 Usage::

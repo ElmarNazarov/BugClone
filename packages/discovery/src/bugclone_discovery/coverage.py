@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Coverage model (BD-14, DT-11): endpoints x methods x roles x status classes x states.
 
 Denominators come only from a known universe (the approved OpenAPI document and declared roles);

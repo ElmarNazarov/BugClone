@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";

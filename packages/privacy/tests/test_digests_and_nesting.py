@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed SHA-256 digests are fingerprints, not secrets; ``key=value`` secrets nested in quoted or
 chained values are found like the bare pair; reserved e-mail domains (INTERFACES 7, NFR-29)."""
 

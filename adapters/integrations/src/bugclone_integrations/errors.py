@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed integration errors.
 
 Every error derives from :class:`bugclone_domain.errors.BugCloneError`, so the API maps it onto the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """GitHub REST v3 client: issue import, comments, check runs and draft pull requests (FR-42, FP-17, FP-21).
 
 Token scopes (least privilege): issue import needs read access to the repository (classic PAT

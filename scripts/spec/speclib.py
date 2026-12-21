@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared helpers for the BugClone Spec-Driven Development tooling (Master spec §20).
 
 Pure Python (stdlib + PyYAML), cross-platform. Used by ``validate.py``, ``check_traceability.py``

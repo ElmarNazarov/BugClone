@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Status → visual tone. Process status and quality verdict are separate axes (§7.1): a finished run
  * is never shown as a success by itself — only a verified verdict gets the "ok" tone.

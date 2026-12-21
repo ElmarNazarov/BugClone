@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Configuration from the environment, redacted structured logs and the capsule signing key."""
 
 from __future__ import annotations

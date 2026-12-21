@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Property tests: SCC correctness against brute-force reachability, load-order validity and
 //! closure soundness/minimality against a naive fixed point.
 

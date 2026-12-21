@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone adapter SDK: AdapterProtocol v1, ``bugclone.app.yaml``, registry, contract kit, plugin trust."""
 
 from bugclone_adapter_sdk.app_manifest import (

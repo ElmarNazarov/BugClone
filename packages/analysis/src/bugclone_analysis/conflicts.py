@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Conflicting evidence (FT-06; Master FP-09, FR-08, FR-09).
 
 Evidence comes in three modalities:

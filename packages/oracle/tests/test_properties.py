@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Property tests of the verification invariants (FR-22, FR-25, FR-26, NFR-22; T-11, T-13, T-14)."""
 
 from __future__ import annotations

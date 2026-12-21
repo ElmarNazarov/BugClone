@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """S3-compatible content-addressed store (guide §6 ``S3CAS``; AWS S3, MinIO, Ceph RGW...).
 
 Same object layout and semantics as :class:`bugclone_artifacts.filesystem.FilesystemCAS`, with keys

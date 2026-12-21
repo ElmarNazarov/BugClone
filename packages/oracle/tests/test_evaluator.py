@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """DefaultOracleEvaluator: outcomes per Master §6.5/§7.1/§7.6 (FR-21, FR-22, FR-24, T-11, T-12)."""
 
 from __future__ import annotations

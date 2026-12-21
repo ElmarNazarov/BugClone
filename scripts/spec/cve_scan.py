@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dependency vulnerability scan of the three lockfiles (Master NFR-26).
 
 Usage::

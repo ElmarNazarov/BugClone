@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Optional Ed25519 manifest signatures (§11.2, TH-12).
 
 The signed message is the UTF-8 encoding of ``manifest.manifest_hash()`` (``sha256:<hex>`` over the

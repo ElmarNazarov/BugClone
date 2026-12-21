@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run the local BugClone Docker stack (``infrastructure/compose/compose.local.yaml``).
 
 Usage::

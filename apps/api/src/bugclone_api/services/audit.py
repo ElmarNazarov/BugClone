@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Append-only, hash-chained audit log (FR-43, TH-11, TH-13).
 
 Every project has its own chain (``chain_id = project_id``); events without a project go to the

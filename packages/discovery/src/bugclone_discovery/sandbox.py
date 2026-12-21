@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Sandbox sessions for discovery (BD-24): every action runs inside a ``bugclone_runner`` sandbox.
 
 ``DockerSandbox`` provisions one isolated environment per campaign through the policy launcher,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Wave 4 launcher units without a Docker engine: manifest copies (auth, shared env, fault proxies),
 the typed actor-auth declaration, lease renewal that extends the sandbox expiry, and image lookups."""
 

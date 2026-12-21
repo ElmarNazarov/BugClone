@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared helpers for the cross-platform developer scripts in ``scripts/dev``.
 
 The scripts are invoked by the root ``justfile`` as ``uv run python scripts/dev/<name>.py``. They use

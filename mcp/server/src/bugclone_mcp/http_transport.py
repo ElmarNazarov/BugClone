@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Streamable HTTP transport (``/mcp``) with bearer authentication, Origin/Host checks and limits (ADR 0009).
 
 Request pipeline (outermost first):

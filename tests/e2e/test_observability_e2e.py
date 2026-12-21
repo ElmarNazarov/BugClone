@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The observability overlay live (FR-44, FP-27): the local stack plus OpenTelemetry Collector,
 Prometheus and Grafana (pinned images), started with ``scripts/dev/stack.py`` like ``just up
 --observability``.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Names, labels and defaults shared by the policy compiler, the runners and the sandbox executor."""
 
 from __future__ import annotations

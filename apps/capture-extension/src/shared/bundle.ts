@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Export: turns the reviewed capture into an `EvidenceBundle` (`.bugclone-evidence.json`) plus the
  * artifact files it references by hash (`sha256:<hex>`). Only items the user kept in the redaction

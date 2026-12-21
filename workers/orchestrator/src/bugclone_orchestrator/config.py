@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tunables of the local durable executor (Master §7.5, §19.4; NFR-12, NFR-13).
 
 Defaults follow the specification: activity heartbeats every ~15 s, a 30-minute workflow budget

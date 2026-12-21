@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import type { enWave4 } from "@/i18n/messages/en-wave4";
 
 /** Russian strings for the wave-4 screens (same keys as `enWave4`). */

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Projects, memberships, audit log and project deletion (FR-01, FR-44, NFR-15)."""
 
 from __future__ import annotations

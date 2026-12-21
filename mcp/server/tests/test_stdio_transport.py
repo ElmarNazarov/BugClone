@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """stdio transport: ``python -m bugclone_mcp serve --transport stdio`` spawned as a subprocess and driven by the
 official MCP client against a live API on an ephemeral port (FR-41, §10.4 "stdout reserved for protocol")."""
 

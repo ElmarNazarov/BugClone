@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * UiAction executor. Contract: every step of every item yields exactly one `UiObservation`, and
  * the result always describes infrastructure problems explicitly (`infra.errors`) instead of

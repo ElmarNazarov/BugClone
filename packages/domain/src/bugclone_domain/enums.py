@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Stable enumerations shared by every BugClone component (spec §3.1, §6, §7, §9.4, §10, §21)."""
 
 from __future__ import annotations

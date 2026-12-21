@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Profile-driven adapter selection and manifests of all device adapters."""
 
 from __future__ import annotations

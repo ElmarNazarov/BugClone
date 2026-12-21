@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Provider factory (guide §6: ``get_provider(config) -> ModelProvider``)."""
 
 from __future__ import annotations

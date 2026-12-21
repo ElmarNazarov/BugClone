@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Transactional outbox (§5.6, T-28).
 
 ``add`` is called inside the same transaction as the aggregate change, so either both the run row and

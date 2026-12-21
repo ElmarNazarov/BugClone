@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Authentication and request context (FR-47, TH-07, NFR-25).
 
 Credentials (``Authorization: Bearer ...``):

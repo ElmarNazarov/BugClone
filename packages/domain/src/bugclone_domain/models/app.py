@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """AppSpec v1 and LaunchManifest (§6.3, §5.4).
 
 AppSpec is built by an app adapter from a user source + template. Only a *compiled and approved*
