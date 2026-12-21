@@ -898,6 +898,14 @@
       "title": "Fault Proxies",
       "type": "array"
     },
+    "held_services": {
+      "description": "Services the runner starts only when asked, after the composite fixture barrier is released (FP-06; added in 0.13)",
+      "items": {
+        "type": "string"
+      },
+      "title": "Held Services",
+      "type": "array"
+    },
     "labels": {
       "additionalProperties": {
         "type": "string"
