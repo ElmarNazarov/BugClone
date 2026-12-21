@@ -1,7 +1,7 @@
 ---
 feature: 022-team-scalable-deployment
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 8d20a571cdc7202a847a4cf0e30a049bde3ef8656ae49535026ff6abca4b2157
+inputs_sha256: 9ceb8afc4ce97ab9a57756c32e99dace1b4512e1f2726cb60d151d5bcfa7cb49
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); `apps/web:web1.xml` (2026-12-21T18:50:05.765Z: 186 tests, 186 passed, 0 failed, 0 errors, 0 skipped); `apps/web/e2e:web-e2e.xml` (2026-12-21T18:47:16.997Z: 69 tests, 69 passed, 0 failed, 0 errors, 0 skipped); `apps/capture-extension:cap1.xml` (2026-12-21T18:52:07.347Z: 105 tests, 105 passed, 0 failed, 0 errors, 0 skipped); `packages/browser-runner:br1.xml` (2026-12-21T18:49:55.759Z: 87 tests, 87 passed, 0 failed, 0 errors, 0 skipped); `bound-unit.xml` (2026-12-21T22:49:03.975353+04:00: 312 tests, 312 passed, 0 failed, 0 errors, 0 skipped); `infra-docker.xml` (2026-12-21T22:49:02.531344+04:00: 19 tests, 19 passed, 0 failed, 0 errors, 0 skipped); `docker-browsers.xml` (2026-12-21T22:45:24.896780+04:00: 10 tests, 10 passed, 0 failed, 0 errors, 0 skipped); recorded in docs/evidence/open-tasks-013-022-2026-12-21.md
 
 ## Checks
 
@@ -35,9 +35,9 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
-| TEAM-01 Team administration | in_progress | in_progress | FP-25, FT-23 | FT-20 |
-| TEAM-02 Helm chart and compose team overlay | in_progress | in_progress | - | FP-26, FT-20, FT-21, FT-27 |
-| TEAM-03 Observability, alerting and runbooks | in_progress | in_progress | - | NFR-19, FP-27, FT-21, FT-22 |
+| TEAM-01 Team administration | done | done | FP-25, FT-20, FT-23 | - |
+| TEAM-02 Helm chart and compose team overlay | done | done | FP-26, FT-20, FT-21, FT-27 | - |
+| TEAM-03 Observability, alerting and runbooks | done | done | NFR-19, FP-27, FT-21, FT-22 | - |
 | TEAM-04 Data governance | done | done | FP-32, FT-23 | - |
 
 ## Plan checklist

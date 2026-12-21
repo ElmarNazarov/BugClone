@@ -1,7 +1,7 @@
 ---
 feature: 014-quality-attributes
 title: "Non-functional quality attributes and measurements"
-status: in_progress
+status: implemented
 master_revision: 2.2-draft
 task_prefix: NFRQ
 requirements: [NFR-01, NFR-02, NFR-03, NFR-04, NFR-05, NFR-06, NFR-07, NFR-08, NFR-09, NFR-10, NFR-11, NFR-12, NFR-13, NFR-14, NFR-15, NFR-16, NFR-17, NFR-18, NFR-19, NFR-20, NFR-21, NFR-22, NFR-23, NFR-24, NFR-25, NFR-26, NFR-27, NFR-28, NFR-29, NFR-30]
