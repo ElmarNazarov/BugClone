@@ -234,7 +234,7 @@ CASES: dict[str, DemoCase] = {
             oracle="oracle.yaml",
             default_plan="approved-oracle",
             needs_actor_tokens=True,
-            trigger_ids=("allocation-overcommit-trigger",),
+            trigger_ids=("allocation-overcommit-trigger", "allocation-consistency-rule"),
         ),
     )
 }
