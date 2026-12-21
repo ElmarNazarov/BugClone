@@ -23,7 +23,7 @@ from bugclone_bench.backends.base import (
 )
 from bugclone_bench.baseline import compare, extract_metrics, load_baseline
 from bugclone_bench.gates import evaluate_gates, overall_status, summarize_cases, summarize_scenarios
-from bugclone_bench.grading import grade_case, grade_scenario
+from bugclone_bench.grading import grade_case, grade_scenario, settle_refusal
 from bugclone_bench.hostinfo import environment
 from bugclone_bench.inputs import ScenarioInput, build_case_input, build_scenario_input
 from bugclone_bench.loader import LoadedSuite, find_suite, load_all_suites
@@ -205,7 +205,7 @@ async def run_scenarios(
             result = blocked_scenario(item, reason, remediation)
         else:
             result = await backend.run_scenario(item)
-        return grade_scenario(result, planted, positive=positive)
+        return grade_scenario(settle_refusal(scenario, result), planted, positive=positive)
 
     return await _bounded(plan.scenarios, one, concurrency)
 
