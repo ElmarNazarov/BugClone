@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """End-to-end discovery on the real ``examples/warehouse-crm`` sandbox (Docker).
 
 The campaign gets only the source snapshot, its OpenAPI document, the synthetic role accounts and the

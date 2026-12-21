@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Data governance (FP-32, FT-23, T-25): field classification and masked views per role, secret scanning of
 uploads and internal evidence, download approval, structured deletion, retention, revocation of scoped
 credentials and verified audit exports."""

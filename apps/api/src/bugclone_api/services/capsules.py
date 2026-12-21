@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Repro capsules: request, record build, gated export, replay and verify-fix runs (FR-27..FR-31, §11).
 
 The capsule bytes are produced by a worker (``capsule.build`` outbox message -> ``bugclone_capsule``).

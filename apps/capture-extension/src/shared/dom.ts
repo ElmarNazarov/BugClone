@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Masked DOM snapshot of the visible page (§12.2, FT-07). The serializer walks the live DOM and
  * emits sanitized HTML directly (no clone with live values):

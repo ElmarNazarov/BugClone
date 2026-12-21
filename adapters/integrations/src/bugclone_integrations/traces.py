@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """OTLP JSON, Jaeger JSON and Grafana Tempo trace import -> sanitized spans and observations (FP-22).
 
 The supported field set is finite (spec §12.3): span identity, service, name, kind, timing,

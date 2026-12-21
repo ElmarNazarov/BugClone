@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Type-aware validation of fixture values before they become SQL literals.
 
 Fixture values are JSON scalars (``null | bool | int | string``; numerics, dates and timestamps are

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Sandbox fault proxy (FP-14) logic, in process on loopback with ephemeral ports (no Docker).
 
 The upstream is a tiny asyncio HTTP/1.1 (or TCP echo) server that records what reached it; sleeps of

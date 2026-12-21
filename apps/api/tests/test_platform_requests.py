@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Wave-3 platform requests: approval status filter of a case, outbox lease renewal / dead-lettering,
 scoped (run-less) activities, explicit resume of WAITING_INPUT runs and long-path-safe source snapshots."""
 

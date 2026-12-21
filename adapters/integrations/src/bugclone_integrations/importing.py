@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Issue import helpers: evidence-link extraction, expected/observed sections and CaseCreate drafts.
 
 Issue text is untrusted (TH-01). Links found in it are *recorded*, never fetched (§12.1): only

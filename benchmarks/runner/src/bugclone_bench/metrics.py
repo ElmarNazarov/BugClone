@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Metric math for BugCloneBench (Master §14.3, §19.7) and DiscoveryBench (§21.10).
 
 Pure functions over result records. Conventions:

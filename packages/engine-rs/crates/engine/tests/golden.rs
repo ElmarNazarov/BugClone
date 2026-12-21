@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Golden JSONL fixtures shared with the Python bridge tests (`testdata/golden`).
 //!
 //! `requests.jsonl` and `hashes.json` are produced by `python -m bugclone_engine.golden --write`

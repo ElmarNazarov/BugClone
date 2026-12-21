@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /** Server-Sent Events decoding (WHATWG HTML "event stream interpretation"). */
 
 export const MAX_EVENT_BYTES = 1024 * 1024;

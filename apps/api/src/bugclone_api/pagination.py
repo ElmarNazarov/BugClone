@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Opaque cursor pagination (``?limit=20&cursor=...`` -> ``Page[T]``, limit max 100)."""
 
 from __future__ import annotations

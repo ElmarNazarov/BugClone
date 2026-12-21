@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """MCP resources: authenticated, bounded views of large evidence (§10.4) and the MCP Apps UI views.
 
 Templates (``bugclone://``) read through the REST API with the caller's credential:

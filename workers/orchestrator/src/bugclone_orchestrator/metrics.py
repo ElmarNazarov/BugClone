@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Worker metrics with the names of docs/operator-guide.md (GAP-03 / DEC-013, NFR-16).
 
 Metrics are recorded in a per-process ``prometheus_client`` registry (exposed with

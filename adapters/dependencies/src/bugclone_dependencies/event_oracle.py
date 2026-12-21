@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Async event / WebSocket oracle (FP-11, FT-09, FT-10).
 
 Judges an :class:`~bugclone_dependencies.events.EventRunRecord` against an :class:`EventOracleSpec`

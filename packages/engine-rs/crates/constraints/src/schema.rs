@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Resolved, index-based view of a `DatasetSchema`. Construction rejects structurally
 //! inconsistent schemas (unknown referenced tables/columns, duplicate names) with
 //! `SCHEMA_MISMATCH`.

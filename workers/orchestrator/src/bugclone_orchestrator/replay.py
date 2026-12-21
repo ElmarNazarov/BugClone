@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capsule replay and fix verification (Master §7.7, §11, INTERFACES §3, FR-29..FR-31, T-18).
 
 Replay: verify the capsule (hashes, optional signature, expected manifest hash), extract it into a

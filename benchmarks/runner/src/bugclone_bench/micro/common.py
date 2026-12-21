@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared helpers for the micro-benchmarks (no BugClone stack needed)."""
 
 from __future__ import annotations

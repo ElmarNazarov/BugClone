@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Prometheus metrics (NFR-16). Each app instance owns a registry, so tests can build many apps.
 
 Names follow GAP-03 / DEC-013 (``docs/operator-guide.md``). The API serves the deployment-wide facts it

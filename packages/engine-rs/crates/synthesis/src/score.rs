@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `candidate.score`: deterministic ranking of evaluated candidates (FR-31).
 //!
 //! Order: matched first, then constraints_ok, then safety_ok, then fewer rows, fewer bytes and

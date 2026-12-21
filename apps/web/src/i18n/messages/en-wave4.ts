@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * English strings for the wave-4 screens (run resume, capsule signing key, finding hand-off, case
  * approval filters, typed fault profiles and experiment arms, evidence conflicts with resolution,

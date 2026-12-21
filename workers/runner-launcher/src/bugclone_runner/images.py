@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Sandbox image build helpers: ``python -m bugclone_runner images build [--image runner|fault-proxy]``.
 
 Both images are built from the repository root as build context: the runner Dockerfile copies

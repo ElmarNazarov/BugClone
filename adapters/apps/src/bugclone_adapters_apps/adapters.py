@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Built-in app adapters (AdapterProtocol v1, kind ``app``).
 
 Every adapter answers the same three questions for an approved, already-snapshotted source:

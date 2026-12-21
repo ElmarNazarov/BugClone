@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """FP-14 sandbox fault proxy: a small asyncio TCP/HTTP proxy that uses the Python standard library only.
 
 The trusted runner starts it inside the sandbox network under the target service's name (callers keep

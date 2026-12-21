@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { isHttpsRequest, serializeCookie, type CookieOptions } from "@/server/http";
 import { type WebConfig } from "@/server/config";
 

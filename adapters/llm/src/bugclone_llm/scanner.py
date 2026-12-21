@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Pre-egress content scanner (FR-05, T-10, TH-05).
 
 The structured caller scans every outgoing request before it reaches a provider. The scanner is

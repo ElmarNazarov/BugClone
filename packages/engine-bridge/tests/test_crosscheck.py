@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Property tests: the Rust engine and the pure-Python reference agree on random schemas/fixtures.
 
 Schemas mix composite keys, self references, back references (cycles, deferrable or not, NULL-able

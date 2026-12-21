@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Browser engines of the browser-runner image (FP-07 cross-browser runs).
 
 ``DockerRunner.browser_engines()`` starts the image once with ``--probe`` (hardened, without any

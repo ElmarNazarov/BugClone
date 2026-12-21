@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """MongoDB datastore adapter: sampling-based schema inference, insertMany fixtures, schema dump/reset.
 
 * Introspection runs one server-side aggregation per collection over a deterministic sample (the first

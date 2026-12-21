@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """CLI contract: JSON output, exit codes, errors, projects/cases/artifacts/tokens."""
 
 from __future__ import annotations

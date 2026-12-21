@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Async HTTP layer shared by every provider client.
 
 * One :class:`httpx.AsyncClient` per provider client; credentials are injected as default headers

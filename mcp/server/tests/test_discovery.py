@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Discovery tools (§21.8) against the REAL discovery routes of ``bugclone_api``.
 
 * An API build without the discovery module is the real app built without its ``discovery`` and ``invariants``

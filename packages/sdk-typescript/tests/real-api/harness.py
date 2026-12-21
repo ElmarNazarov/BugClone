@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Serve the REAL ``bugclone_api`` app for the TypeScript SDK's real-API suite (tests/real-api.test.ts).
 
 Usage: ``python harness.py <work-dir>``. The API runs with a temp home and a migrated SQLite database under

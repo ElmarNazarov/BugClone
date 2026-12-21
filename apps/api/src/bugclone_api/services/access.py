@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Project-scoped authorization (FR-01, TH-07, T-01).
 
 Resources in projects the principal cannot see are reported as ``NOT_FOUND`` with exactly the same

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import type { CaptureItem, EventDraft } from "../src/shared/messages.js";
 import { createSession } from "../src/shared/session.js";
 import type { CaptureSession } from "../src/shared/types.js";

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Command line (INTERFACES 3): JSON output, honest BLOCKED results and exit codes."""
 
 from __future__ import annotations

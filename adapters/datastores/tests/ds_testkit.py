@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Test kit for the datastore adapter tests (IR builders and Docker helpers).
 
 Docker helpers start pinned images on random loopback ports (``-p 127.0.0.1::<port>``), name every

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Structured JSON logging with privacy redaction (TH-13, NFR-16).
 
 Log records carry identifiers (run, case, activity, event type) and outcome codes only. Every

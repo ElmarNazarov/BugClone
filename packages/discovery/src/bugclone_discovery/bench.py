@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Benchmark helpers (§21.9, guide §12): run a discovery campaign on a demo and score it.
 
 ``run_bench`` loads a demo snapshot, runs a campaign in a sandbox (the Docker runner by default, an

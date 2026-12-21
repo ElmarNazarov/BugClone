@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone device adapters: Android emulator, iOS simulator and Electron runtimes (FP-18..FP-20).
 
 Every adapter is driven by a domain ``DeviceProfile`` and validates host prerequisites in ``preflight()``

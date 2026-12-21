@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared fixtures for the repository contract tests (``tests/contract``).
 
 The tests in this directory check repository-level contracts: JSON Schemas and sample documents,

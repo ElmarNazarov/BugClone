@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Request handling for the `bugclone-engine` binary (§15.2 JSONL protocol).
 //!
 //! Every request line produces exactly one response line with the same `request_id`. Failures are

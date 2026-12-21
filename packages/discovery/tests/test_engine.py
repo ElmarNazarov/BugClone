@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The exploration engine against the in-process warehouse-crm replica (no Docker).
 
 BD-01/03/04/07/08/11/12/14/15/16/19/22/24, DT-01/03/04/05/08/09/10/11/12/14/15/17/18.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Builds the http-virtualizer image and runs the stub server and the TCP fault proxy from it."""
 
 from __future__ import annotations

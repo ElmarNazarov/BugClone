@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Privacy pass for base-derived candidates (FR-30): sensitive columns never keep copied values,
 //! and forbidden exact values never appear in any output. Key columns are replaced consistently,
 //! so references stay intact. Errors name columns only, never values.

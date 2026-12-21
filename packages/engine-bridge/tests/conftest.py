@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared fixtures: locate a runnable engine or skip with the concrete reason.
 
 The engine is resolved exactly like :class:`EngineClient` does (``BUGCLONE_ENGINE_BIN``,

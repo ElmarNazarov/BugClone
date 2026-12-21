@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """In-process backend: an embedded control-plane API plus the orchestrator's documented entry points.
 
 * The API (``bugclone_api.create_app``) runs in this process over an ASGI transport, with its own

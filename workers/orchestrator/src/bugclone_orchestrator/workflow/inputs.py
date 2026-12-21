@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Immutable inputs of a run, loaded once per claim (case, source, run spec, project policy)."""
 
 from __future__ import annotations

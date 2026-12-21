@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Projects (pagination, If-Match), memberships, tokens (expiry, revocation) and cases (FR-01, FR-02, FR-47)."""
 
 from __future__ import annotations

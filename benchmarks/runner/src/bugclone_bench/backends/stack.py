@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run benchmark cases against a running BugClone stack through the public Python SDK.
 
 Every step uses documented API calls only (projects, sources, artifacts, cases, plans, runs,

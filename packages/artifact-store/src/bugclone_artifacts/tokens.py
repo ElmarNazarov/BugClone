@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Short-lived signed download tokens (NFR-25, T-25, TH-07).
 
 Format: ``bcd1.<base64url(payload)>.<base64url(hmac_sha256(key, "bcd1." + payload_b64))>`` where the

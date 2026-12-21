@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Safe archive inspection and extraction (T-02, TH-06).
 
 Every limit is checked on the central directory *before* any byte is written and again while

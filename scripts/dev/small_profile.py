@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Measure the demo on the NFR-01 small host profile: four CPU threads and a 16 GiB memory budget.
 
 Usage::

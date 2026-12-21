@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Common base models and small shared value objects."""
 
 from __future__ import annotations

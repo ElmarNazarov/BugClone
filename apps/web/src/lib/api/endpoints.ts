@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /** Typed wrappers for the REST v1 routes (implementation guide §7). */
 import { apiRequest, asPage, seg, type RequestOptions } from "@/lib/api/client";
 import type {

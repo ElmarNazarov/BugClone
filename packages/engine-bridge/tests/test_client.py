@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """EngineClient transport behaviour against a scripted stand-in process, and engine discovery."""
 
 from __future__ import annotations

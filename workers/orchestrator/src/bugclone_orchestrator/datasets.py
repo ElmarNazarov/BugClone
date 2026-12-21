@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dataset helpers shared by the reproduce, replay and verify-fix workflows (Master §7.3, FR-27..FR-35).
 
 * fixture SQL rendering through ``bugclone_datastores`` (load order from the FK graph);

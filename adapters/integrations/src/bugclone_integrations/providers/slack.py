@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Slack client: sanitized, approval-gated status notifications (FP-22).
 
 Modes:

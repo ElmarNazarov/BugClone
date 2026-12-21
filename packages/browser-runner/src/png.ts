@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * PNG decoding, encoding and pixel diffs for screenshot comparison (FP-07), stdlib only (node:zlib).
  *

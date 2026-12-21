@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Strict JSON-schema helpers: schema checking, value-free validation messages, output parsing,
 OpenAI strict-mode compatibility and deterministic minimal instances (mock fallback)."""
 

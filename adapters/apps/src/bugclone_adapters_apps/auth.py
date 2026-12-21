@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed actor-auth declaration (``AppSpec.auth``, contracts 0.9/0.11) from a ``bugclone.app.yaml``.
 
 The adapter SDK converts a manifest into an ``AppSpec`` but keeps the manifest's ``auth`` block only

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Mint a personal operator token for the local Docker stack (runs INSIDE the API container).
 
 The API accepts the bootstrap token only from loopback clients and the MCP server refuses it from

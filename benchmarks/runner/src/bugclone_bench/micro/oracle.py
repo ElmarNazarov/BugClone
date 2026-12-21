@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Oracle evaluation throughput: compile + evaluate the benchmark's over-shipment oracle against
 synthetic failing and passing receipts (``bugclone_oracle.testing`` builders, no sandbox)."""
 

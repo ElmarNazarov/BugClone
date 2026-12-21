@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """render_playwright: deterministic @playwright/test spec for UI oracles (FR-23, FR-36; Master §11.1)."""
 
 from __future__ import annotations

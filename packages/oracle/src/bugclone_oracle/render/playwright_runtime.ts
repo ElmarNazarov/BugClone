@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // --- BEGIN EMBED: bugclone_oracle.playwright_runtime ---
 type OracleSelector = {
   role?: string | null;

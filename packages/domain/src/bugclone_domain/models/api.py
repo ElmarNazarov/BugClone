@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """REST API v1 request/response DTOs (§10.1, §19.4, §21.8).
 
 The FastAPI app uses exactly these models, so the generated OpenAPI document, the Python SDK,

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Full-stack demo: a fictional demo app from a bug report to a verified fix (``just demo``).
 
 ``--case`` picks the demo (default ``demo-order-system``); every case is one of the fictional apps in

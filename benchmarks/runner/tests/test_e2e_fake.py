@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """End-to-end run of small suite selections through a simulated backend (no stack)."""
 
 from __future__ import annotations

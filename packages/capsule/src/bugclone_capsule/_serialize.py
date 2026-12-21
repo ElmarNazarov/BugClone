@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic serialization helpers (byte-identical output for identical inputs)."""
 
 from __future__ import annotations

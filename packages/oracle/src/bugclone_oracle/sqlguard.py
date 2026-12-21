@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Read-only SELECT guard for oracle SQL observations (TH-16, FR-19).
 
 :func:`validate_select` accepts exactly one read-only PostgreSQL query: ``SELECT`` (optionally wrapped

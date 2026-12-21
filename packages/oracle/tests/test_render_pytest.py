@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """render_pytest: deterministic, self-contained capsule tests/test_api.py (FR-36, FR-21; Master §11.1)."""
 
 from __future__ import annotations

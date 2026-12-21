@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Authenticated principal as seen by routes and services."""
 
 from __future__ import annotations
