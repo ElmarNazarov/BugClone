@@ -16,6 +16,7 @@ from sqlalchemy import select
 
 from bugclone_api.db.models import (
     CampaignSchedule,
+    Capsule,
     DiscoveryCampaign,
     DiscoveryFinding,
     OutboxMessage,
@@ -139,6 +140,53 @@ async def test_discovery_verify_run_verifies_the_finding_against_its_lab_referen
         assert out["status"] == "VERIFIED_DEFECT"
 
 
+@pytest.mark.req("BD-18", "DT-13")
+async def test_a_verified_finding_carries_the_capsule_of_its_verification_run(stack_factory: Any) -> None:
+    """BD-18: the finding that a verification run promotes to VERIFIED_DEFECT links that run's capsule
+    (reduced fixture, recorded sequence, oracle), so the finding itself can be replayed and exported."""
+    async with stack_factory() as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        lab = await _verified_reference(stack, project, source)
+        finding_id, case = await _finding(stack, project, source, lab)
+        run_id = await _verification_run(stack, finding_id, case)
+        await stack.drain()
+
+        async with stack.ctx.database.session() as session:
+            run = await session.get(Run, run_id)
+            assert run is not None and run.verdict == Verdict.VERIFIED_REPRODUCTION, await stack.explain(run_id)
+            capsule = (await session.execute(select(Capsule).where(Capsule.run_id == run_id))).scalar_one()
+            assert capsule.manifest_hash, "the verified verification run packaged a capsule"
+            finding = await session.get(DiscoveryFinding, finding_id, populate_existing=True)
+            assert finding is not None and finding.status == FindingStatus.VERIFIED_DEFECT
+            assert finding.capsule_id == capsule.id
+            capsule_id = capsule.id
+        out = await stack.get(f"/discovery/findings/{finding_id}")
+        assert out["capsule_id"] == capsule_id
+
+
+@pytest.mark.req("BD-18", "DT-13")
+async def test_a_finding_that_is_not_verified_links_no_capsule(stack_factory: Any) -> None:
+    from bugclone_api.services import discovery as svc
+
+    async with stack_factory() as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        lab = await _verified_reference(stack, project, source)
+        finding_id, case = await _finding(stack, project, source, lab)
+        run_id = await _verification_run(stack, finding_id, case)
+        async with stack.ctx.database.transaction() as session:
+            run = await session.get(Run, run_id)
+            assert run is not None
+            run.status = RunStatus.COMPLETED
+            run.verdict = Verdict.FLAKY
+        async with stack.ctx.database.transaction() as session:
+            assert await svc.adopt_run_verdict(session, run_id) is not None
+            finding = await session.get(DiscoveryFinding, finding_id, populate_existing=True)
+            assert finding is not None and finding.status == FindingStatus.FLAKY
+            assert finding.capsule_id is None, "only a strictly verified finding is exported as a capsule"
+
+
 @pytest.mark.req("BD-16", "DT-13", "FR-25", "T-17")
 async def test_discovery_negative_control_replays_the_sequence_without_the_violating_step(
     stack_factory: Any, short_tmp: Any
@@ -188,6 +236,47 @@ async def test_discovery_negative_control_replays_the_sequence_without_the_viola
         )
         assert replay.verdict == Verdict.VERIFIED_REPRODUCTION, replay.model_dump_json(indent=2)
         assert replay.negative_control is not None and replay.negative_control.outcome == OracleOutcome.PASS
+
+
+@pytest.mark.req("BD-17", "DT-13")
+async def test_a_completed_campaign_already_has_the_verification_run_of_each_handoff(stack_factory: Any) -> None:
+    """The auto-handoff enqueues the DISCOVERY_VERIFY run before the campaign reports COMPLETED: a client that
+    sees COMPLETED finds the reproduction run of every handed-off candidate, without waiting for the outbox."""
+    from types import SimpleNamespace
+
+    async with stack_factory() as stack:
+        project = await stack.project()
+        source = await stack.source(project, stack.repo.bugged_sha)
+        reference = await _verified_reference(stack, project, source)
+        finding_id, case = await _finding(stack, project, source, reference)
+        async with stack.ctx.database.transaction() as session:
+            row = await session.get(DiscoveryFinding, finding_id)
+            assert row is not None
+            # the case and reviewed plan of the hand-off exist (reproduce_finding answers them again)
+            row.spec = {**row.spec, "reproduction": {**row.spec["reproduction"], "plan_id": f"discovery-{finding_id}"}}
+            info = {
+                "campaign_id": row.campaign_id,
+                "project_id": project,
+                "created_by": row.spec["reproduction"]["requested_by"],
+            }
+            candidate = SimpleNamespace(
+                status=FindingStatus.CANDIDATE,
+                confidence="strict",
+                triage=row.spec["triage"],
+                fingerprint=row.fingerprint,
+            )
+        worker = discovery_worker.DiscoveryWorker(stack.ctx)
+        await worker._handoffs(info, SimpleNamespace(findings=[candidate]))
+        async with stack.ctx.database.session() as session:
+            runs = list((await session.execute(select(Run).where(Run.case_id == case))).scalars())
+            assert [r.kind for r in runs] == [RunKind.DISCOVERY_VERIFY], "the verification run exists at hand-off"
+            run_id = runs[0].id
+            finding = await session.get(DiscoveryFinding, finding_id)
+            assert finding is not None and finding.spec["reproduction"]["run_id"] == run_id
+        await worker.reproduce({"finding_id": finding_id, "case_id": case})  # the outbox event is idempotent
+        async with stack.ctx.database.session() as session:
+            again = list((await session.execute(select(Run.id).where(Run.case_id == case))).scalars())
+            assert again == [run_id]
 
 
 @pytest.mark.req("BD-16", "BD-17", "DT-13", "FR-25")

@@ -26,7 +26,7 @@ from bugclone_bench.suite import (
     ReproductionSuite,
     Split,
 )
-from bugclone_domain.enums import DataMode, FindingKind, FindingStatus
+from bugclone_domain.enums import DataMode, DiscoveryCapability, FindingKind, FindingStatus
 from bugclone_domain.models.oracle import OracleSpec
 from bugclone_privacy import scan_text
 
@@ -310,6 +310,38 @@ def test_reference_failures_name_only_declared_checks_and_truths_name_only_refer
             continue
         reference = load_oracle(case.plan.oracle).reference_failure
         assert set(case.truth.signature.failed_check_ids) <= set(reference.failed_check_ids), case.id
+
+
+#: Capabilities the discovery engine certifies, and those it refuses as unsupported (docs/discovery.md).
+CERTIFIED_CAPABILITIES = {
+    DiscoveryCapability.REST_CONTRACT,
+    DiscoveryCapability.STORE_OBSERVATION,
+    DiscoveryCapability.EVENT_SCENARIOS,
+}
+UNCERTIFIED_CAPABILITIES = {DiscoveryCapability.UI_ACTIONS, DiscoveryCapability.DEVICE_ACTIONS}
+
+
+@pytest.mark.req("BD-23", "DT-17", "BD-22")
+def test_discovery_bench_demonstrates_every_profile_and_expects_unsupported_ones_to_be_refused(
+    discovery_suite: LoadedSuite,
+) -> None:
+    """BD-23/DT-17: every certified discovery profile has a positive scenario (a planted defect to find)
+    and a negative one (a clean revision with the same capability enabled); every uncertified capability
+    has a scenario whose only correct answer is an explicit unsupported result, never a defect."""
+    suite = discovery_suite.suite
+    assert isinstance(suite, DiscoverySuite)
+    scenarios = suite.expand()
+    for capability in CERTIFIED_CAPABILITIES:
+        using = [s for s in scenarios if capability in s.spec.allowed_capabilities]
+        assert any(s.label == DiscoveryLabel.POSITIVE for s in using), f"{capability.value}: no positive demonstration"
+        assert any(s.label == DiscoveryLabel.CLEAN for s in using), f"{capability.value}: no negative demonstration"
+    for capability in UNCERTIFIED_CAPABILITIES:
+        refused = [s for s in scenarios if s.spec.allowed_capabilities == [capability]]
+        assert refused, f"{capability.value}: no unsupported demonstration"
+        for scenario in refused:
+            assert scenario.label == DiscoveryLabel.INFRA, scenario.id
+            assert scenario.truth.expected_statuses == [FindingStatus.INFRA_ERROR], scenario.id
+            assert not scenario.truth.planted_defects, scenario.id
 
 
 @pytest.mark.req("DT-07", "BD-22")
