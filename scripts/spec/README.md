@@ -34,6 +34,19 @@ recorded digest (an edited evidence file must be re-recorded), and rejects `acce
 `result: pass` is accepted by a maintainer (`evidence_accepted`); `--release` lists pending
 evidence as a gap.
 
+## Maintainer decisions (SDD-01, SDD-09, SDD-11)
+
+`scripts/spec/maintainer.py` records the decisions only the maintainer takes; agents never run it
+(AGENTS.md). What to read before each command is listed in
+[docs/specifications/maintainer-approval.md](../../docs/specifications/maintainer-approval.md).
+
+| Command | What it records |
+|---|---|
+| `pending` | Lists evidence with result `pass` that waits for acceptance, with the command for each. |
+| `approve-revision --maintainer <name>` | Refuses if the Master differs from the manifest digest; otherwise sets `approved`, `approved_by: maintainer:<name>`, `approved_at`, stores the Constitution digest and writes the maintainer's SDD-01 evidence. |
+| `accept --maintainer <name> --id ID --ref FILE [--note ...]` | Adds a maintainer item next to the agent's item. Only `pass` evidence whose file still has the recorded digest is accepted; partial or failed evidence is fixed and recorded again. |
+| `confirm-decisions --maintainer <name>` | Appends the confirmation of every `DEC-*` decision and every ADR to the change log of `docs/specifications/decisions.md`. |
+
 ## Analyze records (SDD-03, SDD-10)
 
 `analyze.py` is the automated *analyze* step of Master §20.3: a cross-artifact consistency check of
