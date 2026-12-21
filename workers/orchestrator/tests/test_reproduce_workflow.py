@@ -3,14 +3,18 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from orch_testkit import FakeEngine, FakeRunner
+from orch_testkit import FakeEngine, FakeRunner, demo_trigger_holds, predicate_truth
 from sqlalchemy import func, select
 
 from bugclone_api.db.models import ActivityReceipt, Capsule, OracleRun, Sandbox
 from bugclone_domain.enums import RunStatus, Verdict
+from bugclone_domain.models.dataset import Fixture
+from bugclone_domain.models.engine import CandidateGenerateInput, CandidateGenerateResult, GenerationProvenance
+from bugclone_engine import reference as engine_reference
 
 
 async def _reproduce(stack: Any) -> tuple[str, str, str]:
@@ -62,3 +66,115 @@ async def test_receipts_make_completed_activities_idempotent(stack_factory: Any)
         assert len(keys) == len(set(keys))
         assert any(k.startswith("eval:verify:") for k in keys)
         assert any(k.startswith("provision:") for k in keys)
+
+
+@dataclass
+class SynthesizingEngine(FakeEngine):
+    """Engine double whose targeted generation behaves like the real solver on the demo trigger: it
+    invents its own keys (order 1, ordered 676, shipped 671), and given a base fixture it reports the
+    truth of the predicates on that base without changing it."""
+
+    ordered: int = 676
+    shipped: int = 671
+    ignore_rules: bool = False
+
+    async def generate(self, request: CandidateGenerateInput) -> CandidateGenerateResult:
+        if request.strategy != "targeted":
+            return await super().generate(request)
+        self.calls.append("generate:targeted")
+        if request.base_fixture is not None:
+            fixture = request.base_fixture
+            orders = fixture.tables.get("public.orders", [])
+            holds = demo_trigger_holds(fixture) and any(o["id"] == 1042 for o in orders)
+        else:
+            fixture = Fixture(
+                tables={
+                    "public.customers": [
+                        {
+                            "id": 1,
+                            "name": "Synthetic name 1",
+                            "contact_email": "user1@example.test",
+                            "region": "north",
+                            "created_at": "2024-07-01",
+                        }
+                    ],
+                    "public.products": [{"id": 1, "sku": "sku-1", "name": "Synthetic name 1", "unit_price": "5.00"}],
+                    "public.orders": [
+                        {
+                            "id": 1,
+                            "customer_id": 1,
+                            "product_id": 1,
+                            "ordered_quantity": self.ordered,
+                            "status": "open",
+                            "placed_at": "2024-05-16",
+                        }
+                    ],
+                    "public.shipments": [
+                        {"id": 1, "order_id": 1, "quantity": self.shipped, "shipped_at": "2024-01-01T08:52:35+00:00"}
+                    ],
+                }
+            )
+            holds = demo_trigger_holds(fixture)
+        satisfied, unsatisfied = predicate_truth(request, fixture, holds)
+        if self.ignore_rules:  # a solver that reports every predicate as holding
+            satisfied, unsatisfied = [p.id for p in request.predicates], []
+        digest, size = engine_reference.fixture_hash(fixture)
+        return CandidateGenerateResult(
+            fixture=fixture,
+            candidate_hash=digest,
+            row_count=fixture.row_count(),
+            bytes=size,
+            satisfied=satisfied,
+            unsatisfied=unsatisfied,
+            provenance=GenerationProvenance(seed=request.seed, generator_version="fake-1", strategy="targeted"),
+        )
+
+
+@pytest.mark.req("FR-30", "FR-34", "T-09")
+async def test_synthetic_only_run_reproduces_on_synthesized_rows_not_on_the_reference(stack_factory: Any) -> None:
+    """Regression (BugCloneBench ``core.synthetic_share``): the manifest reference matched at baseline
+    and synthesis was skipped, so every synthetic-only run was verified on reduced reference rows.
+    Synthesis now runs first-class: its witness is re-keyed to the order the oracle names (1042)."""
+    engine = SynthesizingEngine()
+    async with stack_factory(engine=engine) as stack:
+        _, _, run_id = await _reproduce(stack)
+        run = await stack.run(run_id)
+        assert run["verdict"] == Verdict.VERIFIED_REPRODUCTION.value, await stack.explain(run_id)
+        dataset = (await stack.get(f"/runs/{run_id}/datasets"))["report"]
+        assert dataset["synthetic"] is True, await stack.explain(run_id)
+        assert dataset["final_rows"] <= 4  # the synthesized rows, not reduced reference rows
+        assert dataset["baseline_rows"] > 1000  # the reference size stays the reduction denominator (FR-35)
+        origins = {c["origin"] for c in dataset["candidates"]}
+        assert "synthetic" in origins and "mutation" not in origins
+        assert "generate:targeted" in engine.calls
+
+
+@pytest.mark.req("FR-30", "FR-34", "T-09")
+async def test_reference_fallback_is_reported_when_synthesis_cannot_run(stack_factory: Any) -> None:
+    """The default double refuses targeted generation: the run still verifies on the manifest
+    reference, honestly reported as not synthetic, with the reason in the limitations."""
+    async with stack_factory() as stack:
+        _, _, run_id = await _reproduce(stack)
+        run = await stack.run(run_id)
+        assert run["verdict"] == Verdict.VERIFIED_REPRODUCTION.value, await stack.explain(run_id)
+        dataset = (await stack.get(f"/runs/{run_id}/datasets"))["report"]
+        assert dataset["synthetic"] is False
+        report = await stack.get(f"/runs/{run_id}/report")
+        assert any("synthesis" in note for note in report["limitations"]), report["limitations"]
+
+
+@pytest.mark.req("FR-30", "FR-21", "T-09")
+async def test_synthesized_state_that_already_violates_the_oracle_is_rejected(stack_factory: Any) -> None:
+    """Regression (BugCloneBench fix verification REGRESSION_FOUND): the generator satisfied the
+    trigger with shipped 436 of 115 ordered, a state the application never reaches. The oracle then
+    "reproduced" on any revision. Such a dataset fails the oracle without its triggering action and is
+    rejected; the run falls back to the manifest reference and says so."""
+    engine = SynthesizingEngine(ordered=115, shipped=436, ignore_rules=True)
+    async with stack_factory(engine=engine) as stack:
+        _, _, run_id = await _reproduce(stack)
+        run = await stack.run(run_id)
+        assert run["verdict"] == Verdict.VERIFIED_REPRODUCTION.value, await stack.explain(run_id)
+        dataset = (await stack.get(f"/runs/{run_id}/datasets"))["report"]
+        assert dataset["synthetic"] is False
+        report = await stack.get(f"/runs/{run_id}/report")
+        assert any("already violated" in note for note in report["limitations"]), report["limitations"]

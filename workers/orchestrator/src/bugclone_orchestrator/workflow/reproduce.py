@@ -28,6 +28,7 @@ from bugclone_domain.enums import ApprovalType, DataMode, ExportGate, OracleOutc
 from bugclone_domain.errors import (
     BackendUnavailableError,
     BudgetExhaustedError,
+    BugCloneError,
     NotFoundError,
     ValidationFailedError,
 )
@@ -58,8 +59,11 @@ from bugclone_orchestrator.datasets import (
     fixture_digest,
     load_manifest_reference,
     load_openapi,
+    named_key_value,
     negative_control_bases,
+    pin_witness,
     reduction_roots,
+    rekey_row,
     restrict_to_schema,
     sensitive_columns,
     sensitive_values,
@@ -233,7 +237,7 @@ class ReproduceWorkflow:
         pc = await self.plan(checkout, observations)
         ref = await self.provision(pc)
         data, evaluator = await self.baseline(pc, ref)
-        if data.signature is None or data.reference_real:
+        if data.signature is None or data.reference_real or data.reference_origin == "manifest":
             await self.synthesize(pc, data, evaluator)
         if data.signature is None:
             await self.finish_without_reproduction(data)
@@ -731,6 +735,15 @@ class ReproduceWorkflow:
 
     # ------------------------------------------------------------------ synthesize
     async def synthesize(self, pc: PlanContext, data: DataState, evaluator: Evaluator) -> None:
+        """Synthetic candidates first (Master §7.3, FR-30/FR-34).
+
+        Runs when the baseline did not reproduce, when the reference is approved real data (reduced
+        only when synthesis fails) and when it is the manifest's reference: a synthetic-only run must
+        not be verified on reference rows when synthesized rows reproduce. With a reference signature
+        already recorded only the targeted candidate is tried (a mutation copies reference rows, so it
+        is no synthetic-only result: later attempts use the next seed), and a synthesis failure falls
+        back to that reference, reported.
+        """
         if data.schema is None:
             return
         await self.advance(RunStatus.SEARCHING, "synthesizing candidate datasets")
@@ -739,26 +752,35 @@ class ReproduceWorkflow:
         targets = list(data.targets)
         if not data.predicates and not targets:
             targets = [TableTarget(table=t, min_rows=1) for t in pc.plan.fixture_strategy.root_tables]
+        fallback = data.signature is not None and data.reference_origin == "manifest"
         if engine is not None and (data.predicates or targets):
             limit = max(1, self.ctx.config.max_synthesis_candidates)
             for index in range(limit):
-                strategy = "targeted" if index == 0 or data.reference is None else "mutation"
-                generated = await engine.generate(
-                    CandidateGenerateInput.model_validate(
-                        {
-                            "schema": data.schema,
-                            "predicates": data.predicates,
-                            "targets": targets,
-                            "seed": data.seed + index,
-                            "strategy": strategy,
-                            "base_fixture": data.reference if strategy == "mutation" else None,
-                            "mutation_index": index,
-                            "sensitive_columns": data.sensitive_cols,
-                            "forbidden_values": data.forbidden,
-                            "max_rows": MAX_SYNTH_ROWS,
-                        }
-                    )
-                )
+                # With a reference signature already recorded, later attempts are targeted ones with the
+                # next seed (the solver can miss a satisfiable trigger at one seed); a mutation copies
+                # reference rows and would not be a synthetic-only result.
+                strategy = "targeted" if index == 0 or data.reference is None or fallback else "mutation"
+                request = {
+                    "schema": data.schema,
+                    "predicates": data.predicates,
+                    "targets": targets,
+                    "seed": data.seed + index,
+                    "strategy": strategy,
+                    "base_fixture": data.reference if strategy == "mutation" else None,
+                    "mutation_index": index,
+                    "sensitive_columns": data.sensitive_cols,
+                    "forbidden_values": data.forbidden,
+                    "max_rows": MAX_SYNTH_ROWS,
+                }
+                try:
+                    generated = await engine.generate(CandidateGenerateInput.model_validate(request))
+                    if strategy == "targeted" and not (generated.violations or generated.unsatisfied):
+                        generated = await self._pin_to_oracle_rows(engine, pc, data, generated, request)
+                except BugCloneError as exc:
+                    if not fallback:
+                        raise
+                    self.limitations.append(f"synthesis could not run ({exc.code.value}): {exc.message}")
+                    break
                 origin = "synthetic" if strategy == "targeted" else "mutation"
                 if generated.violations or generated.unsatisfied:
                     await self._record_candidate(
@@ -789,30 +811,125 @@ class ReproduceWorkflow:
                     data, generated.candidate_hash, generated.row_count, generated.bytes, origin, rec
                 )
                 await self.handle.progress(Stage.SYNTHESIZE, index + 1, limit, "synthesizing candidates")
+                if rec.classification == "matched" and await self._violated_before_action(
+                    pc, evaluator, generated.fixture, generated.candidate_hash
+                ):
+                    note = "a synthesized dataset already violated the oracle's checks before the triggering action"
+                    if note not in self.limitations:
+                        self.limitations.append(f"{note}; it was rejected")
+                    continue
                 if rec.classification == "matched":
                     self._absorb_baseline(data, rec)
                     data.reference = generated.fixture
                     data.reference_hash = generated.candidate_hash
-                    data.reference_origin = "synthetic"
-                    data.reference_real = False
-                    data.report = data.report.model_copy(
-                        update={
-                            "synthetic": True,
-                            "baseline_rows": generated.row_count,
-                            "baseline_bytes": generated.bytes,
-                            "generator_version": generated.provenance.generator_version,
-                            "seed": generated.provenance.seed,
-                        }
-                    )
+                    if origin == "synthetic":
+                        data.reference_origin = "synthetic"
+                        data.reference_real = False
+                    else:
+                        # A mutation keeps the rows of its base: it is not synthetic-only, and rows of
+                        # approved real data stay real (the export gate keeps checking them).
+                        data.reference_origin = f"mutation-of-{data.reference_origin}"
+                        self.limitations.append("reproduced on a mutation of the reference dataset, not synthetic-only")
+                    update: dict[str, Any] = {
+                        "synthetic": origin == "synthetic",
+                        "generator_version": generated.provenance.generator_version,
+                        "seed": generated.provenance.seed,
+                    }
+                    if data.report.baseline_rows is None:
+                        # No reference dataset: the synthesized fixture is the baseline. With one,
+                        # the baseline stays the reference size (FR-35: retained vs reference rows).
+                        update |= {"baseline_rows": generated.row_count, "baseline_bytes": generated.bytes}
+                    data.report = data.report.model_copy(update=update)
                     sig = data.signature
                     if sig is not None:
                         await self.record(lambda s, ref=sig: runs.record_reference_signature(s, self.run_id, ref))
                     return
+        if fallback:
+            note = "synthesis did not reproduce; reproduced on the manifest reference dataset (not synthetic-only)"
+            if engine is None or not (data.predicates or targets):
+                note = "synthesis was not attempted; reproduced on the manifest reference dataset (not synthetic-only)"
+            if not any(n.startswith("synthesis could not run") for n in self.limitations):
+                self.limitations.append(note)
+            return
         if data.reference is not None and data.reference_real and data.signature is None:
             # Approved real data is reduced only when synthesis could not reproduce (FR-28).
             await self._evaluate_reference(data, evaluator, origin="reference")
             if data.signature is not None:
                 self.limitations.append("reproduced on the approved reference dataset; synthesis did not reproduce")
+
+    async def _violated_before_action(
+        self, pc: PlanContext, evaluator: Evaluator, fixture: Fixture, digest: str
+    ) -> bool:
+        """Whether a synthesized dataset fails the oracle without its triggering actions.
+
+        Generated rows can describe a state the application never reaches (shipped already above
+        ordered): the oracle then "reproduces" whatever the code does, and a fixed revision fails
+        too. The same setup without the ``actions`` phase (the sequence negative control) must not
+        fail definitively; an oracle without actions (a property of the data) is not checked.
+        """
+        variant = sequence_negative_oracle(pc.oracle.spec)
+        if variant is None:
+            return False
+        compiled = compile_oracle(variant)
+        rec = await evaluator.with_oracle(compiled.spec, compiled.executable).evaluate(
+            key=f"eval:synth:pre-action:{digest}",
+            fixture=fixture,
+            candidate_hash=digest,
+            reference=None,
+            negative=True,
+        )
+        outcome = rec.result.outcome if rec.result is not None else None
+        return outcome in (OracleOutcome.MATCHED_FAILURE, OracleOutcome.DIFFERENT_FAILURE)
+
+    async def _pin_to_oracle_rows(
+        self,
+        engine: Any,
+        pc: PlanContext,
+        data: DataState,
+        generated: CandidateGenerateResult,
+        request: dict[str, Any],
+    ) -> CandidateGenerateResult:
+        """Re-key synthesized rows to the rows the oracle exercises.
+
+        The generator invents its own keys (order 1) while the oracle names its rows (``order_id:
+        1042``), so a generated trigger is never exercised. Every table whose single-column key an
+        oracle variable names and that has exactly one generated row gets that key, with its
+        references; a witness predicate scoped to such a table is also pinned to that row. The
+        engine then re-checks every predicate on the re-keyed fixture. Any doubt keeps the generated
+        candidate unchanged.
+        """
+        assert data.schema is not None
+        variables = pc.oracle.spec.variables or {}
+        fixture = generated.fixture
+        pinned: dict[str, tuple[str, Any]] = {}
+        for table in data.schema.tables:
+            value = named_key_value(data.schema, table.name, variables)
+            rows = fixture.tables.get(table.name, [])
+            if value is None or len(rows) != 1:
+                continue
+            pk = table.primary_key[0]
+            current = rows[0].get(pk)
+            if str(current) != str(value):
+                rekeyed = rekey_row(data.schema, fixture, table.name, current, value)
+                if rekeyed is None:
+                    continue
+                fixture = rekeyed
+            pinned[table.name] = (pk, value)
+        if fixture is generated.fixture:
+            return generated
+        pins = [
+            pin_witness(p, *pinned[p.scope_table])
+            for p in data.predicates
+            if p.quantifier == "exists" and not p.negate and p.scope_table in pinned
+        ]
+        check = await engine.generate(
+            CandidateGenerateInput.model_validate(
+                {**request, "predicates": [*data.predicates, *pins], "base_fixture": fixture, "strategy": "targeted"}
+            )
+        )
+        if check.violations or check.unsatisfied:
+            return generated
+        return check
 
     # ------------------------------------------------------------------ reduce
     async def reduce(self, pc: PlanContext, data: DataState, evaluator: Evaluator) -> None:
