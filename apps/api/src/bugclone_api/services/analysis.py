@@ -5,13 +5,19 @@
 deterministic/LLM analysis and calls ``record_result``. ``submit_plan`` validates a human-edited plan with
 ``bugclone_domain.compile.compile_executable_plan`` and asks for a ``LAUNCH_PLAN`` approval bound to the
 plan's spec hash, so any edit after approval invalidates it (T-29).
+
+Concurrency: the worker records its result while the user may already submit a plan or start a run.
+Neither user command reads the analysis or depends on the case state the worker sets, so their
+writes to those rows are single ``UPDATE`` statements that bump ``version`` without requiring the
+version the request happened to read; the worker's own read-modify-write of the analysis row holds a
+row lock (PostgreSQL). A stale ``expected_version`` on a case edit is still a ``VERSION_CONFLICT``.
 """
 
 from __future__ import annotations
 
 from typing import Literal, cast
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import Analysis, Approval, Case, Hypothesis, Observation, TestPlanRecord
@@ -38,18 +44,13 @@ FAILED = "FAILED"
 OPEN_STATUSES = (PENDING, RUNNING)
 
 
-async def latest(session: AsyncSession, case_id: str) -> Analysis | None:
-    return (
-        (
-            await session.execute(
-                select(Analysis)
-                .where(Analysis.case_id == case_id)
-                .order_by(Analysis.created_at.desc(), Analysis.id.desc())
-            )
-        )
-        .scalars()
-        .first()
-    )
+async def latest(session: AsyncSession, case_id: str, *, fresh: bool = False) -> Analysis | None:
+    """The case's latest analysis; ``fresh`` re-reads a row this session already holds (a worker may have
+    recorded the result since)."""
+    stmt = select(Analysis).where(Analysis.case_id == case_id).order_by(Analysis.created_at.desc(), Analysis.id.desc())
+    if fresh:
+        stmt = stmt.execution_options(populate_existing=True)
+    return (await session.execute(stmt)).scalars().first()
 
 
 async def request(session: AsyncSession, *, case: Case, requested_by: str) -> tuple[Analysis, bool]:
@@ -78,7 +79,7 @@ async def record_result(
     session: AsyncSession, *, analysis_id: str, result: AnalysisResult, run_id: str | None = None
 ) -> Analysis:
     """Persist a worker's analysis result (observations/hypotheses are append-only rows)."""
-    analysis = await session.get(Analysis, analysis_id, populate_existing=True)
+    analysis = await session.get(Analysis, analysis_id, populate_existing=True, with_for_update=row_lock(session))
     if analysis is None:
         raise NotFoundError("analysis not found")
     if analysis.case_id != result.case_id:
@@ -120,17 +121,64 @@ async def record_result(
     analysis.code_refs = [c.model_dump(mode="json") for c in result.code_refs]
     analysis.warnings = [sanitize_text(w) for w in result.warnings]
     analysis.conflicts = conflict_service.encode(conflict_service.from_result(result))
-    analysis.plan_id = result.proposed_plan_id
-    case = await session.get(Case, analysis.case_id)
-    if case is not None and case.state in (CaseState.DRAFT, CaseState.NEEDS_INPUT, CaseState.READY):
-        blocking = any(m.blocking for m in result.missing_inputs)
-        case.state = CaseState.NEEDS_INPUT if blocking else CaseState.READY
+    # A plan the user submitted while the analysis ran stays linked unless the analysis proposes one.
+    analysis.plan_id = result.proposed_plan_id or analysis.plan_id
     await session.flush()
+    blocking = any(m.blocking for m in result.missing_inputs)
+    await _settle_case(session, analysis.case_id, CaseState.NEEDS_INPUT if blocking else CaseState.READY)
     return analysis
 
 
+#: Case states an analysis result may move between; a started run, a closed or deleted case keep theirs.
+ANALYSIS_SETTLES = (CaseState.DRAFT, CaseState.NEEDS_INPUT, CaseState.READY)
+
+
+async def _settle_case(session: AsyncSession, case_id: str, state: CaseState) -> None:
+    """Move the case to ``state`` if it is still in an analysis state (one conditional UPDATE).
+
+    A run started meanwhile already moved the case to IN_PROGRESS; that write wins without either side
+    failing on the version the other bumped.
+    """
+    await session.execute(
+        update(Case)
+        .where(Case.id == case_id, Case.state.in_(ANALYSIS_SETTLES), Case.state != state)
+        .values(state=state, version=Case.version + 1)
+        .execution_options(synchronize_session="fetch")
+    )
+
+
+async def _link_plan(session: AsyncSession, case_id: str, plan_record_id: str) -> None:
+    """Point the case's latest analysis at a submitted plan.
+
+    A blind write (the submission never reads the analysis), so it must not fail because the worker
+    recorded the analysis result after this request read the row: one UPDATE that bumps the version
+    without requiring the old one.
+    """
+    analysis_id = (
+        await session.execute(
+            select(Analysis.id)
+            .where(Analysis.case_id == case_id)
+            .order_by(Analysis.created_at.desc(), Analysis.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if analysis_id is None:
+        return
+    await session.execute(
+        update(Analysis)
+        .where(Analysis.id == analysis_id)
+        .values(plan_id=plan_record_id, version=Analysis.version + 1)
+        .execution_options(synchronize_session="fetch")
+    )
+
+
+def row_lock(session: AsyncSession) -> bool:
+    """Row locks on PostgreSQL; SQLite serializes writers."""
+    return session.bind is not None and session.bind.dialect.name == "postgresql"
+
+
 async def mark_failed(session: AsyncSession, *, analysis_id: str, error: str) -> Analysis:
-    analysis = await session.get(Analysis, analysis_id, populate_existing=True)
+    analysis = await session.get(Analysis, analysis_id, populate_existing=True, with_for_update=row_lock(session))
     if analysis is None:
         raise NotFoundError("analysis not found")
     analysis.status = FAILED
@@ -200,10 +248,8 @@ async def submit_plan(
         session.add(existing)
     else:
         existing.approval_id = approval.id
-    analysis = await latest(session, case.id)
-    if analysis is not None:
-        analysis.plan_id = existing.id
     await session.flush()
+    await _link_plan(session, case.id, existing.id)
     return existing, approval
 
 
@@ -298,7 +344,7 @@ async def hypotheses_for(session: AsyncSession, case_id: str, limit: int = 500) 
 
 
 async def to_out(session: AsyncSession, case: Case) -> AnalysisOut:
-    analysis = await latest(session, case.id)
+    analysis = await latest(session, case.id, fresh=True)
     plan_record = await latest_plan(session, case.id)
     warnings = list(analysis.warnings) if analysis else []
     if analysis is not None and analysis.status in OPEN_STATUSES:
