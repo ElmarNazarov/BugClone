@@ -189,6 +189,7 @@ def test_observation_commands_quote_validated_names_only() -> None:
 @pytest.mark.req("FP-06", "FT-04")
 def test_redis_replies_are_parsed_without_echoing_keys() -> None:
     assert redis_scan_keys("shop:cart:k2\nshop:cart:k1\n\n") == ["shop:cart:k1", "shop:cart:k2"]
+    assert redis_scan_keys('"shop:cart:k2"\n"shop:cart:k\\x31"\n') == ["shop:cart:k1", "shop:cart:k2"]  # --no-raw
     assert parse_redis_values('"1"\n(nil)\n"a\\x41\\"b"\n(integer) 3\n', expected=4) == ["1", None, 'aA"b', "3"]
     with pytest.raises(ValidationFailedError) as wrong:
         parse_redis_values("(error) WRONGTYPE Operation against a key holding the wrong kind of value\n", expected=1)
