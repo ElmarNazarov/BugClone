@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Read-only OpenAPI 3.x index: operations, parameters, examples, security, response field paths.
 
 Only data from the document is used; nothing is fetched. Local ``$ref`` pointers are resolved with

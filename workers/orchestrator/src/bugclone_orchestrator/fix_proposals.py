@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Review-only fix proposals (FP-17): ``fix_proposal.generate``.
 
 The API queues the message when a user asks for a fix proposal on a completed run. The generator:

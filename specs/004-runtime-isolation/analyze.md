@@ -1,7 +1,7 @@
 ---
 feature: 004-runtime-isolation
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 0a0672d3c27e6c92f0ff5a52cfdb1e4a9bbd6892605f6b67582a33cf66df0ee1
+inputs_sha256: a07900f1c80f0355e712e6464d0101209e9d8c89661f512aaf620ae677b4d99c
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 2840 tests, 2835 passed, 2 failed, 0 errors, 3 skipped); recorded in docs/evidence/wave4-bench-docs-sdd-review.md
+Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
 
 ## Checks
 

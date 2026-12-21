@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Test kit for bugclone-orchestrator: in-memory runner/engine doubles and an API + worker stack.
 
 ``FakeRunner`` implements the runner surface the orchestrator uses (provision, leases, cleanup,

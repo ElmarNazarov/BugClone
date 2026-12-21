@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Adapter contract kit: reusable conformance checks every adapter runs in its own test suite (FP-01).
 
 Two suites, both returning a :class:`ContractReport` (call ``report.assert_passed()`` in a test):

@@ -1965,6 +1965,7 @@ requirements:
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "no analyze record; 104 of 156 checklist items unchecked; 110 of 121 tasks planned"}
       - {kind: "review", ref: "docs/evidence/wave4-bench-docs-sdd-review.md", sha256: "abba70a1961d528403a901d9a37e282ea079ffb70e7f05e09ec97bebad68659e", recorded: "2026-12-17", result: "fail", by: "automated agent", accepted: false, note: "26 analyze records, 0 findings; tasks 61 done/59 in_progress/1 planned from a passing test run; produced after implementation, so not before it"}
+      - {kind: "review", ref: "docs/evidence/sdd-03-05-12-workflow-review-2026-12-21.md", sha256: "a2828d108282f4ded9e90a50ee6417f88e969f4e11430f60bc4ae340cadc4be7", recorded: "2026-12-21", result: "fail", by: "automated agent", accepted: false, note: "workflow guard enforces spec-before-code on every PR; 26/26 features with consistent analyze, 693/693 source files owned by tasks; but features were specified after implementation and 104 checklist items lack a recorded review"}
   SDD-04:
     title: "Contracts-first API/MCP/SDK/schema changes with generation and drift checks"
     section: "20.6"
@@ -1982,6 +1983,7 @@ requirements:
     stages: [29]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "63 of 245 behaviour commits carry tests in the same commit; 1627 tests carry IDs"}
+      - {kind: "review", ref: "docs/evidence/sdd-03-05-12-workflow-review-2026-12-21.md", sha256: "a2828d108282f4ded9e90a50ee6417f88e969f4e11430f60bc4ae340cadc4be7", recorded: "2026-12-21", result: "partial", by: "automated agent", accepted: false, note: "guard enforces test-in-same-or-earlier-commit per PR; history replay: 272 of 387 behaviour commits follow the order, 115 in 28 units do not; red-before-green not demonstrable from git"}
   SDD-06:
     title: "AGENTS.md forbids silent requirement changes and fabricated tests"
     section: "20.6"
@@ -2026,6 +2028,7 @@ requirements:
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "no independent review or convergence report"}
       - {kind: "review", ref: "docs/evidence/wave4-bench-docs-sdd-review.md", sha256: "abba70a1961d528403a901d9a37e282ea079ffb70e7f05e09ec97bebad68659e", recorded: "2026-12-17", result: "partial", by: "automated agent", accepted: false, note: "task states follow passing tests, not file presence; no independent review or convergence report"}
+      - {kind: "review", ref: "docs/evidence/sdd-10-convergence-review-2026-12-21.md", sha256: "e7bb210edeab44fa634576cf3c27d77e8ece00e291494072481ce33ec9049acc", recorded: "2026-12-21", result: "partial", by: "automated agent", accepted: false, note: "convergence report: 68 claims, 68 supported by the 2026-12-21 run (3132 passed); task states from evidence; no independent code/spec review"}
   SDD-11:
     title: "Stage 29 traceability shows 100% of mandatory requirements accepted with evidence"
     section: "20.6"
@@ -2044,3 +2047,4 @@ requirements:
     stages: [29]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "13 of 51 fix commits carry tests"}
+      - {kind: "review", ref: "docs/evidence/sdd-03-05-12-workflow-review-2026-12-21.md", sha256: "a2828d108282f4ded9e90a50ee6417f88e969f4e11430f60bc4ae340cadc4be7", recorded: "2026-12-21", result: "partial", by: "automated agent", accepted: false, note: "guard requires a marked regression test for every fix; history replay: 72 of 98 fix commits have one in their unit, 26 in 11 units do not"}

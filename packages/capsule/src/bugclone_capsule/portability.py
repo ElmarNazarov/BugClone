@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Portable multi-runtime capsule document (FP-28, FT-24): ``app/portability.json``.
 
 ``CapsuleManifest`` (``bugclone.capsule.v1``) carries the runtime profile, image list, adapter name and

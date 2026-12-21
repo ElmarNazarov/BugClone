@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Experiments (Master §11, FP-13): repeated / perturbed executions of a reproduced case (flakiness rate,
 fault injection, cross-browser, event order, differential, version variants). The API validates and queues
 ``experiment.start``; the orchestrator runs the attempts and reports them back with

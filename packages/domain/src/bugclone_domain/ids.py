@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """UUIDv7 identifiers (RFC 9562). All BugClone IDs are UUIDv7 rendered as canonical strings."""
 
 from __future__ import annotations

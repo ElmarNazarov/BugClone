@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Filesystem content-addressed store (guide §6 ``FilesystemCAS``, Master §6.1, FR-04, TH-07).
 
 Layout under ``root`` (``{BUGCLONE_HOME}/cas`` by default)::

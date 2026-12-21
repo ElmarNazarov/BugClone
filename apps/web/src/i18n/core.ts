@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { en, type MessageKey, type Messages } from "@/i18n/messages/en";
 import { ru } from "@/i18n/messages/ru";
 

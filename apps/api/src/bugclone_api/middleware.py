@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Pure-ASGI middleware: request ids, security headers, metrics, body limits and Idempotency-Key.
 
 Pure ASGI (no ``BaseHTTPMiddleware``) keeps streaming responses (SSE, downloads) and uploads streaming.

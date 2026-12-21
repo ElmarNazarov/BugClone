@@ -38,7 +38,7 @@ still carries the full verdict.
 
 | Command | Description |
 |---|---|
-| `bugclone doctor [--json]` | Checks Docker and Compose, disk, ports, images, browser runner, engine binary, model provider and storage. Reports `ok`, `warning` or `blocked` with remediation. Never prints secrets. |
+| `bugclone doctor [--json]` | Checks Docker and Compose, host and Docker engine CPU threads and memory against the NFR-01 profiles (8 threads/32 GiB recommended, 4 threads/16 GiB small; warns below the small profile), free disk (100 GB recommended), ports, images, browser runner, engine binary, model provider and storage. Reports `ok`, `warning` or `blocked` with remediation. Never prints secrets. |
 | `bugclone init --profile local-trusted` | Creates `BUGCLONE_HOME`, the artifact store, the signing key and a bootstrap token. |
 | `bugclone up` / `bugclone down` | Starts or stops the pinned local Compose stack. Data is kept. |
 | `bugclone gc --dry-run` | Lists expired sandboxes, volumes and artifacts owned by this installation. `gc` defaults to a dry run. |

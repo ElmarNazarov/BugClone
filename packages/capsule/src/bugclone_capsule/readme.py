@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Human documentation inside a capsule: README.md and reports/limitations.md (§11.3)."""
 
 from __future__ import annotations

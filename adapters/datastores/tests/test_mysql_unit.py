@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """MySQL adapter on a recorded information_schema document (tests/data/mysql_introspection.json)."""
 
 from __future__ import annotations

@@ -37,7 +37,14 @@ Run any of them on the local Docker stack from report to verified fix with
    retried for about seven minutes before failing; `npm ping` fails within seconds, so the
    `ENABLE_DEPENDENCY_EGRESS` approval is asked right away. With egress the extra request costs
    well under a second.
-3. **`warehouse-crm` does not verify yet.** Its reproduction ends `CANDIDATE`: the dataset negative
-   control keeps the stored `orders.allocated_quantity`, so the defect still reproduces without the
-   triggering allocation (`MATCHED_FAILURE`). See `tests/e2e/README.md` for the details and the
-   requests to the orchestrator and the predicate language.
+3. **`warehouse-crm` ships a consistency rule next to its trigger.** The trigger
+   (`sum(allocations.quantity) > order_quantity` on an open order) cannot name the stored
+   `sales_orders.allocated_quantity` that the API's confirm step adds to: the predicate language has no
+   status-filtered aggregate. The engine's negative control therefore dropped the confirmed allocation
+   30151, which made the trigger false but kept the stored 10 units, and confirming reservation 30152
+   still over-allocated (`MATCHED_FAILURE`, run `CANDIDATE`). The rule `allocation-consistency-rule`
+   (`forall`: `allocated_quantity = 0` or `allocated_quantity <= sum(allocations.quantity)`, true for
+   every order of the reference data) forbids that near copy; the engine now repairs the stored total
+   (`allocated_quantity = 0` with reservation 30152 of 8 units), so confirming the reservation stays
+   within the order and the control passes. The gate is unchanged: a control that matches still
+   blocks `VERIFIED_REPRODUCTION`.

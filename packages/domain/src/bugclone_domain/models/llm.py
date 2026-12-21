@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Model provider contract (§8.4)."""
 
 from __future__ import annotations

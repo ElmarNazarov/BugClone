@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Scanning and redaction engine: ``scan_text`` and ``scan_json`` (guide §6, Master §9.3, TH-05)."""
 
 from __future__ import annotations

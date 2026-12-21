@@ -30,7 +30,7 @@ Unsupported browser on a host is reported per profile.
 
 Playwright matrix tests, recorder redaction tests, axe and i18n checks.
 
-Test selectors (traceability): `packages/browser-runner`, `apps/capture-extension`, `workers/media-worker/tests`, `apps/web`, `packages/domain/tests`, `packages/analysis/tests`, `benchmarks/runner/tests`, `tests/contract`, `tests/e2e`.
+Test selectors (traceability): `packages/browser-runner`, `apps/capture-extension`, `workers/media-worker/tests`, `apps/web`, `packages/domain/tests`, `packages/analysis/tests`, `benchmarks/runner/tests`, `tests/contract`, `tests/e2e`, `apps/api/tests`, `packages/capsule/tests`, `workers/orchestrator/tests`, `workers/runner-launcher/tests`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`.
 
 ## Checklist
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Prompt-injection guard (§8.3, TH-01, T-04).
 
 Bug reports, HAR files, logs, READMEs and web pages are untrusted *data*. Instructions found in them

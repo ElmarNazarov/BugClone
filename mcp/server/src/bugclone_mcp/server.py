@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Assembly of the MCP server (low-level ``mcp.server.lowlevel.Server``) and the stdio transport.
 
 The low-level server is used instead of ``FastMCP`` so every tool has an explicit strict input schema

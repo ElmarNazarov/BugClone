@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Backup + restore + migration rehearsal (FT-22, NFR-19, NFR-21).
 
 The drill builds a home with a project, case, completed run, capsule and synthetic artifacts, backs it up with
@@ -64,12 +65,20 @@ ARTIFACT_BYTES = 64 * 1024
 CAPSULE_ARCHIVE = b"synthetic capsule archive " * 512
 
 
-def _settings(home: Path) -> Settings:
-    return Settings(home=home, auto_migrate=False, rate_limit_per_second=1000.0, rate_limit_burst=10_000)
+def _settings(home: Path, database_url: str | None = None) -> Settings:
+    return Settings(
+        home=home,
+        database_url=database_url,
+        auto_migrate=False,
+        rate_limit_per_second=1000.0,
+        rate_limit_burst=10_000,
+    )
 
 
-def _cli(*args: str) -> tuple[int, dict[str, Any] | None, str, float]:
+def _cli(*args: str, database_url: str | None = None) -> tuple[int, dict[str, Any] | None, str, float]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("BUGCLONE_")}
+    if database_url:
+        env["BUGCLONE_DATABASE_URL"] = database_url
     started = time.perf_counter()
     done = subprocess.run(
         [sys.executable, "-m", "bugclone_api", *args], capture_output=True, text=True, env=env, timeout=600
@@ -79,8 +88,8 @@ def _cli(*args: str) -> tuple[int, dict[str, Any] | None, str, float]:
     return done.returncode, payload, done.stderr, elapsed
 
 
-async def _seed_home(home: Path) -> dict[str, Any]:
-    settings = _settings(home)
+async def _seed_home(home: Path, database_url: str | None = None) -> dict[str, Any]:
+    settings = _settings(home, database_url)
     await bootstrap(settings)
     token = (home / "token").read_text(encoding="utf-8").strip()
     headers = {"Authorization": f"Bearer {token}"}
@@ -166,8 +175,8 @@ async def _seed_home(home: Path) -> dict[str, Any]:
     }
 
 
-async def _verify_restored(home: Path, seeded: dict[str, Any]) -> dict[str, Any]:
-    settings = _settings(home)
+async def _verify_restored(home: Path, seeded: dict[str, Any], database_url: str | None = None) -> dict[str, Any]:
+    settings = _settings(home, database_url)
     boot = await bootstrap(settings)
     app = create_app(settings, ports=load_default_ports(settings))
     state = app.state.bugclone

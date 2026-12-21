@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Review-only fix proposals (FP-17): validated diff, git apply --check on a copy, never applied."""
 
 from __future__ import annotations

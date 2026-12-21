@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Content-side processing (runs in the page's isolated world): converts raw hook observations and
  * user interactions into redacted `CaptureItem`s. Nothing unredacted leaves this module.

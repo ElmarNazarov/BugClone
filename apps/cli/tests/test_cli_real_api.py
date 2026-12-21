@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The CLI against the REAL ``bugclone_api`` app served by uvicorn on an ephemeral loopback port.
 
 The API runs in its own thread and event loop (temp home, migrated SQLite, in-memory artifact store); the CLI

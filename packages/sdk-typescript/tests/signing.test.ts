@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Offline capsule signature verification against a capsule signed by the real Python signer
  * (tests/fixtures/signed-capsule.json, made by tests/fixtures/make_signed_capsule.py) and canonical JSON

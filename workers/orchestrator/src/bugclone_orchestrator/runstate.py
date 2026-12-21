@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A claimed run as seen by its driver: lease, cooperative cancellation, budgets, events.
 
 Every database write goes through ``bugclone_api.services.runs`` in its own short transaction, so a

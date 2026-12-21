@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Backend-independent sandbox runner logic shared by the Docker and Kubernetes runners.
 
 Subclasses provide the container primitives (run a runner-image segment, exec in a service, run a

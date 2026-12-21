@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Identifier quoting and IR table-name helpers shared by the SQL adapters.
 
 IR table names are always qualified as ``<namespace>.<name>``: ``public.orders`` (PostgreSQL schema),

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Grading against ground truth and release-gate soundness (never PASS without data)."""
 
 from __future__ import annotations

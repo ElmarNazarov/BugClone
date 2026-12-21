@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """PostgreSQL adapter on a recorded catalog document (tests/data/pg_introspection.json from pg_schema.sql)."""
 
 from __future__ import annotations

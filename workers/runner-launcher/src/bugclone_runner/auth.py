@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Synthetic actor authentication: the app's seed-time token-issue command and an in-memory vault.
 
 The app's typed actor-auth declaration (``AppSpec.auth`` / ``LaunchManifest.auth``, contracts 0.9 and

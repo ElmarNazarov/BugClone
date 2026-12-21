@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone runner launcher (``workers/runner-launcher``).
 
 Public API (guide §6):

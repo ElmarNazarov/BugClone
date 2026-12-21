@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Classification of field / header / parameter names that carry secrets.
 
 ``classify_key`` returns the finding kind for *strong* names (whose values are always redacted,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Local sanitizer for recorded dependency traffic (TH-05, TH-08, FP-10 record mode).
 
 This is a conservative, dependency-free subset of the platform privacy detectors: recorded stub

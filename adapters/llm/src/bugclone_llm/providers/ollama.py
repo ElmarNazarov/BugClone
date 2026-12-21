@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Ollama provider: ``POST /api/chat`` with a JSON-schema ``format`` (structured outputs)."""
 
 from __future__ import annotations

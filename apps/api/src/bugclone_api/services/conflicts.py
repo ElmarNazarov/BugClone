@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Evidence conflicts of a case and their human resolutions (FT-06; contracts 0.11 §4).
 
 The analysis worker returns ``AnalysisResult.conflicts``; :func:`analysis.record_result` stores them on the

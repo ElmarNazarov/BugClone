@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Approval-gated, redacted outbound publishing (spec §9.4, §12.1, FR-42, FP-17, FP-21, FP-22).
 
 Flow::

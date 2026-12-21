@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Grading of observed outcomes against the predeclared ground truth.
 
 Grading never changes a verdict: it only compares the product's answer with the label.

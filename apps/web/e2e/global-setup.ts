@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { startUpstream } from "./upstream";
 
 /** Starts the synthetic upstream on the port the runner gave the web server (BUGCLONE_API_URL). */

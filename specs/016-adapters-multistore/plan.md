@@ -30,7 +30,7 @@ Typed adapter errors with cleanup; unsupported capabilities reported explicitly.
 
 Conformance suite per adapter (Docker), fixture equivalence tests.
 
-Test selectors (traceability): `packages/adapter-sdk/tests`, `adapters/datastores/tests`, `adapters/apps/tests`, `adapters/dependencies/tests`, `adapters/devices/tests`, `packages/domain/tests`.
+Test selectors (traceability): `packages/adapter-sdk/tests`, `adapters/datastores/tests`, `adapters/apps/tests`, `adapters/dependencies/tests`, `adapters/devices/tests`, `packages/domain/tests`, `apps/cli/tests`, `mcp/server/tests`.
 
 ## Checklist
 

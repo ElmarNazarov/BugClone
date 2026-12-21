@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tar streams for ``docker cp`` (delivery into created containers and bounded retrieval)."""
 
 from __future__ import annotations

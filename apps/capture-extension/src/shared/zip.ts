@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Minimal deterministic ZIP writer (stored entries, no compression, fixed timestamps) used to
  * export the evidence bundle together with its artifacts as one download. Entry names are

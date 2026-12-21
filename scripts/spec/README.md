@@ -47,6 +47,32 @@ evidence as a gap.
 | `accept --maintainer <name> --id ID --ref FILE [--note ...]` | Adds a maintainer item next to the agent's item. Only `pass` evidence whose file still has the recorded digest is accepted; partial or failed evidence is fixed and recorded again. |
 | `confirm-decisions --maintainer <name>` | Appends the confirmation of every `DEC-*` decision and every ADR to the change log of `docs/specifications/decisions.md`. |
 
+## Workflow guard (SDD-03, SDD-05, SDD-12)
+
+`workflow_guard.py --base <target> [--head HEAD]` checks the commits of a pull request (merges
+skipped) that change production source (files under `src/` or `crates/`, tests excluded). It runs in
+the `spec` job of `ci.yml` on every pull request and locally as `just spec-workflow`.
+
+| Rule | Fails when |
+|---|---|
+| conventional-commits | the subject has no Conventional Commits type |
+| SDD-05 | a `feat`/`fix`/`perf` commit has no test change in the same or an earlier commit of the range (a test added after the implementation is not test-first) |
+| SDD-12 | a `fix` has no changed test file with a requirement marker before or with it, and no `Regression-Test: <path>` trailer naming an existing marked test |
+| SDD-03 | a changed source file is named by no task's `Files:`, only by `blocked` tasks, or only by features that are blocked or lack a consistent `analyze.md` |
+
+A `TDD-Exempt: <reason>` trailer documents an allowed exception (throwaway spike, non-behavioural
+change); it lifts SDD-05 and SDD-12 for that commit and is listed in the report. `--units` replays the
+rule over history: each merge on the first-parent line as its pull request, each direct commit on its
+own. The guard cannot show that a test failed before the implementation; it shows the order.
+
+## Convergence report (SDD-10)
+
+`convergence.py --results <junit.xml|saved.json> [--results-ref DOC] [--out REPORT.md]` lists every claim
+of the repository (tasks recorded `done`, features and requirements in `implemented`, `verified` or
+`accepted`) with the passing test or recorded evidence that supports it, using the derivation of
+`analyze.py`. Exit status 1 when a claim is unsupported or no results are given. It is an input to the
+independent review of SDD-10, not that review.
+
 ## Analyze records (SDD-03, SDD-10)
 
 `analyze.py` is the automated *analyze* step of Master §20.3: a cross-artifact consistency check of

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Async BugClone REST client (Master spec §10.3; REST table in implementation guide §7).
 
 Every endpoint of the REST v1 table has a typed method. Responses are parsed into

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Build the extension for Chromium and Firefox into dist/<target>/ (or --out <dir>/<target>/).
  *   node scripts/build.mjs [--target chromium|firefox] [--out <dir>]

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # ruff: noqa: RUF001 - Russian keywords and typographic dashes are intentional
 """Deterministic extraction of checkable statements from report text (English and Russian).
 

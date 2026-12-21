@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """SQLite datastore adapter: PRAGMA-based introspection, fixture SQL, reset SQL and file helpers.
 
 FP-04: the source database file is never modified - it is opened read-only and copied with the

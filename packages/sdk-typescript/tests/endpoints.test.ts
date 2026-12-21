@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /** Every REST endpoint of guide §7: method, path, body, idempotency key and decoded result. */
 import { describe, expect, it } from "vitest";
 import { BugCloneClient } from "../src/index.js";

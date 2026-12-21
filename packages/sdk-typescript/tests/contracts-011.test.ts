@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Client behaviour added with contracts 0.11 (wave 4): signature checks of stored capsules, the
  * reproduction hand-off, typed experiments, evidence conflicts, the visual laboratory and run resume.

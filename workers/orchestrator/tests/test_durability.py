@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Durability drills (FT-21): a lost worker, an API restart and queue overload.
 
 Recovery must be durable (another executor resumes from receipts), bounded (claims, slots and

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """App conventions read from the approved source snapshot (data only, never executed).
 
 * ``bugclone.app.yaml`` (guide §6): ``adapter``, ``services``, ``openapi``/``openapi_path``,

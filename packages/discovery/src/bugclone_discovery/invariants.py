@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Invariant registry and evaluators (BD-10, §21.5 Invariant Evaluator).
 
 Sources of rules:

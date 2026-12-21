@@ -1,7 +1,7 @@
 ---
 feature: 022-team-scalable-deployment
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 97f7a85c2d6ccca713c36df4b3c034783132e970875c770525c148fa357f3780
+inputs_sha256: 8d20a571cdc7202a847a4cf0e30a049bde3ef8656ae49535026ff6abca4b2157
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 2840 tests, 2835 passed, 2 failed, 0 errors, 3 skipped); recorded in docs/evidence/wave4-bench-docs-sdd-review.md
+Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
 
 ## Checks
 
@@ -35,7 +35,7 @@ Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 284
 
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
-| TEAM-01 Team administration | in_progress | in_progress | FT-23 | FP-25, FT-20 |
+| TEAM-01 Team administration | in_progress | in_progress | FP-25, FT-23 | FT-20 |
 | TEAM-02 Helm chart and compose team overlay | in_progress | in_progress | - | FP-26, FT-20, FT-21, FT-27 |
 | TEAM-03 Observability, alerting and runbooks | in_progress | in_progress | - | NFR-19, FP-27, FT-21, FT-22 |
 | TEAM-04 Data governance | done | done | FP-32, FT-23 | - |

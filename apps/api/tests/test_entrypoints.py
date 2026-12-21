@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Entry points: import isolation of db/services, ``bugclone_api.main:app`` and a live ``serve`` (FR-40, FR-48)."""
 
 from __future__ import annotations

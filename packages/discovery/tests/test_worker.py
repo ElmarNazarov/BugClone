@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Worker helpers: snapshot extraction jail, invariant selection and the handler map (BD-10/19/24, DT-02/07)."""
 
 from __future__ import annotations

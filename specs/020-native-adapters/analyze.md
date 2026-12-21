@@ -1,7 +1,7 @@
 ---
 feature: 020-native-adapters
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 5d8dbf56fdcff175d2237fee9ac5dbda010451df7d4ec04802aadad85a162bc1
+inputs_sha256: e2ab8f21858acaa9ccc72a94d6a7998bd43f87a178ee340cc2687a47d0eebd1e
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 2840 tests, 2835 passed, 2 failed, 0 errors, 3 skipped); recorded in docs/evidence/wave4-bench-docs-sdd-review.md
+Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
 
 ## Checks
 

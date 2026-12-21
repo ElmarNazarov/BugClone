@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """PostgreSQL 16 end-to-end: introspect via asyncpg, render + load fixtures, verify constraints, reset."""
 
 from __future__ import annotations

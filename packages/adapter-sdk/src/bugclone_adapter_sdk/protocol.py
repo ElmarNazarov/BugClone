@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """AdapterProtocol v1 (§19.4, FP-01): manifest checks, lifecycle contract and lifecycle driver.
 
 Lifecycle: ``discover/validate -> prepare -> reset -> run/inspect -> collect sanitized evidence ->

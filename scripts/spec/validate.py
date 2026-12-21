@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Spec guard: validate SDD artifacts against the Master specification (Master §20.4-§20.6).
 
 Usage::

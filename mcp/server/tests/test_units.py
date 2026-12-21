@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Unit tests: output bounding, configuration, error mapping, log redaction, Host/Origin guard."""
 
 from __future__ import annotations

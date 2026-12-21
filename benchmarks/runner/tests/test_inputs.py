@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Case inputs: deterministic canaries and keys, bound oracles, trigger hints, dataset transforms,
 demo-repository maps and the suite loader's refusals."""
 

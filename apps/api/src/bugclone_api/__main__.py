@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Command line (also installed as ``bugclone-api``)::
 
 python -m bugclone_api serve | bootstrap

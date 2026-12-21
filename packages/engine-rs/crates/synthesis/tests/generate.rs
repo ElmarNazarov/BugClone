@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Behaviour of `candidate.generate` (FR-30..32, T-09): targeted solving, negative controls,
 //! mutation space, privacy pass, determinism and budgets.
 

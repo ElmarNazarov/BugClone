@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Metadata database: declarative ``Base``, all models, engine/session helpers and migrations.
 
 Importable without the web app (workers use it directly)::

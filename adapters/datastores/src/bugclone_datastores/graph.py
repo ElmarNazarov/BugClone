@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Foreign-key dependency groups (SCC condensation) for load ordering.
 
 The Rust engine owns the authoritative constraint graph (``graph.validate`` returns ``load_order``);

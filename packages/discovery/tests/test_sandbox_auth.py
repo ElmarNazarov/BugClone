@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Discovery episodes mint synthetic tokens from the typed AppSpec.auth after every reset (FR-28,
 TH-13); the auth token table never enters the app model, generated states or findings."""
 

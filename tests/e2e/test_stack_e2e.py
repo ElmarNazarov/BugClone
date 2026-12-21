@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The whole product on the real Docker stack: compose up healthy, the web and MCP front doors, the demo
 cases from report to verified fix through the SDK and the CLIs, and a teardown that leaves nothing.
 
@@ -39,15 +40,6 @@ RECORD_ENV = "BUGCLONE_E2E_RECORD"
 DEMO_TIMEOUT_S = {"demo-order-system": 1800, "demo-api": 3600, "demo-data-only": 1800, "warehouse-crm": 1800}
 #: The three cases of Master §17 first, then the role-token case.
 DEMO_CASES = ("demo-order-system", "demo-api", "demo-data-only", "warehouse-crm")
-#: warehouse-crm's trigger predicate cannot see the stored ``allocated_quantity`` (the predicate language
-#: has no aggregate filtered by status), so the dataset negative control may keep an order whose stored
-#: allocation already overflows; the run then ends CANDIDATE with the negative control MATCHED_FAILURE.
-WAREHOUSE_NEGATIVE_CONTROL_XFAIL = (
-    "warehouse-crm: the dataset negative control still reproduced the over-allocation (MATCHED_FAILURE), so the "
-    "deterministic gate kept the run at CANDIDATE; the allocation trigger cannot express the stored "
-    "allocated_quantity (no status-filtered aggregate in the predicate language), see tests/e2e/README.md"
-)
-NEGATIVE_CONTROL_MATCHED = "negative control did not pass (MATCHED_FAILURE)"
 ACTOR_TOKEN_SKIP = (
     "warehouse-crm needs tokens for its synthetic role accounts, which the orchestrator mints after every "
     "fixture load from AppSpec.auth (wave4/orchestrator, INTERFACES 6); the worker image in this stack does "
@@ -229,9 +221,6 @@ def test_demo_case_runs_from_report_to_verified_fix(running_stack: RunningStack,
         if demo_mod.CASES[case].needs_actor_tokens and demo_mod.actor_tokens_missing(exc.reason):
             entry["status"] = "skipped"
             pytest.skip(ACTOR_TOKEN_SKIP)
-        if case == "warehouse-crm" and NEGATIVE_CONTROL_MATCHED in exc.reason:
-            entry["status"] = "xfailed"
-            pytest.xfail(WAREHOUSE_NEGATIVE_CONTROL_XFAIL)
         raise
     entry["seconds"] = round(time.monotonic() - started, 2)
     entry["summary"] = summary.as_dict()

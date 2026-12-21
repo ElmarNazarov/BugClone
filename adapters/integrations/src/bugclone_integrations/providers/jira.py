@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Jira Cloud REST v3 client: issue import (ADF -> text) and approval-gated ADF comment upsert (FP-21).
 
 Auth: ``basic`` = account e-mail (setting) + API token (secret_ref), or ``bearer`` = OAuth 2.0

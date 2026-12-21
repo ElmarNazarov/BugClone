@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone analysis: deterministic planner, guarded LLM roles, evidence conflicts (FT-06), code index and
 fix proposals (guide §6)."""
 

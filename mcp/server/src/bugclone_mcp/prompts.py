@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """MCP prompts: reusable, side-effect-free conversation starters.
 
 Prompts never embed credentials, permissions or shell commands, and never instruct the model to approve

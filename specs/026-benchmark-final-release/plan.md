@@ -30,7 +30,7 @@ Any failed gate blocks the release and is reported with evidence.
 
 Full benchmark, install matrix, accessibility and i18n checks, governance tests.
 
-Test selectors (traceability): `packages/adapter-sdk/tests`, `tests/contract`, `tests/e2e`, `benchmarks/runner/tests`, `adapters/apps/tests`, `workers/runner-launcher/tests`, `adapters/devices/tests`, `packages/capsule/tests`, `packages/domain/tests`, `workers/orchestrator/tests`, `packages/browser-runner`, `apps/capture-extension`, `workers/media-worker/tests`, `apps/web`, `apps/api/tests`, `apps/cli/tests`.
+Test selectors (traceability): `packages/adapter-sdk/tests`, `tests/contract`, `tests/e2e`, `benchmarks/runner/tests`, `adapters/apps/tests`, `workers/runner-launcher/tests`, `adapters/devices/tests`, `packages/capsule/tests`, `packages/domain/tests`, `workers/orchestrator/tests`, `packages/browser-runner`, `apps/capture-extension`, `workers/media-worker/tests`, `apps/web`, `apps/api/tests`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`.
 
 ## Checklist
 

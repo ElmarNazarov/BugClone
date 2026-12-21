@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Token and URL resolution and transport-security policy (FR-47, NFR-25)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Docker-backed checks: guarded SQL on real PostgreSQL and the generated capsule tests end to end.
 
 Containers and networks are named ``bctest-oracle-*`` and always removed. Images are pinned. The

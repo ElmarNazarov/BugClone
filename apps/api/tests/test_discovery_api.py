@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Discovery API (guide §7, §21): campaigns, control, coverage, findings, review, reproduction, invariants, schedules.
 
 The worker half runs in-process: ``DiscoveryWorker`` drives the real services and database while the

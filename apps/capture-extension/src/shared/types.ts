@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Shared types. `CaptureEvent`, `EvidenceBundleArtifact` and `EvidenceBundle` mirror
  * `bugclone_domain.models.evidence` (/schemas/evidence-bundle.v1.json); a vitest validates produced

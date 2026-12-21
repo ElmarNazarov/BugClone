@@ -1,7 +1,7 @@
 ---
 feature: 023-discovery-core
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 7517970efa8ab6fa505d92a78072a33acfc21c89e5caa1334c81d9c6750baa0b
+inputs_sha256: e675686ae1323b7e23e92c57553c3266f37a6864822e662785e88fa598fb0610
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `e94-8-full-junit.xml` (2026-12-17T13:42:14.273937+04:00: 2840 tests, 2835 passed, 2 failed, 0 errors, 3 skipped); recorded in docs/evidence/wave4-bench-docs-sdd-review.md
+Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
 
 ## Checks
 

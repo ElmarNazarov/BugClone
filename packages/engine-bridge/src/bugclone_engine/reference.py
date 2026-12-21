@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Pure-Python reference implementation of the engine's graph operations.
 
 Used only as the NFR-11 performance baseline and as an independent oracle in property tests
