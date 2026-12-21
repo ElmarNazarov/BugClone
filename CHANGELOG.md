@@ -38,6 +38,13 @@ Release candidate of the Core product (Master §16, stage 16).
 - The `warehouse-crm` demo verifies: its reference predicates carry `allocation-consistency-rule`,
   so the dataset negative control can no longer drop a confirmed allocation while keeping the stored
   `allocated_quantity` (before: negative control `MATCHED_FAILURE`, run `CANDIDATE`).
+- Dataset reduction of `warehouse-allocation-overcommit` reaches the benchmark bound (6–14 rows):
+  the oracle variable `order_id` now names `public.sales_orders#3015`, and the synthetic accounts the
+  evaluator mints tokens for are reduction roots, so the closure-first candidate is a loadable test
+  state. Before, the reduction had no roots, started from all 942 rows and stopped at about 130–320
+  rows with `budget_exhausted`; now the closure has 11 rows and the result is 10 rows,
+  `one_minimal`, after 13–21 candidate evaluations. Later reducer row passes check one removal per
+  row instead of a ddmin from granularity 1.
 
 ### Security
 
