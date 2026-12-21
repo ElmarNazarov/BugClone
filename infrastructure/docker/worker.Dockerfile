@@ -12,7 +12,7 @@
 # worker never needs the engine container mode. The runtime base is Debian trixie because the
 # engine builder is (same glibc).
 
-ARG PYTHON_IMAGE=python:3.12.12-slim-trixie
+ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.32
 ARG RUST_IMAGE=rust:1.92-slim-trixie
 ARG DOCKER_CLI_IMAGE=docker:29.10.2-cli
@@ -59,9 +59,10 @@ LABEL org.opencontainers.image.title="bugclone-worker" \
 # git: `git apply --check` for review-only fix proposals; ffmpeg and tesseract: native video
 # keyframes and OCR for evidence (bugclone_media runs them natively when present).
 RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         ca-certificates git ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus \
-    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* \
     && groupadd --system --gid 10001 bugclone \
     && useradd --system --uid 10001 --gid bugclone --home-dir /home/bugclone --create-home --shell /usr/sbin/nologin bugclone \
     && install -d -o bugclone -g bugclone -m 0750 /var/lib/bugclone

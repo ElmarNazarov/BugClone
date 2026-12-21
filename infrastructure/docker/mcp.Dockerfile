@@ -6,7 +6,7 @@
 # The server authorizes every tool call through the BugClone API with the caller's token (ADR 0009).
 # Expose it beyond localhost only behind TLS (Caddy in the team overlay, Ingress in Helm).
 
-ARG PYTHON_IMAGE=python:3.12.12-slim-bookworm
+ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.32
 
 FROM ${UV_IMAGE} AS uv
@@ -28,6 +28,10 @@ LABEL org.opencontainers.image.title="bugclone-mcp" \
       org.opencontainers.image.description="BugClone MCP server (Streamable HTTP)" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="0.9.0"
+# Pending Debian security updates (NFR-26 image scan gate).
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
 RUN groupadd --system --gid 10001 bugclone \
     && useradd --system --uid 10001 --gid bugclone --home-dir /home/bugclone --create-home --shell /usr/sbin/nologin bugclone
 COPY --from=build --chown=root:root /opt/venv /opt/venv

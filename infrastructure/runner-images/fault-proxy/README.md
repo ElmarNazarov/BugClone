@@ -1,7 +1,7 @@
 # bugclone/fault-proxy image (FP-14)
 
 Sandbox fault proxy used by `DockerRunner.attach_fault_proxy` (`workers/runner-launcher`) and by the
-`fault_injection` experiment. The image is the pinned `python:3.12.12-slim-bookworm` interpreter
+`fault_injection` experiment. The image is the pinned `python:3.12.16-slim-trixie` interpreter
 plus one stdlib-only program, `adapters/dependencies/src/bugclone_dependencies/sandbox_proxy.py`,
 copied read-only to `/opt/bugclone/fault_proxy.py`. Nothing is installed with pip.
 
