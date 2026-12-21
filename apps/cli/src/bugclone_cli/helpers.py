@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared command helpers: project references, spec files, pagination, role inference."""
 
 from __future__ import annotations

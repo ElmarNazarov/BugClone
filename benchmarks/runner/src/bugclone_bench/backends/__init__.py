@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Benchmark backends: a running stack through the SDK, or an embedded API with the orchestrator."""
 
 from bugclone_bench.backends.base import Backend, BenchBlocked

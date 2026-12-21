@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Request matchers shared by the HTTP stub engine and the fault proxy.
 
 * Path patterns: ``/orders/{id}`` captures one segment, ``*`` matches one segment, a trailing ``**``

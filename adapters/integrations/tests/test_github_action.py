@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tests for the ``bugclone-verify`` composite action (integrations/github-action) with a fake CLI."""
 
 from __future__ import annotations

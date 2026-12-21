@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Video metadata and keyframe sampling (Master §8.2 step 5, NFR-08).
 
 Container headers of MP4/QuickTime, WebM/Matroska and AVI are parsed in pure Python (bounded reads,

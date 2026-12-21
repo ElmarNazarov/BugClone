@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """BugClone shared domain contracts.
 
 This package is the single source of truth for public data contracts (CaseSpec, AppSpec,

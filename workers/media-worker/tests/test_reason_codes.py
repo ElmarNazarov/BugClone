@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Every rejected upload carries ``reason_code`` (the fine-grained cause) and maps to the shared
 ``UploadValidation`` with the coarse HTTP class (FR-03, NFR-08). All inputs are synthetic."""
 

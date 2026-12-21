@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic OracleSpec -> ExecutablePlan compiler (shared by the oracle engine and the sandbox runner).
 
 The compiler only knows registered action/check kinds. It assigns stable check ids, validates that

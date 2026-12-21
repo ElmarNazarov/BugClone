@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """PostgreSQL backup/restore and migration rehearsal (docker; FT-22, NFR-19, NFR-21).
 
 Uses throwaway ``bctest-api-pg-*`` containers (see ``test_postgres``); ``pg_dump``/``pg_restore`` run from the

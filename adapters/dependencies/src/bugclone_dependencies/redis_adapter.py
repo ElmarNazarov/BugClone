@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Redis dependency adapter (FP-13, FT-04, FT-10): limited key/value/hash/list/set/zset/TTL profile.
 
 Safety model: the adapter only seeds, observes and resets a *dedicated* Redis database. ``prepare``

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Offline-first image builds fail fast (FR-19): an offline build gets the fail-fast proxy build
 arguments; builds with approved network access and every other docker command are unchanged."""
 

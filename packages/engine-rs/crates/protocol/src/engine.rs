@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! JSONL request/response envelopes and per-operation inputs/results. Mirrors
 //! `bugclone_domain.models.engine` field by field (JSON field `schema`, alias `db_schema`).
 

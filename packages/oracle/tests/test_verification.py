@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Verification gate and fix verdict (FR-25, FR-26, FR-42; T-13, T-14, T-15, T-18; §20.5 acceptance)."""
 
 from __future__ import annotations

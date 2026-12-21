@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Image decoding with bomb limits, region masking and deterministic comparison (Master §8.2).
 
 Pixel dimensions are checked from the header *before* any decode. Boxes are normalized

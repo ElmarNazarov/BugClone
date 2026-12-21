@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """SDD tooling contracts: spec guard, traceability and contract drift (Master §20.4-§20.6).
 
 The scripts are run as subprocesses with ``--root`` against

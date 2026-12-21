@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Secret references.
 
 Integration credentials are never stored in configuration. ``IntegrationConfig.secret_ref`` and

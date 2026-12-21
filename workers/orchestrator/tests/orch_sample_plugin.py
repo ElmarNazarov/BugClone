@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A worker handler plug-in used by the plug-in tests (INTERFACES 1)."""
 
 from __future__ import annotations

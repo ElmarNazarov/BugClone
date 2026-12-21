@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { NextResponse, type NextRequest } from "next/server";
 
 import { SESSION_COOKIE } from "@/server/session";

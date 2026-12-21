@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Local integration DTOs (normalized across providers).
 
 Shared contracts (``CaseCreate``, ``IntegrationConfig``, ``IntegrationOut``, ``Observation``,

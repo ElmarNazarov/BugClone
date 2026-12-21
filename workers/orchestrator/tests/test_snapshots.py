@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Source snapshot extraction is confined to its directory (TH-02, NFR-06)."""
 
 from __future__ import annotations

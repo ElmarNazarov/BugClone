@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Upload of a reviewed export to the configured BugClone API (REST v1, implementation guide §7):
  *   POST /api/v1/projects/{project_id}/artifacts   multipart: file, role, media_type -> ArtifactOut

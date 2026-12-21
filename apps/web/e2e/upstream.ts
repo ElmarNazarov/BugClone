@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Minimal synthetic upstream API for the one request a browser download makes outside page
  * routing: Chromium fetches `<a download>` targets in its download manager, so the request goes

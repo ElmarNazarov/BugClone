@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Workers/pools administration, capability reporting, case analysis and run reports (FR-46, FR-08, FR-35)."""
 
 from __future__ import annotations

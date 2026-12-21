@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Wave-3 additive contract changes (0.10): API DTOs the API used to keep locally, the per-project data
 policy (FP-32) and the DOWNLOAD_ARTIFACT approval (SDD-04, NFR-21)."""
 

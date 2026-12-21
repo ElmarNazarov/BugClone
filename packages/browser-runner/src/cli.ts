@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
 /**
  * `node dist/cli.js --plan /in/ui-plan.json --out /out/ui-result.json [--timeout-ms N]`
  * `node dist/cli.js --probe [--no-launch]`

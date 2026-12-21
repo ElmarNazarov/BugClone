@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``bugclone-bench`` / ``python -m bugclone_bench``: run, list and report benchmark suites.
 
 Subcommands: ``run``, ``list``, ``report`` (INTERFACES §5) plus ``validate``, ``micro``,

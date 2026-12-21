@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Approvals: read and human decisions (TH-11, T-21, T-29)."""
 
 from __future__ import annotations

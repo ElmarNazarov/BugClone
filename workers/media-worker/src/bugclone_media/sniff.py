@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Content sniffing by magic bytes (FR-03, T-02).
 
 The declared type and the file name are never trusted for binary formats: a ``.png`` that starts with

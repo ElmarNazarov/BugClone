@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Streaming helpers: bounded spooling with incremental SHA-256 (NFR-08, FR-04)."""
 
 from __future__ import annotations

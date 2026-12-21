@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // @vitest-environment node
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """OpenTelemetry (OTLP/JSON) and Jaeger JSON trace parsing into one normalized span shape.
 
 Normalized span record::

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Live trace fetchers for Jaeger (query API) and Grafana Tempo (HTTP API). Optional: trace files can
 always be imported offline with :func:`bugclone_integrations.traces.import_trace_file`."""
 

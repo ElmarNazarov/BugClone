@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Per-sandbox state persisted in ``{BUGCLONE_HOME}/sandboxes/<runtime_id>/state.json``.
 
 The record lets a restarted launcher resume, execute and clean up a sandbox (NFR-12/13). It contains

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fault scenarios for the fault proxy (FP-14): latency, errors, resets, timeouts, bandwidth limits,
 partitions and duplicate delivery. Profiles are versioned and fingerprinted so that experiment
 metadata can be stored in a capsule. Probabilistic faults use a seeded RNG (deterministic for the

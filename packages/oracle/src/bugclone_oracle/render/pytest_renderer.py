@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Render a self-contained pytest module for a capsule (``tests/test_api.py``, Master §11.1).
 
 The generated file embeds the compiled oracle (setup/actions/observe phases with stable check ids,

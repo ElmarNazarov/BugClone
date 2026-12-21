@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``analyze_case``: evidence -> AnalysisResult (+ TestPlan when every required input is known).
 
 The deterministic planner always runs first and alone decides what is executable. Optional LLM

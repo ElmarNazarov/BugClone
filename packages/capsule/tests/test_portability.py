@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Portable multi-runtime capsule document (FP-28): written, hashed, inspected, refused when inconsistent."""
 
 from __future__ import annotations

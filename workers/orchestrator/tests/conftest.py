@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fixtures of the orchestrator tests (helpers live in ``orch_testkit``)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Visual intake: the case's screenshots, references, videos and DOM snapshots as one visual timeline
 (FP-09, FT-06, FR-08).
 

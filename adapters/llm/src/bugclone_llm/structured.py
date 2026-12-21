@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """StructuredCaller: the only sanctioned way for BugClone components to call a model (§8.1, §8.4).
 
 Guarantees, in order, for every call:

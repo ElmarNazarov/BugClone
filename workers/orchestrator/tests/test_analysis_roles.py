@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Model roles of the worker's analysis: privacy-scanned egress (FR-05, T-10, TH-05), run budgets
 (NFR-07), evidence conflicts on the result (FT-06) and the visual timeline at intake (FP-09)."""
 

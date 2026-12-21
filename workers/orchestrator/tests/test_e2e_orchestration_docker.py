@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Wave-3 orchestration end to end with the real Docker runner, runner image and engine image.
 
 (a) ``examples/warehouse-crm``: API discovery campaign -> worker plug-in explores the sandboxed app ->

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 export {
   BugCloneClient,
   DEFAULT_MAX_DOWNLOAD_BYTES,

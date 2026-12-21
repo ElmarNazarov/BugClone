@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Leak gate of capsule packaging: the adapter's token-issue note is the only masked text (FR-33)."""
 
 from __future__ import annotations

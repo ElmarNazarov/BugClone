@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /** Toolbar popup: per-tab opt-in recording controls. */
 import { api } from "../shared/browser-api.js";
 import type { BackgroundRequest, BackgroundResponse } from "../shared/messages.js";

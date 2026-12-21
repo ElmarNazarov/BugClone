@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Result models of the media worker."""
 
 from __future__ import annotations

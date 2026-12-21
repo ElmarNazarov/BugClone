@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Playwright end-to-end suite of the web UI (T-26, NFR-27). Run it with
  * `pnpm --filter @bugclone/web test:e2e`: scripts/e2e.mjs builds the app, starts the standalone

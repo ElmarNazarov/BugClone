@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Shared fixtures: isolated BugClone home, committed suites and a simulated ("fake") backend.
 
 The fake backend plays a *correct* product: it answers every case with its first expected verdict

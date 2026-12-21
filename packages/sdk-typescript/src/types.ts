@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Public API types. Every contract published in /schemas/api is generated (./generated/api-types.ts),
  * including the contracts 0.11 shapes (`CapsuleManifestOut`, `FixProposalOut`, `PullRequestCreate`,

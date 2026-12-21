@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fixture recorder: wraps any provider and stores successful structured outputs as replay fixtures
 for :class:`~bugclone_llm.providers.mock.MockProvider`.
 

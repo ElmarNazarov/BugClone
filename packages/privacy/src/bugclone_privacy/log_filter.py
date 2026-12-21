@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Log/telemetry redaction (TH-13): secrets, tokens, canaries and personal data never reach handlers."""
 
 from __future__ import annotations

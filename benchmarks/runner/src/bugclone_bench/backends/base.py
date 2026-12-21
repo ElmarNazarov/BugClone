@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Backend protocol: how a benchmark case reaches a BugClone deployment.
 
 A backend never grades: it reports what the product answered (status, verdict, timings, dataset

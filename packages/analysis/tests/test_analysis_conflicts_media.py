@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """FT-06 end to end: bugclone_media extracts observations from a synthetic screenshot (OCR), a synthetic
 log and HAR, the visual laboratory compares the screenshot with a reference, and ``analyze_case`` flags the
 conflict with both sources, withholds the plan and keeps the expected/actual diff.

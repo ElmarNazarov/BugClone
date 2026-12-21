@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Runner-safe fixture rendering (``render_fixture_statements``): data statements without transaction
 control or session settings, loaded the way the BugClone runner loads plain fixture SQL."""
 

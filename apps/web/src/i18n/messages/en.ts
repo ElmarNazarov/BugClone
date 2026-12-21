@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { enWave4 } from "@/i18n/messages/en-wave4";
 import { enWorkflows } from "@/i18n/messages/en-workflows";
 

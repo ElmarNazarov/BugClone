@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Background entry (Chromium service worker / Firefox event page): wires the browser APIs into
  * {@link CaptureController}.

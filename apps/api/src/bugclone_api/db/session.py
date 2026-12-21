@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Async engine/session factory shared by the API and by trusted workers.
 
 Transactions: services never commit; the caller (route handler or worker) owns the unit of work.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Stable error envelope (§10.1) and typed exception hierarchy shared by API, workers, CLI and SDK."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capsule replay and fix verification: standalone API and queued runs (Master §7.7, §11, T-18)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``python -m bugclone_runner`` - operator helpers.
 
 * ``images build [--image runner|fault-proxy] [--tag T] [--repo-root P] [--no-cache] [--dry-run]`` - build

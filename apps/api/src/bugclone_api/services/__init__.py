@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Transactional service layer shared by API routes and trusted workers (guide §6).
 
 Every function takes an ``AsyncSession`` and never commits: the caller owns the transaction, so a route

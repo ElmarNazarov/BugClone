@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import "@testing-library/jest-dom/vitest";
 
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";

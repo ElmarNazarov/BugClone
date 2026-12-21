@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """``bugclone`` entry point (Master spec §10.2, §19.4, §21.8)."""
 
 from __future__ import annotations

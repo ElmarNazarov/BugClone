@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Pattern detectors for secrets and personal data.
 
 Every detector yields :class:`Match` spans over the scanned text. A span covers exactly the part that

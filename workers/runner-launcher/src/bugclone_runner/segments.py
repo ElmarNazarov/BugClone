@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Split an ExecutablePlan into ordered executor segments.
 
 * ``runner``  - http / sql_observe / wait / event actions -> runner-image container (sandbox_exec)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic source snapshots of a local git commit without executing repository code (FR-07, TH-02).
 
 Instead of ``git archive`` (which may invoke repository-configured filter drivers) the snapshot is built
