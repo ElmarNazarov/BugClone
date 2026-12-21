@@ -1,6 +1,13 @@
-# Release dry run (Master §17, NFR-26). Verifies versions, changelog, contract drift, image pins and
-# produces the lockfile-derived dependency inventory. This workflow never publishes, tags, pushes
-# or signs anything; publishing is a separate, maintainer-approved step.
+# Release dry run, SBOM and signatures (Master §17, NFR-26).
+# * dry-run: verifies versions, changelog, contract drift, image pins and writes the lockfile-derived
+#   dependency inventory.
+# * sbom: builds the Python distributions and the product images, scans the images (Trivy; any
+#   CRITICAL finding fails), and writes SPDX and CycloneDX SBOMs (pinned syft image) for the source
+#   tree and every image, plus SHA256SUMS. Runs on dry runs (workflow_dispatch) and tag pushes.
+# * sign: on a tag push only, signs and attests the artifacts keylessly with cosign (GitHub OIDC,
+#   Fulcio certificate, Rekor transparency log). Only this job holds id-token: write.
+# Everything stays a workflow artifact: this workflow never publishes, tags or pushes anything;
+# publishing packages and images is a separate, maintainer-approved step.
 name: release-dry-run
 
 on:
@@ -24,6 +31,8 @@ permissions:
 env:
   UV_VERSION: "0.11.32"
   PYTHON_VERSION: "3.12"
+  SYFT_IMAGE: "anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03"
+  COSIGN_RELEASE: "v3.1.5"
 
 jobs:
   dry-run:
@@ -61,3 +70,127 @@ jobs:
           path: build/release/
           if-no-files-found: warn
           retention-days: 30
+
+  sbom:
+    name: Build, scan and SBOM
+    needs: [dry-run]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: uv sync --all-packages --locked
+      - name: Build Python distributions
+        run: uv build --all-packages --out-dir build/release-artifacts/dist
+      - name: Build images
+        run: uv run python scripts/dev/build_images.py --tag release
+      - name: Scan images (fails on CRITICAL)
+        run: uv run python scripts/dev/image_scan.py --tag release --out build/release-artifacts/image-scan
+      - name: Generate SBOMs (SPDX and CycloneDX)
+        run: |
+          set -euo pipefail
+          out="$PWD/build/release-artifacts"
+          mkdir -p "$out/sbom" "$out/archives"
+          syft() {
+            docker run --rm --name "bctest-syft-$1" --user "$(id -u):$(id -g)" --env HOME=/tmp \
+              --env SYFT_CHECK_FOR_APP_UPDATE=false \
+              --mount "type=bind,source=$PWD,target=/src,readonly" \
+              --mount "type=bind,source=$out,target=/out" \
+              "$SYFT_IMAGE" scan "$2" "${@:3}" --source-name "bugclone-$1" \
+              -o "spdx-json=/out/sbom/$1.spdx.json" -o "cyclonedx-json=/out/sbom/$1.cdx.json"
+          }
+          syft source dir:/src --exclude ./.venv --exclude ./build --exclude ./examples --exclude "./**/node_modules"
+          : > "$out/images.txt"
+          for spec in $(docker image ls --filter "reference=bugclone/*:release" --format "{{.Repository}}:{{.Tag}}" | sort); do
+            name="${spec#bugclone/}"; name="${name%:release}"
+            docker save --output "$out/archives/$name.tar" "$spec"
+            syft "$name" "docker-archive:/out/archives/$name.tar"
+            rm -f "$out/archives/$name.tar"
+            echo "$spec $(docker image inspect --format "{{.Id}}" "$spec")" >> "$out/images.txt"
+          done
+          rmdir "$out/archives"
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd build/release-artifacts
+          find dist sbom image-scan images.txt -type f | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
+          cat SHA256SUMS
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-artifacts
+          path: build/release-artifacts/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload image scan reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-image-scan
+          path: build/release-artifacts/image-scan/
+          if-no-files-found: warn
+          retention-days: 30
+
+  sign:
+    name: Sign and attest (cosign keyless)
+    needs: [sbom]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-artifacts
+          path: build/release-artifacts
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - name: Sign and attest
+        run: |
+          set -euo pipefail
+          cd build/release-artifacts
+          sha256sum --check SHA256SUMS
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          for file in dist/*; do
+            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+          done
+          for sbom in sbom/*.spdx.json; do
+            cosign attest-blob --yes --type spdxjson --predicate "$sbom" --bundle "$sbom.att.sigstore.json" SHA256SUMS
+          done
+          for sbom in sbom/*.cdx.json; do
+            cosign attest-blob --yes --type cyclonedx --predicate "$sbom" --bundle "$sbom.att.sigstore.json" SHA256SUMS
+          done
+      - name: Verify signatures
+        env:
+          IDENTITY: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
+        run: |
+          set -euo pipefail
+          cd build/release-artifacts
+          issuer=https://token.actions.githubusercontent.com
+          cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "$IDENTITY" \
+            --certificate-oidc-issuer "$issuer" SHA256SUMS
+          for sbom in sbom/*.spdx.json; do
+            cosign verify-blob-attestation --bundle "$sbom.att.sigstore.json" --type spdxjson \
+              --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$issuer" SHA256SUMS
+          done
+          for file in dist/*.whl dist/*.tar.gz; do
+            [ -e "$file" ] || continue
+            cosign verify-blob --bundle "$file.sigstore.json" --certificate-identity "$IDENTITY" \
+              --certificate-oidc-issuer "$issuer" "$file"
+          done
+      - name: Upload signed release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-release-artifacts
+          path: build/release-artifacts/
+          if-no-files-found: error
+          retention-days: 90
