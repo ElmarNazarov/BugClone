@@ -23,13 +23,17 @@ from sqlalchemy.exc import DBAPIError
 from bugclone_api.app import create_app
 from bugclone_api.db import Database, init_db
 from bugclone_api.db.migrate import current_revision, downgrade, head_revision
+from bugclone_api.services import analysis as analysis_service
 from bugclone_api.services import audit
 from bugclone_api.services import runs as run_service
 from bugclone_api.services import tokens as token_service
 from bugclone_api.state import AppState
+from bugclone_domain.enums import CaseState
+from bugclone_domain.models.evidence import AnalysisResult
 
 from .conftest import Env, User, make_ports, make_settings
 from .test_migrations_bootstrap import schema_diff
+from .test_version_conflict_race import _plan, _running_analysis
 
 pytestmark = [pytest.mark.docker, pytest.mark.integration]
 
@@ -192,3 +196,49 @@ async def test_postgres_audit_chain_is_append_only(pg_env: Env) -> None:
     with pytest.raises(DBAPIError):
         async with pg_env.state.db.engine.begin() as conn:
             await conn.execute(text("DELETE FROM audit_events"))
+
+
+async def _wait_for_lock_waiters(env: Env, count: int) -> None:
+    """Until ``count`` sessions of this database wait for a row lock (bounded; no fixed sleep decides)."""
+    query = text(
+        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+    )
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        async with env.state.db.engine.connect() as conn:
+            if (await conn.execute(query)).scalar_one() >= count:
+                return
+        await asyncio.sleep(0.05)
+    pytest.fail(f"expected {count} requests waiting for the worker's row locks")
+
+
+@pytest.mark.req("FR-19", "FR-39")
+@pytest.mark.reliability
+async def test_postgres_plan_and_run_wait_for_the_analysis_result_instead_of_conflicting(pg_env: Env) -> None:
+    """The whole-stack race on PostgreSQL: the worker's result transaction holds the analysis and case rows
+    while the user submits a plan and starts a run; both requests wait and then succeed (before: 409)."""
+    case, analysis_id = await _running_analysis(pg_env)
+    headers = pg_env.owner.headers
+    async with pg_env.tx() as worker:
+        await analysis_service.record_result(
+            worker, analysis_id=analysis_id, result=AnalysisResult(case_id=case["id"], verdict_hint="NEEDS_INPUT")
+        )
+        submit = asyncio.create_task(
+            pg_env.client.post(f"/api/v1/cases/{case['id']}/plans", json={"plan": _plan(case["id"])}, headers=headers)
+        )
+        start = asyncio.create_task(
+            pg_env.client.post(f"/api/v1/cases/{case['id']}/runs", json={"idempotency_key": "pg-race"}, headers=headers)
+        )
+        await _wait_for_lock_waiters(pg_env, 2)
+    submitted, started = await submit, await start
+    assert submitted.status_code == 201, submitted.text
+    assert started.status_code == 202, started.text
+    async with pg_env.session() as session:
+        from bugclone_api.db.models import Analysis, Case
+
+        row = await session.get(Analysis, analysis_id)
+        stored = await session.get(Case, case["id"])
+        plan = await analysis_service.latest_plan(session, case["id"])
+        assert row is not None and stored is not None and plan is not None
+        assert row.status == analysis_service.DONE and row.plan_id == plan.id
+        assert (stored.state, stored.latest_run_id) == (CaseState.IN_PROGRESS, started.json()["id"])

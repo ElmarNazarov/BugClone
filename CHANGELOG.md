@@ -45,6 +45,14 @@ Release candidate of the Core product (Master §16, stage 16).
   rows with `budget_exhausted`; now the closure has 11 rows and the result is 10 rows,
   `one_minimal`, after 13–21 candidate evaluations. Later reducer row passes check one removal per
   row instead of a ddmin from granularity 1.
+- Submitting a plan or starting a run no longer fails with a spurious `409 VERSION_CONFLICT` when
+  the analysis worker records its result at the same moment. The plan link on the analysis and the
+  run start on the case are single conditional updates that bump the version without requiring the
+  one the request read, the worker's case transition skips a case a run already took, and a late
+  analysis result keeps a plan the user submitted meanwhile. Editing a case from a stale
+  `expected_version` is still a `VERSION_CONFLICT`. The demo waits while the analysis is
+  `PENDING` or `RUNNING` (before, it only waited for `PENDING`) and retries a rolled-back plan
+  submission with one idempotency key, like the run start.
 
 ### Security
 
