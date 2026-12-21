@@ -42,8 +42,18 @@ from bugclone_domain.models.oracle import (
     UiAction,
     UiObservation,
 )
+from bugclone_domain.models.platform import redis_key_glob, redis_key_id
 from bugclone_domain.protocols import ExecutionLimits, SeedPlan
 from bugclone_runner.auth import MAX_TOKEN_OUTPUT, AuthDeclaration, TokenVault, parse_token_map
+from bugclone_runner.composite_stores import (
+    is_redis_key_field,
+    mongo_observe_script,
+    mongo_observed_values,
+    parse_redis_values,
+    pg_observe_query,
+    pg_observed_values,
+    redis_scan_keys,
+)
 from bugclone_runner.constants import MAX_SANDBOX_LIFETIME_SECONDS
 from bugclone_runner.context import ActorCredential, EventPlanBinding, SandboxContext
 from bugclone_runner.envs import (
@@ -526,6 +536,124 @@ class SandboxRunnerBase(ABC):
             **meta,
             **await self._load_mongo(record, svc, fixture, schema_sql, dataset_schema, database, timeout_s),
         }
+
+    # ------------------------------------------------------------------ composite stores (FP-06)
+    def _composite_service(self, runtime_id: str, service: str) -> tuple[SandboxRecord, ServiceSpec, str]:
+        record = self._record(runtime_id)
+        self._require_ready(record)
+        svc = self._service(record, service)
+        engine = service_engine(svc)
+        if engine not in (ENGINE_POSTGRES, ENGINE_MONGO, ENGINE_REDIS):
+            raise UnsupportedError(
+                f"composite datasets do not support the engine of service {service!r}",
+                details={"remediation": "use PostgreSQL, MongoDB or Redis store services"},
+            )
+        return record, svc, engine
+
+    def _mongo_database(self, record: SandboxRecord, svc: ServiceSpec) -> str:
+        dbname = self.env.lookup(record.runtime_id, record.manifest, svc, "MONGO_INITDB_DATABASE")
+        if not dbname:
+            raise ValidationFailedError(
+                "the MongoDB database name is unknown", details={"remediation": "set MONGO_INITDB_DATABASE"}
+            )
+        return dbname
+
+    async def _redis_cli(
+        self, record: SandboxRecord, svc: ServiceSpec, extra: list[str], *, script: str | None = None
+    ) -> ProcResult:
+        argv = [*redis_cli_argv(svc.healthcheck.port or svc.internal_port or 6379), *extra]
+        result = await self._exec_service(
+            record,
+            svc.name,
+            argv,
+            timeout_s=300,
+            input_bytes=script.encode("utf-8") if script is not None else None,
+            max_output=16 * 1024 * 1024,
+        )
+        if not result.ok or result.timed_out:
+            raise BackendUnavailableError("redis-cli failed in the Redis service", details={"service": svc.name})
+        return result
+
+    async def composite_reset(self, runtime_id: str, service: str, *, schema: str | None = None) -> str:
+        """Reset one store service of a composite dataset to its approved empty state; returns the engine.
+
+        PostgreSQL needs its schema DDL; MongoDB is dropped and recreated from an optional schema dump;
+        Redis (the dedicated sandbox instance) is flushed."""
+        record, svc, engine = self._composite_service(runtime_id, service)
+        if engine == ENGINE_POSTGRES:
+            if not schema:
+                raise ValidationFailedError("a PostgreSQL composite store needs its schema_ref")
+            await self.reset_database(runtime_id, schema_sql=schema, service=service)
+        elif engine == ENGINE_MONGO:
+            from bugclone_datastores.mongodb import MONGO_SCHEMA_DUMP_FORMAT
+
+            dbname = self._mongo_database(record, svc)
+            dump: Any = schema if schema else {"format": MONGO_SCHEMA_DUMP_FORMAT, "collections": []}
+            adapter = _datastores().get_datastore_adapter(ENGINE_MONGO, database=dbname)
+            async with self._lock(runtime_id):
+                result = await self._mongo_script(record, svc, dbname, adapter.reset_script(dump), 300)
+            if not result.ok:
+                raise ValidationFailedError(
+                    "database reset failed", details={"service": service, **parse_mongo_error(result.err_text(4000))}
+                )
+        else:
+            async with self._lock(runtime_id):
+                result = await self._redis_cli(record, svc, [], script=redis_cli_line(REDIS_RESET_COMMAND) + "\n")
+            if parse_redis_replies(result.text(), expected=1).error_class is not None:
+                raise ValidationFailedError("redis reset failed", details={"service": service})
+        return engine
+
+    async def composite_load(
+        self, runtime_id: str, service: str, *, fmt: str, payload: str, schema: str | None = None
+    ) -> dict[str, Any]:
+        """Load one store's payload of a composite dataset (the seed-plan loaders, without a relational reset).
+
+        Returns the seed-plan result (``loaded``, ``error_class``, row counts; never values)."""
+        _record, _svc, engine = self._composite_service(runtime_id, service)
+        plan = SeedPlan(store=service, format=fmt, statements_ref="composite:" + service)
+        return await self.load_seed_plan(
+            runtime_id, plan, fixture=payload, schema_sql=schema if engine == ENGINE_MONGO else None, reset=False
+        )
+
+    async def composite_observe(self, runtime_id: str, service: str, *, locator: str, field: str) -> list[str | None]:
+        """Values of ``field`` for every record under ``locator`` in one store service (read-only).
+
+        PostgreSQL: a column of a table; MongoDB: a (dotted) field of a collection; Redis: ``$key`` yields
+        the ids a key template matches, any other field is a hash field of every matching key."""
+        record, svc, engine = self._composite_service(runtime_id, service)
+        if engine == ENGINE_POSTGRES:
+            script = query_script(pg_observe_query(locator, field))
+            async with self._lock(runtime_id):
+                result = await self._psql(record, service, script, single_transaction=False, timeout_s=120)
+            if not result.ok:
+                raise ValidationFailedError(
+                    "store observation failed",
+                    details={"service": service, "error_class": parse_psql_error(result.err_text(4000)).error_class},
+                )
+            return pg_observed_values(parse_marker_json(result.text(), JSON_MARKER))
+        if engine == ENGINE_MONGO:
+            dbname = self._mongo_database(record, svc)
+            async with self._lock(runtime_id):
+                result = await self._mongo_script(record, svc, dbname, mongo_observe_script(locator, field), 120)
+            if not result.ok:
+                raise ValidationFailedError(
+                    "store observation failed", details={"service": service, **parse_mongo_error(result.err_text(4000))}
+                )
+            return mongo_observed_values(last_json_line(result.text()))
+        try:
+            glob = redis_key_glob(locator)
+        except ValueError as exc:
+            raise ValidationFailedError("a Redis locator is a key template with one '{id}'") from exc
+        async with self._lock(runtime_id):
+            scanned = await self._redis_cli(record, svc, ["--scan", "--pattern", glob])
+            keys = [k for k in redis_scan_keys(scanned.text()) if k != "__bugclone__:sandbox"]
+            if is_redis_key_field(field):
+                return [redis_key_id(locator, key) for key in keys]
+            if not keys:
+                return []
+            script = "".join(redis_cli_line(["HGET", key, field]) + "\n" for key in keys)
+            replies = await self._redis_cli(record, svc, [], script=script)
+        return parse_redis_values(replies.text(), expected=len(keys))
 
     async def _load_redis(
         self, record: SandboxRecord, svc: ServiceSpec, fmt: str, fixture: Any, timeout_s: float
