@@ -46,6 +46,6 @@ feature: 016-adapters-multistore
 
 - **Requirements:** FP-06, FT-04
 - **Depends on:** ADAPT-04
-- **Files:** packages/domain/, workers/runner-launcher/, workers/orchestrator/, adapters/dependencies/, adapters/datastores/tests/test_docker_composite_redis.py
+- **Files:** packages/domain/, packages/adapter-sdk/, workers/runner-launcher/, workers/orchestrator/, adapters/dependencies/, adapters/datastores/tests/test_docker_composite_redis.py
 - **Verify:** `uv run python -m pytest workers/orchestrator/tests/test_composite_restore.py workers/runner-launcher/tests/test_composite_runner.py adapters/dependencies/tests/test_redis_composite.py packages/domain/tests/test_composite_app_spec.py -q` and the Docker test `workers/orchestrator/tests/test_composite_docker.py`
 - **Status:** in_progress
