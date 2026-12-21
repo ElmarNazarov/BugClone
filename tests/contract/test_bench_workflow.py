@@ -128,3 +128,16 @@ def test_the_in_process_worker_of_every_shard_gets_the_dataset_engine(workflow: 
     assert "--only" not in str(build["run"]), "the optional engine image is built with the others"
     run = next(s for s in steps if "bugclone_bench.shards run" in str(s.get("run", "")))
     assert run["env"]["BUGCLONE_ENGINE_IMAGE"] == "bugclone/engine:dev"
+
+
+@pytest.mark.req("FP-29")
+def test_every_shard_keeps_the_worker_log_of_its_runs(workflow: dict[str, Any]) -> None:
+    """Regression (run 50903972980): nine cases ended ERROR "run ended FAILED" and the reason was only in
+    the in-process worker's log, which lived in a temporary home that was deleted. The shard runs in
+    the job's BugClone home and uploads its logs directory (never the home: it holds the token file)."""
+    steps = workflow["jobs"]["shard"]["steps"]
+    run = next(s for s in steps if "bugclone_bench.shards run" in str(s.get("run", "")))
+    assert '--home "$BUGCLONE_HOME"' in run["run"]
+    upload = next(s for s in steps if s.get("name") == "Upload worker logs")
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == "${{ runner.temp }}/bugclone-home/logs/"
