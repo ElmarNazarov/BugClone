@@ -14,6 +14,7 @@
 - [ ] New or changed behaviour is covered by tests marked with `@pytest.mark.req(...)` (Rust `// req:`, TypeScript `[ID]`).
 - [ ] Tests were written before the implementation for behavioural changes (Constitution IV).
 - [ ] Skipped or blocked tests are listed below with their reason.
+- [ ] `just spec-workflow` passes: every `feat`/`fix`/`perf` commit has its test in the same or an earlier commit, every `fix` a regression test with a requirement marker (or a `Regression-Test: <path>` trailer), and changed source belongs to an unblocked task of a feature with a consistent `analyze.md`. Exceptions carry a `TDD-Exempt: <reason>` trailer (SDD-03, SDD-05, SDD-12).
 
 <!-- Commands run and results, e.g. `uv run python -m pytest packages/oracle -q` → 42 passed -->
 

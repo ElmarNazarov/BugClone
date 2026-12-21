@@ -30,7 +30,7 @@ Typed refusals: TAMPERED, INCOMPATIBLE, SOURCE_UNAVAILABLE, DEPENDENCY_MISMATCH 
 
 Tamper and traversal fixtures, offline replay end-to-end with the demo capsule.
 
-Test selectors (traceability): `packages/capsule/tests`, `apps/cli/tests`, `workers/orchestrator/tests`, `tests/e2e`, `apps/api/tests`, `mcp/server/tests`, `packages/oracle/tests`, `packages/sdk-python/tests`, `packages/domain/tests`, `packages/sdk-typescript/tests`, `adapters/integrations/tests`, `benchmarks/runner/tests`, `tests/contract`, `workers/runner-launcher/tests`, `adapters/apps/tests`, `packages/privacy/tests`, `adapters/llm/tests`, `packages/analysis/tests`, `packages/browser-runner`, `workers/media-worker/tests`, `packages/artifact-store/tests`, `packages/adapter-sdk/tests`.
+Test selectors (traceability): `packages/capsule/tests`, `apps/cli/tests`, `workers/orchestrator/tests`, `tests/e2e`, `apps/api/tests`, `mcp/server/tests`, `packages/oracle/tests`, `packages/sdk-python/tests`, `packages/domain/tests`, `packages/sdk-typescript/tests`, `adapters/integrations/tests`, `benchmarks/runner/tests`, `tests/contract`, `workers/runner-launcher/tests`, `adapters/apps/tests`, `packages/privacy/tests`, `adapters/llm/tests`, `packages/analysis/tests`, `packages/browser-runner`, `workers/media-worker/tests`, `packages/artifact-store/tests`, `packages/adapter-sdk/tests`, `apps/web`.
 
 ## Checklist
 

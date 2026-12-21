@@ -30,7 +30,7 @@ Unsupported strategy per profile → explicit unsupported result.
 
 Seeded strategy tests, dedup/classification tests, conformance matrix.
 
-Test selectors (traceability): `packages/discovery/tests`, `packages/engine-rs`, `packages/oracle/tests`, `adapters/apps/tests`, `apps/api/tests`, `benchmarks/runner/tests`, `packages/domain/tests`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `workers/orchestrator/tests`, `tests/e2e`, `workers/runner-launcher/tests`.
+Test selectors (traceability): `packages/discovery/tests`, `packages/engine-rs`, `packages/oracle/tests`, `adapters/apps/tests`, `apps/api/tests`, `benchmarks/runner/tests`, `packages/domain/tests`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `workers/orchestrator/tests`, `tests/e2e`, `workers/runner-launcher/tests`, `apps/web`.
 
 ## Checklist
 
