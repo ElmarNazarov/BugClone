@@ -20,7 +20,7 @@ from typing import Any
 from bugclone_datastores import get_datastore_adapter
 from bugclone_datastores.graph import dependency_groups
 from bugclone_domain.errors import BugCloneError, ValidationFailedError
-from bugclone_domain.models.dataset import DatasetSchema, Fixture, RowRef, ScopedPredicate
+from bugclone_domain.models.dataset import ColumnKind, DatasetSchema, Fixture, RowRef, ScopedPredicate
 from bugclone_engine.reference import fixture_hash
 
 _TX_LINE = re.compile(r"^\s*(BEGIN|COMMIT|START\s+TRANSACTION|END)\s*;\s*$", re.IGNORECASE)
@@ -74,6 +74,94 @@ def _same_value(a: Any, b: Any) -> bool:
     return False
 
 
+def _key_variable_names(table_name: str) -> set[str]:
+    """Oracle variable names that name a row of ``table_name`` by its key: ``id``, ``<table>_id`` or
+    ``<singular table>_id``, also for the last word of a snake_case table name."""
+    base = table_name.split(".")[-1].lower()
+    names = {"id"}
+    for word in {base, base.rsplit("_", 1)[-1]}:
+        names |= {f"{word}_id", f"{_singular(word)}_id", f"{_singular(word)}id"}
+    return names
+
+
+_INTEGER_KINDS = {ColumnKind.SMALLINT, ColumnKind.INTEGER, ColumnKind.BIGINT}
+
+
+def named_key_value(schema: DatasetSchema, table_name: str, variables: Mapping[str, Any]) -> Any | None:
+    """The single-column key value of ``table_name`` that the oracle variables name (``order_id = 1042``
+    -> 1042 for ``public.orders``), converted to an integer for integer keys. ``None`` when the table has
+    no single-column key, no variable names it, or the variables name several different rows."""
+    try:
+        table = schema.table(table_name)
+    except KeyError:
+        return None
+    if len(table.primary_key) != 1:
+        return None
+    names = _key_variable_names(table_name)
+    values = [v for k, v in variables.items() if k.lower() in names]
+    if not values or any(isinstance(v, bool) or not isinstance(v, int | str) for v in values):
+        return None
+    if len({str(v) for v in values}) != 1:
+        return None
+    value = values[0]
+    column = next((c for c in table.columns if c.name == table.primary_key[0]), None)
+    if column is not None and column.type.kind in _INTEGER_KINDS and isinstance(value, str):
+        text = value.strip()
+        if not text.lstrip("-").isdigit():
+            return None
+        value = int(text)
+    return value
+
+
+def rekey_row(schema: DatasetSchema, fixture: Fixture, table_name: str, old: Any, new: Any) -> Fixture | None:
+    """A copy of ``fixture`` where the row of ``table_name`` keyed ``old`` is keyed ``new``, with every
+    single-column foreign key value that referenced it updated. Used on *generated* rows only, so that a
+    synthesized witness is the row the oracle exercises. ``None`` when the table has no single-column
+    key, no row has ``old``, another row already has ``new`` or a composite foreign key references it."""
+    try:
+        table = schema.table(table_name)
+    except KeyError:
+        return None
+    if len(table.primary_key) != 1:
+        return None
+    pk = table.primary_key[0]
+    rows = fixture.tables.get(table_name, [])
+    if not any(_same_value(r.get(pk), old) for r in rows) or any(_same_value(r.get(pk), new) for r in rows):
+        return None
+    referencing: list[tuple[str, str]] = []
+    for other in schema.tables:
+        for fk in other.foreign_keys:
+            if fk.ref_table != table_name or pk not in fk.ref_columns:
+                continue
+            if len(fk.columns) != 1 or fk.ref_columns != [pk]:
+                return None
+            referencing.append((other.name, fk.columns[0]))
+    tables = {name: [dict(r) for r in table_rows] for name, table_rows in fixture.tables.items()}
+    for row in tables[table_name]:
+        if _same_value(row.get(pk), old):
+            row[pk] = new
+    for name, column in referencing:
+        for row in tables.get(name, []):
+            if _same_value(row.get(column), old):
+                row[column] = new
+    return Fixture(tables=tables)
+
+
+def pin_witness(predicate: ScopedPredicate, key_column: str, value: Any) -> ScopedPredicate:
+    """``predicate`` required on the scope row whose key is ``value`` (``id = 1042 AND <trigger>``)."""
+    assert predicate.scope_table is not None
+    doc = predicate.model_dump(mode="json")
+    pin = {
+        "kind": "cmp",
+        "left": {"kind": "col", "table": predicate.scope_table, "column": key_column},
+        "op": "eq",
+        "right": {"kind": "lit", "value": value},
+    }
+    doc["id"] = f"pin-{predicate.id}"[:64]
+    doc["predicate"] = {"kind": "and", "args": [pin, doc["predicate"]]}
+    return ScopedPredicate.model_validate(doc)
+
+
 def derive_roots(
     schema: DatasetSchema, fixture: Fixture, root_tables: Iterable[str], variables: Mapping[str, Any]
 ) -> list[RowRef]:
@@ -89,10 +177,7 @@ def derive_roots(
         if len(table.primary_key) != 1:
             continue
         pk = table.primary_key[0]
-        base = table_name.split(".")[-1].lower()
-        names = {"id"}
-        for word in {base, base.rsplit("_", 1)[-1]}:
-            names |= {f"{word}_id", f"{_singular(word)}_id", f"{_singular(word)}id"}
+        names = _key_variable_names(table_name)
         wanted = [v for k, v in variables.items() if k.lower() in names]
         for row in fixture.tables.get(table_name, []):
             if any(_same_value(row.get(pk), value) for value in wanted):
