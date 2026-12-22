@@ -123,6 +123,28 @@ async def test_preflight_reports_each_prerequisite(tmp_path: Path) -> None:
     assert bad["android-app"].level == SupportLevel.UNSUPPORTED
 
 
+@pytest.mark.req("FP-18", "FT-14")
+async def test_preflight_names_the_tool_that_failed_to_run(tmp_path: Path) -> None:
+    """A blocked SDK report must say which tool failed and how, so the worker can be fixed (no opaque BLOCKED)."""
+    sdk, runner = fake_sdk(tmp_path)
+    runner.on("emulator", "-version", fail("PANIC: Missing emulator engine program for 'x86_64' CPU.", rc=1))
+    adapter = AndroidEmulatorAdapter(DeviceConfig(work_dir=tmp_path / "w"), runner, env={"ANDROID_HOME": str(sdk)})
+    reports = {r.component: r for r in await adapter.preflight(profile())}
+    detail = reports["android-sdk"].detail
+    assert reports["android-sdk"].level == SupportLevel.BLOCKED
+    assert "emulator -version exited 1" in detail and "Missing emulator engine program" in detail
+    assert "adb" not in detail.split(":")[0]
+
+    def slow(call: Call) -> object:
+        from bugclone_devices.commands import CommandResult
+
+        return CommandResult(argv=(), returncode=None, timed_out=True)
+
+    runner.on("adb", "version", slow)  # type: ignore[arg-type]
+    reports = {r.component: r for r in await adapter.preflight(profile())}
+    assert "adb version timed out" in reports["android-sdk"].detail
+
+
 def scripted_device(runner: FakeRunner) -> dict[str, int]:
     state = {"boot_polls": 0, "dumps": 0, "cleared": 0}
 
