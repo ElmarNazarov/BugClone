@@ -352,6 +352,7 @@ class DemoSummary:
     offline_negative_control: str = ""
     fix_run_id: str = ""
     fix_verdict: str = ""
+    fixed_source_id: str = ""
     approvals: list[ApprovalRecord] = field(default_factory=list)
     timings_s: dict[str, float] = field(default_factory=dict)
 
@@ -529,6 +530,7 @@ class Demo:
         self.out = out
         self.deadline = time.monotonic() + options.timeout_s
         self.egress_approved = False
+        self.repo_path: Path | None = None  # the local demo repository (set by prepare_sources)
 
     # ---------------------------------------------------------------- timing / output
     def remaining(self, step: str) -> float:
@@ -694,6 +696,7 @@ class Demo:
         )
         info = json.loads(out)[self.case.name]
         repo = Path(info["path"])
+        self.repo_path = repo
         self.s.bugged_commit, self.s.fixed_commit = info["bugged_sha"], info["fixed_sha"]
         bugged = _git_archive(repo, self.s.bugged_commit, work / "bugged.tar")
         fixed = _git_archive(repo, self.s.fixed_commit, work / "fixed.tar")
@@ -941,7 +944,14 @@ class Demo:
         self.out(f"    fix verdict on {self.s.fixed_commit[:12]}: {run.fix_verdict.value}")
 
 
-async def run_demo(options: DemoOptions, out: Printer = _default_print) -> DemoSummary:
+#: Optional extra step after the capsule export (and the offline replay / fix verification when
+#: enabled), awaited with the connected :class:`Demo` and the work directory; it may raise DemoError.
+AfterCapsule = Callable[["Demo", Path], Awaitable[None]]
+
+
+async def run_demo(
+    options: DemoOptions, out: Printer = _default_print, *, after_capsule: AfterCapsule | None = None
+) -> DemoSummary:
     """Run the whole flow; raises :class:`DemoError` with the failing step and reason."""
     case = options.demo_case
     home = (options.home or Path(os.environ.get("BUGCLONE_HOME") or Path.home() / ".bugclone")).expanduser()
@@ -974,6 +984,7 @@ async def run_demo(options: DemoOptions, out: Printer = _default_print) -> DemoS
                 fixed_id = await demo.timed(
                     "upload fixed snapshot", demo.upload_source(project.id, fixed_tar, summary.fixed_commit)
                 )
+                summary.fixed_source_id = fixed_id
                 summary.case_id = await demo.timed("create case", demo.create_case(project.id, bugged_id, work))
                 analysis = await demo.timed("analyze", demo.analyze(summary.case_id))
                 plan_id, approval_id = await demo.timed("choose plan", demo.choose_plan(summary.case_id, analysis))
@@ -991,6 +1002,8 @@ async def run_demo(options: DemoOptions, out: Printer = _default_print) -> DemoS
                     )
                 if options.verify_fix:
                     await demo.timed("verify fix", demo.verify_fix(summary.capsule_id, fixed_id))
+                if after_capsule is not None:
+                    await after_capsule(demo, work)
             except BugCloneAPIError as exc:
                 step = list(summary.timings_s)[-1] if summary.timings_s else "connect"
                 code = EXIT_BLOCKED if exc.status_code in (401, 403) else EXIT_FAILED
