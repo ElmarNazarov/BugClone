@@ -100,7 +100,7 @@ and the Web UI's verification tab read the same report. Test:
 
 * `scripts/spec/validate.py`: OK (warning: Master revision not approved, draft baseline).
 * `scripts/spec/check_traceability.py`: OK, with the warnings "FP-17: 6 test(s) outside declared
-  test_selectors" and "FT-12: 6 test(s) …" (the new tests in `workers/orchestrator/tests`,
+  test_selectors" and "FT-12: 7 test(s) …" (the new tests in `workers/orchestrator/tests`,
   `workers/runner-launcher/tests` and `tests/e2e`). The selectors are left unchanged: changing the
   019 entries of `specs/traceability.yaml` makes `specs/019-source-analysis-fix-lab/analyze.md`
   stale, and re-deriving it needs a full recorded test run (CI run 51173689745 failed on exactly that).
