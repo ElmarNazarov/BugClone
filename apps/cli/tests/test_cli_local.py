@@ -232,6 +232,28 @@ def test_doctor_fails_without_docker(cli: Any, monkeypatch: pytest.MonkeyPatch, 
     assert "required capabilities missing" in result.stderr
 
 
+@pytest.mark.req("FR-48", "NFR-01")
+@pytest.mark.parametrize(
+    ("answer", "level", "server_os"),
+    [
+        ((0, "29.7.2 linux"), "supported", "linux"),
+        ((0, "29.7.2"), "supported", None),  # an engine that does not report its OS is not penalised
+        ((0, "29.7.2 windows"), "blocked", "windows"),  # the GitHub windows-latest engine (stage 22 run)
+    ],
+)
+def test_doctor_requires_an_engine_that_runs_linux_containers(
+    answer: tuple[int, str], level: str, server_os: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
+    runner = fake_runner({"docker version": answer, "docker compose": (0, "2.40.0")})
+    engine = {c.component: c for c in doctor_mod.check_docker(runner)}["docker"]
+    assert engine.level.value == level and engine.required
+    assert engine.facts.get("server_os") == server_os
+    if level == "blocked":
+        assert "windows containers" in engine.detail
+        assert engine.remediation is not None and "Linux containers" in engine.remediation
+
+
 @pytest.mark.docker
 @pytest.mark.req("FR-48", "NFR-01")
 def test_doctor_against_real_docker(cli: Any, monkeypatch: pytest.MonkeyPatch, as_json: Any) -> None:
