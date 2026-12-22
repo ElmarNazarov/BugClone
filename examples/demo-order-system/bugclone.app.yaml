@@ -54,8 +54,10 @@ reference:
 oracles:
   - oracle.yaml
   - oracles/overshipment-ui.yaml
+  - oracles/webkit-double-submit.yaml
 patches:
   - patches/fix-overshipment.patch
+  - patches/fix-webkit-double-submit.patch
 runtime:
   cpu_cores: 2
   memory_mib: 2048

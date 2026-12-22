@@ -18,7 +18,7 @@ FIX_FILES = {
     "demo-api": {"src/invoices.js", "test/invoice-total.test.js"},
     "demo-data-only": {"revenue_report/report.py"},
     "demo-events": {"app/reservations.py"},
-    "demo-order-system": {"app/orders.py"},
+    "demo-order-system": {"app/orders.py", "app/ui.py"},
     "demo-source-included": {"revenue_report/report.py"},
     "warehouse-crm": {"app/service.py"},
 }
