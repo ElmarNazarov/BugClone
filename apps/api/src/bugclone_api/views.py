@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -184,7 +185,16 @@ def _budget_usage(usage: dict[str, tuple[float, float | None]]) -> BudgetUsage:
 
 
 async def run_out(session: AsyncSession, run: Run) -> RunOut:
-    usage = await run_service.usage_snapshot(session, run.id)
+    return _run_out(run, await run_service.usage_snapshot(session, run.id))
+
+
+async def runs_out(session: AsyncSession, runs: Sequence[Run]) -> list[RunOut]:
+    """``run_out`` for a page of runs with one usage query for the whole page."""
+    usage = await run_service.usage_snapshots(session, [run.id for run in runs])
+    return [_run_out(run, usage.get(run.id, {})) for run in runs]
+
+
+def _run_out(run: Run, usage: dict[str, tuple[float, float | None]]) -> RunOut:
     terminal = run.status in RUN_TERMINAL
     return RunOut(
         id=run.id,
