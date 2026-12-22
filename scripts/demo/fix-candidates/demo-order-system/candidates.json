@@ -1,0 +1,51 @@
+{
+  "schema_version": "bugclone.demo-fix-candidates.v1",
+  "case": "demo-order-system",
+  "description": "Candidate fixes for the planted over-shipment defect of the fictional Demo Order System (synthetic data). Each candidate is compared with the exported capsule by a separate VERIFY_FIX run; expected_* fields are the demo's recorded expectations, the verdict comes from the product.",
+  "candidates": [
+    {
+      "id": "remaining-check",
+      "title": "Reject shipments larger than the remaining quantity",
+      "source": "reference",
+      "patch": null,
+      "description": "The demo's known-good fix (examples/demo-order-system/patches/fix-overshipment.patch): the new shipment plus everything already shipped may not exceed the ordered quantity.",
+      "expected_fix_verdict": "VERIFIED_ON_PATCH",
+      "expected_reasons": [
+        "the negative control passes and the baseline still fails"
+      ]
+    },
+    {
+      "id": "symptom-only",
+      "title": "Clamp the shipped quantity shown by the API",
+      "source": "patch",
+      "patch": "symptom-only-display-clamp.patch",
+      "description": "Incomplete fix: GET /orders/{id} never reports more shipped than ordered, but the shipment is still stored, so the database keeps over-shipping.",
+      "expected_fix_verdict": "REGRESSION_FOUND",
+      "expected_reasons": [
+        "run(s) on the patch still fail"
+      ]
+    },
+    {
+      "id": "breaks-accepted-shipments",
+      "title": "Remaining-quantity check plus a broken order-closing query",
+      "source": "patch",
+      "patch": "remaining-check-breaks-accepted-shipments.patch",
+      "description": "Fixes the over-shipment (the capsule's failing bundle passes) but the refactored closing query names a column that does not exist, so every accepted shipment answers 500: the negative control fails on the patch.",
+      "expected_fix_verdict": "REGRESSION_FOUND",
+      "expected_reasons": [
+        "negative control fails on the patch"
+      ]
+    },
+    {
+      "id": "irrelevant",
+      "title": "Reword the ORDER_NOT_OPEN message",
+      "source": "patch",
+      "patch": "irrelevant-message-change.patch",
+      "description": "Irrelevant patch: the defect is untouched and the capsule's failure still matches.",
+      "expected_fix_verdict": "REGRESSION_FOUND",
+      "expected_reasons": [
+        "run(s) on the patch still fail (MATCHED_FAILURE"
+      ]
+    }
+  ]
+}
