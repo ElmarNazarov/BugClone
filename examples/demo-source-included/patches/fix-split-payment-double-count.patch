@@ -1,0 +1,21 @@
+diff --git a/revenue_report/report.py b/revenue_report/report.py
+index 172c3ac..016210f 100644
+--- a/revenue_report/report.py
++++ b/revenue_report/report.py
+@@ -10,6 +10,7 @@ from psycopg.rows import DictRow
+ Conn = psycopg.Connection[DictRow]
+ 
+ # Revenue of a customer = total of its paid orders that have at least one recorded payment.
++# EXISTS (not a join) so that an order settled by several payments is counted once.
+ REVENUE_BY_CUSTOMER_SQL = """
+ SELECT c.id AS customer_id,
+        c.name AS customer_name,
+@@ -17,7 +18,7 @@ SELECT c.id AS customer_id,
+        SUM(o.total_cents) AS revenue_cents
+ FROM customers c
+ JOIN orders o ON o.customer_id = c.id AND o.status = 'paid'
+-JOIN payments p ON p.order_id = o.id
++WHERE EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id)
+ GROUP BY c.id, c.name
+ ORDER BY c.id
+ """
