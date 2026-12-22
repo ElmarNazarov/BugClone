@@ -25,6 +25,9 @@ passwords and API test tokens are generated at run time and never committed.
 Run any of them on the local Docker stack from report to verified fix with
 `just demo --yes --case <name>` (`just demo --list-cases`).
 
+[`sample-capsules`](sample-capsules/README.md) holds signed capsules of two demos (one
+`SOURCE_REFERENCE`, one `SOURCE_INCLUDED`) exported by the product, ready to verify and replay.
+
 ## Decisions
 
 1. **`demo-data-only`'s precondition is "orders exist", not the trigger.** The oracle used to

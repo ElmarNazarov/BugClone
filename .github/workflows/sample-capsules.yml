@@ -1,0 +1,150 @@
+# Published sample capsules (examples/sample-capsules): verification and offline replay on a fresh runner.
+#
+# The runner installs only the documented prerequisites (docs/getting-started.md: Docker, uv, just, Git,
+# then `uv sync --all-packages` and `just build-images`), verifies both capsules with their published
+# public keys and manifest hashes, replays the SOURCE_INCLUDED capsule from its own source, replays the
+# SOURCE_REFERENCE capsule with the exact demo revision, and checks the refusals (no source, wrong
+# revision) before any command. Results go to the job summary and the sample-capsules-replay artifact.
+name: sample-capsules
+
+on:
+  pull_request:
+    paths:
+      - examples/sample-capsules/**
+      - examples/demo-order-system/**
+      - examples/demo-source-included/**
+      - packages/capsule/**
+      - workers/orchestrator/src/bugclone_orchestrator/replay.py
+      - apps/cli/src/bugclone_cli/commands/capsules.py
+      - .github/workflows/sample-capsules.yml
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sample-capsules-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  replay:
+    name: Verify and replay the published sample capsules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Environment
+        run: |
+          {
+            echo "BUGCLONE_HOME=$RUNNER_TEMP/replay-home"
+            echo "SAMPLES=$GITHUB_WORKSPACE/examples/sample-capsules"
+            echo "OUT=$GITHUB_WORKSPACE/build/sample-capsules"
+          } >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Install just (documented prerequisite)
+        run: sudo apt-get update -q && sudo apt-get install -y -q just && just --version
+      - name: Install BugClone (docs/getting-started.md)
+        run: |
+          uv sync --all-packages --locked
+          just build-images
+      - name: Host facts
+        run: |
+          mkdir -p "$OUT"
+          { echo "runner: $RUNNER_NAME ($ImageOS $ImageVersion)"; docker version --format 'docker {{.Server.Version}}';
+            uv --version; just --version; git --version; test ! -e "$BUGCLONE_HOME" && echo "BUGCLONE_HOME is empty"; } \
+            | tee "$OUT/host.txt"
+      - name: Verify both capsules (integrity, signature, manifest hash)
+        run: |
+          set -euo pipefail
+          for name in $(jq -r '.capsules[].name' "$SAMPLES/index.json"); do
+            entry="$(jq -c --arg n "$name" '.capsules[] | select(.name == $n)' "$SAMPLES/index.json")"
+            file="$SAMPLES/$(jq -r .file <<<"$entry")"
+            echo "$(jq -r .sha256 <<<"$entry")  $file" | sha256sum -c -
+            uv run bugclone capsule verify "$file" --public-key "$SAMPLES/$(jq -r .public_key <<<"$entry")" \
+              --require-signature --manifest-hash "$(jq -r .manifest_hash <<<"$entry")" --json > "$OUT/verify-$name.json"
+            jq -e '.valid == true and .signature_verified == true' "$OUT/verify-$name.json"
+          done
+      - name: SOURCE_INCLUDED replay (source from the capsule, negative control)
+        run: |
+          set -euo pipefail
+          cap="$SAMPLES/source-included"
+          uv run bugclone replay "$cap/capsule.bcz" --public-key "$cap/capsule-ed25519.pub.pem" \
+            --require-signature --allow-dependency-egress --expect defect --json > "$OUT/replay-source-included.json"
+          jq '{exit_code, outcome, verdict: .result.verdict, matches_capsule: .result.matches_capsule,
+               source: .result.source, source_verified: .result.source_verified,
+               negative_control: .result.negative_control.outcome}' "$OUT/replay-source-included.json"
+          jq -e '.exit_code == 0 and .result.verdict == "VERIFIED_REPRODUCTION" and .result.matches_capsule == true
+                 and .result.source == "capsule-source-archive" and .result.source_verified == true
+                 and .result.negative_control.outcome == "PASS"' "$OUT/replay-source-included.json"
+      - name: SOURCE_REFERENCE without source is refused before any command
+        run: |
+          set -euo pipefail
+          cap="$SAMPLES/order-system-source-reference"
+          code=0
+          uv run bugclone replay "$cap/capsule.bcz" --public-key "$cap/capsule-ed25519.pub.pem" \
+            --require-signature --json > "$OUT/replay-source-reference-no-source.json" || code=$?
+          echo "exit code $code"
+          test "$code" -ne 0
+          jq -e '.result.blocked == true and .result.error_code == "SOURCE_REQUIRED"' \
+            "$OUT/replay-source-reference-no-source.json"
+      - name: Demo source revisions (authorized checkout)
+        run: |
+          set -euo pipefail
+          uv run python scripts/demo/setup_demo_repos.py --demo demo-order-system > "$OUT/demo-repos.json"
+          repo="$(jq -r '."demo-order-system".path' "$OUT/demo-repos.json")"
+          commit="$(jq -r '.capsules[] | select(.name == "order-system-source-reference") | .source_commit' "$SAMPLES/index.json")"
+          test "$commit" = "$(jq -r '."demo-order-system".bugged_sha' "$OUT/demo-repos.json")"
+          fixed="$(jq -r '."demo-order-system".fixed_sha' "$OUT/demo-repos.json")"
+          mkdir -p "$RUNNER_TEMP/src/bugged" "$RUNNER_TEMP/src/fixed"
+          git -C "$repo" archive "$commit" | tar -x -C "$RUNNER_TEMP/src/bugged"
+          git -C "$repo" archive "$fixed" | tar -x -C "$RUNNER_TEMP/src/fixed"
+      - name: SOURCE_REFERENCE replay with the exact source revision
+        run: |
+          set -euo pipefail
+          cap="$SAMPLES/order-system-source-reference"
+          uv run bugclone replay "$cap/capsule.bcz" --public-key "$cap/capsule-ed25519.pub.pem" \
+            --require-signature --source "$RUNNER_TEMP/src/bugged" --allow-dependency-egress --expect defect --json \
+            > "$OUT/replay-source-reference.json"
+          jq -e '.exit_code == 0 and .result.verdict == "VERIFIED_REPRODUCTION" and .result.matches_capsule == true
+                 and .result.source_verified == true and .result.negative_control.outcome == "PASS"' \
+            "$OUT/replay-source-reference.json"
+      - name: Wrong source revision is refused before any command
+        run: |
+          set -euo pipefail
+          cap="$SAMPLES/order-system-source-reference"
+          code=0
+          uv run bugclone replay "$cap/capsule.bcz" --public-key "$cap/capsule-ed25519.pub.pem" \
+            --require-signature --source "$RUNNER_TEMP/src/fixed" --allow-dependency-egress --json \
+            > "$OUT/replay-wrong-revision.json" || code=$?
+          echo "exit code $code"
+          test "$code" -eq 14
+          jq -e '.result.error_code == "SOURCE_MISMATCH" and .result.repetitions == 0' "$OUT/replay-wrong-revision.json"
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Sample capsules: verification and replay on a fresh runner"
+            for f in "$OUT"/replay-*.json; do
+              [ -f "$f" ] || continue
+              echo "* $(basename "$f"): $(jq -c '{exit_code, outcome, verdict: .result.verdict, error_code: .result.error_code, source: .result.source, source_verified: .result.source_verified}' "$f" 2>/dev/null || echo unreadable)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sample-capsules-replay
+          path: build/sample-capsules/
+          if-no-files-found: warn
+          retention-days: 30
