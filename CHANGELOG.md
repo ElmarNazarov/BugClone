@@ -25,7 +25,6 @@ Release candidate of the Core product (Master §16, stage 16).
   (`scripts/demo/fix_compare.py`) compares four candidate fixes for the order demo's capsule, one
   `VERIFY_FIX` run each, and writes the product's fix verdicts and reasons as a comparison table;
   the weekly `demo-fix-compare` workflow asserts each verdict.
-
 - Helm `worker.runner.mode=kubernetes` (ADR 0015, proposed): cluster- and hardened-profile sandboxes
   run as namespaces on the execution cluster through `KubernetesRunner`. Hardened uses a gVisor
   RuntimeClass and is refused without one. The worker uses a namespaced service account with an
