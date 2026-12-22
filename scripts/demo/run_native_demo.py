@@ -154,6 +154,7 @@ class ScenarioSummary:
     capsule_bytes: int | None = None
     capsule_signature_verified: bool | None = None
     capsule_files: list[str] = field(default_factory=list)
+    capsule_refused: str | None = None
     device_attempts: list[dict[str, Any]] = field(default_factory=list)
     replay_status: str | None = None
     replay_verdict: str | None = None
@@ -523,6 +524,13 @@ class NativeDemo:
         if expected != Verdict.VERIFIED_REPRODUCTION:
             if run.capsule_id is not None:
                 raise DemoError(name, f"a {s.verdict} run must not produce a capsule (got {run.capsule_id})")
+            try:
+                refused = await self.c.request_capsule(run.id)
+            except Exception as exc:  # the API refuses a capsule for a run without a verified defect
+                s.capsule_refused = type(exc).__name__
+            else:
+                raise DemoError(name, f"the API accepted a capsule for a {s.verdict} run ({refused.id})")
+            self.out(f"    capsule request for the {s.verdict} run refused ({s.capsule_refused})")
             s.met = True
             return s
         bcz = await self.export_capsule(run, work, s)
@@ -542,9 +550,8 @@ class NativeDemo:
         return list(dict.fromkeys(reasons))[-5:]
 
     async def export_capsule(self, run: RunOut, work: Path, s: ScenarioSummary) -> Path:
-        if run.capsule_id is None:
-            raise DemoError("capsule", "the verified run recorded no capsule (see the run report)")
-        capsule = await self.c.wait_for_capsule(run.capsule_id, timeout=self.remaining("capsule"))
+        capsule_id = run.capsule_id or (await self.c.request_capsule(run.id)).id
+        capsule = await self.c.wait_for_capsule(capsule_id, timeout=self.remaining("capsule"))
         if capsule.revoked or capsule.verification_state == CapsuleVerificationState.BLOCKED:
             raise DemoError("capsule", f"capsule {capsule.id} is {capsule.verification_state.value}")
         if capsule.pending_approval_id:

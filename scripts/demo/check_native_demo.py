@@ -63,6 +63,8 @@ def check(summary: dict[str, Any]) -> list[str]:
             problems.append(f"negative-control ended {negative.get('status')}/{negative.get('verdict')}")
         if negative.get("capsule_id"):
             problems.append("negative-control produced a capsule")
+        if not negative.get("capsule_refused"):
+            problems.append("the API did not refuse a capsule for the negative-control run")
     return problems
 
 
