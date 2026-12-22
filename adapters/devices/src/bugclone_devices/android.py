@@ -140,6 +140,17 @@ def escape_input_text(text: str) -> str:
     return shlex.quote(text.replace(" ", "%s"))
 
 
+def tool_failure(label: str, res: CommandResult) -> str | None:
+    """One line saying how a host tool failed (exit code, timeout or start failure plus a short excerpt)."""
+    if res.ok:
+        return None
+    if res.timed_out:
+        return f"{label} timed out"
+    excerpt = " ".join(res.excerpt(200).split())
+    how = f"exited {res.returncode}" if res.returncode is not None else "could not be started"
+    return f"{label} {how}: {excerpt}" if excerpt else f"{label} {how}"
+
+
 def resolve_keycode(key: str) -> str:
     code = FRIENDLY_KEYS.get(key.lower(), key)
     if not KEYCODE_RE.match(code):
@@ -249,11 +260,12 @@ class AndroidEmulatorAdapter(DeviceAdapter):
         adb = await self.runner.run([str(self.sdk.tool("adb")), "version"], timeout_s=30)
         emu = await self.runner.run([str(self.sdk.tool("emulator")), "-version"], timeout_s=60)
         if not adb.ok or not emu.ok:
+            failures = [tool_failure(label, res) for label, res in (("adb version", adb), ("emulator -version", emu))]
             reports.append(
                 report(
                     "android-sdk",
                     SupportLevel.BLOCKED,
-                    "adb or emulator failed to run",
+                    "; ".join(f for f in failures if f),
                     SDK_REMEDIATION,
                 )
             )
