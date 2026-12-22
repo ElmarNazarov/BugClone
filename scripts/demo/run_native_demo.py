@@ -58,6 +58,7 @@ from bugclone_domain.enums import (
     ArtifactStatus,
     CapsuleVerificationState,
     CaseCategory,
+    ExportGate,
     RunStatus,
     SourceKind,
     Verdict,
@@ -69,6 +70,7 @@ from bugclone_domain.models.common import Budgets
 from bugclone_domain.models.oracle import OracleSpec, TestPlan
 from bugclone_domain.models.platform import DeviceBuild, DeviceProfile, DeviceTarget
 from bugclone_domain.state import is_run_terminal
+from bugclone_orchestrator.signing import public_key_path
 from bugclone_sdk import BugCloneClient
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -154,7 +156,7 @@ class ScenarioSummary:
     capsule_bytes: int | None = None
     capsule_signature_verified: bool | None = None
     capsule_files: list[str] = field(default_factory=list)
-    capsule_refused: str | None = None
+    export_gate: str = ""
     device_attempts: list[dict[str, Any]] = field(default_factory=list)
     replay_status: str | None = None
     replay_verdict: str | None = None
@@ -504,6 +506,7 @@ class NativeDemo:
         s.timings_s["run"] = round(time.monotonic() - t0, 1)
         s.status = run.status.value
         s.verdict = run.verdict.value if run.verdict else ""
+        s.export_gate = run.export_gate.value
         report = await self.c.get_report(run.id)
         v = report.verification
         s.matched_replays, s.total_replays, s.negative_control = v.matched_replays, v.total_replays, v.negative_control
@@ -524,13 +527,9 @@ class NativeDemo:
         if expected != Verdict.VERIFIED_REPRODUCTION:
             if run.capsule_id is not None:
                 raise DemoError(name, f"a {s.verdict} run must not produce a capsule (got {run.capsule_id})")
-            try:
-                refused = await self.c.request_capsule(run.id)
-            except Exception as exc:  # the API refuses a capsule for a run without a verified defect
-                s.capsule_refused = type(exc).__name__
-            else:
-                raise DemoError(name, f"the API accepted a capsule for a {s.verdict} run ({refused.id})")
-            self.out(f"    capsule request for the {s.verdict} run refused ({s.capsule_refused})")
+            if run.export_gate == ExportGate.PASSED:
+                raise DemoError(name, f"a {s.verdict} run must not pass the export gate")
+            self.out(f"    no capsule packaged for the {s.verdict} run (export gate {s.export_gate})")
             s.met = True
             return s
         bcz = await self.export_capsule(run, work, s)
@@ -675,9 +674,10 @@ async def run(args: argparse.Namespace, out: Any) -> dict[str, Any]:
         await drive(args.api_url, token, args.public_key)
     else:
         with local_stack(work, args.builds_root, out) as stack:
-            pub = stack.home / "keys" / "capsule-ed25519.pub.pem"
+            pub = public_key_path(stack.home)
             try:
-                await drive(stack.api_url, stack.token, pub if pub.is_file() else args.public_key)
+                # the worker creates its signing key when it signs the first capsule
+                await drive(stack.api_url, stack.token, args.public_key or pub)
             except BaseException:
                 out(stack.tails())
                 raise
