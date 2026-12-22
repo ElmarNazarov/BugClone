@@ -1,0 +1,27 @@
+[
+  {
+    "actions": {
+      "failed": 34,
+      "passed": 34
+    },
+    "artifact_id": "01a2a006-f554-707d-9600-8ecc30de9d9f",
+    "direction": "outbound",
+    "dropped": 0,
+    "evaluation_attempts": {
+      "eval:negative:sha256:70e43cc510ba34d9d7bb8d494f721451a0c30680b3f0cc16e0a4a9f3eaaf5bea": 104,
+      "eval:verify:1:sha256:e011f7f9003f34b37db8a697df85c9041c87931abff3fd5fedd54d5ba7771912": 101,
+      "eval:verify:2:sha256:e011f7f9003f34b37db8a697df85c9041c87931abff3fd5fedd54d5ba7771912": 102,
+      "eval:verify:3:sha256:e011f7f9003f34b37db8a697df85c9041c87931abff3fd5fedd54d5ba7771912": 103
+    },
+    "event_count": 68,
+    "log_profile_fingerprint": "sha256:3f1671d4a85ffb4a70b73cbee1409fdbe0e81029eea2d6c43a6e461585905b79",
+    "profile_fingerprint": "sha256:3f1671d4a85ffb4a70b73cbee1409fdbe0e81029eea2d6c43a6e461585905b79",
+    "protocol": "http",
+    "scenarios": [
+      "retry"
+    ],
+    "seed": 20261223,
+    "target_service": "inventory",
+    "total_attempts": 104
+  }
+]

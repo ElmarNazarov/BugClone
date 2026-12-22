@@ -221,17 +221,6 @@
           "default": "literal",
           "sensitive": false,
           "default_literal": "0"
-        },
-        {
-          "name": "relay_fault",
-          "type": {
-            "kind": "text",
-            "db_type": "text"
-          },
-          "nullable": false,
-          "default": "literal",
-          "sensitive": false,
-          "default_literal": "'none'"
         }
       ],
       "primary_key": [
@@ -306,23 +295,6 @@
               "kind": "lit",
               "value": 0
             }
-          },
-          "supported": true
-        },
-        {
-          "name": "outbox_events_relay_fault_check",
-          "expression": "relay_fault IN ('none', 'confirm_lost')",
-          "predicate": {
-            "kind": "in",
-            "expr": {
-              "kind": "col",
-              "table": "public.outbox_events",
-              "column": "relay_fault"
-            },
-            "values": [
-              "none",
-              "confirm_lost"
-            ]
           },
           "supported": true
         }

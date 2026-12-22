@@ -47,7 +47,7 @@ the demo app (`--list-cases` prints them):
 | `demo-api` | API only (Node.js) + PostgreSQL | `GET /invoices/2077/total` answers 500 `TOTAL_OVERFLOW` | the approved oracle |
 | `demo-data-only` | data only (PostgreSQL + report tool) | the revenue report counts split payments twice | the approved oracle |
 | `warehouse-crm` | API + PostgreSQL with synthetic role accounts | confirming reservation 30152 allocates 18 of 15 units | the approved oracle |
-| `demo-events` | order service + RabbitMQ + inventory service + PostgreSQL | after a lost publisher confirm, the inventory reserves order 4071 twice (reserved 14 / on hand 10) | the approved oracle |
+| `demo-events` | order service + RabbitMQ + inventory dispatcher + inventory service + PostgreSQL | after BugClone's fault proxy loses the inventory service's answer (FP-14, declared by the oracle), RabbitMQ redelivers and the inventory reserves order 4071 twice (reserved 14 / on hand 10) | the approved oracle |
 | `demo-screenshot` (§19.8) | UI + API + PostgreSQL, screenshot evidence (`demo-order-system`) | the order page after shipping 6 units, as a screenshot only | the analysis plan, which must span UI, API and DB |
 | `demo-webkit-only` (§19.8) | UI in WebKit + API + PostgreSQL, cross-browser lab (`demo-order-system`) | one ship-form submission in Safari ships 2 units twice | the approved oracle `oracles/webkit-double-submit.yaml` |
 

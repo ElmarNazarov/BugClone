@@ -1,0 +1,229 @@
+{
+  "reproduction": {
+    "run_id": "01a29ff2-5e85-725d-be68-5af12db9d436",
+    "verdict": "VERIFIED_REPRODUCTION",
+    "verification": {
+      "match_rate": 1.0,
+      "matched_replays": 3,
+      "negative_control": "PASS",
+      "outcomes": [
+        "MATCHED_FAILURE",
+        "MATCHED_FAILURE",
+        "MATCHED_FAILURE"
+      ],
+      "reasons": [
+        "3/3 independent replays matched the reference signature and the negative control passed"
+      ],
+      "total_replays": 3,
+      "verdict": "VERIFIED_REPRODUCTION"
+    },
+    "limitations": [
+      "synthesis did not reproduce; reproduced on the manifest reference dataset (not synthetic-only)"
+    ],
+    "evaluations_total": 104,
+    "verification_evaluations": [
+      {
+        "run_index": 1,
+        "negative_control": false,
+        "outcome": "MATCHED_FAILURE",
+        "candidate_hash": "sha256:e011f7f9003f34b37db8a697df85c9041c87931abff3fd5fedd54d5ba7771912",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 1,
+          "api-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 2,
+        "negative_control": false,
+        "outcome": "MATCHED_FAILURE",
+        "candidate_hash": "sha256:e011f7f9003f34b37db8a697df85c9041c87931abff3fd5fedd54d5ba7771912",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 1,
+          "api-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 3,
+        "negative_control": false,
+        "outcome": "MATCHED_FAILURE",
+        "candidate_hash": "sha256:e011f7f9003f34b37db8a697df85c9041c87931abff3fd5fedd54d5ba7771912",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 1,
+          "api-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 4,
+        "negative_control": true,
+        "outcome": "PASS",
+        "candidate_hash": "sha256:70e43cc510ba34d9d7bb8d494f721451a0c30680b3f0cc16e0a4a9f3eaaf5bea",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 0,
+          "api-reserved-within-on-hand": {
+            "left": 4,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 4,
+            "right": 10
+          }
+        }
+      }
+    ]
+  },
+  "fix_verification": {
+    "run_id": "01a29ff7-5519-732b-a399-c03a7dac0eef",
+    "verdict": "NOT_EVALUATED",
+    "verification": {
+      "match_rate": null,
+      "matched_replays": 0,
+      "negative_control": "PASS",
+      "outcomes": [
+        "PASS",
+        "PASS",
+        "PASS"
+      ],
+      "reasons": [
+        "3 run(s) pass on the patch, the negative control passes and the baseline still fails"
+      ],
+      "total_replays": 3,
+      "verdict": "NOT_EVALUATED"
+    },
+    "limitations": [],
+    "evaluations": [
+      {
+        "run_index": 1,
+        "negative_control": false,
+        "outcome": "MATCHED_FAILURE",
+        "candidate_hash": "sha256:e011f7f9003f34b37db8a697df85c9041c87931abff3fd5fedd54d5ba7771912",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 1,
+          "api-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 1,
+        "negative_control": false,
+        "outcome": "PASS",
+        "candidate_hash": "sha256:e011f7f9003f34b37db8a697df85c9041c87931abff3fd5fedd54d5ba7771912",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 0,
+          "api-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 2,
+        "negative_control": false,
+        "outcome": "PASS",
+        "candidate_hash": "sha256:e011f7f9003f34b37db8a697df85c9041c87931abff3fd5fedd54d5ba7771912",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 0,
+          "api-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 3,
+        "negative_control": false,
+        "outcome": "PASS",
+        "candidate_hash": "sha256:e011f7f9003f34b37db8a697df85c9041c87931abff3fd5fedd54d5ba7771912",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 0,
+          "api-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 4,
+        "negative_control": true,
+        "outcome": "PASS",
+        "candidate_hash": "sha256:e7ee988203d97bb3a3d335624cdbec77ac4b5d6da770fe92e6b97eebab2f2bc3",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 0,
+          "api-reserved-within-on-hand": {
+            "left": 4,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 4,
+            "right": 10
+          }
+        }
+      }
+    ]
+  }
+}

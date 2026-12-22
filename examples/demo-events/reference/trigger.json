@@ -1,9 +1,9 @@
 [
   {
-    "id": "lost-publish-confirm-trigger",
+    "id": "lost-acknowledgement-trigger",
     "scope_table": "public.outbox_events",
     "quantifier": "exists",
-    "description": "a pending outbox event whose first publish loses its broker confirm, so the relay publishes it again (at-least-once delivery)",
+    "description": "the pending order_placed event evt-4071: the approved fault profile loses the inventory service's answer to its first delivery, so RabbitMQ delivers it again (at-least-once delivery)",
     "predicate": {
       "kind": "and",
       "args": [
@@ -25,12 +25,12 @@
           "left": {
             "kind": "col",
             "table": "public.outbox_events",
-            "column": "relay_fault"
+            "column": "event_id"
           },
           "op": "eq",
           "right": {
             "kind": "lit",
-            "value": "confirm_lost"
+            "value": "evt-4071"
           }
         }
       ]

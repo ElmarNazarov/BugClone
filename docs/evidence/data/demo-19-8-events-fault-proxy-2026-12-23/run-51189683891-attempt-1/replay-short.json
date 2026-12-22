@@ -1,0 +1,10 @@
+{
+  "exit_code": 0,
+  "outcome": "defect_reproduced",
+  "verdict": "VERIFIED_REPRODUCTION",
+  "matches_capsule": true,
+  "source_verified": true,
+  "negative_control": "PASS",
+  "repetitions": 3,
+  "duration_ms": 30414
+}

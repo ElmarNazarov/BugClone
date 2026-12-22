@@ -23,6 +23,7 @@ import asyncio
 import json
 import secrets
 import time
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from bugclone_domain.errors import (
@@ -346,3 +347,34 @@ async def detach_fault_proxy(runner: DockerRunner, runtime_id: str, service: str
     if failure is not None:
         raise failure
     return log
+
+
+async def begin_fault_attempt(
+    runner: DockerRunner, runtime_id: str, services: Sequence[str] | None = None
+) -> dict[str, Any]:
+    """Start the next attempt on every placed proxy of the sandbox (their per-attempt counters, seeded
+    draws and sequence numbers restart). The attempt number is kept in the sandbox record, so it is never
+    reused inside one sandbox, also after a launcher restart. Returns ``{"attempt": n | None, "services"}``;
+    without proxies nothing is sent and ``attempt`` is ``None``. ``services`` limits the call to the proxies
+    in front of those services (other proxies, e.g. one an experiment attached, keep their own attempts)."""
+    async with runner._lock(runtime_id):
+        record = runner._record(runtime_id)
+        wanted = None if services is None else set(services)
+        states = [s for name, s in sorted(record.fault_proxies.items()) if wanted is None or name in wanted]
+        if not states:
+            return {"attempt": None, "services": []}
+        number = record.fault_attempt + 1
+        record.fault_attempt = number
+        write_record(runner.home, record)
+    for state in states:
+        await proxy_control(runner, state.container, ["attempt", str(number)])
+    return {"attempt": number, "services": [state.service for state in states]}
+
+
+async def fault_event_logs(runner: DockerRunner, runtime_id: str) -> dict[str, FaultEventLog]:
+    """The ``bugclone.fault-events.v1`` log of every placed proxy, by target service."""
+    record = runner._record(runtime_id)
+    return {
+        service: await fetch_event_log(runner, state.container)
+        for service, state in sorted(record.fault_proxies.items())
+    }

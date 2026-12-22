@@ -1,4 +1,4 @@
-# Demo events services (order service and inventory service share this image).
+# Demo events services (the order service, the inventory service and its dispatcher share this image).
 # Pinned base image, hash-locked dependencies, non-root runtime user.
 FROM python:3.12.12-slim-bookworm
 
