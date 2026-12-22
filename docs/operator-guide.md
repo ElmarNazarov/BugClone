@@ -113,6 +113,18 @@ control plane, firewall access to its Docker port only from the worker, and gVis
 the `hardened` profile. The worker exchanges plan and receipt files with sandboxes through Docker
 volumes or `docker cp`, never through host paths of the worker container.
 
+Behaviour of the `hardened` (gVisor) profile that operators see:
+
+* Docker's embedded DNS (127.0.0.11) does not work under `runsc`, so every hardened sandbox gets
+  its own /24 subnet from `BUGCLONE_HARDENED_SUBNET_POOL` (default `10.213.0.0/16`; keep it clear
+  of other networks on the runner host) and resolves service names through `/etc/hosts` entries.
+  Fault proxies (FP-14) need DNS aliases and are refused on this profile with a typed error.
+* `--pids-limit` bounds the sandbox's host tasks (the gVisor Sentry and gofer), so a tenant cannot
+  exhaust host PIDs; threads inside the sandbox are Sentry tasks and are bounded by the memory
+  limit, not by the pids budget.
+* Before a source build the runner pulls the `FROM` images through the daemon. BuildKit fetches
+  registry tokens on the client side, which a worker that reaches only the runner host cannot do.
+
 ## Temporal
 
 With `BUGCLONE_WORKFLOW_BACKEND=temporal` the worker runs
@@ -163,9 +175,40 @@ Key values (all documented in `values.yaml` and validated by `values.schema.json
 | `networkPolicy.externalEgress` | CIDRs and ports the pods may reach outside the cluster (database, S3, OIDC, Temporal, runner host, model provider). |
 | `postgresql.enabled` | Evaluation database inside the cluster; use a managed PostgreSQL with point-in-time recovery in production. |
 
+The migration job only migrates the schema; it does not issue the local owner token. Without OIDC,
+issue the first credential inside one API pod: `python -m bugclone_api bootstrap` writes the owner
+token into that pod's home (it prints ids and paths, never the token), and
+`python /usr/local/lib/bugclone/operator_token.py --name <name> --days <n>` run in the same pod
+(`kubectl -n bugclone exec pod/<api-pod> -- ...`) prints a revocable personal token as JSON. The
+API accepts the owner token only from loopback, so it never leaves the pod. The cluster-live
+workflow uses exactly these two steps.
+
 The chart does not run sandboxes inside Kubernetes: mounting a node's Docker socket or running
 privileged pods would break the restricted baseline, and a Kubernetes-native sandbox executor is
 not part of this release.
+
+### Cluster sandbox profile (KubernetesRunner)
+
+The runner library's cluster profile (`bugclone_runner.KubernetesRunner`, one namespace per
+sandbox) is not wired into the chart's worker. When it is used directly against a dedicated
+execution cluster:
+
+* Pin sandboxes to a dedicated node pool and keep them away from the control plane:
+  `KubernetesRunner(..., node_selector={"bugclone.dev/pool": "sandbox"}, tolerations=[{"key":
+  "bugclone.dev/sandbox", "operator": "Equal", "value": "true", "effect": "NoSchedule"}])`, and taint
+  those nodes so that nothing without the toleration is scheduled there.
+* For gVisor, install `runsc` and its containerd shim on the sandbox nodes only, create a
+  RuntimeClass whose `scheduling` block selects the same pool and pass `runtime_class=<name>`.
+* Kubernetes has no per-pod process limit field: set the kubelet `podPidsLimit` on the sandbox
+  nodes, otherwise the manifest's `pids` budget is not enforced in this profile. Under gVisor it
+  bounds the pod's node tasks, not the threads inside the sandbox (as for the hardened profile).
+* Run the gVisor sandbox nodes without swap (the kubelet default). Under `runsc` only the pod
+  cgroup carries the memory limit and the kubelet sets no swap limit there, so with swap a gVisor
+  pod could exceed its memory limit.
+* NetworkPolicies only isolate tenants when the CNI enforces them; verify it with the egress test.
+
+`.github/workflows/cluster-live.yml` exercises exactly this topology on a disposable 3-node kind
+cluster (`infrastructure/kind/`), together with the chart-installed product.
 
 ## Authentication and access
 
