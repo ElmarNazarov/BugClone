@@ -118,6 +118,11 @@ down-lite:
 demo *ARGS:
     uv run python scripts/demo/run_demo.py --stack-project {{env("BUGCLONE_STACK_PROJECT", "bugclone")}} {{ARGS}}
 
+# Master §19.8: a discovery campaign finds the unannounced warehouse-crm defect, the verification gate
+# makes it VERIFIED_DEFECT, the signed capsule is exported and replayed offline (in-process API, Docker).
+demo-discovery *ARGS:
+    uv run python scripts/demo/discovery_demo.py all {{ARGS}}
+
 # Whole-stack end-to-end tests (demo cases, observability) under throw-away bctest-* projects.
 e2e:
     uv run python -m pytest -q tests/e2e -m e2e
