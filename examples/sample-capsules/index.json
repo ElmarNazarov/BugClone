@@ -2,9 +2,9 @@
   "description": "Published synthetic sample capsules produced by the capsule-replay workflow (product run, signed export). Checked by tests/contract/test_sample_capsules.py and replayed by .github/workflows/sample-capsules.yml.",
   "produced_by": {
     "workflow": "capsule-replay",
-    "run_id": 51165826039,
-    "ref": "feat/ga-docs-freeze",
-    "base_commit": "709f7198"
+    "run_id": 51187302363,
+    "ref": "feat/demo-19-8-browser",
+    "base_commit": "dcc85aba"
   },
   "capsules": [
     {
@@ -13,10 +13,10 @@
       "variant": "SOURCE_REFERENCE",
       "file": "order-system-source-reference/capsule.bcz",
       "public_key": "order-system-source-reference/capsule-ed25519.pub.pem",
-      "sha256": "fbeed3c715826ffb77c73267d6eca179eb5b179078444a435d45df0e4c026e6c",
-      "manifest_hash": "sha256:a79399a6c187479e67e64f638975f0dceef5db22edd1e685e7760ff519c77449",
-      "capsule_id": "01a29f87-1032-71a0-a5d7-ffda531f4d7b",
-      "source_commit": "eaf569c129ff30dc17fa7a8fe054d2a98eea1db1",
+      "sha256": "a9c4bae98d5a272501bbe6d7c8fe603714619db3e872f4b79ffdf9068e7906bd",
+      "manifest_hash": "sha256:ef02d28b4506354627b1e7812d3b661e0fccd06575b06af9e806e3d06014c87b",
+      "capsule_id": "01a29fe7-6178-72d8-b32a-19d6cb04edd1",
+      "source_commit": "151ef0987955e72ea55a9e01d56d0063f904c1af",
       "verdict": "VERIFIED_REPRODUCTION",
       "replay_needs_source": true
     },
@@ -26,9 +26,9 @@
       "variant": "SOURCE_INCLUDED",
       "file": "source-included/capsule.bcz",
       "public_key": "source-included/capsule-ed25519.pub.pem",
-      "sha256": "5406ad55f3475f965d295c043b9436bec38562368dab99faf0708bffb77beb26",
-      "manifest_hash": "sha256:3d5a26417f3e6b9a8e469d3acc340e8abb102abb9d7e3741260f9fde4efc9139",
-      "capsule_id": "01a29f86-cd98-70df-9463-e532bfa1c6d2",
+      "sha256": "66d988e9ed4a3b178dde9f80bcfaaf869da538b4f91d72a1f1fe9f86f4b835c1",
+      "manifest_hash": "sha256:a2f6b92fbdc22e54161ad67649f9c39f9411373c7188590a45909adc68a11da6",
+      "capsule_id": "01a29fe7-a68f-703a-aa86-fa2af40da511",
       "source_commit": "44e53ba1a60469867f9009f25bf79c3a198c7b2c",
       "verdict": "VERIFIED_REPRODUCTION",
       "replay_needs_source": false

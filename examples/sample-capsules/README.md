@@ -7,7 +7,7 @@ replays them on every change to the capsule or replay code.
 
 | Directory | Demo | Variant | What replay needs |
 |---|---|---|---|
-| [order-system-source-reference](order-system-source-reference/) | [demo-order-system](../demo-order-system/README.md): an order can be shipped beyond the ordered quantity | `SOURCE_REFERENCE` | the exact source revision `eaf569c1…` of the demo repository |
+| [order-system-source-reference](order-system-source-reference/) | [demo-order-system](../demo-order-system/README.md): an order can be shipped beyond the ordered quantity | `SOURCE_REFERENCE` | the exact source revision `151ef098…` of the demo repository |
 | [source-included](source-included/) | [demo-source-included](../demo-source-included/) | `SOURCE_INCLUDED` | only the capsule (its dependencies are hash-locked; building the image downloads them) |
 
 Each directory holds:
@@ -20,7 +20,7 @@ Each directory holds:
 * `run.json`: the summary of the producing run (verdict, replays, negative control, commits).
 
 [index.json](index.json) lists the SHA-256 of every capsule file, its manifest hash and the workflow
-run that produced it (`capsule-replay`, run 51165826039). All data is synthetic.
+run that produced it (`capsule-replay`, run 51187302363). All data is synthetic.
 
 ## Verify
 
@@ -29,7 +29,7 @@ Verification needs only the repository's Python environment (`uv sync --all-pack
 ```sh
 cd examples/sample-capsules/order-system-source-reference
 uv run bugclone capsule verify capsule.bcz --public-key capsule-ed25519.pub.pem --require-signature \
-  --manifest-hash sha256:a79399a6c187479e67e64f638975f0dceef5db22edd1e685e7760ff519c77449 --json
+  --manifest-hash sha256:ef02d28b4506354627b1e7812d3b661e0fccd06575b06af9e806e3d06014c87b --json
 ```
 
 The report shows `"valid": true` and `"signature_verified": true`. It carries one warning,
@@ -61,7 +61,7 @@ and pass the bugged revision:
 
 ```sh
 uv run python scripts/demo/setup_demo_repos.py --demo demo-order-system   # prints the repository path
-git -C <repository path> archive eaf569c129ff30dc17fa7a8fe054d2a98eea1db1 | tar -x -C /tmp/order-bugged
+git -C <repository path> archive 151ef0987955e72ea55a9e01d56d0063f904c1af | tar -x -C /tmp/order-bugged
 uv run bugclone replay examples/sample-capsules/order-system-source-reference/capsule.bcz \
   --public-key examples/sample-capsules/order-system-source-reference/capsule-ed25519.pub.pem \
   --require-signature --source /tmp/order-bugged --allow-dependency-egress --expect defect --json

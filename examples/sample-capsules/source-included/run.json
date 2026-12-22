@@ -1,12 +1,12 @@
 {
   "case": "demo-source-included",
-  "run_id": "01a29f85-d4da-7192-8ab5-956c8c68dd56",
+  "run_id": "01a29fe6-a191-7137-bfe9-ad2e20ab1280",
   "verdict": "VERIFIED_REPRODUCTION",
   "matched_replays": 3,
   "total_replays": 3,
   "negative_control": "PASS",
   "bugged_commit": "44e53ba1a60469867f9009f25bf79c3a198c7b2c",
   "fixed_commit": "52ef4d618b25c439b66372af56443a4ff965f519",
-  "capsule_id": "01a29f86-c082-734e-8e72-3b98959e5d9b",
-  "capsule_manifest_hash": "sha256:516320d4549ad0f6c8de86be1390507c3d2a4df10829df760d33bef830bb415c"
+  "capsule_id": "01a29fe7-9912-711e-a583-47a82775eb4c",
+  "capsule_manifest_hash": "sha256:2d3240a8af2d68ce6e41c1c773e00ce086a142f128aa6d26621fb71649ef9631"
 }
