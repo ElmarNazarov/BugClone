@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import struct
 from pathlib import Path
@@ -297,14 +298,62 @@ def probe_avi(path: Path) -> dict[str, Any]:
 #: Explicit ``file:`` input so a crafted name can never select another FFmpeg protocol (TH-04). ``{in}`` is
 #: replaced by :func:`bugclone_media.tools.run_tool` with the resolved host path or the container path.
 _FILE_INPUT = "file:{in}"
+#: The only protocol FFmpeg/ffprobe may open (NFR-26, TH-04): never network protocols such as ``rist://``
+#: (librist, mbedtls), ``srt://`` or ``http(s)://``, and never nested protocols such as ``concat:``.
+FFMPEG_PROTOCOL_WHITELIST = "file"
+#: The only demuxers the product needs: ``mov`` (MP4/QuickTime), ``matroska`` (Matroska/WebM) and ``avi``.
+#: XML-based demuxers (DASH, IMF: libxml2), playlists (HLS, concat), image sequences and device or network
+#: demuxers are refused by FFmpeg itself, on top of the explicit ``-f`` chosen by :func:`ffmpeg_input_format`.
+FFMPEG_FORMAT_WHITELIST = "mov,matroska,avi"
+#: A URL or protocol prefix (``rist:``, ``concat:``, ``file:``); two or more letters, so Windows drives pass.
+_URL_LIKE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
+_MP4_TOP_BOXES = frozenset({b"ftyp", b"moov", b"mdat", b"free", b"skip", b"wide", b"pnot", b"moof", b"styp", b"uuid"})
 
 
-def _ffprobe(path: Path) -> dict[str, Any] | None:
+def ffmpeg_input_format(path: Path | str) -> str:
+    """The FFmpeg demuxer (``mov``, ``matroska`` or ``avi``) for a local video file, decided from its bytes.
+
+    Raises :class:`MediaRejectedError` before anything reaches FFmpeg: ``url_input_not_allowed`` for URL or
+    protocol inputs (``rist://``, ``concat:``), ``unreadable`` when the input is not a regular local file and
+    ``unsupported_video_format`` for everything else, notably DASH manifests, IMF CPLs and HLS playlists."""
+    raw = os.fspath(path)
+    if _URL_LIKE.match(raw):
+        raise MediaRejectedError(
+            "url_input_not_allowed", "only local files are passed to FFmpeg; URL and protocol inputs are refused"
+        )
+    local = Path(raw)
+    if local.is_symlink() or not local.is_file():
+        raise MediaRejectedError("unreadable", "video input is not a regular local file")
+    with local.open("rb") as fh:
+        head = fh.read(16)
+    if head[4:8] in _MP4_TOP_BOXES:
+        return "mov"
+    if head.startswith(b"\x1a\x45\xdf\xa3"):
+        return "matroska"
+    if head[:4] == b"RIFF" and head[8:12] == b"AVI ":
+        return "avi"
+    raise MediaRejectedError(
+        "unsupported_video_format",
+        "content is not an MP4/QuickTime, Matroska/WebM or AVI container; manifests, playlists and XML formats "
+        "are not decoded",
+    )
+
+
+def _input_policy(demuxer: str) -> list[str]:
+    """Input options placed before the input of every FFmpeg/ffprobe call (NFR-26, TH-04)."""
+    return [
+        "-protocol_whitelist", FFMPEG_PROTOCOL_WHITELIST,
+        "-format_whitelist", FFMPEG_FORMAT_WHITELIST,
+        "-f", demuxer,
+    ]  # fmt: skip
+
+
+def _ffprobe(path: Path, demuxer: str) -> dict[str, Any] | None:
     info = tool_info("ffprobe")
     if not info.available or info.argv is None:
         return None
     args = [
-        "-v", "error", "-protocol_whitelist", "file",
+        "-v", "error", *_input_policy(demuxer),
         "-print_format", "json", "-show_format", "-show_streams", _FILE_INPUT,
     ]  # fmt: skip
     try:
@@ -333,7 +382,10 @@ def _ffprobe(path: Path) -> dict[str, Any] | None:
 
 def probe_video(path: Path, media_type: str) -> dict[str, Any]:
     """Container metadata: ``duration_s`` (``None`` when the container does not record it),
-    ``width``, ``height``, ``truncated`` and ``source`` (``container-header`` or ``ffprobe``)."""
+    ``width``, ``height``, ``truncated`` and ``source`` (``container-header`` or ``ffprobe``).
+
+    The content must be an MP4/QuickTime, Matroska/WebM or AVI file (:func:`ffmpeg_input_format`)."""
+    demuxer = ffmpeg_input_format(path)
     path = Path(path)
     if media_type in ("video/mp4", "video/quicktime"):
         meta = probe_mp4(path)
@@ -344,7 +396,7 @@ def probe_video(path: Path, media_type: str) -> dict[str, Any]:
     else:
         raise MediaRejectedError("unsupported_video_format", f"{media_type} is not a supported video container")
     meta["source"] = "container-header"
-    refined = _ffprobe(path)
+    refined = _ffprobe(path, demuxer)
     if refined is not None:
         header_duration = meta.get("duration_s")
         meta.update({k: v for k, v in refined.items() if v is not None})
@@ -369,6 +421,7 @@ def extract_keyframes(
     """Sample frames at scene changes plus a bounded interval, at most ``limits.max_video_frames``
     and only within the first ``limits.max_video_seconds`` (``truncated`` flags anything cut)."""
     limits = limits or UploadLimits()
+    demuxer = ffmpeg_input_format(path)  # typed rejection before FFmpeg is even looked up
     info = tool_info("ffmpeg")
     if not info.available or info.argv is None:
         return _blocked("ffmpeg is not installed on this host; keyframes were not extracted")
@@ -385,7 +438,7 @@ def extract_keyframes(
     vf = f"select='{select}',scale='min({MAX_FRAME_WIDTH}\\,iw)':-2,showinfo"
     args = [
         "-hide_banner", "-nostdin", "-loglevel", "info",
-        "-protocol_whitelist", "file", "-threads", str(FFMPEG_THREADS), "-t", f"{window:.3f}", "-i", _FILE_INPUT,
+        *_input_policy(demuxer), "-threads", str(FFMPEG_THREADS), "-t", f"{window:.3f}", "-i", _FILE_INPUT,
         "-vf", vf, "-fps_mode", "vfr", "-frames:v", str(max_frames), "-an", "-sn", "-dn",
         "-threads", str(FFMPEG_THREADS), "-filter_threads", str(FFMPEG_THREADS),
         "{out}/frame_%04d.png",
