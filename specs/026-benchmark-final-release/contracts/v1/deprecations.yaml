@@ -1,0 +1,14 @@
+# Deprecation register of the public contracts (NFR-21; scripts/spec/check_contract_freeze.py).
+#
+# A breaking change to a frozen v1 surface fails the contract freeze check unless the major version of
+# the contract changes or an entry below lists it. Every entry needs all five fields:
+#
+#   change:              the key printed by the check (fnmatch patterns allowed, e.g. "cli:old-cmd:*")
+#   reason:              why the contract changes
+#   migration:           where users find the migration steps (docs/upgrade-guide.md section or RFC)
+#   deprecated_in:       first release that announced the deprecation
+#   removal_not_before:  first release allowed to remove it
+#
+# An entry is a public contract change (Master §20.7, level D2): it lands only with the maintainer's
+# decision, recorded in the pull request; agents do not add entries on their own.
+entries: []
