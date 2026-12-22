@@ -69,7 +69,7 @@ class PreflightRunner(FakeRunner):
         ]
 
 
-@pytest.mark.req("FP-28", "FT-24", "T-17")
+@pytest.mark.req("FP-28", "FT-24", "T-17", "G-05")
 async def test_offline_replay_on_a_clean_home_checks_prerequisites_and_calls_no_model(
     stack_factory: Any, short_tmp: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

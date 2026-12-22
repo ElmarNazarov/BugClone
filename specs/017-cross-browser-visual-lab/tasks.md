@@ -12,8 +12,8 @@ feature: 017-cross-browser-visual-lab
 - **Depends on:** none
 - **Files:** packages/browser-runner/
 - **Verify:** `pnpm -r test`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: FP-07, FT-05 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `packages/browser-runner/test/engines.test.ts:24 [FP-07] pins equal the builds of the installed playwright-core (no silent drift)`; details in [analyze.md](analyze.md)
 
 ### VISUAL-02 Consent recorder
 
@@ -21,8 +21,8 @@ feature: 017-cross-browser-visual-lab
 - **Depends on:** none
 - **Files:** apps/capture-extension/
 - **Verify:** `pnpm -r test`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: FP-08, FT-07 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `apps/capture-extension/test/controller.test.ts:92 [FR-06] [FP-08] starts only with the origin permission and injects content befor`; details in [analyze.md](analyze.md)
 
 ### VISUAL-03 Visual evidence lab
 
@@ -31,7 +31,7 @@ feature: 017-cross-browser-visual-lab
 - **Files:** workers/media-worker/, apps/web/
 - **Verify:** `uv run python -m pytest workers/media-worker -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `workers/media-worker/tests/test_visual_lab.py::test_timeline_orders_frames_and_links_every_observation`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `workers/media-worker/tests/test_visual_lab.py::test_timeline_orders_frames_and_links_every_observation`; details in [analyze.md](analyze.md)
 
 ### VISUAL-04 English completeness and Russian translation
 
@@ -39,5 +39,5 @@ feature: 017-cross-browser-visual-lab
 - **Depends on:** none
 - **Files:** apps/web/, docs/ru/
 - **Verify:** `pnpm -r test`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: FP-31, FT-26 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `apps/web/src/i18n/i18n.test.ts:119 [FP-31] [NFR-28] every enum the wave-4 screens render has an English and a Russi`; details in [analyze.md](analyze.md)

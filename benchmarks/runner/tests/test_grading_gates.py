@@ -6,9 +6,10 @@ from __future__ import annotations
 import pytest
 
 from bugclone_bench.gates import evaluate_gates, overall_status, summarize_cases
-from bugclone_bench.grading import grade_case, grade_scenario, signature_matches
+from bugclone_bench.grading import grade_case, grade_scenario, settle_refusal, signature_matches
 from bugclone_bench.loader import LoadedSuite
 from bugclone_bench.metrics import reproduction_metrics
+from bugclone_bench.micro.engine import ENV_BIN, ENV_IMAGE, summarize
 from bugclone_bench.results import (
     CaseResult,
     DatasetObs,
@@ -28,7 +29,7 @@ from bugclone_bench.suite import (
     SignatureTruth,
     Split,
 )
-from bugclone_domain.enums import FindingStatus, Verdict
+from bugclone_domain.enums import ErrorCode, FindingStatus, Verdict
 
 
 def _case(suite: LoadedSuite, case_id: str) -> BenchCase:
@@ -216,6 +217,47 @@ def test_engine_gate_ignores_quick_and_container_measurements() -> None:
     assert gate(engine(False, "binary", 1.2)) == GateStatus.FAIL
 
 
+@pytest.mark.req("NFR-11", "FP-29")
+def test_container_engine_speedup_never_passes_nfr11(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression for 1dab9f36d0dd: a non-quick container-mode run (each timed call pays a ``docker run`` start)
+    was graded as an NFR-11 measurement and could PASS or FAIL the release gate."""
+    row = {
+        "rows": 100000,
+        "operation": "graph.closure",
+        "speedup": 3.0,
+        "speedup_roundtrip": 1.25,
+        "rust_process_s": 0.01,
+        "rust_roundtrip_s": 0.024,
+        "python_s": 0.03,
+    }
+    report = {"status": "OK", "results": [row], "summary": {"all_agree": True}}
+
+    def engine_gate() -> tuple[GateStatus, str]:
+        micro = summarize(report, quick=False)
+        gates = evaluate_gates(
+            summaries=[],
+            cases=[],
+            case_results=[],
+            repro=None,
+            scenarios=[],
+            scenario_results=[],
+            discovery=None,
+            micro=[micro],
+        )
+        found = next(g for g in gates if g.id == "nfr.engine")
+        return found.status, found.detail
+
+    monkeypatch.setenv(ENV_IMAGE, "bugclone/engine:dev")
+    monkeypatch.delenv(ENV_BIN, raising=False)
+    status, detail = engine_gate()
+    assert status == GateStatus.NOT_MEASURED
+    assert "container mode" in detail and "1.25" in detail and "BUGCLONE_ENGINE_BIN" in detail
+
+    monkeypatch.setenv(ENV_BIN, "bugclone-engine")
+    status, _ = engine_gate()
+    assert status == GateStatus.PASS
+
+
 @pytest.mark.req("FT-25")
 def test_labels_and_strict_negatives_are_consistent(repro_suite: LoadedSuite) -> None:
     assert isinstance(repro_suite.suite, ReproductionSuite)
@@ -226,3 +268,79 @@ def test_labels_and_strict_negatives_are_consistent(repro_suite: LoadedSuite) ->
         else:
             assert case.is_strict_negative, case.id
             assert Verdict.VERIFIED_REPRODUCTION not in case.truth.expected_verdicts, case.id
+
+
+def _scenario_result(
+    suite: DiscoverySuite, scenario_id: str, status: ResultStatus, **fields: object
+) -> DiscoveryResult:
+    scenario = next(s for s in suite.expand() if s.id == scenario_id)
+    return DiscoveryResult.model_validate(
+        {
+            "scenario_id": scenario.id,
+            "template_id": scenario.template_id,
+            "suite_id": suite.suite_id,
+            "app": scenario.app,
+            "label": scenario.label,
+            "split": scenario.split,
+            "planted_defects": list(scenario.truth.planted_defects),
+            "status": status,
+            **fields,
+        }
+    )
+
+
+REFUSED = "campaign ended FAILED: VALIDATION_FAILED: the app manifest declares no OpenAPI document"
+
+
+@pytest.mark.req("BD-22", "DT-18")
+@pytest.mark.parametrize(
+    ("scenario_id", "status", "code", "answered"),
+    [
+        # infra scenarios that expect INFRA_ERROR: a typed refusal is the correct answer
+        ("revenue-no-surface--s1", ResultStatus.ERROR, ErrorCode.VALIDATION_FAILED, True),
+        ("revenue-no-surface--s2", ResultStatus.ERROR, ErrorCode.UNSUPPORTED_PROFILE, True),
+        ("wh-unavailable-source", ResultStatus.ERROR, ErrorCode.VALIDATION_FAILED, True),
+        # untyped errors, crashes, timeouts and server failures stay errors even there
+        ("revenue-no-surface--s1", ResultStatus.ERROR, None, False),
+        ("revenue-no-surface--s1", ResultStatus.ERROR, ErrorCode.ENGINE_ERROR, False),
+        ("revenue-no-surface--s1", ResultStatus.ERROR, ErrorCode.BACKEND_UNAVAILABLE, False),
+        ("wh-unavailable-source", ResultStatus.TIMEOUT, ErrorCode.VALIDATION_FAILED, False),
+        # a refusal on a scenario that does not expect one is an error
+        ("wh-clean--s1", ResultStatus.ERROR, ErrorCode.VALIDATION_FAILED, False),
+        ("wh-allocation--model-based-s1", ResultStatus.ERROR, ErrorCode.VALIDATION_FAILED, False),
+        ("wh-ai-proposed-rule--s1", ResultStatus.ERROR, ErrorCode.VALIDATION_FAILED, False),
+    ],
+)
+def test_typed_refusal_answers_only_an_infra_scenario_that_expects_it(
+    discovery_suite: LoadedSuite, scenario_id: str, status: ResultStatus, code: ErrorCode | None, answered: bool
+) -> None:
+    suite = discovery_suite.suite
+    assert isinstance(suite, DiscoverySuite)
+    raw = _scenario_result(suite, scenario_id, status, error=REFUSED, refusal_code=code)
+    scenario = next(s for s in suite.expand() if s.id == scenario_id)
+    settled = settle_refusal(scenario, raw)
+    if answered:
+        assert settled.status == ResultStatus.COMPLETED
+        assert settled.error is None and settled.refusal is not None and REFUSED in settled.refusal
+        assert settled.refusal_code == code
+    else:
+        assert settled == raw, "anything else keeps its status and error"
+    graded = grade_scenario(settled, [suite.defect(d) for d in scenario.truth.planted_defects], positive=False)
+    assert graded.confirmed_defects == [] and graded.strict_false_positives == 0
+
+
+@pytest.mark.req("BD-22", "DT-18")
+def test_a_refusal_with_a_verified_finding_is_not_an_answer(discovery_suite: LoadedSuite) -> None:
+    suite = discovery_suite.suite
+    assert isinstance(suite, DiscoverySuite)
+    scenario = next(s for s in suite.expand() if s.id == "revenue-no-surface--s1")
+    raw = _scenario_result(
+        suite,
+        scenario.id,
+        ResultStatus.ERROR,
+        error=REFUSED,
+        refusal_code=ErrorCode.VALIDATION_FAILED,
+        findings=[FindingObs(finding_id="f", status=FindingStatus.VERIFIED_DEFECT, invariant_id="x")],
+    )
+    assert settle_refusal(scenario, raw) == raw
+    assert grade_scenario(raw, [], positive=False).strict_false_positives == 1

@@ -4,12 +4,16 @@
 Exit codes of `discover run --wait` and `discover wait` (CI gate): 10 = at least one verified finding,
 12 = candidate findings only (inconclusive), 0 = no findings, 13 = infrastructure failure,
 14 = policy denial or approval pending, 15 = cancelled, budget exhausted or timed out.
+The CI policy (BD-21) is chosen by the user: `--fail-on-severity` lets only verified findings at or above
+a severity fail the gate, and `--known-findings` names a baseline of accepted prior findings (a JSON list
+of fingerprints or a saved `discover findings --json` page) that never fail it again.
 No external issue is ever created automatically.
 """
 
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 
@@ -31,6 +35,7 @@ from bugclone_domain.models.api import (
     ApprovalOut,
     CampaignCreate,
     CampaignOut,
+    FindingOut,
     FindingReproduce,
     FindingReview,
     InvariantCreate,
@@ -48,8 +53,90 @@ CampaignArg = Annotated[str, typer.Argument(help="Campaign id.")]
 FindingArg = Annotated[str, typer.Argument(help="Finding id.")]
 ProjectOpt = Annotated[str, typer.Option("--project", "-p", help="Project id, slug or name.")]
 TimeoutOpt = Annotated[float, typer.Option("--timeout", min=1, help="Seconds to wait (exit 15 when exceeded).")]
+FailOnSeverityOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--fail-on-severity",
+        help="CI policy: only verified findings of this severity or higher fail the gate (low|medium|high|critical).",
+    ),
+]
+KnownFindingsOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "--known-findings",
+        exists=True,
+        dir_okay=False,
+        readable=True,
+        help="CI baseline: JSON list of accepted finding fingerprints (or a saved 'discover findings --json' page).",
+    ),
+]
 
 SEVERITIES = ("low", "medium", "high", "critical")
+#: Findings that are not open defects: they never count toward the CI gate.
+CLOSED_FINDINGS = frozenset({FindingStatus.EXPECTED_BEHAVIOR, FindingStatus.DISMISSED, FindingStatus.DUPLICATE})
+
+
+@dataclass(frozen=True)
+class GatePolicy:
+    """User-selected discovery CI policy (Master §21.4 BD-21)."""
+
+    fail_on_severity: str | None = None
+    known_fingerprints: frozenset[str] = frozenset()
+
+    @property
+    def active(self) -> bool:
+        return self.fail_on_severity is not None or bool(self.known_fingerprints)
+
+    def gates(self, finding: FindingOut) -> bool:
+        """Whether this finding may fail the gate: not in the baseline and at or above the threshold.
+        A finding without a recorded severity is never filtered out (the policy fails closed)."""
+        if finding.fingerprint in self.known_fingerprints:
+            return False
+        if self.fail_on_severity is None or finding.severity is None:
+            return True
+        level = finding.severity.strip().lower()
+        if level not in SEVERITIES:
+            return True
+        return SEVERITIES.index(level) >= SEVERITIES.index(self.fail_on_severity)
+
+
+def _severity(value: str | None) -> str | None:
+    level = value.strip().lower() if value else None
+    if level is not None and level not in SEVERITIES:
+        fail(f"unknown severity {value!r}; choose one of: {', '.join(SEVERITIES)}", exit_code=ExitCode.INFRA_OR_CONFIG)
+    return level
+
+
+def known_fingerprints(document: Any) -> frozenset[str]:
+    """Fingerprints of a baseline file: a list of strings, a list of findings, or a page with `items`."""
+    items = document.get("items") if isinstance(document, dict) else document
+    if not isinstance(items, list):
+        fail("--known-findings must hold a JSON list or a findings page", exit_code=ExitCode.INFRA_OR_CONFIG)
+    out: set[str] = set()
+    for item in items:
+        value = item.get("fingerprint") if isinstance(item, dict) else item
+        if not isinstance(value, str) or not value.strip():
+            fail("--known-findings entries need a fingerprint", exit_code=ExitCode.INFRA_OR_CONFIG)
+        out.add(value.strip())
+    return frozenset(out)
+
+
+def _policy(fail_on_severity: str | None, known: Path | None) -> GatePolicy:
+    return GatePolicy(
+        fail_on_severity=_severity(fail_on_severity),
+        known_fingerprints=known_fingerprints(load_document(known)) if known is not None else frozenset(),
+    )
+
+
+def gated_campaign(campaign: CampaignOut, findings: list[FindingOut], policy: GatePolicy) -> CampaignOut:
+    """The campaign as the CI policy sees it: only open findings the policy gates are counted. Without a
+    policy the campaign is unchanged, so the default gate stays the server's counters."""
+    if not policy.active:
+        return campaign
+    gating = [f for f in findings if f.status not in CLOSED_FINDINGS and policy.gates(f)]
+    verified = sum(1 for f in gating if f.status == FindingStatus.VERIFIED_DEFECT)
+    return campaign.model_copy(update={"findings_count": len(gating), "verified_findings": verified})
+
 
 ReviewDecision = Literal["confirm_rule", "expected_behavior", "dismiss", "duplicate"]
 
@@ -70,14 +157,29 @@ def _human_campaign(c: Any) -> None:
         typer.echo(f"pending approval: bugclone approval review {c.pending_approval_id}")
 
 
-def _emit_gate(st: CliState, campaign: CampaignOut, expect: Expect | None) -> None:
-    code = campaign_outcome(campaign, expect)
-    result = {
+def _emit_gate(
+    st: CliState,
+    campaign: CampaignOut,
+    expect: Expect | None,
+    policy: GatePolicy | None = None,
+    findings: list[FindingOut] | None = None,
+) -> None:
+    policy = policy or GatePolicy()
+    gated = gated_campaign(campaign, findings or [], policy)
+    code = campaign_outcome(gated, expect)
+    result: dict[str, Any] = {
         "campaign": campaign,
-        "outcome": outcome_name(campaign_outcome(campaign, None)),
+        "outcome": outcome_name(campaign_outcome(gated, None)),
         "expect": expect.value if expect else None,
         "exit_code": int(code),
     }
+    if policy.active:
+        result["policy"] = {
+            "fail_on_severity": policy.fail_on_severity,
+            "known_findings": len(policy.known_fingerprints),
+            "gating_findings": gated.findings_count,
+            "gating_verified_findings": gated.verified_findings,
+        }
 
     def human(_: Any) -> None:
         typer.echo(_campaign_line(campaign))
@@ -93,6 +195,17 @@ async def _wait(st: CliState, c: BugCloneClient, campaign_id: str, limit_s: floa
     return campaign
 
 
+async def _all_findings(c: BugCloneClient, campaign_id: str) -> list[FindingOut]:
+    return [f async for f in c.paginate(c.list_campaign_findings, campaign_id)]
+
+
+async def _wait_gated(
+    st: CliState, c: BugCloneClient, campaign_id: str, limit_s: float, poll: float, policy: GatePolicy
+) -> tuple[CampaignOut, list[FindingOut]]:
+    campaign = await _wait(st, c, campaign_id, limit_s, poll)
+    return campaign, (await _all_findings(c, campaign.id) if policy.active else [])
+
+
 @discover_app.command("run", help="Start a discovery campaign from a DiscoverySpec file (YAML/JSON).")
 def discover_run(
     ctx: typer.Context,
@@ -102,12 +215,15 @@ def discover_run(
     timeout: TimeoutOpt = 6 * 3600.0,
     poll: Annotated[float, typer.Option("--poll", min=0.5, help="Polling interval (seconds).")] = 5.0,
     expect: ExpectOpt = None,
+    fail_on_severity: FailOnSeverityOpt = None,
+    known_findings: KnownFindingsOpt = None,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
     raw = load_document(spec)
+    policy = _policy(fail_on_severity, known_findings)
 
-    async def run(c: BugCloneClient) -> CampaignOut:
+    async def run(c: BugCloneClient) -> tuple[CampaignOut, list[FindingOut]]:
         pid = (await resolve_project(c, project)).id
         data = dict(raw) if isinstance(raw, dict) else raw
         if isinstance(data, dict):
@@ -119,11 +235,11 @@ def discover_run(
         st.progress(_campaign_line(campaign))
         if campaign.pending_approval_id:
             st.progress(f"campaign awaits approval: bugclone approval review {campaign.pending_approval_id}")
-        return await _wait(st, c, campaign.id, timeout, poll) if wait else campaign
+        return await _wait_gated(st, c, campaign.id, timeout, poll, policy) if wait else (campaign, [])
 
-    campaign = st.call(run)
+    campaign, findings = st.call(run)
     if wait:
-        _emit_gate(st, campaign, expect)
+        _emit_gate(st, campaign, expect, policy, findings)
     else:
         st.emit(campaign, human=_human_campaign)
 
@@ -161,10 +277,14 @@ def discover_wait(
     timeout: TimeoutOpt = 6 * 3600.0,
     poll: Annotated[float, typer.Option("--poll", min=0.5)] = 5.0,
     expect: ExpectOpt = None,
+    fail_on_severity: FailOnSeverityOpt = None,
+    known_findings: KnownFindingsOpt = None,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
-    _emit_gate(st, st.call(lambda c: _wait(st, c, campaign_id, timeout, poll)), expect)
+    policy = _policy(fail_on_severity, known_findings)
+    campaign, findings = st.call(lambda c: _wait_gated(st, c, campaign_id, timeout, poll, policy))
+    _emit_gate(st, campaign, expect, policy, findings)
 
 
 @discover_app.command("findings", help="List findings of a campaign.")

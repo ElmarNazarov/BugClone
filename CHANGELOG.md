@@ -12,6 +12,15 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- Composite multi-store datasets (FP-06, FT-04): contracts 0.12 add `LogicalEntityMap`, synthetic
+  `FixtureProvenance`, `CompositeBarrierReport` and the `FixtureSet` fields `logical_entity_map_ref`,
+  `provenance` and `seed_versions`; `bugclone_datastores.composite.LoadBarrier` restores every store
+  only while the application is stopped, checks the logical mapping across stores and starts the
+  application only after the barrier is released (PostgreSQL and MongoDB drivers included).
+- Full benchmark rounds on GitHub Actions (`benchmark-full`, weekly and on dispatch): both locked
+  suites sharded over hosted runners (`python -m bugclone_bench.shards`) and merged into one report,
+  an anonymised raw per-case metrics export (`python -m bugclone_bench.raw_metrics`) and the public
+  benchmark methodology (`benchmarks/METHODOLOGY.md`, Master §19.7).
 - Shared domain contracts (`bugclone_domain`) with JSON Schema export for cases, AppSpec, test
   plans, oracles, oracle results, datasets, capsules, discovery specs and API DTOs.
 - Spec-driven development artifacts: constitution, Spec Kit templates, canonical requirement index
@@ -35,9 +44,56 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Fixed
 
+- BugCloneBench reproduction (FP-29):
+  - synthesis runs after a reference match and is pinned to the rows the oracle names; it only
+    replaces a reference that reproduced;
+  - a counted witness gets its child rows;
+  - a synthesized dataset is checked only with checks that do not read the actions;
+  - concurrent identical uploads share one artifact;
+  - a dataset already evaluated is not evaluated or recorded again (flaky oracles);
+  - the in-process bench worker runs as many cases as the runner drives;
+  - benchmark shards keep the worker log.
+
+  Run 50925848670: `core.synthetic_share` 0.357 -> 0.771, `core.vrr` 0.792 -> 0.906, holdout
+  0.739 -> 0.913, zero false VERIFIED.
+- Discovery recall (BD-22): walk strategies explore sibling-first orderings and transition the
+  newest resource not yet transitioned, a rejected step is retried once with its next value, a
+  data-caused hand-off is decided by the dataset negative control of the approved trigger, the full
+  benchmark round gives the shard workers the dataset engine, and the bench scores a typed refusal as
+  the answer of an infra scenario that expects it. DiscoveryBench recall 10/24 -> 24/24 (run 50903972980).
+
 - The `warehouse-crm` demo verifies: its reference predicates carry `allocation-consistency-rule`,
   so the dataset negative control can no longer drop a confirmed allocation while keeping the stored
   `allocated_quantity` (before: negative control `MATCHED_FAILURE`, run `CANDIDATE`).
+- Dataset reduction of `warehouse-allocation-overcommit` reaches the benchmark bound (6–14 rows):
+  the oracle variable `order_id` now names `public.sales_orders#3015`, and the synthetic accounts the
+  evaluator mints tokens for are reduction roots, so the closure-first candidate is a loadable test
+  state. Before, the reduction had no roots, started from all 942 rows and stopped at about 130–320
+  rows with `budget_exhausted`; now the closure has 11 rows and the result is 10 rows,
+  `one_minimal`, after 13–21 candidate evaluations. Later reducer row passes check one removal per
+  row instead of a ddmin from granularity 1.
+- Submitting a plan or starting a run no longer fails with a spurious `409 VERSION_CONFLICT` when
+  the analysis worker records its result at the same moment. The plan link on the analysis and the
+  run start on the case are single conditional updates that bump the version without requiring the
+  one the request read, the worker's case transition skips a case a run already took, and a late
+  analysis result keeps a plan the user submitted meanwhile. Editing a case from a stale
+  `expected_version` is still a `VERSION_CONFLICT`. The demo waits while the analysis is
+  `PENDING` or `RUNNING` (before, it only waited for `PENDING`) and retries a rolled-back plan
+  submission with one idempotency key, like the run start.
+- A discovery finding promoted to `VERIFIED_DEFECT` now names the capsule its verification run
+  packaged (`FindingOut.capsule_id`), so the finding replays and exports as a capsule (BD-18).
+  Before, `capsule_id` stayed empty and the DiscoveryBench capsule replay gate failed on every
+  verified finding.
+- Registering the same invariant version from concurrent requests (two campaigns of one project)
+  answers every request with the one record instead of `409 CONFLICT`; before, concurrently run
+  DiscoveryBench scenarios of one application ended `ERROR`.
+- `bugclone discover run --wait` and `discover wait` take a CI policy: `--fail-on-severity` and
+  `--known-findings` (BD-21).
+- An API invariant (documented HTTP status rules) is now handed off for verification: its oracle
+  declared `invariant_violation`, a category its status checks cannot produce, so the triage replay
+  of the very failure ended `DIFFERENT_FAILURE` and the candidate never reached `VERIFIED_DEFECT`.
+- A discovery campaign reports `COMPLETED` only after the verification run of every hand-off is
+  enqueued; before, a client could see a handed-off candidate without its reproduction run.
 
 ### Security
 
@@ -53,5 +109,13 @@ Release candidate of the Core product (Master §16, stage 16).
 - All Debian-based product images moved to Debian 13.8 (trixie) bases pinned by tag and digest
   (Python 3.12.16, Node 24.24.0) and apply pending Debian security updates at build time. This cut
   CRITICAL image findings from 53 to 6 (NFR-26).
+- The Python SDK always builds a certificate-validating TLS context; `verify` accepts `True` or an
+  existing CA bundle file or directory and refuses anything else.
+- Built capsule directories, extracted capsules and extracted media archives are written with
+  owner-only permissions (0600).
+- Linear-time parsing replaces backtracking-prone patterns in the TypeScript SDK (URLs, PEM keys),
+  the traceability scanner and the WebVTT caption builder, which now escapes cue markup.
+- A pnpm override pins parse5 to ^8.1.1 (GHSA-wp8c-jm64-5g84, NFR-26) for the dev-only
+  `addons-linter > cheerio` chain of the capture extension; nothing shipped at runtime used parse5 7.
 
 [0.9.0]: https://github.com/bugclone/bugclone/releases/tag/v0.9.0

@@ -93,6 +93,21 @@ function vttTime(ms: number): string {
   return `${pad(h)}:${pad(m)}:${pad(s)}.${pad(rest, 3)}`;
 }
 
+/**
+ * OCR text as WebVTT cue text: whitespace collapsed, the cue-timing arrow replaced, and the cue-text
+ * markup characters escaped so recognised text can never open a cue tag (WebVTT §4.2.2).
+ */
+function vttCueText(text: string): string {
+  return text
+    .split("-->")
+    .join("→")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 /** WebVTT captions from OCR text found on video keyframes (each cue lasts until the next frame). */
 export function ocrCaptions(observations: readonly Observation[], durationMs: number | null): string | null {
   const cues = observations
@@ -105,7 +120,7 @@ export function ocrCaptions(observations: readonly Observation[], durationMs: nu
     const end = starts[index + 1] ?? (durationMs && durationMs > start ? durationMs : start + 2000);
     const text = cues
       .filter((c) => c.locator!.start_ms === start)
-      .map((c) => c.text_sanitized.replace(/-->/g, "→").replace(/\s+/g, " ").trim())
+      .map((c) => vttCueText(c.text_sanitized))
       .filter(Boolean)
       .join("\n");
     if (!text) return;

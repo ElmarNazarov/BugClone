@@ -13,7 +13,7 @@ feature: 006-data-engine
 - **Files:** adapters/datastores/
 - **Verify:** `uv run python -m pytest adapters/datastores -m docker -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `adapters/datastores/tests/test_postgres_unit.py::test_adapter_satisfies_protocol_and_query_is_one_select`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `adapters/datastores/tests/test_docker_mysql.py::test_introspection_matches_recorded_structure`; details in [analyze.md](analyze.md)
 
 ### DATA-02 Constraint graph and closure
 
@@ -21,8 +21,8 @@ feature: 006-data-engine
 - **Depends on:** DATA-01
 - **Files:** packages/engine-rs/
 - **Verify:** `cargo test --manifest-path packages/engine-rs/Cargo.toml`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: FR-28, T-07 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `packages/engine-rs/crates/constraints/tests/properties.rs::tarjan_equals_mutual_reachability`; details in [analyze.md](analyze.md)
 
 ### DATA-03 Dependency-aware reduction
 
@@ -31,7 +31,7 @@ feature: 006-data-engine
 - **Files:** packages/engine-rs/, packages/engine-bridge/
 - **Verify:** `cargo test --manifest-path packages/engine-rs/Cargo.toml`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `packages/engine-bridge/tests/test_crosscheck.py::test_closure_and_first_reduction_candidate_agree`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `packages/engine-rs/crates/reducer/tests/properties.rs::row_pass_after_attribute_changes_tests_single_removals_only`; details in [analyze.md](analyze.md)
 
 ### DATA-04 Seeded synthetic generation
 
@@ -39,8 +39,8 @@ feature: 006-data-engine
 - **Depends on:** DATA-02
 - **Files:** packages/engine-rs/
 - **Verify:** `cargo test --manifest-path packages/engine-rs/Cargo.toml`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: G-04, FR-30, FR-32, T-07, T-08, T-09 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `packages/engine-rs/crates/synthesis/tests/generate.rs::targeted_satisfies_predicates_and_constraints`; details in [analyze.md](analyze.md)
 
 ### DATA-05 Candidate loop and content addressing
 
@@ -48,17 +48,17 @@ feature: 006-data-engine
 - **Depends on:** DATA-03, DATA-04
 - **Files:** workers/orchestrator/, packages/engine-bridge/
 - **Verify:** `uv run python -m pytest workers/orchestrator packages/engine-bridge -q`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: T-13 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `packages/engine-bridge/tests/test_client.py::test_round_trip_preserves_payload_and_protocol`; details in [analyze.md](analyze.md)
 
 ### DATA-06 Sanitization, leakage gates and data modes
 
 - **Requirements:** FR-33, FR-34, T-10
 - **Depends on:** DATA-04
-- **Files:** packages/privacy/
+- **Files:** packages/privacy/, workers/orchestrator/src/bugclone_orchestrator/workflow/reproduce.py
 - **Verify:** `uv run python -m pytest packages/privacy tests/security -q`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: FR-33, FR-34 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `workers/orchestrator/tests/test_capsule_extras.py::test_a_capsule_of_a_run_whose_gate_blocked_is_marked_blocked`; details in [analyze.md](analyze.md)
 
 ### DATA-07 Dataset report
 
@@ -66,5 +66,5 @@ feature: 006-data-engine
 - **Depends on:** DATA-05
 - **Files:** workers/orchestrator/
 - **Verify:** `uv run python -m pytest workers/orchestrator -q`
-- **Status:** in_progress
-- **Evidence:** without a passing test in the task's files: FR-35, T-08 (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md); see [analyze.md](analyze.md)
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `workers/orchestrator/tests/test_dataset_report.py::test_the_dataset_report_states_counts_iterations_cache_hits_coverage_and_limitations`; details in [analyze.md](analyze.md)

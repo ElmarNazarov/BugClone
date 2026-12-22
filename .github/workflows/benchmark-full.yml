@@ -1,0 +1,193 @@
+# Full benchmark round (Master FP-29, BD-22, §19.7): every case of BugCloneBench (86) and every
+# scenario of DiscoveryBench (47), deferred ones included, on GitHub-hosted runners. One round takes
+# 6-10 runner hours and a hosted job may run 6 h, so the suites are dealt into shards
+# (python -m bugclone_bench.shards: sorted ids, round-robin) and each shard runs in its own job with
+# the in-process API, an orchestrator worker and the real Docker sandbox. The merge job assembles one
+# bench-report.v1 report, recomputing metrics and gates exactly as a single run, and exports the
+# anonymised raw per-case metrics. Methodology: benchmarks/METHODOLOGY.md.
+name: benchmark-full
+
+on:
+  workflow_dispatch:
+    inputs:
+      repro_shards:
+        description: "Shards for BugCloneBench (86 cases)"
+        type: string
+        default: "12"
+      discovery_shards:
+        description: "Shards for DiscoveryBench (47 scenarios)"
+        type: string
+        default: "8"
+      case_timeout:
+        description: "Seconds per reproduction case"
+        type: string
+        default: "1800"
+      campaign_timeout:
+        description: "Seconds per discovery campaign"
+        type: string
+        default: "2400"
+      require_pass:
+        description: "Fail the merge job unless the merged report is PASS"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "41 1 * * 6"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-full-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  plan:
+    name: Plan shards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      label: ${{ steps.matrix.outputs.label }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Shard matrix
+        id: matrix
+        env:
+          REPRO_SHARDS: ${{ inputs.repro_shards || '12' }}
+          DISCOVERY_SHARDS: ${{ inputs.discovery_shards || '8' }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          matrix="$(uv run python -m bugclone_bench.shards matrix \
+            --shards "bugclone-bench=${REPRO_SHARDS}" --shards "discovery-bench=${DISCOVERY_SHARDS}")"
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+          echo "label=full-${RUN_ID}-${RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          echo "${matrix}" | python3 -m json.tool
+
+  shard:
+    name: ${{ matrix.suite }} shard ${{ matrix.index }} of ${{ matrix.count }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    # A hosted job may run 360 min; the default shard sizes keep the worst case (every item at its
+    # timeout) plus setup below this limit (tests/contract/test_bench_workflow.py).
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: uv sync --all-packages --locked
+      - name: Build images
+        run: uv run python scripts/dev/build_images.py
+      - name: Run shard
+        env:
+          SUITE: ${{ matrix.suite }}
+          COUNT: ${{ matrix.count }}
+          INDEX: ${{ matrix.index }}
+          LABEL: ${{ needs.plan.outputs.label }}
+          CASE_TIMEOUT: ${{ inputs.case_timeout || '1800' }}
+          CAMPAIGN_TIMEOUT: ${{ inputs.campaign_timeout || '2400' }}
+          BUGCLONE_HOME: ${{ runner.temp }}/bugclone-home
+          # the in-process worker's dataset engine (reduction, dataset negative controls), built above
+          BUGCLONE_ENGINE_IMAGE: bugclone/engine:dev
+        run: >-
+          uv run python -m bugclone_bench.shards run
+          --suite "$SUITE" --count "$COUNT" --index "$INDEX"
+          --out "bench-shard/${SUITE}-${INDEX}" --label-prefix "$LABEL"
+          --
+          --in-process --home "$BUGCLONE_HOME" --approve --approve-build-egress
+          --demo-home "$RUNNER_TEMP/bugclone-bench"
+          --no-baseline --cache-state cold
+          --case-timeout "$CASE_TIMEOUT" --campaign-timeout "$CAMPAIGN_TIMEOUT"
+      - name: Upload shard results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-shard-${{ matrix.name }}
+          path: bench-shard/
+          if-no-files-found: warn
+          retention-days: 30
+      # The orchestrator worker's structured log (why a run ended FAILED); never the home itself, which
+      # holds the bootstrap token file.
+      - name: Upload worker logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-worker-logs-${{ matrix.name }}
+          path: ${{ runner.temp }}/bugclone-home/logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+  merge:
+    name: Merge shard reports
+    needs: [plan, shard]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: bench-shard-*
+          path: bench-shards
+      - name: Merge into one report
+        env:
+          LABEL: ${{ needs.plan.outputs.label }}
+        run: >-
+          uv run python -m bugclone_bench.shards merge bench-shards
+          --out bench-full --label "$LABEL" --baseline benchmarks/results/baseline.json
+      - name: Export anonymised raw metrics
+        env:
+          LABEL: ${{ needs.plan.outputs.label }}
+        run: uv run python -m bugclone_bench.raw_metrics "bench-full/${LABEL}.json" --out bench-full/raw
+      - name: Job summary
+        if: always()
+        env:
+          LABEL: ${{ needs.plan.outputs.label }}
+        run: |
+          if [ -f "bench-full/${LABEL}.md" ]; then cat "bench-full/${LABEL}.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload merged report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-full-report
+          path: bench-full/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Require PASS
+        if: ${{ inputs.require_pass }}
+        env:
+          LABEL: ${{ needs.plan.outputs.label }}
+        run: >-
+          uv run python -m bugclone_bench.shards merge bench-shards
+          --out "$RUNNER_TEMP/bench-check" --label "$LABEL" --baseline benchmarks/results/baseline.json
+          --require-pass

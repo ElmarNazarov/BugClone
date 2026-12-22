@@ -6,7 +6,7 @@ from typing import Final
 TOOL_VERSION: Final = "0.9.0"
 #: Version of the shared contract set (models, enums, schemas). Additive changes bump the minor version;
 #: ``packages/domain/README.md`` ("Decisions") lists what each contract version added.
-CONTRACTS_VERSION: Final = "0.11"
+CONTRACTS_VERSION: Final = "0.13"
 
 CASE_SCHEMA: Final = "bugclone.case.v1"
 APP_SCHEMA: Final = "bugclone.app.v1"
@@ -25,6 +25,8 @@ UI_RESULT_SCHEMA: Final = "bugclone.ui-result.v1"
 VISUAL_TIMELINE_SCHEMA: Final = "bugclone.visual-timeline.v1"
 PORTABILITY_SCHEMA: Final = "bugclone.portability.v1"
 FAULT_EVENTS_SCHEMA: Final = "bugclone.fault-events.v1"
+LOGICAL_ENTITY_MAP_SCHEMA: Final = "bugclone.logical-entity-map.v1"
+COMPOSITE_BARRIER_SCHEMA: Final = "bugclone.composite-barrier.v1"
 
 PROTOCOL_VERSIONS: Final = {
     "case": CASE_SCHEMA,
@@ -44,4 +46,6 @@ PROTOCOL_VERSIONS: Final = {
     "visual_timeline": VISUAL_TIMELINE_SCHEMA,
     "portability": PORTABILITY_SCHEMA,
     "fault_events": FAULT_EVENTS_SCHEMA,
+    "logical_entity_map": LOGICAL_ENTITY_MAP_SCHEMA,
+    "composite_barrier": COMPOSITE_BARRIER_SCHEMA,
 }

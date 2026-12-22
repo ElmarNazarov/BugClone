@@ -116,7 +116,7 @@ async def test_plugins_extend_but_never_replace_builtin_handlers(stack_factory: 
         assert {"pong": True, "n": 2} in orch_sample_plugin.RECEIVED
 
 
-@pytest.mark.req("FR-17", "NFR-13")
+@pytest.mark.req("FR-17", "NFR-13", "T-21")
 async def test_reaper_denies_runs_whose_approval_expired_and_fails_stale_activities(stack_factory: Any) -> None:
     async with stack_factory() as stack:
         project = await stack.project()

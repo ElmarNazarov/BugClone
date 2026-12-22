@@ -226,6 +226,56 @@ fn attributes_are_simplified_unless_needed() {
     assert_eq!(rows[0]["id"], FixtureValue::Int(2));
 }
 
+// req: FR-29, T-08
+#[test]
+fn row_pass_after_attribute_changes_tests_single_removals_only() {
+    // Five rows are needed, one is not; every note can be simplified. The first row pass removes row 6,
+    // the attribute pass simplifies the notes and a second row pass must re-check the five rows (the
+    // 1-minimality certificate) with one removal each instead of a full ddmin from granularity 1.
+    let input: ReduceNextInput = serde_json::from_str(
+        r#"{"schema":{"tables":[{"name":"t","primary_key":["id"],"columns":[
+              {"name":"id","type":{"kind":"integer"},"nullable":false},
+              {"name":"note","type":{"kind":"text"},"nullable":false}]}]},
+           "reference_fixture":{"tables":{"t":[
+              {"id":1,"note":"n1"},{"id":2,"note":"n2"},{"id":3,"note":"n3"},
+              {"id":4,"note":"n4"},{"id":5,"note":"n5"},{"id":6,"note":"n6"}]}}}"#,
+    )
+    .unwrap();
+    let ids = |f: &Fixture| -> BTreeSet<i64> {
+        f.tables
+            .get("t")
+            .into_iter()
+            .flatten()
+            .filter_map(|r| match r.get("id") {
+                Some(FixtureValue::Int(i)) => Some(*i),
+                _ => None,
+            })
+            .collect()
+    };
+    let needed: BTreeSet<i64> = (1..=5).collect();
+    let d = Deadline::unlimited();
+    let mut seen: Vec<(usize, bool)> = Vec::new();
+    let res = run_to_completion(&input, &d, |f| {
+        let matched = needed.is_subset(&ids(f));
+        seen.push((f.row_count(), matched));
+        if matched {
+            ReduceOutcome::Matched
+        } else {
+            ReduceOutcome::NotMatched
+        }
+    })
+    .unwrap();
+    assert_eq!(res.status, ReduceStatus::OneMinimal);
+    assert_eq!(ids(&res.best.fixture), needed);
+    assert!(res.best.fixture.tables["t"].iter().all(|r| r["note"] == FixtureValue::Str(String::new())));
+    // the last accepted candidate is the attribute simplification; the final row pass follows it
+    let last_accept = seen.iter().rposition(|&(_, matched)| matched).expect("an accepted candidate");
+    assert_eq!(seen[last_accept].0, 5, "the last acceptance keeps the five rows: {seen:?}");
+    let later_rows = seen.len() - last_accept - 1;
+    assert_eq!(later_rows, 5, "final row pass: one removal per row expected: {seen:?}");
+    assert_eq!(res.coverage.tested_removals, res.coverage.total_removals);
+}
+
 #[test]
 fn protocol_misuse_is_rejected() {
     let input: ReduceNextInput = serde_json::from_str(

@@ -3,7 +3,7 @@
     "id": "overshipment-trigger",
     "scope_table": "public.orders",
     "quantifier": "exists",
-    "description": "an open order with fewer than 6 units left to ship",
+    "description": "an open order of at least 6 units with fewer than 6 units left to ship",
     "predicate": {
       "kind": "and",
       "args": [
@@ -18,6 +18,19 @@
           "right": {
             "kind": "lit",
             "value": "open"
+          }
+        },
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "col",
+            "table": "public.orders",
+            "column": "ordered_quantity"
+          },
+          "op": "ge",
+          "right": {
+            "kind": "lit",
+            "value": 6
           }
         },
         {
@@ -42,6 +55,49 @@
           "right": {
             "kind": "lit",
             "value": 6
+          }
+        }
+      ]
+    },
+    "negate": false
+  },
+  {
+    "id": "shipped-within-ordered-rule",
+    "scope_table": "public.orders",
+    "quantifier": "forall",
+    "description": "stored shipments never exceed the ordered quantity",
+    "predicate": {
+      "kind": "or",
+      "args": [
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "agg",
+            "fn": "count",
+            "table": "public.shipments",
+            "column": "quantity",
+            "via_fk": "shipments_order_id_fkey"
+          },
+          "op": "eq",
+          "right": {
+            "kind": "lit",
+            "value": 0
+          }
+        },
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "agg",
+            "fn": "sum",
+            "table": "public.shipments",
+            "column": "quantity",
+            "via_fk": "shipments_order_id_fkey"
+          },
+          "op": "le",
+          "right": {
+            "kind": "col",
+            "table": "public.orders",
+            "column": "ordered_quantity"
           }
         }
       ]

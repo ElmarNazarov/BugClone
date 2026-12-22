@@ -126,7 +126,7 @@ def test_per_service_limits_floor(h: Any) -> None:
 
 
 # ------------------------------------------------------------------------------------- build context
-@pytest.mark.req("T-31", "TH-02", "FR-13")
+@pytest.mark.req("T-31", "TH-02", "FR-13", "G-02")
 def test_stage_build_context_strips_secrets_and_escaping_links(tmp_path: Path) -> None:
     src = tmp_path / "src"
     (src / "pkg").mkdir(parents=True)
@@ -296,7 +296,7 @@ def test_sandbox_state_round_trip(tmp_path: Path, h: Any) -> None:
 
 
 # ------------------------------------------------------------------------------------- subprocess
-@pytest.mark.req("TH-13", "FR-16")
+@pytest.mark.req("TH-13", "FR-16", "G-07")
 async def test_run_process_bounds_and_timeouts(monkeypatch: pytest.MonkeyPatch) -> None:
     import sys
 

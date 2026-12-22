@@ -94,6 +94,11 @@ describe("visual laboratory (FP-09, FT-06)", () => {
     );
     expect(vtt).toBe("WEBVTT\n\n00:00:00.000 --> 00:00:02.500\nPay now\n\n00:00:02.500 --> 00:00:04.000\nError → 500\n");
     expect(ocrCaptions([], null)).toBeNull();
+    const markup = ocrCaptions(
+      [obs({ id: "c", text_sanitized: "<b>A & B</b> --!> <c.x>", locator: { artifact_id: "v", kind: "frame", start_ms: 0, bbox: [0, 0, 1, 1] }, data: { type: "ocr_text" } })],
+      1000,
+    );
+    expect(markup).toBe("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n&lt;b&gt;A &amp; B&lt;/b&gt; --!&gt; &lt;c.x&gt;\n");
     expect(capabilityIssues(observations)).toEqual([
       { capability: "tesseract", status: "BLOCKED", reason: "OCR not performed: tesseract is not installed", remediation: "install tesseract-ocr in the media image", artifactId: "art_vid" },
     ]);
@@ -191,6 +196,26 @@ describe("visual laboratory (FP-09, FT-06)", () => {
     expect(screen.getByRole("group", { name: "Mask 2" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: t("visual.compareAgain") }));
     await waitFor(() => expect(query!.getAll("mask")).toEqual(["0,0,0.05,0.1", "0.1,0.2,0.4,0.25"]));
+  });
+
+  it("[FP-09] opening the comparison compares the default pair at once and a manual re-comparison still calls the API", async () => {
+    // Regression for c27dabaec319: the panel showed nothing until "Compare" was pressed, so the
+    // default pair (latest reference vs latest screenshot) was never compared on open.
+    const queries: string[] = [];
+    server.use(
+      http.get(api("cases/case_1/visual-comparison"), ({ request }) => {
+        queries.push(new URL(request.url).searchParams.toString());
+        return HttpResponse.json({ case_id: "case_1", conclusion: "SAME", pixel_diff_ratio: 0, regions: [], dom_differences: [], notes: [] });
+      }),
+    );
+    const user = userEvent.setup();
+    renderUi(<VisualComparison caseId="case_1" images={[ref, shot]} />);
+    await waitFor(() => expect(queries).toEqual([""]));
+    const again = await screen.findByRole("button", { name: t("visual.compareAgain") });
+    await user.selectOptions(screen.getByRole("combobox", { name: t("visual.actual") }), "art_shot");
+    await user.click(again);
+    await waitFor(() => expect(queries).toHaveLength(2));
+    expect(new URLSearchParams(queries[1]).get("actual")).toBe("art_shot");
   });
 
   it("FP-09: refuses invalid masks before calling the API and explains INCONCLUSIVE results", async () => {

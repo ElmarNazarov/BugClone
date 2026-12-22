@@ -31,6 +31,7 @@ from bugclone_bench.backends.base import (
     scenario_result,
 )
 from bugclone_bench.demo_repos import DemoRepo, build_bench_repos, load_demo_repos_file, setup_demo_repos
+from bugclone_bench.grading import REFUSAL_CODES
 from bugclone_bench.inputs import CaseInput, ScenarioInput
 from bugclone_bench.results import (
     BudgetObs,
@@ -53,6 +54,7 @@ from bugclone_domain.enums import (
     ArtifactRole,
     CampaignStatus,
     CapsuleVerificationState,
+    ErrorCode,
     FindingStatus,
     RunKind,
     RunStatus,
@@ -174,6 +176,31 @@ def _api_error(exc: BugCloneAPIError) -> str:
     code = getattr(exc, "code", None) or exc.__class__.__name__
     status = getattr(exc, "status_code", None)
     return f"{code} (HTTP {status})" if status else str(code)
+
+
+def _typed_refusal(code: object) -> ErrorCode | None:
+    try:
+        typed = ErrorCode(str(code).strip())
+    except ValueError:
+        return None
+    return typed if typed in REFUSAL_CODES else None
+
+
+def refusal_from_error(exc: BugCloneAPIError) -> ErrorCode | None:
+    """The typed refusal of a 4xx API error (e.g. ``VALIDATION_FAILED`` HTTP 422); none for 5xx,
+    transport failures or other codes."""
+    status = getattr(exc, "status_code", None)
+    if status is None or not 400 <= status < 500:
+        return None
+    return _typed_refusal(getattr(exc, "code", None))
+
+
+def refusal_from_campaign(status: CampaignStatus, stop_reason: str | None) -> ErrorCode | None:
+    """The typed refusal a FAILED campaign names at the start of its stop reason (``CODE: message``)."""
+    if status != CampaignStatus.FAILED or not stop_reason:
+        return None
+    head, sep, _ = stop_reason.partition(":")
+    return _typed_refusal(head) if sep else None
 
 
 def signature_from(results: list[OracleResult]) -> SignatureObs | None:
@@ -316,6 +343,10 @@ class SdkBackend:
         self._sleep = sleep
         self._projects: dict[str, str] = {}
         self._sources: dict[tuple[str, Revision], str] = {}
+        # Cases of one app run concurrently: the first one creates the shared project and sources,
+        # the others wait (a second request with an idempotency key still in progress gets 409).
+        self._project_lock = anyio.Lock()
+        self._source_lock = anyio.Lock()
         self._repos: dict[str, DemoRepo] = dict(self.options.demo_repos)
         #: Optional local replay / fix verification of a downloaded capsule (in-process backend).
         self.capsule_replayer: CapsuleCheck[ReplayObs] | None = None
@@ -366,32 +397,34 @@ class SdkBackend:
             self._repos.update(build_bench_repos(self.options.demo_home, missing))
 
     async def _project(self, app: str) -> str:
-        if app not in self._projects:
-            slug = f"{self.options.project_prefix}-{app}"[:63].rstrip("-")
-            project = await self.client.create_project(
-                name=f"BugCloneBench {app}", slug=slug, idempotency_key=f"bench-project-{slug}"
-            )
-            self._projects[app] = project.id
-        return self._projects[app]
+        async with self._project_lock:
+            if app not in self._projects:
+                slug = f"{self.options.project_prefix}-{app}"[:63].rstrip("-")
+                project = await self.client.create_project(
+                    name=f"BugCloneBench {app}", slug=slug, idempotency_key=f"bench-project-{slug}"
+                )
+                self._projects[app] = project.id
+            return self._projects[app]
 
     async def _source(self, app: str, revision: Revision) -> str:
         key = (app, revision)
-        if key not in self._sources:
-            self._ensure_repos([app])
-            repo = self._repos[app]
-            project_id = await self._project(app)
-            source = await self.client.create_source(
-                project_id,
-                SourceCreate(
-                    kind=SourceKind.GIT_REVISION,
-                    repo_path=repo.path,
-                    commit=repo.commit(revision),
-                    license_note="fictional BugClone demo application",
-                ),
-                idempotency_key=f"bench-source-{self.options.project_prefix}-{app}-{revision.value}",
-            )
-            self._sources[key] = source.id
-        return self._sources[key]
+        project_id = await self._project(app)
+        async with self._source_lock:
+            if key not in self._sources:
+                self._ensure_repos([app])
+                repo = self._repos[app]
+                source = await self.client.create_source(
+                    project_id,
+                    SourceCreate(
+                        kind=SourceKind.GIT_REVISION,
+                        repo_path=repo.path,
+                        commit=repo.commit(revision),
+                        license_note="fictional BugClone demo application",
+                    ),
+                    idempotency_key=f"bench-source-{self.options.project_prefix}-{app}-{revision.value}",
+                )
+                self._sources[key] = source.id
+            return self._sources[key]
 
     # ------------------------------------------------------------------ approvals
     async def _approve(self, approval_id: str) -> bool:
@@ -853,7 +886,9 @@ class SdkBackend:
         except (ConnectionFailed, ServerUnavailable) as exc:
             return scenario_result(item, ResultStatus.ERROR, error=f"API unavailable: {_api_error(exc)}")
         except BugCloneAPIError as exc:
-            return scenario_result(item, ResultStatus.ERROR, error=f"API error: {_api_error(exc)}")
+            return scenario_result(
+                item, ResultStatus.ERROR, error=f"API error: {_api_error(exc)}", refusal_code=refusal_from_error(exc)
+            )
         except TimeoutError:
             return scenario_result(item, ResultStatus.TIMEOUT, error="a BugClone call did not finish in time")
         except Exception as exc:  # one broken scenario must not abort the whole benchmark; class name only
@@ -868,7 +903,12 @@ class SdkBackend:
             source_id = await self._source(scenario.app, scenario.revision)
         except BugCloneAPIError as exc:
             if scenario.revision == Revision.UNAVAILABLE:
-                return scenario_result(item, ResultStatus.ERROR, error=f"source rejected: {_api_error(exc)}")
+                return scenario_result(
+                    item,
+                    ResultStatus.ERROR,
+                    error=f"source rejected: {_api_error(exc)}",
+                    refusal_code=refusal_from_error(exc),
+                )
             raise
         for invariant in item.invariants:
             try:
@@ -1152,4 +1192,7 @@ class SdkBackend:
             error=None
             if status == ResultStatus.COMPLETED
             else f"campaign ended {campaign.status.value}: {campaign.stop_reason or 'no stop reason'}",
+            refusal_code=None
+            if status != ResultStatus.ERROR
+            else refusal_from_campaign(campaign.status, campaign.stop_reason),
         )

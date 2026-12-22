@@ -28,11 +28,12 @@ from bugclone_bench.grading import grade_case
 from bugclone_bench.inputs import CaseInput, ScenarioInput, build_case_input, build_scenario_input
 from bugclone_bench.loader import LoadedSuite
 from bugclone_bench.results import ResultStatus
-from bugclone_bench.suite import DiscoverySuite, ReproductionSuite
+from bugclone_bench.suite import DiscoverySuite, ReproductionSuite, Revision
 from bugclone_domain.enums import (
     ApprovalStatus,
     ApprovalType,
     CampaignStatus,
+    ErrorCode,
     FindingStatus,
     FixVerdict,
     RunStatus,
@@ -40,7 +41,7 @@ from bugclone_domain.enums import (
 )
 from bugclone_domain.models.api import CapsuleCreate, ReportOut, RunOut
 from bugclone_domain.models.oracle import OracleResult
-from bugclone_sdk.errors import ConnectionFailed, Unauthenticated
+from bugclone_sdk.errors import ConnectionFailed, ServerUnavailable, Unauthenticated, ValidationFailed
 
 APPS = ("demo-order-system", "demo-api", "demo-data-only", "warehouse-crm")
 T0 = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
@@ -1093,3 +1094,133 @@ async def test_invariant_approval_named_by_the_invariant_is_decided_directly(
     assert reviewed and client.approved == reviewed
     assert result.approvals_granted == len(reviewed)
     assert result.model_calls is None, "null llm_calls and no legacy counter: not counted"
+
+
+class _InProgressClient:
+    """Like the API's idempotency layer: a second request with a key still in progress gets 409."""
+
+    def __init__(self) -> None:
+        self.in_progress: set[str] = set()
+        self.created: list[str] = []
+
+    async def _create(self, key: str) -> SimpleNamespace:
+        if key in self.in_progress:
+            raise RuntimeError(f"409 CONFLICT: request {key} still in progress")
+        self.in_progress.add(key)
+        await anyio.sleep(0.01)
+        self.in_progress.discard(key)
+        self.created.append(key)
+        return SimpleNamespace(id=f"id-{key}")
+
+    async def create_project(self, **kw: Any) -> SimpleNamespace:
+        return await self._create(kw["idempotency_key"])
+
+    async def create_source(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+        return await self._create(kw["idempotency_key"])
+
+
+@pytest.mark.req("FP-29", "FT-25")
+async def test_concurrent_cases_of_one_app_create_its_project_and_sources_once(tmp_path: Path) -> None:
+    """Regression (BugCloneBench --concurrency 2): two cases of one app asked for its project at the
+    same time; the second request reused the idempotency key still in progress and the API answered
+    409, so the case ended ERROR before it reached the product."""
+    client = _InProgressClient()
+    backend = SdkBackend(
+        client,  # type: ignore[arg-type]
+        StackOptions(demo_repos=dict.fromkeys(APPS, FAKE_REPO), work_dir=tmp_path / "work"),
+        sleep=_no_sleep,
+    )
+    projects: list[str] = []
+    sources: list[str] = []
+
+    async def case() -> None:
+        projects.append(await backend._project("demo-order-system"))
+        sources.append(await backend._source("demo-order-system", Revision.BUGGED))
+
+    async with anyio.create_task_group() as group:
+        for _ in range(3):
+            group.start_soon(case)
+    assert len(set(projects)) == 1 and len(set(sources)) == 1
+    assert len(client.created) == 2  # one project, one source
+
+
+# ------------------------------------------------------------------------------ typed refusals
+@pytest.mark.req("BD-22", "DT-18")
+@pytest.mark.parametrize(
+    ("campaign_status", "stop_reason", "code"),
+    [
+        (
+            CampaignStatus.FAILED,
+            "VALIDATION_FAILED: the app manifest declares no OpenAPI document (remediation: commit it)",
+            ErrorCode.VALIDATION_FAILED,
+        ),
+        (CampaignStatus.FAILED, "UNSUPPORTED_PROFILE: no surface to explore", ErrorCode.UNSUPPORTED_PROFILE),
+        (CampaignStatus.FAILED, "ENGINE_ERROR: the engine crashed", None),
+        (CampaignStatus.FAILED, "infra_failure", None),
+        (CampaignStatus.FAILED, "NOT_A_CODE: free text", None),
+        (CampaignStatus.FAILED, None, None),
+        (CampaignStatus.POLICY_DENIED, "POLICY_DENIED: egress refused", None),
+    ],
+)
+async def test_a_failed_campaign_records_only_a_typed_refusal_code(
+    tmp_path: Path,
+    discovery_suite: LoadedSuite,
+    campaign_status: CampaignStatus,
+    stop_reason: str | None,
+    code: ErrorCode | None,
+) -> None:
+    """The backend reports what the product said: the run stays ERROR, the typed code (Master §10.1)
+    of a FAILED campaign's stop reason is recorded for the runner, anything untyped is not."""
+
+    class Refused(ScriptedClient):
+        async def create_invariant(self, project_id: str, spec: Any, **kw: Any) -> SimpleNamespace:
+            return SimpleNamespace(review_status=spec.review_status.value)
+
+        async def create_campaign(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+            return SimpleNamespace(
+                id="camp-1",
+                status=campaign_status,
+                pending_approval_id=None,
+                verified_findings=0,
+                stop_reason=stop_reason,
+                started_at=T0,
+                finished_at=T0 + timedelta(seconds=1),
+                actions_done=0,
+                episodes_done=0,
+                coverage_summary={},
+            )
+
+        async def list_campaign_findings(self, campaign_id: str, *, cursor: str | None = None) -> Page:
+            return Page(items=[], next_cursor=None)
+
+        async def get_campaign_coverage(self, campaign_id: str) -> SimpleNamespace:
+            return SimpleNamespace(metrics=[])
+
+    result = await scripted_backend(Refused(), FAKE_REPO, tmp_path).run_scenario(
+        scenario_input(discovery_suite, "revenue-no-surface--s1")
+    )
+    assert result.status == ResultStatus.ERROR and result.error and result.error.startswith("campaign ended")
+    assert result.refusal_code == code and result.refusal is None
+
+
+@pytest.mark.req("BD-22", "DT-18")
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (ValidationFailed("unknown commit", status_code=422), ErrorCode.VALIDATION_FAILED),
+        (ServerUnavailable("down", status_code=503), None),
+        (Unauthenticated("no token", status_code=401), None),
+    ],
+)
+async def test_a_rejected_source_records_only_a_typed_4xx_refusal(
+    tmp_path: Path, discovery_suite: LoadedSuite, error: Exception, code: ErrorCode | None
+) -> None:
+    class Rejecting(ScriptedClient):
+        async def create_source(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+            raise error
+
+    result = await scripted_backend(Rejecting(), FAKE_REPO, tmp_path).run_scenario(
+        scenario_input(discovery_suite, "wh-unavailable-source")
+    )
+    assert result.status == ResultStatus.ERROR and result.error and result.error.startswith("source rejected")
+    assert result.refusal_code == code

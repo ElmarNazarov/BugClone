@@ -1,7 +1,7 @@
 ---
 feature: 007-capsule-replay
 generated_by: scripts/spec/analyze.py
-inputs_sha256: fa9e6c02ee644226b65f0064978d1bbea90277c2a9265dbca89e6183e0228c17
+inputs_sha256: 20ea655aa43769846bb454b5817a06f2a97b7cd13be1f618116b1b27c67bdd3a
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `final-unit.xml` (2026-12-22T04:24:58.448757+04:00: 3427 tests, 3404 passed, 0 failed, 0 errors, 23 skipped); `apps/capture-extension:capture-junit-merged.xml` (2026-12-21T19:41:17.273Z: 105 tests, 105 passed, 0 failed, 0 errors, 0 skipped); `apps/web/e2e:web-e2e-junit.xml` (2026-12-21T18:59:43.417Z: 69 tests, 69 passed, 0 failed, 0 errors, 0 skipped); `unit-junit-merged.xml` (2026-12-21T23:41:13.214985+04:00: 3310 tests, 3303 passed, 1 failed, 0 errors, 6 skipped); `docker-junit.xml` (2026-12-21T22:58:39.904458+04:00: 34 tests, 33 passed, 0 failed, 0 errors, 1 skipped); `packages/engine-rs:cargo-test.txt` (no timestamp: 85 tests, 85 passed, 0 failed, 0 errors, 0 skipped); `open-tasks-006-012-junit.xml` (2026-12-21T23:00:28.889405+04:00: 3190 tests, 3183 passed, 1 failed, 0 errors, 6 skipped); `apps/web:web1.xml` (2026-12-21T18:50:05.765Z: 186 tests, 186 passed, 0 failed, 0 errors, 0 skipped); `apps/web/e2e:web-e2e.xml` (2026-12-21T18:47:16.997Z: 69 tests, 69 passed, 0 failed, 0 errors, 0 skipped); `apps/capture-extension:cap1.xml` (2026-12-21T18:52:07.347Z: 105 tests, 105 passed, 0 failed, 0 errors, 0 skipped); `packages/browser-runner:br1.xml` (2026-12-21T18:49:55.759Z: 87 tests, 87 passed, 0 failed, 0 errors, 0 skipped); `bound-unit.xml` (2026-12-21T22:49:03.975353+04:00: 312 tests, 312 passed, 0 failed, 0 errors, 0 skipped); `infra-docker.xml` (2026-12-21T22:49:02.531344+04:00: 19 tests, 19 passed, 0 failed, 0 errors, 0 skipped); `docker-browsers.xml` (2026-12-21T22:45:24.896780+04:00: 10 tests, 10 passed, 0 failed, 0 errors, 0 skipped); `fp06-junit.xml` (2026-12-21T23:18:09.826217+04:00: 274 tests, 274 passed, 0 failed, 0 errors, 0 skipped); `fp06-orchestrator-junit.xml` (2026-12-22T00:01:34.096504+04:00: 463 tests, 428 passed, 0 failed, 4 errors, 31 skipped); `fp06-orchestrator-docker-junit.xml` (2026-12-22T00:08:53.320024+04:00: 12 tests, 11 passed, 1 failed, 0 errors, 0 skipped); `fp06-orchestrator-docker2-junit.xml` (2026-12-22T00:20:15.010812+04:00: 1 tests, 1 passed, 0 failed, 0 errors, 0 skipped); `junit-disc.xml` (2026-12-21T23:05:51.813118+04:00: 500 tests, 500 passed, 0 failed, 0 errors, 0 skipped); `junit-e2e.xml` (2026-12-21T23:25:19.023760+04:00: 2 tests, 2 passed, 0 failed, 0 errors, 0 skipped); `junit-aio.xml` (2026-12-21T23:39:54.285676+04:00: 3 tests, 3 passed, 0 failed, 0 errors, 0 skipped); `junit-link.xml` (2026-12-22T00:44:56.242817+04:00: 23 tests, 23 passed, 0 failed, 0 errors, 0 skipped); `junit-recall.xml` (2026-12-22T01:32:09.468631+04:00: 344 tests, 342 passed, 0 failed, 0 errors, 2 skipped); `apps/web:web-vitest.xml` (2026-12-21T19:16:44.019Z: 186 tests, 186 passed, 0 failed, 0 errors, 0 skipped); `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); `ga03-junit.xml` (2026-12-21T23:17:04.166114+04:00: 441 tests, 441 passed, 0 failed, 0 errors, 0 skipped); recorded in docs/evidence/final-task-derivation-2026-12-22.md
 
 ## Checks
 
@@ -37,8 +37,8 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 |---|---|---|---|---|
 | CAPSULE-01 Capsule builder and manifest | done | done | FR-36, NFR-10, T-16, T-32 | - |
 | CAPSULE-02 Inspect and verify | done | done | FR-36, NFR-20, T-16, T-24, T-29, T-32 | - |
-| CAPSULE-03 Model-free replay | in_progress | in_progress | FR-37, T-17, T-24, T-32 | G-05 |
-| CAPSULE-04 Reports, generated tests and README | in_progress | in_progress | T-17, T-18 | FR-38 |
+| CAPSULE-03 Model-free replay | done | done | G-05, FR-37, T-17, T-24, T-32 | - |
+| CAPSULE-04 Reports, generated tests and README | done | done | FR-38, T-17, T-18 | - |
 
 ## Plan checklist
 

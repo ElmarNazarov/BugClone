@@ -7,13 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from bugclone_bench.backends.base import BenchBlocked
+from bugclone_bench.backends.base import BenchBlocked, scenario_result
 from bugclone_bench.inputs import CaseInput, ScenarioInput
 from bugclone_bench.loader import LoadedSuite
 from bugclone_bench.report import render_markdown, write_report
 from bugclone_bench.results import BenchReport, GateStatus, ResultStatus
 from bugclone_bench.runner import RunConfig, run_benchmark
 from bugclone_bench.suite import ReproductionSuite
+from bugclone_domain.enums import ErrorCode
 
 from .conftest import FIXED_START, FakeBackend, fixed_env
 
@@ -167,3 +168,63 @@ async def test_environment_is_captured_before_the_suites_run(monkeypatch: pytest
     monkeypatch.setattr(runner, "environment", capture)
     await run_benchmark(config(patterns=["order-overshipment--base"]), Recording(), clock=lambda: FIXED_START)
     assert events[:2] == ["environment", "open"]
+
+
+class TypedRefusals(FakeBackend):
+    """The product refuses every listed scenario with a typed VALIDATION_FAILED (or a 5xx)."""
+
+    def __init__(self, refused: set[str], server_errors: set[str] | None = None) -> None:
+        super().__init__()
+        self.refused = refused
+        self.server_errors = server_errors or set()
+
+    async def run_scenario(self, item: ScenarioInput):
+        scenario = item.scenario
+        if scenario.id in self.server_errors:
+            self.seen.append(scenario.id)
+            return scenario_result(item, ResultStatus.ERROR, error="source rejected: INTERNAL (HTTP 500)")
+        if scenario.id in self.refused:
+            self.seen.append(scenario.id)
+            return scenario_result(
+                item,
+                ResultStatus.ERROR,
+                campaign_status="FAILED",
+                stop_reason="VALIDATION_FAILED: the app manifest declares no OpenAPI document",
+                error="campaign ended FAILED: VALIDATION_FAILED: the app manifest declares no OpenAPI document",
+                refusal_code=ErrorCode.VALIDATION_FAILED,
+            )
+        return await super().run_scenario(item)
+
+
+@pytest.mark.req("BD-22", "DT-18")
+async def test_expected_typed_refusal_answers_an_infra_scenario_but_never_counts_as_recall() -> None:
+    patterns = [
+        "revenue-no-surface--s1",
+        "revenue-no-surface--s2",
+        "wh-unavailable-source",
+        "wh-clean--s1",
+        "wh-allocation--model-based-s1",
+    ]
+    backend = TypedRefusals(
+        refused={"revenue-no-surface--s1", "wh-clean--s1", "wh-allocation--model-based-s1"},
+        server_errors={"wh-unavailable-source", "revenue-no-surface--s2"},
+    )
+    report = await run(backend, patterns=patterns)
+    assert report.discovery is not None
+    by_id = {s.scenario_id: s for s in report.discovery.scenarios}
+    answered = by_id["revenue-no-surface--s1"]
+    assert answered.status == ResultStatus.COMPLETED and answered.error is None
+    assert answered.refusal and "VALIDATION_FAILED" in answered.refusal
+    for still_error in (
+        "wh-clean--s1",
+        "wh-allocation--model-based-s1",
+        "wh-unavailable-source",
+        "revenue-no-surface--s2",
+    ):
+        assert by_id[still_error].status == ResultStatus.ERROR, still_error
+        assert by_id[still_error].refusal is None
+    m = report.discovery.metrics
+    assert m.errored == 4 and m.completed == 1
+    assert m.recall.numerator == 0 and m.strict_false_positives == 0
+    assert all(not s.confirmed_defects for s in report.discovery.scenarios)
+    assert "expected refusal" in render_markdown(report)

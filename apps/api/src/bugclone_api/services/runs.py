@@ -259,11 +259,14 @@ async def enqueue(
         project_id=project_id,
         payload={"run_id": run_id, "workflow_id": run.workflow_id, "kind": kind.value},
     )
-    case = await session.get(Case, case_id)
-    if case is not None and case.state not in (CaseState.DELETING, CaseState.DELETED):
-        case.state = CaseState.IN_PROGRESS
-        case.latest_run_id = run_id
-        await session.flush()
+    # One conditional UPDATE, not a read-modify-write of the case this request loaded earlier: the
+    # analysis worker may have moved the case (DRAFT -> READY) in the meantime, which is no conflict.
+    await session.execute(
+        update(Case)
+        .where(Case.id == case_id, Case.state.not_in((CaseState.DELETING, CaseState.DELETED)))
+        .values(state=CaseState.IN_PROGRESS, latest_run_id=run_id, version=Case.version + 1)
+        .execution_options(synchronize_session="fetch")
+    )
     return EnqueueResult(run, True)
 
 

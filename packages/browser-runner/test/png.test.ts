@@ -183,6 +183,9 @@ describe("FP-07 CLI --diff", () => {
     cap = io();
     expect(await main(["--diff", a, "--against", path.join(dir, "missing.png")], cap.deps)).toBe(EXIT_INFRA);
     expect(cap.err.join("")).toContain("cannot read --against image");
+    cap = io();
+    expect(await main(["--diff", a, "--against", dir], cap.deps)).toBe(EXIT_INFRA);
+    expect(cap.err.join("")).toContain("cannot read --against image");
     expect(await main(["--diff", a], io().deps)).toBe(EXIT_USAGE);
     expect(await main(["--diff", a, "--against", a, "--threshold", "999"], io().deps)).toBe(EXIT_USAGE);
     expect(await main(["--threshold", "3", "--probe"], io().deps)).toBe(EXIT_USAGE);

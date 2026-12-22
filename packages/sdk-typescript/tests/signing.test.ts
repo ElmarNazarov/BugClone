@@ -175,6 +175,14 @@ describe("signing keys", () => {
     await expect(loadSigningKey("not a key")).rejects.toThrow(/PEM/u);
     await expect(loadSigningKey({ key_id: "x" })).rejects.toBeInstanceOf(ValidationFailedError);
   });
+
+  it("[TH-09] [TH-12] rejects a PEM of repeated BEGIN markers in linear time", async () => {
+    const started = performance.now();
+    await expect(loadSigningKey("-----BEGIN PUBLIC KEY-----".repeat(20_000))).rejects.toThrow(/PEM/u);
+    const blank = "-----BEGIN PUBLIC KEY-----\n\n-----END PUBLIC KEY-----";
+    await expect(loadSigningKey(blank)).rejects.toThrow(/PEM/u);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe("capsule signatures", () => {

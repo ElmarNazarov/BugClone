@@ -21,7 +21,24 @@ from bugclone_domain.compile import ExecutablePlan
 from bugclone_domain.enums import OracleOutcome
 from bugclone_domain.errors import BugCloneError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.dataset import DatasetSchema, Fixture
-from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature
+from bugclone_domain.models.oracle import (
+    CommandAction,
+    CommandExitCheck,
+    CommandJsonCheck,
+    CompareCheck,
+    HttpAction,
+    HttpStatusCheck,
+    JsonFieldCheck,
+    NoMarkerCheck,
+    OracleResult,
+    OracleSpec,
+    ReferenceSignature,
+    UiAction,
+    UiTextCheck,
+    UiVisibleCheck,
+    ValueRef,
+)
+from bugclone_domain.models.platform import CompositeBarrierReport
 from bugclone_domain.protocols import ExecutionLimits
 from bugclone_oracle import INFRA_OUTCOMES, is_strict_match
 from bugclone_orchestrator.datasets import render_fixture_sql
@@ -39,6 +56,7 @@ class EvaluationRecord(BaseModel):
     load_error: str | None = None
     row_counts: dict[str, int] = Field(default_factory=dict)
     result: OracleResult | None = None
+    composite_barrier: CompositeBarrierReport | None = None  # FP-06: the restore before this evaluation
 
     @property
     def classification(self) -> Verdict4:
@@ -78,10 +96,28 @@ class EvaluationTarget:
     limits: ExecutionLimits
     auth: Any | None = None  # bugclone_runner.auth.AuthDeclaration that issues synthetic bearer tokens
     event_plans: Mapping[str, Any] | None = None  # EventPlanBinding by plan id (capsule event scripts)
+    # FP-06: restores a composite dataset behind the load barrier and starts the held services
+    restore_state: Callable[[], Awaitable[CompositeBarrierReport]] | None = None
 
 
 NEGATIVE_ORACLE_FILE = "oracle.json"  # tests/negative-control/oracle.json of a capsule
 SEQUENCE_NEGATIVE_NOTE = "negative control: the recorded sequence replayed without its violating step"
+DATA_NEGATIVE_NOTE = (
+    "negative control: the failure persisted without the violating step (it is caused by the data), so the "
+    "dataset negative control of the approved trigger decided"
+)
+
+
+def violation_without_trigger(spec: OracleSpec, control: OracleResult | None) -> bool:
+    """Whether a sequence negative control still shows the reference failure: it completed with passing
+    preconditions and every expected check the reference names failed again although the triggering
+    actions were removed. The violation then does not need the recorded step; it is a property of the
+    data (e.g. an API invariant probed on a stored record) and only a dataset control can refute it."""
+    if control is None or not control.preconditions_pass or not control.infrastructure_ok:
+        return False
+    named = set(spec.reference_failure.failed_check_ids)
+    failed = {a.id for a in control.assertions if a.phase == "expected" and not a.passed}
+    return bool(named) and named <= failed
 
 
 def sequence_negative_oracle(spec: OracleSpec) -> OracleSpec | None:
@@ -96,6 +132,48 @@ def sequence_negative_oracle(spec: OracleSpec) -> OracleSpec | None:
     if not spec.actions:
         return None
     return spec.model_copy(update={"actions": [], "negative_control": None})
+
+
+def pre_action_oracle(spec: OracleSpec) -> OracleSpec | None:
+    """The oracle's checks that do not read what its actions produce, run without the actions.
+
+    A synthesized dataset must not already fail these before the triggering action (a state the
+    application never reaches). Checks that read an action's command output, HTTP response, saved
+    variable or UI state are left out: without the actions they cannot pass, which says nothing
+    about the dataset. ``None`` when the oracle has no actions or no check is left.
+    """
+    if not spec.actions:
+        return None
+    commands = {a.command for a in spec.actions if isinstance(a, CommandAction)}
+    requests = {a.request for a in spec.actions if isinstance(a, HttpAction)}
+    ui = any(isinstance(a, UiAction) for a in spec.actions)
+
+    def reads_actions(ref: ValueRef) -> bool:
+        if ref.source in ("response", "status"):
+            return bool(ref.ref in requests)
+        if ref.source == "command":
+            return bool(ref.ref in commands)
+        if ref.source == "ui":
+            return ui
+        return bool(ref.source == "var")
+
+    def independent(check: Any) -> bool:
+        if isinstance(check, CommandExitCheck | CommandJsonCheck):
+            return bool(check.command not in commands)
+        if isinstance(check, HttpStatusCheck | JsonFieldCheck):
+            return bool(check.request not in requests)
+        if isinstance(check, CompareCheck):
+            return not (reads_actions(check.left) or reads_actions(check.right))
+        if isinstance(check, UiVisibleCheck | UiTextCheck):
+            return not ui
+        if isinstance(check, NoMarkerCheck):
+            return not (check.source == "response" and bool(check.request in requests))
+        return True
+
+    kept = [c for c in spec.expected if independent(c)]
+    if not kept:
+        return None
+    return spec.model_copy(update={"actions": [], "expected": kept, "negative_control": None})
 
 
 class Evaluator:
@@ -186,9 +264,15 @@ class Evaluator:
         run_index: int,
         negative: bool,
     ) -> EvaluationRecord:
+        barrier: CompositeBarrierReport | None = None
+        if self.target.restore_state is not None:
+            # every store is restored before the application starts; a closed barrier raises (FP-06)
+            barrier = await self.target.restore_state()
         loaded, error, counts = await self.prepare_database(fixture, fixture_sql)
         if not loaded:
             return EvaluationRecord(candidate_hash=candidate_hash, loaded=False, load_error=error)
+        if barrier is not None:
+            counts = {**counts, **{f"{r.store_id}.records": r.records for r in barrier.stores}}
         auth_error = await self.issue_tokens()
         if auth_error is not None and auth_error.startswith("auth:refused:"):
             # the dataset cannot serve the synthetic accounts (e.g. a reduction removed them)
@@ -212,7 +296,9 @@ class Evaluator:
         result = self.ctx.oracle.evaluate_sync(
             self.target.spec, receipt, reference, run_index=run_index, is_negative_control=negative
         )
-        return EvaluationRecord(candidate_hash=candidate_hash, loaded=True, row_counts=counts, result=result)
+        return EvaluationRecord(
+            candidate_hash=candidate_hash, loaded=True, row_counts=counts, result=result, composite_barrier=barrier
+        )
 
     async def evaluate(
         self,

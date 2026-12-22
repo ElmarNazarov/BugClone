@@ -57,7 +57,7 @@ describe("FR-06 FT-07 main-world page hook", () => {
     expect(String(msg.payload.data.message)).toContain("TypeError: boom");
   });
 
-  it("summarizes fetch calls (method, URL, status, timing) without headers or bodies", async () => {
+  it("[FR-06] summarizes fetch calls (method, URL, status, timing) without headers or bodies", async () => {
     const res = await window.fetch(`${APP}/api/items?token=s3cr3t`, { method: "post", body: "secret-body", headers: { Authorization: "Bearer x" } });
     expect(res.status).toBe(404); // the page still gets its response
     await settle();
@@ -72,7 +72,7 @@ describe("FR-06 FT-07 main-world page hook", () => {
     expect(serialized).not.toContain("alice@example.com");
   });
 
-  it("never computes shapes for other origins and reports failed requests", async () => {
+  it("[FT-07] never computes shapes for other origins and reports failed requests", async () => {
     await window.fetch("http://other.test/api/x");
     await window.fetch(`${APP}/fail`).catch(() => undefined);
     await settle();

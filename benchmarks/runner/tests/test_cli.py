@@ -180,3 +180,17 @@ def test_the_build_egress_note_states_permission_not_that_approvals_happened() -
     assert "were decided" not in note
     assert "allowed to approve ENABLE_DEPENDENCY_EGRESS" in note and "when a run or campaign requested it" in note
     assert "runtime sandboxes stayed on internal networks" in note
+
+
+@pytest.mark.req("FP-29", "FT-25")
+def test_the_in_process_worker_runs_as_many_cases_as_the_runner_drives() -> None:
+    """Regression (BugCloneBench 2026-12-21, revenue cases): --concurrency drove three cases at once,
+    but the in-process worker ran one run at a time. The other runs waited in the queue while their
+    case timeout ran, and their queue time counted into time to verdict (full.reproduction_p95)."""
+    from bugclone_bench.backends.inprocess import InProcessBackend
+    from bugclone_bench.cli import _make_backend, build_parser
+
+    args = build_parser().parse_args(["run", "--in-process", "--concurrency", "3"])
+    backend = _make_backend(args)
+    assert isinstance(backend, InProcessBackend)
+    assert backend._concurrency == 3

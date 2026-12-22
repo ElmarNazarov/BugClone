@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError as SAIntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bugclone_api.db.models import Artifact, Project
@@ -266,7 +267,21 @@ async def ingest_upload(
             artifact = existing
         else:
             artifact = Artifact(id=ref.artifact_id, project_id=project.id, **values)
-            session.add(artifact)
+            try:
+                async with session.begin_nested():
+                    session.add(artifact)
+                    await session.flush()
+            except SAIntegrityError:
+                # A concurrent upload of the same content to this project inserted it first: both
+                # requests found no duplicate. Answer with that artifact, as for a later upload.
+                winner = await find_duplicate(session, project.id, upload.sha256, classification)
+                if winner is None or winner.status not in LIVE_STATUSES:
+                    raise
+                with contextlib.suppress(Exception):
+                    await store.delete(ref)
+                return IngestResult(
+                    winner, created=False, pending_validation=winner.status == ArtifactStatus.QUARANTINED
+                )
         await session.flush()
     except BaseException:
         with contextlib.suppress(Exception):
