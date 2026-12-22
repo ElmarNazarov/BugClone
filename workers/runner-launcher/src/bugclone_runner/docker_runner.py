@@ -51,7 +51,12 @@ from bugclone_domain.models.oracle import ExecutionReceipt, InfraStatus
 from bugclone_domain.models.platform import CapabilityReport
 from bugclone_domain.protocols import ExecutionLimits
 from bugclone_runner.browser_engines import EngineReport, parse_probe, unavailable_report
-from bugclone_runner.build_context import BuildContextError, resolve_inside, stage_build_context
+from bugclone_runner.build_context import (
+    BuildContextError,
+    dockerfile_base_images,
+    resolve_inside,
+    stage_build_context,
+)
 from bugclone_runner.compose_render import (
     DEFAULT_HARDENED_SUBNET_POOL,
     hardened_subnet_candidates,
@@ -499,6 +504,7 @@ class DockerRunner(SandboxRunnerBase):
                 raise PolicyDeniedError(f"build context for service {svc.name!r} rejected: {exc}") from exc
             if not dockerfile.is_file():
                 raise ValidationFailedError(f"Dockerfile for service {svc.name!r} not found in its build context")
+            await self._pull_base_images(record, svc.name, dockerfile)
             argv = [
                 "build",
                 "--network",
@@ -524,6 +530,31 @@ class DockerRunner(SandboxRunnerBase):
                 )
             built[svc.name] = built_image_tag(record.runtime_id, svc.name)
         return built
+
+    async def _pull_base_images(self, record: SandboxRecord, service: str, dockerfile: Path) -> None:
+        """Pull missing ``FROM`` images through the daemon before the build.
+
+        BuildKit fetches registry tokens on the client side (the CLI session), which fails when the
+        worker reaches only the runner host (Helm worker NetworkPolicy); a daemon-side pull puts the
+        image in the runner host's store and BuildKit resolves it locally. This does not widen egress:
+        the daemon fetched base images before as well, the build's ``--network`` governs RUN steps.
+        A failed pull is logged and left to the build, which reports the real error."""
+        try:
+            text = await asyncio.to_thread(dockerfile.read_text, encoding="utf-8", errors="replace")
+        except OSError:
+            return
+        log = b""
+        for image in dockerfile_base_images(text):
+            if await self._image_present(image):
+                continue
+            pulled = await self.docker.run(["pull", image], timeout_s=self.build_timeout_s, max_output=256 * 1024)
+            log += (
+                f"$ docker pull {image} -> exit {pulled.returncode}\n".encode()
+                + pulled.stdout[-4096:]
+                + pulled.stderr[-4096:]
+            )
+        if log:
+            self._write_log(record, f"pull-{service}.log", log)
 
     def _write_log(self, record: SandboxRecord, name: str, data: bytes, limit: int = 256 * 1024) -> None:
         logs = sandbox_dir(self.home, record.runtime_id) / "logs"
