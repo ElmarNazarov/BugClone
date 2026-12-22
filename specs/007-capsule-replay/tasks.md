@@ -13,7 +13,7 @@ feature: 007-capsule-replay
 - **Files:** packages/capsule/
 - **Verify:** `uv run python -m pytest packages/capsule -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-006-012-2026-12-21.md), e.g. `packages/capsule/tests/test_build.py::test_build_writes_layout_manifest_and_checksums`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `packages/capsule/tests/test_build.py::test_build_writes_layout_manifest_and_checksums`; details in [analyze.md](analyze.md)
 
 ### CAPSULE-02 Inspect and verify
 
@@ -22,7 +22,7 @@ feature: 007-capsule-replay
 - **Files:** packages/capsule/, apps/cli/
 - **Verify:** `uv run python -m pytest packages/capsule apps/cli -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-006-012-2026-12-21.md), e.g. `packages/capsule/tests/test_build.py::test_build_writes_layout_manifest_and_checksums`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `packages/capsule/tests/test_build.py::test_build_writes_layout_manifest_and_checksums`; details in [analyze.md](analyze.md)
 
 ### CAPSULE-03 Model-free replay
 
@@ -31,7 +31,7 @@ feature: 007-capsule-replay
 - **Files:** apps/cli/, packages/capsule/, workers/orchestrator/src/bugclone_orchestrator/replay.py
 - **Verify:** `uv run python -m pytest tests/e2e -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-006-012-2026-12-21.md), e.g. `workers/orchestrator/tests/test_portable_replay.py::test_offline_replay_on_a_clean_home_checks_prerequisites_and_calls_no_model`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `workers/orchestrator/tests/test_portable_replay.py::test_offline_replay_on_a_clean_home_checks_prerequisites_and_calls_no_model`; details in [analyze.md](analyze.md)
 
 ### CAPSULE-04 Reports, generated tests and README
 
@@ -40,4 +40,4 @@ feature: 007-capsule-replay
 - **Files:** workers/orchestrator/
 - **Verify:** `uv run python -m pytest workers/orchestrator -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-006-012-2026-12-21.md), e.g. `workers/orchestrator/tests/test_run_outputs.py::test_report_generated_tests_and_readme_are_persisted_and_bound_to_the_run`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `workers/orchestrator/tests/test_run_outputs.py::test_report_generated_tests_and_readme_are_persisted_and_bound_to_the_run`; details in [analyze.md](analyze.md)
