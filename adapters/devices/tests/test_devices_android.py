@@ -251,6 +251,40 @@ async def test_failed_assertion_stops_the_run_and_reports_typed_error(tmp_path: 
     await adapter.stop(session)
 
 
+@pytest.mark.req("FP-18", "FT-14")
+async def test_observations_keep_plan_coordinates_and_report_element_text(tmp_path: Path) -> None:
+    """The oracle maps a UI observation to its plan step by (phase, action_index, step_index) and reads the
+    element text of wait/visibility steps; the adapter must report both as planned."""
+    sdk, runner = fake_sdk(tmp_path)
+    scripted_device(runner)
+    adapter = AndroidEmulatorAdapter(
+        DeviceConfig(work_dir=tmp_path / "w"), runner, env={"ANDROID_HOME": str(sdk)}, poll_interval_s=0.01
+    )
+    session = await adapter.start(profile())
+    obs = await adapter.run_actions(
+        session,
+        [
+            DeviceAction(kind="launch", phase="actions", action_index=2, step_index=0),
+            DeviceAction(
+                kind="wait_for",
+                selector=DeviceSelector(resource_id="id/status"),
+                phase="observe",
+                action_index=0,
+                step_index=3,
+            ),
+            DeviceAction(kind="assert_visible", selector=DeviceSelector(text="Confirm shipment")),
+        ],
+    )
+    assert [(o.phase, o.action_index, o.step_index) for o in obs] == [
+        ("actions", 2, 0),
+        ("observe", 0, 3),
+        ("actions", 2, 0),
+    ]
+    assert obs[1].text == "Shipped: 1" and obs[1].visible
+    assert obs[2].text == "Confirm shipment"
+    await adapter.stop(session)
+
+
 @pytest.mark.req("FP-18", "TH-06")
 def test_ui_dump_parsing_selectors_and_xml_hardening() -> None:
     nodes = parse_ui_dump(UI_XML)

@@ -210,6 +210,39 @@ async def test_adapter_drives_the_app_through_the_driver_protocol(tmp_path: Path
     assert runner.started[0].terminated
 
 
+@pytest.mark.req("FP-20", "FT-16")
+async def test_wait_and_visibility_steps_report_element_text_and_plan_coordinates(tmp_path: Path) -> None:
+    app = make_app(tmp_path)
+    script = DriverScript(
+        responses={
+            "launch": {"mode": "cdp", "url": "file:///app/index.html", "pid": 9001},
+            "query": lambda req: {"found": True, "visible": True, "text": "Shipped: 2", "disabled": False},
+        }
+    )
+    runner = node_runner()
+    runner.start_factory = script.process
+    adapter = ElectronAdapter(DeviceConfig(work_dir=tmp_path / "work"), runner, host="linux", env={"DISPLAY": ":9"})
+    session = await adapter.start(profile(app))
+    obs = await adapter.run_actions(
+        session,
+        [
+            DeviceAction(
+                kind="wait_for",
+                selector=DeviceSelector(resource_id="status"),
+                phase="observe",
+                action_index=1,
+                step_index=0,
+            ),
+            DeviceAction(kind="assert_visible", selector=DeviceSelector(css="#status")),
+        ],
+    )
+    assert [(o.phase, o.action_index, o.step_index, o.text) for o in obs] == [
+        ("observe", 1, 0, "Shipped: 2"),
+        ("actions", 1, 0, "Shipped: 2"),
+    ]
+    await adapter.stop(session)
+
+
 # ------------------------------------------------------------------------------- real driver (CDP)
 def find_chromium() -> str | None:
     candidates = [
