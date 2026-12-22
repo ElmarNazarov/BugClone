@@ -1,0 +1,553 @@
+{
+ "commands": {
+  "adapters": {
+   "params": {}
+  },
+  "adapters list": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "adapters validate": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "manifest": {"kind": "argument", "multiple": false, "required": true}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": false}}
+  },
+  "approval": {
+   "params": {}
+  },
+  "approval list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "approval_type": {"flag": false, "kind": "option", "multiple": false, "opts": ["--type"], "required": false}, "case": {"flag": false, "kind": "option", "multiple": false, "opts": ["--case"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": false}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "approval review": {
+   "params": {"approval_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "approval show": {
+   "params": {"approval_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "approvals": {
+   "params": {}
+  },
+  "approvals list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "approval_type": {"flag": false, "kind": "option", "multiple": false, "opts": ["--type"], "required": false}, "case": {"flag": false, "kind": "option", "multiple": false, "opts": ["--case"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": false}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "approvals review": {
+   "params": {"approval_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "approvals show": {
+   "params": {"approval_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "artifact": {
+   "params": {}
+  },
+  "artifact download": {
+   "params": {"artifact_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "output": {"flag": false, "kind": "option", "multiple": false, "opts": ["--output", "-o"], "required": true}, "overwrite": {"flag": true, "kind": "option", "multiple": false, "opts": ["--overwrite"], "required": false}}
+  },
+  "artifact link": {
+   "params": {"artifact_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "artifact list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "classification": {"flag": false, "kind": "option", "multiple": false, "opts": ["--classification"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "role": {"flag": false, "kind": "option", "multiple": false, "opts": ["--role"], "required": false}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "artifact masked-view": {
+   "params": {"artifact_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "artifact show": {
+   "params": {"artifact_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "artifact upload": {
+   "params": {"file": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "media_type": {"flag": false, "kind": "option", "multiple": false, "opts": ["--media-type"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "role": {"flag": false, "kind": "option", "multiple": false, "opts": ["--role"], "required": false}}
+  },
+  "audit": {
+   "params": {}
+  },
+  "audit export": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "since": {"flag": false, "kind": "option", "multiple": false, "opts": ["--since"], "required": false}, "until": {"flag": false, "kind": "option", "multiple": false, "opts": ["--until"], "required": false}}
+  },
+  "audit list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}}
+  },
+  "bugclone": {
+   "params": {"allow_insecure_http": {"flag": true, "kind": "option", "multiple": false, "opts": ["--allow-insecure-http"], "required": false}, "api_url": {"flag": false, "kind": "option", "multiple": false, "opts": ["--api-url"], "required": false}, "home": {"flag": false, "kind": "option", "multiple": false, "opts": ["--home"], "required": false}, "http_timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--http-timeout"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "quiet": {"flag": true, "kind": "option", "multiple": false, "opts": ["--quiet", "-q"], "required": false}, "token": {"flag": false, "kind": "option", "multiple": false, "opts": ["--token"], "required": false}}
+  },
+  "cancel": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "capabilities": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "capsule": {
+   "params": {}
+  },
+  "capsule download": {
+   "params": {"capsule_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "output": {"flag": false, "kind": "option", "multiple": false, "opts": ["--output", "-o"], "required": true}, "overwrite": {"flag": true, "kind": "option", "multiple": false, "opts": ["--overwrite"], "required": false}}
+  },
+  "capsule extract": {
+   "params": {"dest": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "manifest_hash": {"flag": false, "kind": "option", "multiple": false, "opts": ["--manifest-hash"], "required": false}, "path": {"kind": "argument", "multiple": false, "required": true}, "public_key": {"flag": false, "kind": "option", "multiple": false, "opts": ["--public-key"], "required": false}, "require_signature": {"flag": true, "kind": "option", "multiple": false, "opts": ["--require-signature"], "required": false}}
+  },
+  "capsule inspect": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "path": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "capsule manifest": {
+   "params": {"capsule_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "capsule replay": {
+   "params": {"capsule_id": {"kind": "argument", "multiple": false, "required": true}, "expect": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expect"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "no_wait": {"flag": true, "kind": "option", "multiple": false, "opts": ["--no-wait"], "required": false}, "profile": {"flag": false, "kind": "option", "multiple": false, "opts": ["--profile"], "required": false}, "repetitions": {"flag": false, "kind": "option", "multiple": false, "opts": ["--repetitions"], "required": false}, "source": {"flag": false, "kind": "option", "multiple": false, "opts": ["--source"], "required": false}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}}
+  },
+  "capsule request": {
+   "params": {"include_source": {"flag": true, "kind": "option", "multiple": false, "opts": ["--include-source", "--no-include-source"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}, "variant": {"flag": false, "kind": "option", "multiple": false, "opts": ["--variant"], "required": false}}
+  },
+  "capsule show": {
+   "params": {"capsule_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "capsule signing-key": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "output": {"flag": false, "kind": "option", "multiple": false, "opts": ["--output", "-o"], "required": false}, "overwrite": {"flag": true, "kind": "option", "multiple": false, "opts": ["--overwrite"], "required": false}}
+  },
+  "capsule verify": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "manifest_hash": {"flag": false, "kind": "option", "multiple": false, "opts": ["--manifest-hash"], "required": false}, "path": {"kind": "argument", "multiple": false, "required": true}, "public_key": {"flag": false, "kind": "option", "multiple": false, "opts": ["--public-key"], "required": false}, "require_signature": {"flag": true, "kind": "option", "multiple": false, "opts": ["--require-signature"], "required": false}}
+  },
+  "capsule verify-signature": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "key": {"flag": false, "kind": "option", "multiple": false, "opts": ["--key"], "required": false}, "manifest_hash": {"flag": false, "kind": "option", "multiple": false, "opts": ["--manifest-hash"], "required": false}, "target": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "case": {
+   "params": {}
+  },
+  "case analyze": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "case artifacts": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "case_id": {"kind": "argument", "multiple": false, "required": true}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}}
+  },
+  "case attach": {
+   "params": {"artifact": {"flag": false, "kind": "option", "multiple": false, "opts": ["--artifact"], "required": false}, "case_id": {"kind": "argument", "multiple": false, "required": true}, "file": {"kind": "argument", "multiple": false, "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "role": {"flag": false, "kind": "option", "multiple": false, "opts": ["--role"], "required": false}}
+  },
+  "case compare": {
+   "params": {"actual": {"flag": false, "kind": "option", "multiple": false, "opts": ["--actual"], "required": false}, "case_id": {"kind": "argument", "multiple": false, "required": true}, "expected": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expected"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "mask": {"flag": false, "kind": "option", "multiple": true, "opts": ["--mask"], "required": false}, "threshold": {"flag": false, "kind": "option", "multiple": false, "opts": ["--threshold"], "required": false}}
+  },
+  "case create": {
+   "params": {"category": {"flag": false, "kind": "option", "multiple": false, "opts": ["--category"], "required": false}, "data_mode": {"flag": false, "kind": "option", "multiple": false, "opts": ["--data-mode"], "required": false}, "description": {"flag": false, "kind": "option", "multiple": false, "opts": ["--description"], "required": false}, "expected": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expected"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "observed": {"flag": false, "kind": "option", "multiple": false, "opts": ["--observed"], "required": false}, "profile": {"flag": false, "kind": "option", "multiple": false, "opts": ["--profile"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "source": {"flag": false, "kind": "option", "multiple": false, "opts": ["--source"], "required": false}, "title": {"flag": false, "kind": "option", "multiple": false, "opts": ["--title"], "required": true}}
+  },
+  "case delete": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "case fix-proposal": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "max_context_files": {"flag": false, "kind": "option", "multiple": false, "opts": ["--max-context-files"], "required": false}, "run": {"flag": false, "kind": "option", "multiple": false, "opts": ["--run"], "required": true}}
+  },
+  "case hypotheses": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "case_id": {"kind": "argument", "multiple": false, "required": true}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}}
+  },
+  "case list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "state": {"flag": false, "kind": "option", "multiple": false, "opts": ["--state"], "required": false}}
+  },
+  "case observations": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "case_id": {"kind": "argument", "multiple": false, "required": true}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}}
+  },
+  "case show": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "case update": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "data_mode": {"flag": false, "kind": "option", "multiple": false, "opts": ["--data-mode"], "required": false}, "description": {"flag": false, "kind": "option", "multiple": false, "opts": ["--description"], "required": false}, "expected": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expected"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "observed": {"flag": false, "kind": "option", "multiple": false, "opts": ["--observed"], "required": false}, "source": {"flag": false, "kind": "option", "multiple": false, "opts": ["--source"], "required": false}, "title": {"flag": false, "kind": "option", "multiple": false, "opts": ["--title"], "required": false}}
+  },
+  "conflict": {
+   "params": {}
+  },
+  "conflict list": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "unresolved": {"flag": true, "kind": "option", "multiple": false, "opts": ["--unresolved"], "required": false}}
+  },
+  "conflict resolve": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "conflict_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "note": {"flag": false, "kind": "option", "multiple": false, "opts": ["--note"], "required": false}, "trust": {"flag": false, "kind": "option", "multiple": false, "opts": ["--trust"], "required": true}}
+  },
+  "discover": {
+   "params": {}
+  },
+  "discover cancel": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discover coverage": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discover finding": {
+   "params": {"finding_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discover findings": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "campaign_id": {"kind": "argument", "multiple": false, "required": true}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "severity": {"flag": false, "kind": "option", "multiple": false, "opts": ["--severity"], "required": false}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "discover list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "discover pause": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discover reproduce": {
+   "params": {"finding_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discover resume": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discover review": {
+   "params": {"comment": {"flag": false, "kind": "option", "multiple": false, "opts": ["--comment"], "required": false}, "decision": {"flag": false, "kind": "option", "multiple": false, "opts": ["--decision"], "required": true}, "duplicate_of": {"flag": false, "kind": "option", "multiple": false, "opts": ["--duplicate-of"], "required": false}, "finding_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discover run": {
+   "params": {"expect": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expect"], "required": false}, "fail_on_severity": {"flag": false, "kind": "option", "multiple": false, "opts": ["--fail-on-severity"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "known_findings": {"flag": false, "kind": "option", "multiple": false, "opts": ["--known-findings"], "required": false}, "poll": {"flag": false, "kind": "option", "multiple": false, "opts": ["--poll"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "spec": {"flag": false, "kind": "option", "multiple": false, "opts": ["--spec"], "required": true}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}, "wait": {"flag": true, "kind": "option", "multiple": false, "opts": ["--wait"], "required": false}}
+  },
+  "discover schedules": {
+   "params": {}
+  },
+  "discover schedules create": {
+   "params": {"cron": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cron"], "required": true}, "disabled": {"flag": true, "kind": "option", "multiple": false, "opts": ["--disabled"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "severity_threshold": {"flag": false, "kind": "option", "multiple": false, "opts": ["--severity-threshold"], "required": false}, "spec": {"flag": false, "kind": "option", "multiple": false, "opts": ["--spec"], "required": true}}
+  },
+  "discover schedules list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}}
+  },
+  "discover status": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discover wait": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "expect": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expect"], "required": false}, "fail_on_severity": {"flag": false, "kind": "option", "multiple": false, "opts": ["--fail-on-severity"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "known_findings": {"flag": false, "kind": "option", "multiple": false, "opts": ["--known-findings"], "required": false}, "poll": {"flag": false, "kind": "option", "multiple": false, "opts": ["--poll"], "required": false}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}}
+  },
+  "discovery": {
+   "params": {}
+  },
+  "discovery cancel": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discovery coverage": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discovery finding": {
+   "params": {"finding_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discovery findings": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "campaign_id": {"kind": "argument", "multiple": false, "required": true}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "severity": {"flag": false, "kind": "option", "multiple": false, "opts": ["--severity"], "required": false}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "discovery list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "discovery pause": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discovery reproduce": {
+   "params": {"finding_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discovery resume": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discovery review": {
+   "params": {"comment": {"flag": false, "kind": "option", "multiple": false, "opts": ["--comment"], "required": false}, "decision": {"flag": false, "kind": "option", "multiple": false, "opts": ["--decision"], "required": true}, "duplicate_of": {"flag": false, "kind": "option", "multiple": false, "opts": ["--duplicate-of"], "required": false}, "finding_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discovery run": {
+   "params": {"expect": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expect"], "required": false}, "fail_on_severity": {"flag": false, "kind": "option", "multiple": false, "opts": ["--fail-on-severity"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "known_findings": {"flag": false, "kind": "option", "multiple": false, "opts": ["--known-findings"], "required": false}, "poll": {"flag": false, "kind": "option", "multiple": false, "opts": ["--poll"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "spec": {"flag": false, "kind": "option", "multiple": false, "opts": ["--spec"], "required": true}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}, "wait": {"flag": true, "kind": "option", "multiple": false, "opts": ["--wait"], "required": false}}
+  },
+  "discovery schedules": {
+   "params": {}
+  },
+  "discovery schedules create": {
+   "params": {"cron": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cron"], "required": true}, "disabled": {"flag": true, "kind": "option", "multiple": false, "opts": ["--disabled"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "severity_threshold": {"flag": false, "kind": "option", "multiple": false, "opts": ["--severity-threshold"], "required": false}, "spec": {"flag": false, "kind": "option", "multiple": false, "opts": ["--spec"], "required": true}}
+  },
+  "discovery schedules list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}}
+  },
+  "discovery status": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "discovery wait": {
+   "params": {"campaign_id": {"kind": "argument", "multiple": false, "required": true}, "expect": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expect"], "required": false}, "fail_on_severity": {"flag": false, "kind": "option", "multiple": false, "opts": ["--fail-on-severity"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "known_findings": {"flag": false, "kind": "option", "multiple": false, "opts": ["--known-findings"], "required": false}, "poll": {"flag": false, "kind": "option", "multiple": false, "opts": ["--poll"], "required": false}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}}
+  },
+  "doctor": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "down": {
+   "params": {"compose": {"flag": true, "kind": "option", "multiple": false, "opts": ["--compose"], "required": false}, "compose_file": {"flag": false, "kind": "option", "multiple": false, "opts": ["--compose-file"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "events": {
+   "params": {"after": {"flag": false, "kind": "option", "multiple": false, "opts": ["--after"], "required": false}, "all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "follow": {"flag": true, "kind": "option", "multiple": false, "opts": ["--follow", "-f"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "exit-codes": {
+   "params": {}
+  },
+  "experiment": {
+   "params": {}
+  },
+  "experiment cancel": {
+   "params": {"experiment_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "experiment list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "case_id": {"kind": "argument", "multiple": false, "required": true}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "experiment run": {
+   "params": {"attempts": {"flag": false, "kind": "option", "multiple": false, "opts": ["--attempts"], "required": false}, "baseline_ref": {"flag": false, "kind": "option", "multiple": false, "opts": ["--baseline-ref"], "required": false}, "browser": {"flag": false, "kind": "option", "multiple": true, "opts": ["--browser"], "required": false}, "case_id": {"kind": "argument", "multiple": false, "required": true}, "fault": {"flag": false, "kind": "option", "multiple": false, "opts": ["--fault"], "required": false}, "fault_profile": {"flag": false, "kind": "option", "multiple": false, "opts": ["--fault-profile"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "kind": {"flag": false, "kind": "option", "multiple": false, "opts": ["--kind"], "required": true}, "poll": {"flag": false, "kind": "option", "multiple": false, "opts": ["--poll"], "required": false}, "seed": {"flag": false, "kind": "option", "multiple": true, "opts": ["--seed"], "required": false}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}, "variant": {"flag": false, "kind": "option", "multiple": true, "opts": ["--variant"], "required": false}, "variant_ref": {"flag": false, "kind": "option", "multiple": false, "opts": ["--variant-ref"], "required": false}, "wait": {"flag": true, "kind": "option", "multiple": false, "opts": ["--wait"], "required": false}}
+  },
+  "experiment status": {
+   "params": {"experiment_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "experiment wait": {
+   "params": {"experiment_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "poll": {"flag": false, "kind": "option", "multiple": false, "opts": ["--poll"], "required": false}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}}
+  },
+  "export": {
+   "params": {"include_source": {"flag": true, "kind": "option", "multiple": false, "opts": ["--include-source", "--no-include-source"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "output": {"flag": false, "kind": "option", "multiple": false, "opts": ["--output", "-o"], "required": true}, "overwrite": {"flag": true, "kind": "option", "multiple": false, "opts": ["--overwrite"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}, "variant": {"flag": false, "kind": "option", "multiple": false, "opts": ["--variant"], "required": false}, "wait_approval": {"flag": true, "kind": "option", "multiple": false, "opts": ["--wait-approval"], "required": false}}
+  },
+  "fix": {
+   "params": {}
+  },
+  "fix create": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "max_context_files": {"flag": false, "kind": "option", "multiple": false, "opts": ["--max-context-files"], "required": false}, "poll": {"flag": false, "kind": "option", "multiple": false, "opts": ["--poll"], "required": false}, "run": {"flag": false, "kind": "option", "multiple": false, "opts": ["--run"], "required": true}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}, "wait": {"flag": true, "kind": "option", "multiple": false, "opts": ["--wait"], "required": false}}
+  },
+  "fix list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "case_id": {"kind": "argument", "multiple": false, "required": true}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "fix pull-request": {
+   "params": {"base": {"flag": false, "kind": "option", "multiple": false, "opts": ["--base"], "required": false}, "head_branch": {"flag": false, "kind": "option", "multiple": false, "opts": ["--head"], "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "proposal_id": {"kind": "argument", "multiple": false, "required": true}, "repo": {"flag": false, "kind": "option", "multiple": false, "opts": ["--repo"], "required": true}, "title": {"flag": false, "kind": "option", "multiple": false, "opts": ["--title"], "required": false}}
+  },
+  "fix reject": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "proposal_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "fix show": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "proposal_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "fix wait": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "poll": {"flag": false, "kind": "option", "multiple": false, "opts": ["--poll"], "required": false}, "proposal_id": {"kind": "argument", "multiple": false, "required": true}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}}
+  },
+  "fix-proposal": {
+   "params": {}
+  },
+  "fix-proposal create": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "max_context_files": {"flag": false, "kind": "option", "multiple": false, "opts": ["--max-context-files"], "required": false}, "poll": {"flag": false, "kind": "option", "multiple": false, "opts": ["--poll"], "required": false}, "run": {"flag": false, "kind": "option", "multiple": false, "opts": ["--run"], "required": true}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}, "wait": {"flag": true, "kind": "option", "multiple": false, "opts": ["--wait"], "required": false}}
+  },
+  "fix-proposal list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "case_id": {"kind": "argument", "multiple": false, "required": true}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "fix-proposal pull-request": {
+   "params": {"base": {"flag": false, "kind": "option", "multiple": false, "opts": ["--base"], "required": false}, "head_branch": {"flag": false, "kind": "option", "multiple": false, "opts": ["--head"], "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "proposal_id": {"kind": "argument", "multiple": false, "required": true}, "repo": {"flag": false, "kind": "option", "multiple": false, "opts": ["--repo"], "required": true}, "title": {"flag": false, "kind": "option", "multiple": false, "opts": ["--title"], "required": false}}
+  },
+  "fix-proposal reject": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "proposal_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "fix-proposal show": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "proposal_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "fix-proposal wait": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "poll": {"flag": false, "kind": "option", "multiple": false, "opts": ["--poll"], "required": false}, "proposal_id": {"kind": "argument", "multiple": false, "required": true}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}}
+  },
+  "gc": {
+   "params": {"execute": {"flag": true, "kind": "option", "multiple": false, "opts": ["--dry-run", "--execute"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "older_than": {"flag": false, "kind": "option", "multiple": false, "opts": ["--older-than"], "required": false}}
+  },
+  "github": {
+   "params": {}
+  },
+  "github import": {
+   "params": {"issue": {"flag": false, "kind": "option", "multiple": false, "opts": ["--issue"], "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "repo": {"flag": false, "kind": "option", "multiple": false, "opts": ["--repo"], "required": true}}
+  },
+  "github publish": {
+   "params": {"capsule": {"flag": false, "kind": "option", "multiple": false, "opts": ["--capsule"], "required": false}, "issue": {"flag": false, "kind": "option", "multiple": false, "opts": ["--issue"], "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "repo": {"flag": false, "kind": "option", "multiple": false, "opts": ["--repo"], "required": true}, "run": {"flag": false, "kind": "option", "multiple": false, "opts": ["--run"], "required": true}}
+  },
+  "init": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "profile": {"flag": false, "kind": "option", "multiple": false, "opts": ["--profile"], "required": false}}
+  },
+  "integrations": {
+   "params": {}
+  },
+  "integrations configure": {
+   "params": {"enabled": {"flag": true, "kind": "option", "multiple": false, "opts": ["--disable", "--enable"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"kind": "argument", "multiple": false, "required": true}, "provider": {"kind": "argument", "multiple": false, "required": true}, "secret_ref": {"flag": false, "kind": "option", "multiple": false, "opts": ["--secret-ref"], "required": false}, "setting": {"flag": false, "kind": "option", "multiple": true, "opts": ["--setting"], "required": false}, "webhook_secret_ref": {"flag": false, "kind": "option", "multiple": false, "opts": ["--webhook-secret-ref"], "required": false}}
+  },
+  "integrations delete": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"kind": "argument", "multiple": false, "required": true}, "provider": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "integrations list": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "integrations publication": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "publication_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "integrations publications": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"kind": "argument", "multiple": false, "required": true}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "integrations publish": {
+   "params": {"capsule": {"flag": false, "kind": "option", "multiple": false, "opts": ["--capsule"], "required": false}, "channel": {"flag": false, "kind": "option", "multiple": false, "opts": ["--channel"], "required": false}, "conclusion": {"flag": false, "kind": "option", "multiple": false, "opts": ["--conclusion"], "required": false}, "container": {"flag": false, "kind": "option", "multiple": false, "opts": ["--container", "--repo"], "required": false}, "details_url": {"flag": false, "kind": "option", "multiple": false, "opts": ["--details-url"], "required": false}, "head_sha": {"flag": false, "kind": "option", "multiple": false, "opts": ["--head-sha"], "required": false}, "item": {"flag": false, "kind": "option", "multiple": false, "opts": ["--item"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "kind": {"flag": false, "kind": "option", "multiple": false, "opts": ["--kind"], "required": false}, "name": {"flag": false, "kind": "option", "multiple": false, "opts": ["--name"], "required": false}, "project": {"kind": "argument", "multiple": false, "required": true}, "provider": {"kind": "argument", "multiple": false, "required": true}, "run": {"flag": false, "kind": "option", "multiple": false, "opts": ["--run"], "required": true}}
+  },
+  "integrations show": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"kind": "argument", "multiple": false, "required": true}, "provider": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "integrations test": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"kind": "argument", "multiple": false, "required": true}, "provider": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "invariant": {
+   "params": {}
+  },
+  "invariant create": {
+   "params": {"file": {"flag": false, "kind": "option", "multiple": false, "opts": ["--file", "-f"], "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}}
+  },
+  "invariant list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "invariant_id": {"flag": false, "kind": "option", "multiple": false, "opts": ["--invariant-id"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "review_status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--review-status"], "required": false}}
+  },
+  "mcp": {
+   "params": {}
+  },
+  "mcp serve": {
+   "params": {"host": {"flag": false, "kind": "option", "multiple": false, "opts": ["--host"], "required": false}, "port": {"flag": false, "kind": "option", "multiple": false, "opts": ["--port"], "required": false}, "transport": {"flag": false, "kind": "option", "multiple": false, "opts": ["--transport"], "required": false}}
+  },
+  "me": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "plan": {
+   "params": {}
+  },
+  "plan analyze": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "plan show": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "plan submit": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "file": {"flag": false, "kind": "option", "multiple": false, "opts": ["--file", "-f"], "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "profiles": {
+   "params": {}
+  },
+  "profiles list": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "project": {
+   "params": {}
+  },
+  "project create": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "name": {"flag": false, "kind": "option", "multiple": false, "opts": ["--name"], "required": true}, "profile": {"flag": false, "kind": "option", "multiple": false, "opts": ["--profile"], "required": false}, "slug": {"flag": false, "kind": "option", "multiple": false, "opts": ["--slug"], "required": false}}
+  },
+  "project delete": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "project list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}}
+  },
+  "project member": {
+   "params": {}
+  },
+  "project member list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "project member remove": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "principal": {"flag": false, "kind": "option", "multiple": false, "opts": ["--principal"], "required": true}, "project": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "project member set": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "principal": {"flag": false, "kind": "option", "multiple": false, "opts": ["--principal"], "required": true}, "project": {"kind": "argument", "multiple": false, "required": true}, "role": {"flag": false, "kind": "option", "multiple": false, "opts": ["--role"], "required": true}, "scope": {"flag": false, "kind": "option", "multiple": true, "opts": ["--scope"], "required": false}}
+  },
+  "project retention-run": {
+   "params": {"dry_run": {"flag": true, "kind": "option", "multiple": false, "opts": ["--dry-run"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "project show": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "project": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "project update": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "name": {"flag": false, "kind": "option", "multiple": false, "opts": ["--name"], "required": true}, "project": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "replay": {
+   "params": {"allow_dependency_egress": {"flag": true, "kind": "option", "multiple": false, "opts": ["--allow-dependency-egress"], "required": false}, "capsule": {"kind": "argument", "multiple": false, "required": true}, "expect": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expect"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "profile": {"flag": false, "kind": "option", "multiple": false, "opts": ["--profile"], "required": false}, "public_key": {"flag": false, "kind": "option", "multiple": false, "opts": ["--public-key"], "required": false}, "repetitions": {"flag": false, "kind": "option", "multiple": false, "opts": ["--repetitions"], "required": false}, "require_signature": {"flag": true, "kind": "option", "multiple": false, "opts": ["--require-signature"], "required": false}, "source": {"flag": false, "kind": "option", "multiple": false, "opts": ["--source"], "required": false}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}, "work_dir": {"flag": false, "kind": "option", "multiple": false, "opts": ["--work-dir"], "required": false}}
+  },
+  "report": {
+   "params": {"fmt": {"flag": false, "kind": "option", "multiple": false, "opts": ["--format"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "output": {"flag": false, "kind": "option", "multiple": false, "opts": ["--output", "-o"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "run": {
+   "params": {}
+  },
+  "run cancel": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "run datasets": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "run events": {
+   "params": {"after": {"flag": false, "kind": "option", "multiple": false, "opts": ["--after"], "required": false}, "all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "follow": {"flag": true, "kind": "option", "multiple": false, "opts": ["--follow", "-f"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "run list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "case": {"flag": false, "kind": "option", "multiple": false, "opts": ["--case"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "kind": {"flag": false, "kind": "option", "multiple": false, "opts": ["--kind"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": false}, "status": {"flag": false, "kind": "option", "multiple": false, "opts": ["--status"], "required": false}}
+  },
+  "run oracle-results": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "run report": {
+   "params": {"fmt": {"flag": false, "kind": "option", "multiple": false, "opts": ["--format"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "output": {"flag": false, "kind": "option", "multiple": false, "opts": ["--output", "-o"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "run resume": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "reason": {"flag": false, "kind": "option", "multiple": false, "opts": ["--reason"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "run retry": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "reason": {"flag": false, "kind": "option", "multiple": false, "opts": ["--reason"], "required": true}, "run_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "run show": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "run start": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "data_mode": {"flag": false, "kind": "option", "multiple": false, "opts": ["--data-mode"], "required": false}, "expect": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expect"], "required": false}, "idempotency_key": {"flag": false, "kind": "option", "multiple": false, "opts": ["--idempotency-key"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "kind": {"flag": false, "kind": "option", "multiple": false, "opts": ["--kind"], "required": false}, "plan": {"flag": false, "kind": "option", "multiple": false, "opts": ["--plan"], "required": false}, "profile": {"flag": false, "kind": "option", "multiple": false, "opts": ["--profile"], "required": false}, "reason": {"flag": false, "kind": "option", "multiple": false, "opts": ["--reason"], "required": false}, "reference_dataset": {"flag": false, "kind": "option", "multiple": false, "opts": ["--reference-dataset"], "required": false}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}, "wait": {"flag": true, "kind": "option", "multiple": false, "opts": ["--wait"], "required": false}, "watch": {"flag": true, "kind": "option", "multiple": false, "opts": ["--watch"], "required": false}}
+  },
+  "run wait": {
+   "params": {"expect": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expect"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": true}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}}
+  },
+  "source": {
+   "params": {}
+  },
+  "source add": {
+   "params": {"commit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--commit"], "required": false}, "include_uncommitted": {"flag": true, "kind": "option", "multiple": false, "opts": ["--include-uncommitted"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "kind": {"flag": false, "kind": "option", "multiple": false, "opts": ["--kind"], "required": false}, "license_note": {"flag": false, "kind": "option", "multiple": false, "opts": ["--license-note"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}, "ref": {"flag": false, "kind": "option", "multiple": false, "opts": ["--ref"], "required": false}, "repo": {"flag": false, "kind": "option", "multiple": false, "opts": ["--repo"], "required": false}, "repo_uri": {"flag": false, "kind": "option", "multiple": false, "opts": ["--repo-uri"], "required": false}, "subdir": {"flag": false, "kind": "option", "multiple": false, "opts": ["--subdir"], "required": false}}
+  },
+  "source list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}, "project": {"flag": false, "kind": "option", "multiple": false, "opts": ["--project", "-p"], "required": true}}
+  },
+  "source show": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "source_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "status": {
+   "params": {"compose": {"flag": true, "kind": "option", "multiple": false, "opts": ["--compose"], "required": false}, "compose_file": {"flag": false, "kind": "option", "multiple": false, "opts": ["--compose-file"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "run_id": {"kind": "argument", "multiple": false, "required": false}}
+  },
+  "token": {
+   "params": {}
+  },
+  "token create": {
+   "params": {"expires_in_days": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expires-in-days"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "kind": {"flag": false, "kind": "option", "multiple": false, "opts": ["--kind"], "required": false}, "name": {"flag": false, "kind": "option", "multiple": false, "opts": ["--name"], "required": true}, "project": {"flag": false, "kind": "option", "multiple": true, "opts": ["--project"], "required": false}, "role": {"flag": false, "kind": "option", "multiple": false, "opts": ["--role"], "required": false}, "scope": {"flag": false, "kind": "option", "multiple": true, "opts": ["--scope"], "required": false}}
+  },
+  "token list": {
+   "params": {"all_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--all"], "required": false}, "cursor": {"flag": false, "kind": "option", "multiple": false, "opts": ["--cursor"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "limit": {"flag": false, "kind": "option", "multiple": false, "opts": ["--limit"], "required": false}}
+  },
+  "token revoke": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "token_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "up": {
+   "params": {"api_only": {"flag": true, "kind": "option", "multiple": false, "opts": ["--api-only"], "required": false}, "compose": {"flag": true, "kind": "option", "multiple": false, "opts": ["--compose"], "required": false}, "compose_file": {"flag": false, "kind": "option", "multiple": false, "opts": ["--compose-file"], "required": false}, "host": {"flag": false, "kind": "option", "multiple": false, "opts": ["--host"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "port": {"flag": false, "kind": "option", "multiple": false, "opts": ["--port"], "required": false}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}}
+  },
+  "verify-fix": {
+   "params": {"capsule": {"kind": "argument", "multiple": false, "required": true}, "expect": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expect"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "no_wait": {"flag": true, "kind": "option", "multiple": false, "opts": ["--no-wait"], "required": false}, "source": {"flag": false, "kind": "option", "multiple": false, "opts": ["--source"], "required": true}, "timeout": {"flag": false, "kind": "option", "multiple": false, "opts": ["--timeout"], "required": false}}
+  },
+  "version": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "visual": {
+   "params": {}
+  },
+  "visual correct": {
+   "params": {"action": {"flag": false, "kind": "option", "multiple": false, "opts": ["--action"], "required": true}, "bbox": {"flag": false, "kind": "option", "multiple": false, "opts": ["--bbox"], "required": false}, "case_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "observation_id": {"kind": "argument", "multiple": false, "required": true}, "reason": {"flag": false, "kind": "option", "multiple": false, "opts": ["--reason"], "required": false}, "text": {"flag": false, "kind": "option", "multiple": false, "opts": ["--text"], "required": false}}
+  },
+  "visual ground": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "frame": {"flag": false, "kind": "option", "multiple": false, "opts": ["--frame"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "selector": {"flag": false, "kind": "option", "multiple": false, "opts": ["--selector"], "required": false}, "text": {"flag": false, "kind": "option", "multiple": false, "opts": ["--text"], "required": false}}
+  },
+  "visual overlays": {
+   "params": {"actual_frame": {"flag": false, "kind": "option", "multiple": false, "opts": ["--actual-frame"], "required": false}, "case_id": {"kind": "argument", "multiple": false, "required": true}, "expected_frame": {"flag": false, "kind": "option", "multiple": false, "opts": ["--expected-frame"], "required": false}, "frame": {"flag": false, "kind": "option", "multiple": true, "opts": ["--frame"], "required": false}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "mask": {"flag": false, "kind": "option", "multiple": true, "opts": ["--mask"], "required": false}, "threshold": {"flag": false, "kind": "option", "multiple": false, "opts": ["--threshold"], "required": false}}
+  },
+  "visual timeline": {
+   "params": {"case_id": {"kind": "argument", "multiple": false, "required": true}, "json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "workers": {
+   "params": {}
+  },
+  "workers health": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}, "pool_id": {"kind": "argument", "multiple": false, "required": true}}
+  },
+  "workers list": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  },
+  "workers pools": {
+   "params": {"json_": {"flag": true, "kind": "option", "multiple": false, "opts": ["--json"], "required": false}}
+  }
+ },
+ "exit_codes": {
+  "DEFECT_REPRODUCED": 10,
+  "DENIED": 14,
+  "DIFFERENT_OR_UNKNOWN": 12,
+  "INFRA_OR_CONFIG": 13,
+  "OK": 0,
+  "PASSED_WHERE_FAILURE_EXPECTED": 11,
+  "TIMEOUT_OR_CANCELLED": 15
+ }
+}
