@@ -449,6 +449,8 @@ async def run_discovery(args: argparse.Namespace) -> int:
         summary["result"] = "VERIFIED" if not problems else "FAILED"
     except (Blocked, BenchBlocked) as exc:
         summary.update(result="BLOCKED", problems=[exc.reason], remediation=exc.remediation)
+    except Exception as exc:  # a failed step is reported in the summary, never hidden
+        summary.update(result="FAILED", problems=[f"demo step failed: {exc.__class__.__name__}: {exc}"])
     finally:
         summary["seconds"] = round(time.monotonic() - started, 1)
         logs = home / "bugclone-home" / "logs"
@@ -573,8 +575,14 @@ def _prepare_out(out: Path) -> None:
         (out / stale).unlink(missing_ok=True)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     args = _parser().parse_args(argv)
+    args.out = Path(args.out).resolve()  # git archive runs with -C <repo>: never a relative path
+    return args
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
     if args.command in ("run", "all"):
         _prepare_out(args.out)
         code = anyio.run(run_discovery, args)
