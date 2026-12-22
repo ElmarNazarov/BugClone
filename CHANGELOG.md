@@ -12,6 +12,12 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- Master §17 release checks: a `coverage` workflow enforces 85 % line coverage for every policy,
+  oracle and state-machine file of the Python and Rust code (`scripts/dev/coverage_gate.py`, scope
+  in `scripts/dev/coverage-scope.json`) and reports branch coverage; a `capsule-replay` workflow
+  exports a `SOURCE_REFERENCE` and a `SOURCE_INCLUDED` capsule of the demo order system and replays
+  them on a fresh runner, including the refusals (no source, tampered capsule, unsupported profile);
+  `docs/known-limitations.md` lists what the release does not do yet.
 - Composite multi-store datasets (FP-06, FT-04): contracts 0.12 add `LogicalEntityMap`, synthetic
   `FixtureProvenance`, `CompositeBarrierReport` and the `FixtureSet` fields `logical_entity_map_ref`,
   `provenance` and `seed_versions`; `bugclone_datastores.composite.LoadBarrier` restores every store
@@ -44,6 +50,12 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Fixed
 
+- The export leak gate scans tar and tar.gz members (the `SOURCE_INCLUDED` source archive) instead of
+  blocking them as an unrecognised binary; links, devices, unreadable or oversized archives still block
+  (T-10, NFR-24). The demo sources still trip the `PASSWORD` and `HIGH_ENTROPY` detectors, so their
+  `SOURCE_INCLUDED` export stays blocked (docs/known-limitations.md).
+- `scripts/demo/run_demo.py` resolves a relative `--work-dir` before `git archive` runs in the demo
+  repository, and creates the parent directory of `--summary-json`.
 - BugCloneBench reproduction (FP-29):
   - synthesis runs after a reference match and is pinned to the rows the oracle names; it only
     replaces a reference that reproduced;

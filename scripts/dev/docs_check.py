@@ -49,6 +49,8 @@ REQUIRED_DOCS: tuple[str, ...] = (
     "CODE_OF_CONDUCT.md",
     "CHANGELOG.md",
     "LICENSE",
+    "docs/known-limitations.md",
+    ".github/ISSUE_TEMPLATE/bug_report.yml",
 )
 INTEGRATOR_DOCS: tuple[str, ...] = ("README.md", "AGENTS.md")
 EXCLUDED_DIRS = frozenset(

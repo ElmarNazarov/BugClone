@@ -1036,7 +1036,7 @@ def main(argv: list[str] | None = None) -> int:
     options = DemoOptions(
         api_url=args.api_url,
         home=args.home,
-        work_dir=args.work_dir,
+        work_dir=args.work_dir.resolve() if args.work_dir else None,
         approve_all=args.yes,
         case=args.case,
         plan=args.plan,
@@ -1057,6 +1057,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_FAILED
     print(format_summary(summary))
     if args.summary_json:
+        args.summary_json.parent.mkdir(parents=True, exist_ok=True)
         args.summary_json.write_text(json.dumps(summary.as_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return EXIT_OK
 
