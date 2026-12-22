@@ -37,6 +37,7 @@ the demo app (`--list-cases` prints them):
 | `demo-api` | API only (Node.js) + PostgreSQL | `GET /invoices/2077/total` answers 500 `TOTAL_OVERFLOW` | the approved oracle |
 | `demo-data-only` | data only (PostgreSQL + report tool) | the revenue report counts split payments twice | the approved oracle |
 | `warehouse-crm` | API + PostgreSQL with synthetic role accounts | confirming reservation 30152 allocates 18 of 15 units | the approved oracle |
+| `demo-events` | order service + RabbitMQ + inventory service + PostgreSQL | after a lost publisher confirm, the inventory reserves order 4071 twice (reserved 14 / on hand 10) | the approved oracle |
 
 `warehouse-crm` calls its API as the synthetic account `operator-01`. Its runs need the actor
 tokens that the orchestrator mints after every fixture load (`AppSpec.auth`). Without them every
@@ -59,7 +60,7 @@ The steps:
 | verify fix | `POST /capsules/{id}/verify-fix` with the fixed source; requires `VERIFIED_ON_PATCH` |
 
 ```sh
-uv run python scripts/demo/run_demo.py [--case demo-order-system|demo-api|demo-data-only|warehouse-crm]
+uv run python scripts/demo/run_demo.py [--case demo-order-system|demo-api|demo-data-only|warehouse-crm|demo-events]
     [--list-cases] [--api-url URL] [--home DIR] [--yes]
     [--stack-project bugclone | --public-key PEM] [--plan auto|analysis|approved-oracle]
     [--work-dir DIR] [--timeout 3600] [--summary-json FILE]

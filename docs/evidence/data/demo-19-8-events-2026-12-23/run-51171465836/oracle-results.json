@@ -1,0 +1,203 @@
+{
+  "reproduction": {
+    "run_id": "01a29f9e-b6c9-730c-8174-1bc302bc3c47",
+    "verdict": "VERIFIED_REPRODUCTION",
+    "verification": {
+      "match_rate": 1.0,
+      "matched_replays": 3,
+      "negative_control": "PASS",
+      "outcomes": [
+        "MATCHED_FAILURE",
+        "MATCHED_FAILURE",
+        "MATCHED_FAILURE"
+      ],
+      "reasons": [
+        "3/3 independent replays matched the reference signature and the negative control passed"
+      ],
+      "total_replays": 3,
+      "verdict": "VERIFIED_REPRODUCTION"
+    },
+    "limitations": [
+      "synthesis did not reproduce; reproduced on the manifest reference dataset (not synthetic-only)"
+    ],
+    "oracle_results": [
+      {
+        "run_index": 1,
+        "negative_control": false,
+        "outcome": "MATCHED_FAILURE",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 1,
+          "api-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 2,
+        "negative_control": false,
+        "outcome": "MATCHED_FAILURE",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 1,
+          "api-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 3,
+        "negative_control": false,
+        "outcome": "MATCHED_FAILURE",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 1,
+          "api-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 4,
+        "negative_control": true,
+        "outcome": "PASS",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 0,
+          "api-reserved-within-on-hand": {
+            "left": 4,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 4,
+            "right": 10
+          }
+        }
+      }
+    ]
+  },
+  "fix_verification": {
+    "run_id": "01a29fa1-996d-7072-a01b-1b8c1756422a",
+    "fix_verdict": "VERIFIED_ON_PATCH",
+    "oracle_results": [
+      {
+        "run_index": 1,
+        "negative_control": false,
+        "outcome": "MATCHED_FAILURE",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 1,
+          "api-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 14,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 1,
+        "negative_control": false,
+        "outcome": "PASS",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 0,
+          "api-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 2,
+        "negative_control": false,
+        "outcome": "PASS",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 0,
+          "api-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 3,
+        "negative_control": false,
+        "outcome": "PASS",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 0,
+          "api-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 9,
+            "right": 10
+          }
+        }
+      },
+      {
+        "run_index": 4,
+        "negative_control": true,
+        "outcome": "PASS",
+        "checks": {
+          "order-placed": "placed",
+          "relay-ok": 200,
+          "drain-ok": 200,
+          "reservation-applied-once": 0,
+          "api-reserved-within-on-hand": {
+            "left": 4,
+            "right": 10
+          },
+          "db-reserved-within-on-hand": {
+            "left": 4,
+            "right": 10
+          }
+        }
+      }
+    ]
+  }
+}
