@@ -1,0 +1,273 @@
+# Capsule replay on a fresh host (Master §17: both capsule variants, safe refusals).
+#
+# "produce" runs the synthetic demo-order-system case on the local Docker stack and exports one capsule
+# of each variant (SOURCE_REFERENCE: the run's own capsule; SOURCE_INCLUDED: requested from the same
+# run). "replay" starts on a different, fresh runner that only installs the documented prerequisites
+# (docs/getting-started.md: Docker, uv, just, Git, then `uv sync --all-packages` and `just build-images`),
+# then replays the capsules offline without the API or a model provider and checks the expected
+# results and refusals. Results go to the job summary and the replay-evidence artifact.
+#
+# When the export leak gate blocks the SOURCE_INCLUDED capsule (docs/known-limitations.md), its replay
+# steps are skipped and the "source-included" job fails with the reason: the run never reports a
+# variant as replayed when it was not.
+name: capsule-replay
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: capsule-replay-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  produce:
+    name: Produce SOURCE_REFERENCE and SOURCE_INCLUDED capsules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      source_included: ${{ steps.included.outputs.status }}
+    steps:
+      - name: Environment
+        run: echo "BUGCLONE_HOME=$RUNNER_TEMP/bugclone-home" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Install just
+        run: sudo apt-get update -q && sudo apt-get install -y -q just && just --version
+      - run: uv sync --all-packages --locked
+      - run: just build-images
+      - run: just up
+      - name: Demo run (verified reproduction, SOURCE_REFERENCE capsule)
+        run: >-
+          just demo --yes --case demo-order-system --skip-offline-replay --skip-verify-fix
+          --work-dir build/replay/work --summary-json build/replay/summary.json
+      - name: Collect the SOURCE_REFERENCE capsule and the public signing key
+        run: |
+          set -euo pipefail
+          mkdir -p build/replay/capsules
+          cp "$(jq -r .capsule_path build/replay/summary.json)" build/replay/capsules/source-reference.bcz
+          jq '{case, run_id, verdict, matched_replays, total_replays, negative_control, bugged_commit, fixed_commit,
+               capsule_id, capsule_manifest_hash, final_rows, baseline_rows}' build/replay/summary.json \
+            > build/replay/capsules/source-reference.json
+          docker compose -p bugclone exec -T worker cat /var/lib/bugclone/keys/capsule-ed25519.pub.pem > key.tmp
+          grep -q "BEGIN PUBLIC KEY" key.tmp
+          mv key.tmp build/replay/capsules/capsule-ed25519.pub.pem
+      - name: Export the SOURCE_INCLUDED capsule
+        id: included
+        run: |
+          set -uo pipefail
+          code=0
+          uv run python scripts/dev/export_capsule_variant.py --summary-json build/replay/summary.json \
+            --variant SOURCE_INCLUDED --out build/replay/capsules/source-included.bcz \
+            --public-key-out build/replay/capsules/capsule-ed25519.pub.pem --yes \
+            > build/replay/capsules/source-included.json 2> build/replay/capsules/source-included.log || code=$?
+          cat build/replay/capsules/source-included.log build/replay/capsules/source-included.json
+          if [ "$code" -eq 0 ]; then
+            echo "status=exported" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=blocked" >> "$GITHUB_OUTPUT"
+            echo "::warning title=SOURCE_INCLUDED not exported::$(tail -n 1 build/replay/capsules/source-included.log)"
+          fi
+          ls -l build/replay/capsules
+      - name: Stop the stack
+        if: always()
+        run: just down --volumes
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: capsules
+          path: build/replay/capsules/
+          if-no-files-found: error
+          retention-days: 14
+
+  replay:
+    name: Replay both variants on a fresh runner
+    needs: produce
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Environment
+        run: |
+          {
+            echo "BUGCLONE_HOME=$RUNNER_TEMP/replay-home"
+            echo "CAPS=$RUNNER_TEMP/capsules"
+            echo "OUT=$GITHUB_WORKSPACE/build/replay-evidence"
+          } >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Install just (documented prerequisite)
+        run: sudo apt-get update -q && sudo apt-get install -y -q just && just --version
+      - name: Install BugClone (docs/getting-started.md §2)
+        run: |
+          uv sync --all-packages --locked
+          just build-images
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: capsules
+          path: ${{ runner.temp }}/capsules
+      - name: Host facts
+        run: |
+          mkdir -p "$OUT"
+          { echo "runner: $RUNNER_NAME ($ImageOS $ImageVersion)"; docker version --format 'docker {{.Server.Version}}';
+            uv --version; just --version; git --version; test ! -e "$BUGCLONE_HOME" && echo "BUGCLONE_HOME is empty"; } \
+            | tee "$OUT/host.txt"
+      - name: Verify both capsules (integrity, signature, manifest hash)
+        run: |
+          set -euo pipefail
+          for v in source-reference source-included; do
+            [ -f "$CAPS/$v.bcz" ] || { echo "$v: not exported, skipped"; continue; }
+            hash="$(jq -r 'if .manifest_hash then .manifest_hash else .capsule_manifest_hash end' "$CAPS/$v.json")"
+            uv run bugclone capsule verify "$CAPS/$v.bcz" --public-key "$CAPS/capsule-ed25519.pub.pem" \
+              --require-signature --manifest-hash "$hash" --json > "$OUT/verify-$v.json"
+            jq -e '.valid == true and .signature_verified == true' "$OUT/verify-$v.json"
+          done
+      - name: SOURCE_INCLUDED replay (source from the capsule)
+        if: needs.produce.outputs.source_included == 'exported'
+        run: |
+          set -euo pipefail
+          # The capsule pins hash-locked dependencies but embeds no dependency cache: the image build of
+          # this replay may download them (explicit consent); the replay itself stays offline.
+          uv run bugclone replay "$CAPS/source-included.bcz" --public-key "$CAPS/capsule-ed25519.pub.pem" \
+            --require-signature --allow-dependency-egress --expect defect --json > "$OUT/replay-source-included.json"
+          jq -e '.exit_code == 0 and .result.verdict == "VERIFIED_REPRODUCTION" and .result.matches_capsule == true
+                 and .result.source == "capsule-source-archive" and .result.negative_control.outcome == "PASS"' \
+            "$OUT/replay-source-included.json"
+      - name: SOURCE_REFERENCE without source is refused before any command
+        run: |
+          set -euo pipefail
+          code=0
+          uv run bugclone replay "$CAPS/source-reference.bcz" --public-key "$CAPS/capsule-ed25519.pub.pem" \
+            --require-signature --json > "$OUT/replay-source-reference-no-source.json" || code=$?
+          echo "exit code $code"
+          test "$code" -ne 0
+          jq -e '.result.blocked == true and .result.error_code == "SOURCE_REQUIRED"' \
+            "$OUT/replay-source-reference-no-source.json"
+      - name: Demo source revisions (authorized checkout)
+        run: |
+          set -euo pipefail
+          uv run python scripts/demo/setup_demo_repos.py --demo demo-order-system > "$OUT/demo-repos.json"
+          repo="$(jq -r '."demo-order-system".path' "$OUT/demo-repos.json")"
+          bugged="$(jq -r .bugged_commit "$CAPS/source-reference.json")"
+          fixed="$(jq -r .fixed_commit "$CAPS/source-reference.json")"
+          test "$bugged" = "$(jq -r '."demo-order-system".bugged_sha' "$OUT/demo-repos.json")"
+          mkdir -p "$RUNNER_TEMP/src/bugged" "$RUNNER_TEMP/src/fixed"
+          git -C "$repo" archive "$bugged" | tar -x -C "$RUNNER_TEMP/src/bugged"
+          git -C "$repo" archive "$fixed" | tar -x -C "$RUNNER_TEMP/src/fixed"
+      - name: SOURCE_REFERENCE replay with the exact source revision
+        run: |
+          set -euo pipefail
+          uv run bugclone replay "$CAPS/source-reference.bcz" --public-key "$CAPS/capsule-ed25519.pub.pem" \
+            --require-signature --source "$RUNNER_TEMP/src/bugged" --allow-dependency-egress --expect defect --json \
+            > "$OUT/replay-source-reference.json"
+          jq -e '.exit_code == 0 and .result.verdict == "VERIFIED_REPRODUCTION" and .result.matches_capsule == true
+                 and .result.negative_control.outcome == "PASS"' "$OUT/replay-source-reference.json"
+      - name: Tampered capsule is refused before any command
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/tampered"; mkdir -p "$work"
+          cp "$CAPS/source-reference.bcz" "$work/tampered.bcz"
+          # change one byte of one listed file (README.md) inside the archive
+          python3 - "$work/tampered.bcz" <<'PY'
+          import sys, zipfile, shutil
+          src = sys.argv[1]
+          tmp = src + ".new"
+          with zipfile.ZipFile(src) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+              names = zin.namelist()
+              target = next(n for n in names if n.endswith("README.md"))
+              for name in names:
+                  data = zin.read(name)
+                  if name == target:
+                      data = data + b"\n"
+                  zout.writestr(name, data)
+          shutil.move(tmp, src)
+          PY
+          code=0
+          uv run bugclone replay "$work/tampered.bcz" --public-key "$CAPS/capsule-ed25519.pub.pem" \
+            --require-signature --json > "$OUT/replay-tampered.json" || code=$?
+          echo "exit code $code"
+          test "$code" -eq 14
+          code=0
+          uv run bugclone capsule verify "$CAPS/source-reference.bcz" --manifest-hash "sha256:$(printf '0%.0s' {1..64})" \
+            --json > "$OUT/verify-wrong-manifest-hash.json" || code=$?
+          echo "wrong manifest hash: exit code $code"
+          test "$code" -eq 14
+      - name: Unsupported profile is refused before any command
+        run: |
+          set -euo pipefail
+          code=0
+          uv run bugclone replay "$CAPS/source-reference.bcz" --public-key "$CAPS/capsule-ed25519.pub.pem" \
+            --require-signature --source "$RUNNER_TEMP/src/bugged" --profile cluster --json \
+            > "$OUT/replay-unsupported-profile.json" || code=$?
+          echo "exit code $code"
+          test "$code" -ne 0 && test "$code" -ne 10
+          jq '{exit_code, outcome, blocked: .result.blocked, error_code: .result.error_code, message: .result.message}' \
+            "$OUT/replay-unsupported-profile.json"
+      - name: Wrong source revision (fixed commit instead of the bugged one)
+        # Recorded, not asserted: the outcome is reported in the evidence file.
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          code=0
+          uv run bugclone replay "$CAPS/source-reference.bcz" --public-key "$CAPS/capsule-ed25519.pub.pem" \
+            --require-signature --source "$RUNNER_TEMP/src/fixed" --allow-dependency-egress --json \
+            > "$OUT/replay-wrong-revision.json" || code=$?
+          echo "exit code $code"
+          jq '{exit_code, outcome, verdict: .result.verdict, blocked: .result.blocked, error_code: .result.error_code,
+               source: .result.source, source_verified: .result.source_verified, limitations: .result.limitations}' \
+            "$OUT/replay-wrong-revision.json"
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Capsule replay on a fresh runner"
+            for f in "$OUT"/replay-*.json; do
+              [ -f "$f" ] || continue
+              echo "* $(basename "$f"): $(jq -c '{exit_code, outcome, verdict: .result.verdict, error_code: .result.error_code, source: .result.source}' "$f" 2>/dev/null || echo unreadable)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: replay-evidence
+          path: build/replay-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+  source-included:
+    name: SOURCE_INCLUDED variant exported and replayed
+    needs: [produce, replay]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Status
+        env:
+          EXPORTED: ${{ needs.produce.outputs.source_included }}
+          REPLAY: ${{ needs.replay.result }}
+        run: |
+          echo "SOURCE_INCLUDED export: ${EXPORTED:-not attempted}; replay job: $REPLAY"
+          if [ "$EXPORTED" != "exported" ]; then
+            echo "::error title=SOURCE_INCLUDED not replayed::the capsule was not exported (see the produce job log and docs/known-limitations.md)"
+            exit 1
+          fi
+          test "$REPLAY" = "success"
