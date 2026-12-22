@@ -5,7 +5,8 @@
 The demo runs the product end to end against a RUNNING stack (`just build-images`, `just up`):
 
 1. ``run_demo.py`` reproduces the synthetic ``demo-order-system`` over-shipment defect to
-   ``VERIFIED_REPRODUCTION`` and exports its Bug Capsule (the same steps as ``just demo``);
+   ``VERIFIED_REPRODUCTION`` with the reviewed oracle (API and database checks; ``--plan``) and
+   exports its Bug Capsule (the same steps as ``just demo``);
 2. every candidate of ``scripts/demo/fix-candidates/<case>/candidates.json`` becomes a commit of a
    throw-away clone of the demo repository (the reference fix is the demo's own fixed commit, the
    others are the bugged commit plus one candidate patch), is uploaded as a ``workspace_snapshot``
@@ -38,7 +39,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from bugclone_domain.enums import FixVerdict, RunStatus
+from bugclone_domain.enums import FixVerdict, RunKind, RunStatus
 from bugclone_domain.ids import new_id
 from bugclone_domain.models.api import VerifyFixRequest
 
@@ -210,8 +211,8 @@ def judge(candidate: Candidate, report: dict[str, Any]) -> CandidateResult:
     summary = str(report.get("summary", ""))
     if result.run_status != RunStatus.COMPLETED.value:
         result.problems.append(f"run status {result.run_status}, expected COMPLETED")
-    if report.get("kind") != "VERIFY_FIX":
-        result.problems.append(f"run kind {report.get('kind')}, expected VERIFY_FIX")
+    if report.get("kind") != RunKind.VERIFY_FIX.value:
+        result.problems.append(f"run kind {report.get('kind')}, expected {RunKind.VERIFY_FIX.value}")
     if result.fix_verdict != candidate.expected_fix_verdict:
         result.problems.append(f"fix verdict {result.fix_verdict}, expected {candidate.expected_fix_verdict}")
     for expected in candidate.expected_reasons:
@@ -241,7 +242,8 @@ def render_markdown(doc: dict[str, Any]) -> str:
         f"# Fix comparison: {doc.get('case')} (synthetic data)",
         "",
         f"- Capsule: `{doc.get('capsule_id')}` ({doc.get('capsule_manifest_hash')})",
-        f"- Reproduction run: `{doc.get('reproduction_run_id')}` ({doc.get('reproduction_verdict')})",
+        f"- Reproduction run: `{doc.get('reproduction_run_id')}` ({doc.get('reproduction_verdict')}; "
+        f"plan: {doc.get('plan_source')})",
         f"- Bugged commit: `{doc.get('bugged_commit')}`",
         f"- API: {doc.get('api_url')}",
         "- Verdicts and reasons: the product's VERIFY_FIX run reports (`bugclone report <run>`); "
@@ -314,6 +316,7 @@ async def compare_candidates(demo: Any, work: Path, opts: CompareOptions) -> Non
         case_id=s.case_id,
         reproduction_run_id=s.run_id,
         reproduction_verdict=s.verdict,
+        plan_source=s.plan_source,
         capsule_id=s.capsule_id,
         capsule_manifest_hash=s.capsule_manifest_hash,
         bugged_commit=s.bugged_commit,
@@ -354,6 +357,13 @@ def _parser() -> argparse.ArgumentParser:
     key = parser.add_mutually_exclusive_group()
     key.add_argument("--public-key", type=Path, help="capsule signing public key (PEM) to require a valid signature")
     key.add_argument("--stack-project", help="compose project of the stack: API port and signing public key")
+    parser.add_argument(
+        "--plan",
+        choices=["auto", "analysis", "approved-oracle"],
+        default="approved-oracle",
+        help="plan of the reproduction whose capsule is compared (default %(default)s: the reviewed oracle, "
+        "which checks the API and the database)",
+    )
     parser.add_argument("--timeout", type=float, default=5400.0, help="overall time limit in seconds")
     return parser
 
@@ -378,6 +388,7 @@ def main(argv: list[str] | None = None) -> int:
         work_dir=work,
         approve_all=args.yes,
         case=args.case,
+        plan=args.plan,
         public_key=args.public_key,
         stack_project=args.stack_project,
         timeout_s=args.timeout,
