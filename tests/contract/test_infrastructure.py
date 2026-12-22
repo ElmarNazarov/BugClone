@@ -614,6 +614,30 @@ def test_helm_manifests_meet_restricted_pod_security(
 
 
 @pytest.mark.docker
+@pytest.mark.req("FP-26", "FT-27")
+def test_helm_mcp_server_accepts_its_rendered_environment(
+    docker: Any, docker_image: Callable[[str], str], tool_images: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Found by the live kind install (stage 24): the MCP server refused the chart's in-cluster
+    plain-HTTP API URL at start-up and crash-looped. The rendered environment must pass the same
+    transport check the server runs (bugclone_sdk.config.check_transport_security)."""
+    from bugclone_mcp.config import ServerConfig
+    from bugclone_sdk.config import check_transport_security
+
+    monkeypatch.delenv("BUGCLONE_ALLOW_INSECURE_HTTP", raising=False)
+    manifests = _render(docker, docker_image, tool_images["helm"], [f"secrets.databaseUrl={TEST_DSN}"])
+    mcp = next(doc for doc in manifests if doc["kind"] == "Deployment" and doc["metadata"]["name"].endswith("-mcp"))
+    env = {
+        item["name"]: item["value"]
+        for item in mcp["spec"]["template"]["spec"]["containers"][0]["env"]
+        if "value" in item
+    }
+    config = ServerConfig.from_env(env, home="/tmp/bugclone-home")
+    assert config.api_url.startswith("http://") and config.api_url.endswith("-api:7460")
+    check_transport_security(config.api_url, allow_insecure_http=config.allow_insecure_http)
+
+
+@pytest.mark.docker
 @pytest.mark.req("FP-26", "NFR-25", "TH-10", "FR-47")
 @pytest.mark.parametrize(
     ("sets", "message"),
