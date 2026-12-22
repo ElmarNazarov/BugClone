@@ -137,6 +137,13 @@ def test_the_webkit_oracle_runs_every_browser_step_in_webkit(scripts: tuple[Modu
     assert plan.fixture_strategy.root_tables == ["public.orders"]
     assert [p["id"] for p in plan.fixture_strategy.predicates] == ["overshipment-trigger"]
     compile_executable_plan(plan.oracle)
+    # the declared category is the kind the oracle derives from the failed checks, so a run can match it
+    from bugclone_oracle.signature import signature_kind
+
+    kinds = {c.id: c.kind for c in plan.oracle.expected}
+    failed = [kinds[i] for i in plan.oracle.reference_failure.failed_check_ids]
+    category = plan.oracle.reference_failure.category
+    assert signature_kind(category, failed) == category
 
 
 @pytest.mark.req("FR-48", "FP-07")
@@ -282,11 +289,15 @@ def test_a_run_that_did_not_verify_names_the_checks_that_passed_or_failed(
         outcome=OracleOutcome.DIFFERENT_FAILURE,
         is_negative_control=True,
         assertions=[AssertionResult(id="ui-summary", phase="expected", passed=False, actual="Shipped 16 / Ordered 15")],
+        notes=["UI step actions[0].steps[2] (click) failed; the scenario did not reach the target state"],
     )
     lines = demo_mod.oracle_result_lines([passed, failed])
     assert lines[0] == "oracle attempt 1: PASS; all 1 checks passed"
     assert lines[1].startswith("oracle negative control 2: DIFFERENT_FAILURE; expected ui-summary failed")
     assert "Shipped 16 / Ordered 15" in lines[1]
+    assert lines[1].endswith(
+        "; note: UI step actions[0].steps[2] (click) failed; the scenario did not reach the target state"
+    )
 
 
 class ExperimentClient:
