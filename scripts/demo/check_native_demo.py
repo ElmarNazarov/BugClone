@@ -32,6 +32,7 @@ def check(summary: dict[str, Any]) -> list[str]:
             "matched_replays": 3,
             "total_replays": 3,
             "negative_control": "PASS",
+            "export_gate": "PASSED",
             "capsule_signature_verified": True,
             "replay_status": "COMPLETED",
             "replay_verdict": "VERIFIED_REPRODUCTION",
@@ -63,8 +64,8 @@ def check(summary: dict[str, Any]) -> list[str]:
             problems.append(f"negative-control ended {negative.get('status')}/{negative.get('verdict')}")
         if negative.get("capsule_id"):
             problems.append("negative-control produced a capsule")
-        if not negative.get("capsule_refused"):
-            problems.append("the API did not refuse a capsule for the negative-control run")
+        if negative.get("export_gate") == "PASSED":
+            problems.append("the negative-control run passed the export gate")
     return problems
 
 
