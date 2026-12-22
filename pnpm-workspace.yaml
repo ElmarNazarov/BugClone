@@ -15,3 +15,6 @@ overrides:
   # GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff (NFR-26): dev-only, through
   # addons-linter > cheerio > cheerio-select/css-select, which still declare css-what ^6.
   "css-what": "^8.1.0"
+  # GHSA-wp8c-jm64-5g84 (NFR-26): dev-only, through addons-linter > cheerio 1.2.0, which still
+  # declares parse5 ^7.3.0; parse5 8 keeps the API cheerio and its tree adapter use.
+  "parse5": "^8.1.1"
