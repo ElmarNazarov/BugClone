@@ -1,0 +1,2 @@
+enabling allow_private_source_export on the synthetic demo project 01a29d53-3859-7246-8b54-f14d40513ed1 (--yes)
+FAILED: capsule 01a29d53-e06b-72d2-8bf2-3540124319ce is BLOCKED (export gate BLOCKED, revoked False)
