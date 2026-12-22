@@ -58,11 +58,16 @@ def test_profile_verdicts_use_the_500_ms_target_per_endpoint_and_count_errors() 
     assert slow_endpoint["status"] == "FAIL", "every endpoint must meet the target"
     errors = ops_latency.profile_result("saturation", load, _samples(5.0, 99) + _samples(5.0, 1, status=429), 1.0)
     assert errors["status"] == "FAIL" and errors["error_rate"] == 0.01
-    assert ops_latency.overall_verdict([ok, dict(ok, profile="interactive")])[0] == "PASS"
-    assert ops_latency.overall_verdict([ok, dict(errors, profile="interactive")]) == (
-        "FAIL",
-        "target missed in profile(s): interactive",
-    )
+    interactive_ok = dict(ok, profile="interactive")
+    passed = ops_latency.overall_verdict([interactive_ok, ok])
+    assert passed[0] == "PASS"
+    slow = ops_latency.profile_result("saturation", load, _samples(700.0, 40), wall_s=2.0)
+    verdict, reason = ops_latency.overall_verdict([interactive_ok, slow])
+    assert verdict == "PASS", "the capacity profile is reported, not gated"
+    assert "capacity profile saturation: p95 700.0 ms" in reason and "ABOVE 500 ms" in reason
+    failed = ops_latency.overall_verdict([dict(errors, profile="interactive"), ok])
+    assert failed[0] == "FAIL" and failed[1].startswith("target missed in profile(s): interactive")
+    assert ops_latency.overall_verdict([ok])[0] == "BLOCKED", "the acceptance profile must run"
     assert ops_latency.overall_verdict([])[0] == "BLOCKED"
 
 
@@ -84,7 +89,7 @@ def test_the_markdown_report_lists_every_profile_and_endpoint() -> None:
         verdict_reason="ok",
     )
     text = ops_latency.render_markdown(report)
-    assert "### Profile: interactive (2.0 req/s per client)" in text
+    assert "### Profile: interactive (2.0 req/s per client; acceptance profile)" in text
     for name, _ in ops_latency.ENDPOINTS:
         assert f"| {name} |" in text
     assert "| **all endpoints** |" in text
