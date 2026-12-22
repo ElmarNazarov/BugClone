@@ -1,0 +1,339 @@
+# SPDX-License-Identifier: Apache-2.0
+# Stage 24 (FP-26, FT-20, FT-21, §19.7): the live cluster and gVisor profiles on GitHub-hosted
+# runners. Nothing here is simulated; when a step cannot run the job fails and says why.
+#
+# * gvisor-docker: installs a pinned gVisor release (sha512 verified), registers runsc with the
+#   runner's Docker daemon and runs the standard and hardened Docker profiles against a hostile
+#   tenant (escape, egress, host access, resource limits) plus a known defect / negative control.
+# * kind-cluster: a 3-node kind cluster (one control-plane/product node, two tainted sandbox nodes
+#   with the gVisor RuntimeClass). The repository Helm chart installs the product, which drives
+#   the runner's Docker daemon as its remote runner host; a demo case is reproduced end to end
+#   through the API. The KubernetesRunner cluster profile is then exercised live under runc and
+#   gVisor: oracle verdicts, hostile tenant, admission, node placement, limits and N=20
+#   simultaneous tasks.
+#
+# All data is synthetic; certificates and tokens are generated per run and never printed.
+name: cluster-live
+
+on:
+  workflow_dispatch:
+    inputs:
+      demo-case:
+        description: "Demo case reproduced through the Helm-installed product"
+        type: string
+        default: demo-api
+      concurrency:
+        description: "Simultaneous cluster tasks for the §19.7 load check"
+        type: string
+        default: "20"
+  schedule:
+    - cron: "41 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cluster-live-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  # Pinned tools with published checksums (verified before use).
+  KIND_VERSION: v0.33.0
+  KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+  KIND_NODE_IMAGE: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+  KUBECTL_VERSION: v1.36.4
+  KUBECTL_SHA256: 8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a
+  HELM_VERSION: v3.22.2
+  HELM_SHA256: ceb5ab7ba9f8e973a79c23fe68b5932dbf4f943cb2de0679aaf54e68794a9ffd
+  GVISOR_RELEASE: "20261214.0"
+  GVISOR_SHA512: d35b77097cb495e00b506532a66fd0459563cf20aee32df660eed4c51da48f4f39af2551b30cdca0d4e68c51c421ea78a92da22d6e6d4655d756887df9298181
+  POSTGRES_IMAGE: postgres:16.16-alpine
+  HOSTILE_IMAGE: bctest/hostile-app:dev
+
+jobs:
+  gvisor-docker:
+    name: gVisor (runsc) and standard Docker profiles, hostile tenant
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install gVisor (pinned release, sha512 verified) and register runsc
+        run: |
+          set -euo pipefail
+          mkdir -p build/cluster-live
+          dir="$(mktemp -d)"
+          url="https://storage.googleapis.com/gvisor/releases/release/$GVISOR_RELEASE/x86_64/gvisor.tar.bz2"
+          curl -fsSL --retry 3 -o "$dir/gvisor.tar.bz2" "$url"
+          echo "$GVISOR_SHA512  $dir/gvisor.tar.bz2" | sha512sum -c -
+          tar -xjf "$dir/gvisor.tar.bz2" -C "$dir"
+          runsc="$(find "$dir" -type f -name runsc | head -n1)"
+          test -n "$runsc"
+          sudo install -m 0755 "$runsc" /usr/local/bin/runsc
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+          {
+            echo "gvisor_release: $GVISOR_RELEASE"
+            echo "--- runsc --version"; runsc --version
+            echo "--- docker info runtimes"; docker info --format '{{json .Runtimes}}'
+            echo "--- docker info"; docker info --format '{{.ServerVersion}} {{.KernelVersion}} {{.OperatingSystem}} cgroup={{.CgroupVersion}}'
+            echo "--- nproc / memory"; nproc; free -g | head -2
+            echo "--- runsc smoke (dmesg inside the sandbox)"
+            docker run --rm --runtime=runsc "$POSTGRES_IMAGE" dmesg | head -n 5
+          } | tee build/cluster-live/gvisor-docker-host.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: uv sync --all-packages --locked
+      - name: Images (hostile fixture app, PostgreSQL)
+        run: |
+          set -euo pipefail
+          docker build -t "$HOSTILE_IMAGE" workers/runner-launcher/tests/fixtures/app
+          docker pull "$POSTGRES_IMAGE"
+      - name: Hostile tenant under the standard and hardened (runsc) profiles
+        env:
+          BUGCLONE_GVISOR_LIVE: "1"
+          BUGCLONE_DOCKER_PROFILES: local_trusted,hardened
+          BUGCLONE_HOSTILE_IMAGE: ${{ env.HOSTILE_IMAGE }}
+          BUGCLONE_LIVE_RECORD_DIR: build/cluster-live
+        run: >-
+          uv run python -m pytest -p no:cacheprovider -v -rs
+          workers/runner-launcher/tests/test_live_gvisor_docker.py
+          --junitxml=build/cluster-live/gvisor-docker-junit.xml
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cluster-live-gvisor-docker
+          path: build/cluster-live/
+          if-no-files-found: warn
+          retention-days: 30
+
+  kind-cluster:
+    name: 3-node kind cluster (Helm product, demo, cluster profile under runc and gVisor, N=20)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      KIND_CLUSTER: bctest-cluster-live
+      KIND_SUBNET: 172.30.0.0/16
+      KIND_GATEWAY: 172.30.0.1
+      RESULTS: build/cluster-live
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free disk space and record host facts
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          mkdir -p "$RESULTS"
+          {
+            echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "image_os: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "commit: $GITHUB_SHA"
+            echo "--- nproc"; nproc
+            echo "--- free -g"; free -g
+            echo "--- df -h /"; df -h /
+            echo "--- uname -r"; uname -r
+          } | tee "$RESULTS/host-facts.txt"
+      - name: Install kind, kubectl and helm (pinned, sha256 verified)
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          curl -fsSL --retry 3 -o "$dir/kind" "https://github.com/kubernetes-sigs/kind/releases/download/$KIND_VERSION/kind-linux-amd64"
+          echo "$KIND_SHA256  $dir/kind" | sha256sum -c -
+          curl -fsSL --retry 3 -o "$dir/kubectl" "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl"
+          echo "$KUBECTL_SHA256  $dir/kubectl" | sha256sum -c -
+          curl -fsSL --retry 3 -o "$dir/helm.tgz" "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz"
+          echo "$HELM_SHA256  $dir/helm.tgz" | sha256sum -c -
+          tar -xzf "$dir/helm.tgz" -C "$dir"
+          sudo install -m 0755 "$dir/kind" /usr/local/bin/kind
+          sudo install -m 0755 "$dir/kubectl" /usr/local/bin/kubectl
+          sudo install -m 0755 "$dir/linux-amd64/helm" /usr/local/bin/helm
+          { kind version; kubectl version --client; helm version --short; } | tee -a "$RESULTS/host-facts.txt"
+      - name: Install gVisor (pinned release, sha512 verified)
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          curl -fsSL --retry 3 -o "$dir/gvisor.tar.bz2" "https://storage.googleapis.com/gvisor/releases/release/$GVISOR_RELEASE/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  $dir/gvisor.tar.bz2" | sha512sum -c -
+          tar -xjf "$dir/gvisor.tar.bz2" -C "$dir"
+          sudo mkdir -p /opt/bctest-gvisor/bin
+          for bin in runsc containerd-shim-runsc-v1; do
+            path="$(find "$dir" -type f -name "$bin" | head -n1)"
+            test -n "$path" || { echo "missing $bin in the gVisor release"; exit 1; }
+            sudo install -m 0755 "$path" "/opt/bctest-gvisor/bin/$bin"
+          done
+          /opt/bctest-gvisor/bin/runsc --version | tee -a "$RESULTS/host-facts.txt"
+      - name: Dedicated runner host - Docker over mutual TLS and runsc registered
+        run: |
+          set -euo pipefail
+          tls="$RUNNER_TEMP/docker-tls"; mkdir -p "$tls"; cd "$tls"
+          openssl genrsa -out ca-key.pem 4096 2>/dev/null
+          openssl req -x509 -new -key ca-key.pem -sha256 -days 2 -subj "/CN=bctest-cluster-live-ca" -out ca.pem
+          openssl genrsa -out server-key.pem 4096 2>/dev/null
+          openssl req -new -key server-key.pem -subj "/CN=bctest-runner-host" -out server.csr
+          printf 'subjectAltName=IP:%s,IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth\n' "$KIND_GATEWAY" > server.ext
+          openssl x509 -req -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -days 2 -sha256 -extfile server.ext -out server-cert.pem 2>/dev/null
+          openssl genrsa -out key.pem 4096 2>/dev/null
+          openssl req -new -key key.pem -subj "/CN=bctest-worker" -out client.csr
+          printf 'extendedKeyUsage=clientAuth\n' > client.ext
+          openssl x509 -req -in client.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -days 2 -sha256 -extfile client.ext -out cert.pem 2>/dev/null
+          sudo install -d -m 0700 /etc/docker/bctest-tls
+          sudo install -m 0600 ca.pem server-cert.pem server-key.pem /etc/docker/bctest-tls/
+          rm -f ca-key.pem server-key.pem ./*.csr ./*.ext ./*.srl
+          sudo /opt/bctest-gvisor/bin/runsc install
+          sudo mkdir -p /etc/systemd/system/docker.service.d
+          printf '%s\n' '[Service]' 'ExecStart=' \
+            "ExecStart=/usr/bin/dockerd -H fd:// -H tcp://0.0.0.0:2376 --tlsverify --tlscacert=/etc/docker/bctest-tls/ca.pem --tlscert=/etc/docker/bctest-tls/server-cert.pem --tlskey=/etc/docker/bctest-tls/server-key.pem --containerd=/run/containerd/containerd.sock" \
+            | sudo tee /etc/systemd/system/docker.service.d/bctest-tcp.conf > /dev/null
+          sudo systemctl daemon-reload
+          sudo systemctl restart docker
+          docker --tlsverify --tlscacert ca.pem --tlscert cert.pem --tlskey key.pem -H tcp://127.0.0.1:2376 info --format '{{json .Runtimes}}' | tee -a "$GITHUB_WORKSPACE/$RESULTS/host-facts.txt"
+          if docker -H tcp://127.0.0.1:2376 version > /dev/null 2>&1; then echo "plain TCP without a client certificate must be refused"; exit 1; fi
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: uv sync --all-packages --locked
+      - name: Build images
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          uv run python scripts/dev/build_images.py
+          docker build -t "$HOSTILE_IMAGE" workers/runner-launcher/tests/fixtures/app
+          docker pull "$POSTGRES_IMAGE"
+          echo "build_images_seconds=$(( $(date +%s) - start ))" | tee -a "$RESULTS/timings.txt"
+      - name: Create the 3-node kind cluster and the gVisor runtime on the sandbox nodes
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          docker network create -d bridge --subnet "$KIND_SUBNET" --gateway "$KIND_GATEWAY" \
+            -o com.docker.network.bridge.enable_ip_masquerade=true kind
+          kind create cluster --config infrastructure/kind/cluster-live.yaml --image "$KIND_NODE_IMAGE" --wait 300s
+          for node in $(kind get nodes --name "$KIND_CLUSTER"); do
+            if ! docker exec "$node" test -x /usr/local/bin/containerd-shim-runsc-v1; then continue; fi
+            docker exec "$node" sh -c '
+              set -e
+              if grep -q "^version = 3" /etc/containerd/config.toml; then
+                plugin="io.containerd.cri.v1.runtime"
+              else
+                plugin="io.containerd.grpc.v1.cri"
+              fi
+              printf "[runsc_config]\n  systemd-cgroup = \"true\"\n" > /etc/containerd/runsc.toml
+              printf "\n[plugins.\"%s\".containerd.runtimes.runsc]\n  runtime_type = \"io.containerd.runsc.v1\"\n[plugins.\"%s\".containerd.runtimes.runsc.options]\n  TypeUrl = \"io.containerd.runsc.v1.options\"\n  ConfigPath = \"/etc/containerd/runsc.toml\"\n" "$plugin" "$plugin" >> /etc/containerd/config.toml
+              systemctl restart containerd
+            '
+            kubectl taint node "$node" bugclone.dev/sandbox=true:NoSchedule --overwrite
+          done
+          kubectl taint node "$KIND_CLUSTER-control-plane" node-role.kubernetes.io/control-plane:NoSchedule- || true
+          kubectl wait --for=condition=Ready nodes --all --timeout=300s
+          kubectl apply -f infrastructure/kind/runtimeclass-gvisor.yaml
+          echo "cluster_create_seconds=$(( $(date +%s) - start ))" | tee -a "$RESULTS/timings.txt"
+          kubectl get nodes -o wide --show-labels | tee "$RESULTS/nodes.txt"
+          kubectl version -o yaml >> "$RESULTS/nodes.txt"
+      - name: Load images into the nodes
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          kind load docker-image --name "$KIND_CLUSTER" --nodes "$KIND_CLUSTER-control-plane" \
+            bugclone/api:dev bugclone/worker:dev bugclone/web:dev bugclone/mcp:dev
+          kind load docker-image --name "$KIND_CLUSTER" bugclone/runner:dev "$HOSTILE_IMAGE" "$POSTGRES_IMAGE"
+          echo "image_load_seconds=$(( $(date +%s) - start ))" | tee -a "$RESULTS/timings.txt"
+      - name: Install the product with the repository Helm chart
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          kubectl create namespace bugclone
+          kubectl label namespace bugclone pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted
+          kubectl -n bugclone create secret generic bctest-docker-tls \
+            --from-file=ca.pem="$RUNNER_TEMP/docker-tls/ca.pem" \
+            --from-file=cert.pem="$RUNNER_TEMP/docker-tls/cert.pem" \
+            --from-file=key.pem="$RUNNER_TEMP/docker-tls/key.pem"
+          helm install bugclone infrastructure/helm/bugclone -n bugclone \
+            -f infrastructure/kind/values-cluster-live.yaml --wait --wait-for-jobs --timeout 15m
+          echo "helm_install_seconds=$(( $(date +%s) - start ))" | tee -a "$RESULTS/timings.txt"
+          kubectl -n bugclone get pods -o wide | tee "$RESULTS/product-pods.txt"
+      - name: Reproduce the demo case end to end through the Helm-installed API
+        env:
+          DEMO_CASE: ${{ inputs.demo-case || 'demo-api' }}
+        run: |
+          set -euo pipefail
+          home="$RUNNER_TEMP/bugclone-home"; work="$RUNNER_TEMP/demo-work"
+          install -d -m 0700 "$home" "$work"
+          api="$(kubectl -n bugclone get deploy -l app.kubernetes.io/component=api -o jsonpath='{.items[0].metadata.name}')"
+          api_svc="$(kubectl -n bugclone get svc -l app.kubernetes.io/component=api -o jsonpath='{.items[0].metadata.name}')"
+          minted="$(kubectl -n bugclone exec "deploy/$api" -- python /usr/local/lib/bugclone/operator_token.py --name cluster-live --days 1)"
+          token="$(printf '%s' "$minted" | jq -r .token)"
+          echo "::add-mask::$token"
+          ( umask 077; printf '%s' "$token" > "$home/token" )
+          unset minted token
+          worker="$(kubectl -n bugclone get deploy -l app.kubernetes.io/component=worker -o jsonpath='{.items[0].metadata.name}')"
+          kubectl -n bugclone exec "deploy/$worker" -- cat /var/lib/bugclone/keys/capsule-ed25519.pub.pem > "$work/capsule-signing.pub.pem"
+          kubectl -n bugclone port-forward "svc/$api_svc" 17460:7460 > "$RUNNER_TEMP/port-forward.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:17460/healthz > /dev/null 2>&1 && break; sleep 1; done
+          start=$(date +%s)
+          set +e
+          uv run python scripts/demo/run_demo.py --case "$DEMO_CASE" --api-url http://127.0.0.1:17460 \
+            --home "$home" --work-dir "$work" --yes --public-key "$work/capsule-signing.pub.pem" \
+            --summary-json "$RESULTS/demo-summary.json" --timeout 3000 2>&1 | tee "$RESULTS/demo-output.txt"
+          code=${PIPESTATUS[0]}
+          set -e
+          echo "demo_exit_code=$code demo_seconds=$(( $(date +%s) - start ))" | tee -a "$RESULTS/timings.txt"
+          docker ps --all --filter label=org.bugclone.executor_id --format '{{.Names}} {{.Status}}' > "$RESULTS/runner-host-leftovers.txt"
+          exit "$code"
+      - name: Cluster profile live tests (runc and gVisor, hostile tenant, admission, placement, limits, N tasks)
+        if: ${{ !cancelled() }}
+        env:
+          BUGCLONE_CLUSTER_LIVE: "1"
+          BUGCLONE_CLUSTER_RUNTIME_CLASSES: runc,gvisor
+          BUGCLONE_CLUSTER_NODE_SELECTOR: bugclone.dev/pool=sandbox
+          BUGCLONE_CLUSTER_TOLERATION: bugclone.dev/sandbox=true:NoSchedule
+          BUGCLONE_CLUSTER_CONTROL_SELECTOR: bugclone.dev/pool=control
+          BUGCLONE_CLUSTER_PRODUCT_NAMESPACE: bugclone
+          BUGCLONE_CLUSTER_POD_PIDS_LIMIT: "1024"
+          BUGCLONE_CLUSTER_CONCURRENCY: ${{ inputs.concurrency || '20' }}
+          BUGCLONE_HOSTILE_IMAGE: ${{ env.HOSTILE_IMAGE }}
+          BUGCLONE_RUNNER_IMAGE: bugclone/runner:dev
+          BUGCLONE_LIVE_RECORD_DIR: build/cluster-live
+        run: |
+          set -euo pipefail
+          api_svc="$(kubectl -n bugclone get svc -l app.kubernetes.io/component=api -o jsonpath='{.items[0].metadata.name}')"
+          pg_svc="$(kubectl -n bugclone get svc -l app.kubernetes.io/component=postgresql -o jsonpath='{.items[0].metadata.name}')"
+          export BUGCLONE_CLUSTER_PRODUCT_TARGETS="product_api=$api_svc.bugclone.svc.cluster.local:7460,product_postgresql=$pg_svc.bugclone.svc.cluster.local:5432,runner_host_docker_tls=$KIND_GATEWAY:2376"
+          uv run python -m pytest -p no:cacheprovider -v -rs \
+            workers/runner-launcher/tests/test_live_cluster.py \
+            "workers/runner-launcher/tests/test_kubernetes.py::test_live_cluster_round_trip" \
+            --junitxml="$RESULTS/cluster-live-junit.xml"
+      - name: Diagnostics
+        if: always()
+        run: |
+          set +e
+          kubectl get nodes -o wide > "$RESULTS/diag-nodes.txt" 2>&1
+          kubectl get pods -A -o wide > "$RESULTS/diag-pods.txt" 2>&1
+          kubectl get events -A --sort-by=.lastTimestamp > "$RESULTS/diag-events.txt" 2>&1
+          kubectl -n bugclone logs deploy/bugclone-worker --tail=400 > "$RESULTS/diag-worker.log" 2>&1
+          kubectl -n bugclone logs deploy/bugclone-api --tail=200 > "$RESULTS/diag-api.log" 2>&1
+          for node in $(kind get nodes --name "$KIND_CLUSTER" 2>/dev/null); do
+            docker exec "$node" sh -c 'journalctl -u containerd --no-pager | tail -n 120' > "$RESULTS/diag-containerd-$node.log" 2>&1
+          done
+          df -h / > "$RESULTS/diag-disk.txt"
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cluster-live-kind
+          path: build/cluster-live/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Delete the cluster
+        if: always()
+        run: kind delete cluster --name "$KIND_CLUSTER" || true
