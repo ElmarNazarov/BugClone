@@ -1,0 +1,51 @@
+{
+  "schema_version": "bugclone.coverage-scope.v1",
+  "description": "Policy, oracle and state-machine critical code measured for the Master §17 unit-coverage gate. Floor applies to line coverage of every listed file and of every group; branch coverage is computed and reported (gaps reviewed in docs/evidence).",
+  "threshold_percent": 85,
+  "python": {
+    "policy": [
+      "packages/domain/src/bugclone_domain/models/policy.py",
+      "packages/capsule/src/bugclone_capsule/policy.py",
+      "packages/privacy/src/bugclone_privacy/gate.py",
+      "workers/runner-launcher/src/bugclone_runner/policy.py"
+    ],
+    "oracle": [
+      "packages/oracle/src/bugclone_oracle/__init__.py",
+      "packages/oracle/src/bugclone_oracle/compiler.py",
+      "packages/oracle/src/bugclone_oracle/evaluator.py",
+      "packages/oracle/src/bugclone_oracle/observations.py",
+      "packages/oracle/src/bugclone_oracle/semantics.py",
+      "packages/oracle/src/bugclone_oracle/signature.py",
+      "packages/oracle/src/bugclone_oracle/sqlguard.py",
+      "packages/oracle/src/bugclone_oracle/testing.py",
+      "packages/oracle/src/bugclone_oracle/verification.py",
+      "packages/oracle/src/bugclone_oracle/render/__init__.py",
+      "packages/oracle/src/bugclone_oracle/render/_embed.py",
+      "packages/oracle/src/bugclone_oracle/render/_pytest_runtime.py",
+      "packages/oracle/src/bugclone_oracle/render/playwright_renderer.py",
+      "packages/oracle/src/bugclone_oracle/render/pytest_renderer.py",
+      "workers/orchestrator/src/bugclone_orchestrator/workflow/gates.py"
+    ],
+    "state_machine": [
+      "packages/domain/src/bugclone_domain/state.py",
+      "workers/orchestrator/src/bugclone_orchestrator/runstate.py",
+      "workers/runner-launcher/src/bugclone_runner/sandbox_state.py"
+    ]
+  },
+  "rust": {
+    "policy": [
+      "packages/engine-rs/crates/protocol/src/checks.rs",
+      "packages/engine-rs/crates/protocol/src/deadline.rs",
+      "packages/engine-rs/crates/synthesis/src/privacy.rs"
+    ],
+    "oracle": [
+      "packages/engine-rs/crates/constraints/src/eval.rs",
+      "packages/engine-rs/crates/constraints/src/validate.rs",
+      "packages/engine-rs/crates/synthesis/src/score.rs"
+    ],
+    "state_machine": [
+      "packages/engine-rs/crates/reducer/src/lib.rs",
+      "packages/engine-rs/crates/reducer/src/ddmin.rs"
+    ]
+  }
+}
