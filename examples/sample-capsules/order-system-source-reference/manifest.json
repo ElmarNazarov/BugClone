@@ -1,8 +1,8 @@
 {
-  "capsule_id": "01a29f87-1032-71a0-a5d7-ffda531f4d7b",
+  "capsule_id": "01a29fe7-6178-72d8-b32a-19d6cb04edd1",
   "capsule_variant": "SOURCE_REFERENCE",
-  "case_id": "01a29f86-53bc-73eb-b8c0-ddb808940824",
-  "created_at": "2026-12-22T20:51:53.299625Z",
+  "case_id": "01a29fe6-b5d8-7237-a592-088b66c118d8",
+  "created_at": "2026-12-22T22:37:08.570225Z",
   "data_mode": "synthetic_only",
   "entrypoints": {
     "inspect": "bugclone capsule inspect <capsule>",
@@ -14,56 +14,56 @@
       "executable": false,
       "path": "README.md",
       "role": "readme",
-      "sha256": "b387b8fab49da2762b4ecebb25431c33ec200a3fb1fe7809bda50f2a2a3d5f61"
+      "sha256": "bf90a995daae9e3df23ca485b4b6956ef47e4fc9bd587da4100c5ddbe733e409"
     },
     {
       "bytes": 1739,
       "executable": true,
       "path": "app/launch-template.yaml",
       "role": "launch_template",
-      "sha256": "5d6d3dc7d621a68c255b354ea203461c09a81aa679fa02f3dec265e2536e70f0"
+      "sha256": "ed316650695aab5118f966d165241cfcab623ca7b73608712dfebce269387e1d"
     },
     {
       "bytes": 2393,
       "executable": false,
       "path": "app/portability.json",
       "role": "other",
-      "sha256": "851e88f6cc4cd341032b0c41416422ab5aa81a4ab8a006ce6650f15a9a039456"
+      "sha256": "613e6ac33135f8940d8cbba41141e071787332b21ec475b842547c546da61596"
     },
     {
       "bytes": 1556,
       "executable": false,
       "path": "app/resolved-appspec.yaml",
       "role": "app_spec",
-      "sha256": "9ead55f465c0d8aa840f32ccdac1cd4db14ce8e610364a8e5b471f37811ce3ee"
+      "sha256": "4ed9fd986614a7513d174e03201efb5ecd3e7c1db24754a80898e6c5439da6dc"
     },
     {
       "bytes": 561,
       "executable": false,
       "path": "app/source.lock.json",
       "role": "source_lock",
-      "sha256": "4d27630dea5ff0ab863ed683ce208a55a2dfff7ef999a1faf9a837b486341fb3"
+      "sha256": "bb4288a2fb153bf48fc3bc8c4f9990c5ed58ef5e3d67a92599b42beb6f19e1f3"
     },
     {
       "bytes": 667,
       "executable": false,
       "path": "evidence/normalized-reference.json",
       "role": "evidence",
-      "sha256": "7bae3a61a594866eddb87a31c105ef873f07eb0ead78b9fd18d0fe4fd05c9289"
+      "sha256": "0000e6b83745dad126d9cc4a7b3a489e96a1aec6288dbc108dfb1e155b3bd11a"
     },
     {
-      "bytes": 7100,
+      "bytes": 7099,
       "executable": false,
       "path": "evidence/replay-results.json",
       "role": "evidence",
-      "sha256": "a506372e491127fb06f0d980cad5ae38882f9809888e9f1adf4bf8fc58671ac7"
+      "sha256": "3b2607fe1723457c771bc93ffae4cd6620124d54ce347d9725353cab2f2e01da"
     },
     {
       "bytes": 3167,
       "executable": false,
       "path": "fixtures/dataset-spec.json",
       "role": "dataset_spec",
-      "sha256": "b5d085178b6810d7ebcca5849879308aae98f618332016fc2ba6c939bb66c9dd"
+      "sha256": "219c35f1e36f4dfb369dbb1a26af0fc8f384c307ec55561aea66baa6bae20f46"
     },
     {
       "bytes": 1996,
@@ -84,7 +84,7 @@
       "executable": false,
       "path": "reports/limitations.md",
       "role": "limitations",
-      "sha256": "c2d7c8b2dce6d036109fe538c5042daf566350b0f47fc491f9b6228cb45d70b5"
+      "sha256": "bc1c9f94b703974c087663b5b8e1169b346974abc2a9c1735a8fddf9d8a9da94"
     },
     {
       "bytes": 1032,
@@ -98,7 +98,7 @@
       "executable": false,
       "path": "reports/reproduction-report.json",
       "role": "report",
-      "sha256": "f57a152db60bbce06670905896f6d8f4f3d1a89a765ba8459e64765407cd2902"
+      "sha256": "106daf8e1367fe2e9f81efe4d5111f05bb54d23dc64e0f2df24fe79b1818483c"
     },
     {
       "bytes": 1056,
@@ -124,7 +124,7 @@
   ],
   "fixture_hash": "sha256:d472f317a2a49a9077cf3fc4e263761c7992c7df736b3df6ecf535bfacc9b2c0",
   "limitations": [
-    "Requires an authorized checkout or approved snapshot of the exact source revision eaf569c129ff30dc17fa7a8fe054d2a98eea1db1; the capsule does not contain application source code.",
+    "Requires an authorized checkout or approved snapshot of the exact source revision 151ef0987955e72ea55a9e01d56d0063f904c1af; the capsule does not contain application source code.",
     "Test data is synthetic or sanitized; a passing privacy gate does not prove formal anonymity of the data."
   ],
   "oracle_sha256": "sha256:5dd3bd0af0b4988ec99e7ba44a160a1e72f4afbf4161e9ed3537e5ea9bae7c39",
@@ -219,10 +219,10 @@
     "runner_image": "bugclone/runner:dev",
     "schema_version": "bugclone.portability.v1",
     "source": {
-      "commit": "eaf569c129ff30dc17fa7a8fe054d2a98eea1db1",
+      "commit": "151ef0987955e72ea55a9e01d56d0063f904c1af",
       "kind": "workspace_snapshot",
       "requires_authorized_checkout": true,
-      "snapshot_sha256": "5a74ea044a5b05c2f639ccefd38e3feef3bd3f6de6db71266604940c92c6b8d8",
+      "snapshot_sha256": "07449205d12503e3fd22fd3389dfa052e1bfbc7fa969d1c6d10b2407a15b18be",
       "subdir": null
     },
     "support_profile_ids": [
@@ -235,7 +235,7 @@
     "scope": "listed-export-files"
   },
   "reference_signature_id": "sha256:7d3cfe05a1bb80ed6f5d365640b687d970828384e1807a9651f906f7e6b4d12f",
-  "run_id": "01a29f86-5f55-7221-8b6f-f26c20016f59",
+  "run_id": "01a29fe6-bc5c-7309-b231-e2d57c20506e",
   "runtime": {
     "adapter": "fastapi-postgres",
     "adapter_version": "1.0.0",
@@ -252,15 +252,15 @@
   "seed": 20260417,
   "signature": {
     "algorithm": "ed25519",
-    "key_id": "sha256:12a4bf2df910e897e1131241f3deb5dff816dd17d4786dcd5e7f7d12b860cc93",
-    "value": "HfSSG+lubqpoKc8sE2lJmSdBRKhmWYkHwmhFd2hRteejjU9nSdJlSzpVQAV1Z2Exf9IUYur4BWkGEcaNabjiBw=="
+    "key_id": "sha256:0c07b942fbe5d39145d97f82a5f0986267f090f7a957fb29d5ef69665a29691b",
+    "value": "olvKmgHvt/PwJauo2DCbBzH/Vp6sTFNM+P91zOqtgXXAtLdnKiIab/7qTo7Nu7qhLceP6Tw1lNe8krSukvjXCQ=="
   },
   "source": {
-    "commit": "eaf569c129ff30dc17fa7a8fe054d2a98eea1db1",
+    "commit": "151ef0987955e72ea55a9e01d56d0063f904c1af",
     "kind": "workspace_snapshot",
     "repo_uri_redacted": null,
     "requires_authorized_checkout": true,
-    "snapshot_sha256": "5a74ea044a5b05c2f639ccefd38e3feef3bd3f6de6db71266604940c92c6b8d8",
+    "snapshot_sha256": "07449205d12503e3fd22fd3389dfa052e1bfbc7fa969d1c6d10b2407a15b18be",
     "source_included": false
   },
   "tool_version": "0.9.0",

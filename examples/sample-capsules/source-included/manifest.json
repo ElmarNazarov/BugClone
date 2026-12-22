@@ -1,8 +1,8 @@
 {
-  "capsule_id": "01a29f86-cd98-70df-9463-e532bfa1c6d2",
+  "capsule_id": "01a29fe7-a68f-703a-aa86-fa2af40da511",
   "capsule_variant": "SOURCE_INCLUDED",
-  "case_id": "01a29f85-ca3f-72e9-9f7b-acc97001cb82",
-  "created_at": "2026-12-22T20:51:17.847511Z",
+  "case_id": "01a29fe6-96f2-719e-b83a-1fb9ed79a64e",
+  "created_at": "2026-12-22T22:37:01.711951Z",
   "data_mode": "synthetic_only",
   "entrypoints": {
     "inspect": "bugclone capsule inspect <capsule>",
@@ -14,14 +14,14 @@
       "executable": false,
       "path": "README.md",
       "role": "readme",
-      "sha256": "bd3dc403efc1fae1c30ac96bea41f03d358e84bc5d4642d930277b021028b26b"
+      "sha256": "b3c33bcc1e55a71efc456dd6ef50af8fd41da92933b6b49f049018ac36cec863"
     },
     {
       "bytes": 1707,
       "executable": true,
       "path": "app/launch-template.yaml",
       "role": "launch_template",
-      "sha256": "5e2bd97f3f972ea4cb7dfe366213614bd8eeb06022e91cdcacbaae4e12720be5"
+      "sha256": "f29900957f9f0a9809ae9c94ec0c7cebc9b299197fc1e327bce223b290669bc7"
     },
     {
       "bytes": 2399,
@@ -56,21 +56,21 @@
       "executable": false,
       "path": "evidence/normalized-reference.json",
       "role": "evidence",
-      "sha256": "9e20333d12b562613dcb759dac803865c813e567518e15200b6c013a0cee130a"
+      "sha256": "a54507d10bd761133a506713a35ffcfb23b6fb25e27f0ea73a79608fb6cef7b5"
     },
     {
       "bytes": 8387,
       "executable": false,
       "path": "evidence/replay-results.json",
       "role": "evidence",
-      "sha256": "24636811524450aca5b21753ff3b3df7cb8e46b5e301a60c60ff68dea6b6a24f"
+      "sha256": "aa525912a54ff9eca7982444d8c1ecfa536de307258a02ba961c2e29b1173f08"
     },
     {
       "bytes": 1375,
       "executable": false,
       "path": "fixtures/dataset-spec.json",
       "role": "dataset_spec",
-      "sha256": "f59c748a0e4b7d24b133509b41134355e080938e54fa58060a633d5f371a62a9"
+      "sha256": "1d47bff645917371c4c7981950dd0396ee9efa0c0a3193d99094ac6a13c9c439"
     },
     {
       "bytes": 1410,
@@ -105,7 +105,7 @@
       "executable": false,
       "path": "reports/reproduction-report.json",
       "role": "report",
-      "sha256": "04171684742d73d8434b4e487541156ec2831b63c62bc8530043935514d05f8a"
+      "sha256": "548a8f45380441cf84c7af96593869fdca407e83cdd9741e8927875113c38480"
     },
     {
       "bytes": 598,
@@ -243,7 +243,7 @@
     "scope": "listed-export-files"
   },
   "reference_signature_id": "sha256:4aeadbcefccdff8a9b71195b78a3da781250b1bc185850ee4116751dc427937a",
-  "run_id": "01a29f85-d4da-7192-8ab5-956c8c68dd56",
+  "run_id": "01a29fe6-a191-7137-bfe9-ad2e20ab1280",
   "runtime": {
     "adapter": "compose-generic",
     "adapter_version": "1.0.0",
@@ -260,8 +260,8 @@
   "seed": 20260419,
   "signature": {
     "algorithm": "ed25519",
-    "key_id": "sha256:3e47d8dd226a082e06414cec4b68befead36dea71002459bdee3570af5e54d3b",
-    "value": "V4v3AxZ6vLCiq9YjEAaYGyO/WYedonNZRyeyNCovqEiMzsqjNUXr759Si4a3EDhCe1mJnJMoKIm7JMxZEQbNBQ=="
+    "key_id": "sha256:12f53f05dfc130118a63d9fb164ad4669d73c636633340af8802875ae3a84b69",
+    "value": "E0uk+uwSx8eCwx16iRZcu9CJN1kfCUjJ57cJVyvDMrygLD7sP/a4NKRHdQtMjC9cCG0+cRWVGycd83u73nDnAA=="
   },
   "source": {
     "commit": "44e53ba1a60469867f9009f25bf79c3a198c7b2c",

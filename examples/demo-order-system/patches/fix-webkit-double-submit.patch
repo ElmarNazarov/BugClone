@@ -1,0 +1,25 @@
+diff --git a/app/ui.py b/app/ui.py
+index bc9e2a4..6de088d 100644
+--- a/app/ui.py
++++ b/app/ui.py
+@@ -33,9 +33,6 @@ _SHIP_SCRIPT = """<script>
+     event.preventDefault();
+     var quantity = Number(form.elements.quantity.value);
+     var page = form.getAttribute("data-page");
+-    // Older Safari releases did not reload the page after fetch(), so on WebKit the form is submitted
+-    // natively once the JSON request is done and the server renders the result page.
+-    var webkitFallback = (navigator.vendor || "").indexOf("Apple") === 0;
+     fetch(form.getAttribute("data-api"), {
+       method: "POST",
+       headers: {"Content-Type": "application/json"},
+@@ -43,10 +40,6 @@ _SHIP_SCRIPT = """<script>
+     }).then(function (resp) {
+       return resp.json().then(function (body) { return {ok: resp.ok, body: body}; });
+     }).then(function (res) {
+-      if (webkitFallback) {
+-        form.submit();
+-        return;
+-      }
+       var code = res.ok ? null : ((res.body && res.body.error && res.body.error.code) || "SHIP_FAILED");
+       window.location.assign(page + (code ? "?error=" + encodeURIComponent(code) : "?shipped=1"));
+     });
