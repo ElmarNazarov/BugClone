@@ -1,7 +1,7 @@
 ---
 feature: 020-native-adapters
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 1a4bdc4876de667a95c0f9cb6097be15059163e7778b2e6de5e4f5afd23a648d
+inputs_sha256: 74b5bf0c17bbd0d4c7f48cbe6a307ed1620546137eed51db340ce2a47990f696
 result: consistent
 ---
 
@@ -39,6 +39,7 @@ Test results used: `final-unit.xml` (2026-12-22T04:24:58.448757+04:00: 3427 test
 | NATIVE-02 iOS simulator adapter | done | done | FP-19, FT-15 | - |
 | NATIVE-03 Electron adapter | done | done | FP-20, FT-16 | - |
 | NATIVE-04 Multi-runtime capsule | done | done | FP-28, FT-24 | - |
+| NATIVE-05 Native cases through the product: device plans, capsules and offline replay | in_progress | in_progress | - | not in the recorded test run; live runs pending |
 
 ## Plan checklist
 

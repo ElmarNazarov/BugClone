@@ -775,18 +775,18 @@ trace:
     acceptance: [FT-12]
   FP-18:
     features: [020-native-adapters]
-    code_paths: [adapters/devices, packages/capsule, examples]
-    test_selectors: [adapters/devices/tests, packages/capsule/tests]
+    code_paths: [adapters/devices, packages/capsule, examples, packages/domain, apps/api, workers/orchestrator, scripts/demo]
+    test_selectors: [adapters/devices/tests, packages/capsule/tests, packages/domain/tests, workers/orchestrator/tests]
     acceptance: [FT-14]
   FP-19:
     features: [020-native-adapters]
-    code_paths: [adapters/devices, packages/capsule, examples]
-    test_selectors: [adapters/devices/tests, packages/capsule/tests]
+    code_paths: [adapters/devices, packages/capsule, examples, packages/domain, apps/api, workers/orchestrator, scripts/demo]
+    test_selectors: [adapters/devices/tests, packages/capsule/tests, packages/domain/tests, workers/orchestrator/tests]
     acceptance: [FT-15]
   FP-20:
     features: [020-native-adapters]
-    code_paths: [adapters/devices, packages/capsule, examples]
-    test_selectors: [adapters/devices/tests, packages/capsule/tests]
+    code_paths: [adapters/devices, packages/capsule, examples, packages/domain, apps/api, workers/orchestrator, scripts/demo]
+    test_selectors: [adapters/devices/tests, packages/capsule/tests, packages/domain/tests, workers/orchestrator/tests]
     acceptance: [FT-16]
   FP-21:
     features: [021-integrations-ecosystem]
@@ -915,18 +915,18 @@ trace:
     acceptance: []
   FT-14:
     features: [020-native-adapters]
-    code_paths: [adapters/devices, packages/capsule, examples]
-    test_selectors: [adapters/devices/tests, packages/capsule/tests]
+    code_paths: [adapters/devices, packages/capsule, examples, packages/domain, apps/api, workers/orchestrator, scripts/demo]
+    test_selectors: [adapters/devices/tests, packages/capsule/tests, packages/domain/tests, workers/orchestrator/tests]
     acceptance: []
   FT-15:
     features: [020-native-adapters]
-    code_paths: [adapters/devices, packages/capsule, examples]
-    test_selectors: [adapters/devices/tests, packages/capsule/tests]
+    code_paths: [adapters/devices, packages/capsule, examples, packages/domain, apps/api, workers/orchestrator, scripts/demo]
+    test_selectors: [adapters/devices/tests, packages/capsule/tests, packages/domain/tests, workers/orchestrator/tests]
     acceptance: []
   FT-16:
     features: [020-native-adapters]
-    code_paths: [adapters/devices, packages/capsule, examples]
-    test_selectors: [adapters/devices/tests, packages/capsule/tests]
+    code_paths: [adapters/devices, packages/capsule, examples, packages/domain, apps/api, workers/orchestrator, scripts/demo]
+    test_selectors: [adapters/devices/tests, packages/capsule/tests, packages/domain/tests, workers/orchestrator/tests]
     acceptance: []
   FT-17:
     features: [021-integrations-ecosystem]
