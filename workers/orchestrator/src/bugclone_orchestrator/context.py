@@ -314,17 +314,30 @@ def build_context(
                     "bugclone-runner is not installed", details={"remediation": "uv sync --all-packages"}
                 ) from exc
             from bugclone_orchestrator.offline_build import FailFastOfflineDocker
+            from bugclone_runner.routing import ProfileRouter, kubernetes_mode, kubernetes_runner_from_env
 
-            # browser screenshots become stored project artifacts (``artifact:<id>`` evidence refs);
-            # offline image builds fail fast instead of retrying downloads for minutes
-            runner_holder["runner"] = DockerRunner(
-                home=home,
-                executor_id=worker_id,
-                runner_image=settings.runner_image,
-                browser_image=settings.browser_image,
-                artifact_sink=artifact_store_sink(store),
-                docker=FailFastOfflineDocker(),
-            )
+            def docker_runner() -> Any:
+                # browser screenshots become stored project artifacts (``artifact:<id>`` evidence refs);
+                # offline image builds fail fast instead of retrying downloads for minutes
+                return DockerRunner(
+                    home=home,
+                    executor_id=worker_id,
+                    runner_image=settings.runner_image,
+                    browser_image=settings.browser_image,
+                    artifact_sink=artifact_store_sink(store),
+                    docker=FailFastOfflineDocker(),
+                )
+
+            if kubernetes_mode():
+                # Helm worker in Kubernetes mode (FP-26): cluster and hardened sandboxes run as
+                # namespaces on the execution cluster; local_trusted only on a configured runner host.
+                kubernetes = kubernetes_runner_from_env(
+                    home=home, runner_image=settings.runner_image, browser_image=settings.browser_image
+                )
+                docker = docker_runner() if os.environ.get("DOCKER_HOST") else None
+                runner_holder["runner"] = ProfileRouter(docker=docker, kubernetes=kubernetes)
+            else:
+                runner_holder["runner"] = docker_runner()
         return runner_holder["runner"]
 
     def engine_factory() -> Any:
