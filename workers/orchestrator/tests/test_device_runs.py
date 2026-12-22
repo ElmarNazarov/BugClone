@@ -11,6 +11,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import shutil
+import threading
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,9 @@ class ShipAppAdapter(DeviceAdapter):
         self.stopped: list[str] = []
         self.state: dict[str, dict[str, Any]] = {}
         self.tool_versions = {"ship-app-double": "1"}
+        self.threads: set[int | None] = set()
+        self.fail_ship_at: set[int] = set()  # 1-based count of ship taps that fail (flaky device double)
+        self.ship_taps = 0
 
     async def preflight(self, profile: DeviceProfile) -> list[CapabilityReport]:
         if self.blocked:
@@ -52,6 +56,7 @@ class ShipAppAdapter(DeviceAdapter):
         return [report("fake-sdk", SupportLevel.SUPPORTED, "scripted device")]
 
     async def _start(self, profile: DeviceProfile, app_artifact: Path | None, session: DeviceSession) -> None:
+        self.threads.add(threading.get_ident())
         path = app_artifact or Path(str(profile.image_ref))
         variant = (path if path.is_file() else path / "ship.js").read_text(encoding="utf-8").strip()
         data = session.artifacts_dir / "user-data"
@@ -62,11 +67,15 @@ class ShipAppAdapter(DeviceAdapter):
         self.started.append(variant)
 
     async def perform(self, session: DeviceSession, action: DeviceAction, index: int) -> ActionOutcome:
+        self.threads.add(threading.get_ident())
         state = self.state[session.session_id]
         target = action.selector.resource_id if action.selector is not None else None
         if action.kind == "type_text" and target == "qty":
             state["qty"] = int(action.text or "0")
         elif action.kind == "tap" and target == "ship":
+            self.ship_taps += 1
+            if self.ship_taps in self.fail_ship_at:
+                return self.outcome(action, index, False, error="element_not_found: resource-id ship")
             qty = int(state.get("qty", 0))
             state["status"] = f"Shipped: {qty - 1 if state['variant'] == 'defect' else qty}"
         elif action.kind in ("wait_for", "assert_visible", "assert_text") and target == "status":
@@ -95,9 +104,11 @@ class Devices:
     root: Path
     adapters: list[ShipAppAdapter] = dataclasses.field(default_factory=list)
     blocked: bool = False
+    fail_ship_at: frozenset[int] = frozenset()
 
     def factory(self, profile: DeviceProfile, config: DeviceConfig) -> ShipAppAdapter:
         adapter = ShipAppAdapter(config, platform=profile.platform, blocked=self.blocked)
+        adapter.fail_ship_at = set(self.fail_ship_at)
         self.adapters.append(adapter)
         return adapter
 
@@ -190,6 +201,9 @@ async def test_device_case_is_verified_packaged_and_replayed_offline(stack_facto
         assert run["verdict"] == Verdict.VERIFIED_REPRODUCTION.value, await stack.explain(run_id)
         assert devices.started == ["defect", "fixed"]  # case session, then the control build
         assert devices.adapters[0].resets == 3  # a reset before each independent replay
+        # device work runs off the worker's event loop, so a slow or blocking device tool cannot starve the run
+        # lease renewal (a lost lease restarts the run while the old driver still holds the device)
+        assert threading.main_thread().ident not in devices.adapters[0].threads
         report_body = await stack.get(f"/runs/{run_id}/report")
         assert report_body is not None
         async with stack.ctx.database.session() as session:
@@ -303,3 +317,34 @@ async def test_an_unsupported_device_host_fails_with_remediation_never_simulated
         explained = await stack.explain(run_id)
         assert "install the SDK" in explained
         assert devices.started == []
+
+
+@pytest.mark.req("FP-18", "FR-25", "FR-29", "FT-14")
+async def test_a_device_replay_that_does_not_complete_explains_the_failed_action(
+    stack_factory: Any, short_tmp: Path
+) -> None:
+    devices = Devices(short_tmp / "builds")
+    make_builds(devices.root)
+    async with stack_factory() as stack:
+        await device_stack(stack, devices)
+        _, run_id = await run_device_case(stack, device_target(devices.root))
+        bcz = await capsule_file(stack, run_id, short_tmp)
+        flaky = Devices(devices.root, fail_ship_at=frozenset({2}))  # the second replay's tap does not land
+        replay = await replay_capsule(
+            bcz,
+            home=stack.home,
+            public_key_pem=public_key(stack.home),
+            require_signature=True,
+            device_builds=devices.root,
+            device_adapter_factory=flaky.factory,
+        )
+    assert replay.status == "COMPLETED"
+    assert replay.verdict == Verdict.CANDIDATE  # 2/3: the gate refuses to verify, nothing is retried silently
+    assert replay.matches_capsule is False
+    assert [r.outcome for r in replay.results] == [
+        OracleOutcome.MATCHED_FAILURE,
+        OracleOutcome.INCONCLUSIVE,
+        OracleOutcome.MATCHED_FAILURE,
+    ]
+    explained = [line for line in replay.limitations if "element_not_found" in line]
+    assert len(explained) == 1 and "INCONCLUSIVE" in explained[0], replay.limitations
