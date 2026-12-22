@@ -102,7 +102,8 @@ Task states come from `specs/*/tasks.md`. Requirement coverage is reported by `j
 
 Android SDK, Xcode, MSVC, Kubernetes and gVisor were absent on the reference host. Profiles that need
 them return a typed `BLOCKED` or unsupported result instead of a simulated success. Measurements and
-reviews, including failed and partial ones, are in [docs/evidence](docs/evidence/README.md).
+reviews, including failed and partial ones, are in [docs/evidence](docs/evidence/README.md). What
+this release does not do yet is listed in [Known limitations](docs/known-limitations.md).
 
 ## Interfaces
 
