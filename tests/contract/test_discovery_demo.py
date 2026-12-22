@@ -59,7 +59,7 @@ def _discovery(**overrides: Any) -> dict[str, Any]:
     return summary
 
 
-@pytest.mark.req("BD-17", "BD-18", "FT-27")
+@pytest.mark.req("FT-27")
 def test_a_verified_planted_finding_with_a_capsule_and_a_clean_control_passes() -> None:
     mod = _module()
     chosen, problems = mod.evaluate_discovery(_discovery())
@@ -67,7 +67,7 @@ def test_a_verified_planted_finding_with_a_capsule_and_a_clean_control_passes() 
     assert chosen is not None and chosen["id"] == "fnd-1"
 
 
-@pytest.mark.req("BD-17", "FT-27")
+@pytest.mark.req("FT-27")
 def test_a_candidate_only_campaign_fails_the_demo() -> None:
     mod = _module()
     chosen, problems = mod.evaluate_discovery(_discovery(findings=[_finding(status="CANDIDATE", capsule_id=None)]))
@@ -75,7 +75,7 @@ def test_a_candidate_only_campaign_fails_the_demo() -> None:
     assert any("VERIFIED_DEFECT" in p for p in problems)
 
 
-@pytest.mark.req("BD-17", "FT-27")
+@pytest.mark.req("FT-27")
 def test_the_verdict_comes_from_the_verification_gate_not_from_the_finding_alone() -> None:
     mod = _module()
     failing_control = _finding(
@@ -94,7 +94,7 @@ def test_the_verdict_comes_from_the_verification_gate_not_from_the_finding_alone
     assert chosen is None and problems
 
 
-@pytest.mark.req("BD-18", "FT-27")
+@pytest.mark.req("FT-27")
 def test_a_verified_finding_without_a_capsule_fails_the_demo() -> None:
     mod = _module()
     chosen, problems = mod.evaluate_discovery(_discovery(findings=[_finding(capsule_id=None)]))
@@ -102,7 +102,7 @@ def test_a_verified_finding_without_a_capsule_fails_the_demo() -> None:
     assert any("capsule" in p for p in problems)
 
 
-@pytest.mark.req("BD-17", "FT-27")
+@pytest.mark.req("FT-27")
 def test_a_verified_finding_of_an_unplanted_rule_does_not_count_as_the_discovered_bug() -> None:
     mod = _module()
     chosen, problems = mod.evaluate_discovery(_discovery(findings=[_finding(invariant_id="some-other-rule-v1")]))
@@ -110,7 +110,7 @@ def test_a_verified_finding_of_an_unplanted_rule_does_not_count_as_the_discovere
     assert any("planted" in p for p in problems)
 
 
-@pytest.mark.req("BD-17", "FT-27")
+@pytest.mark.req("FT-27")
 def test_a_verified_finding_on_the_fixed_revision_fails_the_negative_control() -> None:
     mod = _module()
     summary = _discovery(negative_campaign={"status": "BUDGET_EXHAUSTED", "verified_findings": 1})
@@ -122,7 +122,7 @@ def test_a_verified_finding_on_the_fixed_revision_fails_the_negative_control() -
     assert any("fixed revision" in p for p in problems)
 
 
-@pytest.mark.req("BD-17", "FT-27")
+@pytest.mark.req("FT-27")
 def test_a_campaign_that_did_not_answer_fails_the_demo() -> None:
     mod = _module()
     _chosen, problems = mod.evaluate_discovery(_discovery(campaign={"status": "FAILED"}))
@@ -146,7 +146,7 @@ def _fix(**overrides: Any) -> dict[str, Any]:
     return out
 
 
-@pytest.mark.req("BD-24", "FT-24", "FT-27")
+@pytest.mark.req("FT-24", "FT-27")
 def test_the_offline_replay_passes_only_when_signed_reproduced_and_fixed_by_the_patch() -> None:
     mod = _module()
     assert mod.evaluate_replay(_replay(), _fix()) == []
@@ -158,7 +158,7 @@ def test_the_offline_replay_passes_only_when_signed_reproduced_and_fixed_by_the_
     assert any("baseline" in p for p in mod.evaluate_replay(_replay(), _fix(baseline_still_fails=False)))
 
 
-@pytest.mark.req("BD-17", "FT-27")
+@pytest.mark.req("FT-27")
 def test_the_negative_control_scenario_is_the_same_spec_on_the_fixed_revision() -> None:
     mod = _module()
     item = mod.scenario_input(mod.DEFAULT_SCENARIO, run_label="t", seed=1)
