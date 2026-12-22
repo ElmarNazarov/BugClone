@@ -1,0 +1,106 @@
+# Unit-coverage gate for policy, oracle and state-machine code (Master §17). The scope (files and
+# groups) and the 85% line-coverage floor live in scripts/dev/coverage-scope.json; the gate fails when a
+# listed file or group is below the floor or was not measured. Branch coverage is computed and reported
+# for review (job summary and the coverage-* artifacts).
+name: coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  # Branch coverage of Rust needs the unstable -Z coverage-options=branch: a pinned nightly is used for
+  # the measurement only; the stable toolchain still builds and tests the engine in ci.yml.
+  RUST_COVERAGE_TOOLCHAIN: nightly-2026-12-15
+  CARGO_LLVM_COV_VERSION: "0.9.4"
+
+jobs:
+  python:
+    name: Python coverage (policy, oracle, state machine)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Unit tests with line and branch coverage
+        run: >-
+          uv run python -m pytest -q -m "not integration and not docker and not e2e and not slow"
+          --cov=bugclone_domain --cov=bugclone_capsule --cov=bugclone_privacy --cov=bugclone_oracle
+          --cov=bugclone_runner --cov=bugclone_orchestrator --cov-branch
+          --cov-report=json:build/coverage/python.json --cov-report=term:skip-covered
+      - name: Coverage gate
+        shell: bash
+        run: >-
+          uv run python scripts/dev/coverage_gate.py --python build/coverage/python.json
+          --out build/coverage/python-gate.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: coverage-python
+          path: build/coverage/
+          if-no-files-found: warn
+          retention-days: 30
+
+  rust:
+    name: Rust coverage (policy, oracle, state machine)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-llvm-cov
+          key: cargo-cov-${{ runner.os }}-${{ env.RUST_COVERAGE_TOOLCHAIN }}-${{ env.CARGO_LLVM_COV_VERSION }}-${{ hashFiles('packages/engine-rs/Cargo.lock') }}
+      - name: Toolchain and cargo-llvm-cov
+        run: |
+          rustup toolchain install "$RUST_COVERAGE_TOOLCHAIN" --profile minimal --component llvm-tools-preview
+          command -v cargo-llvm-cov || cargo +"$RUST_COVERAGE_TOOLCHAIN" install cargo-llvm-cov --locked --version "$CARGO_LLVM_COV_VERSION"
+          cargo llvm-cov --version
+      - name: Engine tests with line and branch coverage
+        run: >-
+          mkdir -p build/coverage &&
+          cargo +"$RUST_COVERAGE_TOOLCHAIN" llvm-cov --manifest-path packages/engine-rs/Cargo.toml --workspace --locked
+          --branch --json --output-path build/coverage/rust.json
+      - name: Text report (uncovered lines for review)
+        run: >-
+          cargo +"$RUST_COVERAGE_TOOLCHAIN" llvm-cov report --manifest-path packages/engine-rs/Cargo.toml --branch
+          --text --show-missing-lines > build/coverage/rust-report.txt || true
+      - name: Coverage gate
+        shell: bash
+        run: >-
+          uv run --no-project python scripts/dev/coverage_gate.py --rust build/coverage/rust.json
+          --out build/coverage/rust-gate.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: coverage-rust
+          path: build/coverage/
+          if-no-files-found: warn
+          retention-days: 30
