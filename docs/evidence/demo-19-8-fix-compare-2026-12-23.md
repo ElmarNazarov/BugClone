@@ -99,7 +99,11 @@ and the Web UI's verification tab read the same report. Test:
 ## 5. Local checks (Windows 11 host, 2026-12-23)
 
 * `scripts/spec/validate.py`: OK (warning: Master revision not approved, draft baseline).
-* `scripts/spec/check_traceability.py`: OK; no FP-17/FT-12 selector warnings.
+* `scripts/spec/check_traceability.py`: OK, with the warnings "FP-17: 6 test(s) outside declared
+  test_selectors" and "FT-12: 6 test(s) …" (the new tests in `workers/orchestrator/tests`,
+  `workers/runner-launcher/tests` and `tests/e2e`). The selectors are left unchanged: changing the
+  019 entries of `specs/traceability.yaml` makes `specs/019-source-analysis-fix-lab/analyze.md`
+  stale, and re-deriving it needs a full recorded test run (CI run 51173689745 failed on exactly that).
 * `scripts/spec/workflow_guard.py --base origin/main`: OK.
 * pytest (`-m "not integration and not docker and not e2e and not slow"`):
   `workers/orchestrator/tests` 219 passed, 3 skipped (engine binary not built on this host);
