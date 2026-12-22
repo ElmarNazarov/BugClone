@@ -130,6 +130,12 @@ jobs:
         run: |
           rustup default stable-x86_64-pc-windows-msvc
           rustc -vV
+          # Git Bash puts its own /usr/bin/link.exe (coreutils) before the MSVC linker on PATH: pin
+          # cargo to the MSVC link.exe that msvc-dev-cmd found.
+          msvc_link="$(where link.exe | grep -i '\\VC\\Tools\\MSVC\\' | head -n 1)"
+          test -n "$msvc_link"
+          echo "MSVC linker: $msvc_link"
+          echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$msvc_link" >> "$GITHUB_ENV"
       - name: Host facts
         run: |
           mkdir -p build/native-gate
