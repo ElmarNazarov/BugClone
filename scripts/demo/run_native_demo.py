@@ -185,7 +185,16 @@ def _xctestrun(products: Path) -> str:
     return found[0]
 
 
+def _version(text: str) -> tuple[int, ...] | None:
+    parts = text.strip().split(".")
+    return tuple(int(p) for p in parts) if parts and all(p.isdigit() for p in parts) else None
+
+
 def _ios_runtime() -> str | None:
+    """The newest available iOS simulator runtime the active Xcode can drive.
+
+    Hosted macOS images ship runtimes newer than their default Xcode (e.g. iOS 26.x next to Xcode 16.4); the
+    simulator SDK version of the active Xcode bounds the choice."""
     xcrun = shutil.which("xcrun")
     if xcrun is None:
         return None
@@ -194,14 +203,22 @@ def _ios_runtime() -> str | None:
             [xcrun, "simctl", "list", "runtimes", "--json"], capture_output=True, text=True, timeout=120, check=False
         ).stdout
         data = json.loads(out)
+        sdk = subprocess.run(
+            [xcrun, "--sdk", "iphonesimulator", "--show-sdk-version"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        ).stdout
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None
+    ceiling = _version(sdk)
     versions = []
     for rt in data.get("runtimes", []) if isinstance(data, dict) else []:
         if isinstance(rt, dict) and rt.get("isAvailable") and "SimRuntime.iOS" in str(rt.get("identifier", "")):
-            parts = str(rt.get("version", "")).split(".")
-            if all(p.isdigit() for p in parts):
-                versions.append(tuple(int(p) for p in parts))
+            version = _version(str(rt.get("version", "")))
+            if version is not None and (ceiling is None or version[:2] <= ceiling[:2]):
+                versions.append(version)
     return ".".join(str(p) for p in max(versions)) if versions else None
 
 

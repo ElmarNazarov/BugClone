@@ -205,6 +205,7 @@ jobs:
             echo "--- uname -m"; uname -m
             echo "--- hw.ncpu / hw.memsize"; sysctl -n hw.ncpu hw.memsize
             echo "--- xcodebuild -version"; xcodebuild -version
+            echo "--- iphonesimulator SDK"; xcrun --sdk iphonesimulator --show-sdk-version
             echo "--- simctl runtimes"; xcrun simctl list runtimes
           } | tee build/native-demo/ios-host.txt
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
