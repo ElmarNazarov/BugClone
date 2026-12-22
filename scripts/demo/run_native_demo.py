@@ -41,6 +41,7 @@ import os
 import platform as host_platform
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -263,6 +264,21 @@ def device_target(args: argparse.Namespace, case_path: Path, control_path: Path)
     )
 
 
+def local_device_attempts(home: Path | None, run_id: str) -> list[dict[str, Any]]:
+    """Diagnostics only (local stack): the device attempts the worker recorded in the run report."""
+    db = home / "bugclone.db" if home is not None else None
+    if db is None or not db.is_file():
+        return []
+    try:
+        with contextlib.closing(sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True, timeout=10)) as conn:
+            row = conn.execute("SELECT report FROM runs WHERE id = ?", (run_id,)).fetchone()
+    except sqlite3.Error:
+        return []
+    report = json.loads(row[0]) if row and row[0] else {}
+    attempts = (report.get("device") or {}).get("attempts") if isinstance(report, dict) else None
+    return [a for a in attempts if isinstance(a, dict)] if isinstance(attempts, list) else []
+
+
 def _git_head() -> str | None:
     git = shutil.which("git")
     if git is None:
@@ -369,6 +385,7 @@ class NativeDemo:
         self.deadline: float = time.monotonic() + float(args.timeout)
         self.project_id = ""
         self.source_id = ""
+        self.local_home: Path | None = None
 
     def remaining(self, step: str) -> float:
         left = self.deadline - time.monotonic()
@@ -514,6 +531,10 @@ class NativeDemo:
         s.reference_signature_id = report.reference_signature_id
         results = await self.c.list_oracle_results(run.id, limit=50)
         s.oracle_outcomes = [r.outcome.value for r in results.items]
+        s.device_attempts = await asyncio.to_thread(local_device_attempts, self.local_home, run.id)
+        for attempt in s.device_attempts:
+            if attempt.get("outcome") not in ("MATCHED_FAILURE", "PASS"):
+                self.out(f"    device attempt: {json.dumps(attempt, default=str)[:1500]}")
         s.oracle_results = [
             {
                 "run_index": r.run_index,
@@ -582,13 +603,8 @@ class NativeDemo:
         with zipfile.ZipFile(dest) as zf:
             s.capsule_files = sorted(zf.namelist())
             report = json.loads(zf.read("reports/reproduction-report.json"))
-        s.device_attempts = [
-            {
-                k: a.get(k)
-                for k in ("kind", "build", "outcome", "observed_texts", "observations", "infra_retry", "judged")
-            }
-            for a in (report.get("device") or {}).get("attempts", [])
-        ]
+        if not s.device_attempts:
+            s.device_attempts = [a for a in (report.get("device") or {}).get("attempts", []) if isinstance(a, dict)]
         self.out(
             f"    capsule {capsule.id} ({capsule.variant.value}), {s.capsule_bytes} bytes, "
             f"manifest {s.capsule_manifest_hash}"
@@ -672,9 +688,10 @@ async def run(args: argparse.Namespace, out: Any) -> dict[str, Any]:
     }
     scenarios = SCENARIOS if args.scenario == "both" else (args.scenario,)
 
-    async def drive(api_url: str, token: str, pub: Path | None) -> None:
+    async def drive(api_url: str, token: str, pub: Path | None, home: Path | None = None) -> None:
         async with BugCloneClient(api_url, token, timeout=120, allow_insecure_http=True) as client:
             demo = NativeDemo(client, args, out)
+            demo.local_home = home
             out("==> connect")
             await demo.connect()
             out("==> project and source snapshot")
@@ -694,7 +711,7 @@ async def run(args: argparse.Namespace, out: Any) -> dict[str, Any]:
             pub = public_key_path(stack.home)
             try:
                 # the worker creates its signing key when it signs the first capsule
-                await drive(stack.api_url, stack.token, args.public_key or pub)
+                await drive(stack.api_url, stack.token, args.public_key or pub, stack.home)
             except BaseException:
                 out(stack.tails())
                 raise

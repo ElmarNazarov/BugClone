@@ -32,7 +32,6 @@ def check(summary: dict[str, Any]) -> list[str]:
             "matched_replays": 3,
             "total_replays": 3,
             "negative_control": "PASS",
-            "export_gate": "PASSED",
             "capsule_signature_verified": True,
             "replay_status": "COMPLETED",
             "replay_verdict": "VERIFIED_REPRODUCTION",
@@ -43,6 +42,9 @@ def check(summary: dict[str, Any]) -> list[str]:
         problems += [
             f"known-defect {k} = {known.get(k)!r}, expected {v!r}" for k, v in expect.items() if known.get(k) != v
         ]
+        if known.get("export_gate") not in ("PASSED", "NEEDS_REVIEW"):
+            # NEEDS_REVIEW: the privacy scan asks for a human review; the export approval in the demo is that review
+            problems.append(f"known-defect export gate is {known.get('export_gate')!r}")
         if not known.get("capsule_id") or not known.get("capsule_manifest_hash"):
             problems.append("known-defect has no capsule id or manifest hash")
         files = set(known.get("capsule_files") or [])

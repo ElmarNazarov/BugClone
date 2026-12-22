@@ -226,6 +226,16 @@ async def verify_on_device(
                     "observed_texts": [u.text for u in receipt.ui if u.phase == "observe"],
                     "observations": [c.json_body for c in receipt.commands][:1],
                     "infra_errors": list(receipt.infra.errors),
+                    "action_errors": [
+                        {
+                            "phase": u.phase,
+                            "step_index": u.step_index,
+                            "action": u.action,
+                            "error": (u.error or "")[:300],
+                        }
+                        for u in receipt.ui
+                        if not u.ok
+                    ][:5],
                     "notes": list(result.notes)[:10],
                     "duration_s": round(time.monotonic() - started, 3),
                     "judged": True,
