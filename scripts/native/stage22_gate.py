@@ -149,6 +149,11 @@ async def run_scenario(
                 "reference_signature_id": result.reference_signature_id,
                 "observed_texts": [u.text for u in receipt.ui if u.phase == "observe"],
                 "reached_actions": f"{receipt.reached_actions}/{receipt.total_actions}",
+                "ui_steps": [
+                    {"step": f"{u.phase}[{u.action_index}].steps[{u.step_index}]", "action": u.action, "ok": u.ok}
+                    | ({"error": u.error} if u.error else {})
+                    for u in receipt.ui
+                ],
                 "infra_errors": list(receipt.infra.errors),
                 "notes": list(result.notes),
                 "duration_s": round(clock() - started, 3),
