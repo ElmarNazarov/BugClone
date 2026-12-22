@@ -74,7 +74,7 @@ are listed in the after summary for triage.
 |---|---|---|---|---|
 | CVE-2026-115490 | libmbedcrypto16 3.6.6-0.1~deb13u1 | affected, no fix | worker, media-tools | Only through `librist4` (rist:// protocol). `bugclone_media` runs FFmpeg with `-protocol_whitelist file` and an explicit `file:` input, and media-tools containers run with `--network none` |
 | CVE-2026-116375 | libmbedcrypto16 3.6.6-0.1~deb13u1 | affected, no fix | worker, media-tools | Same as above |
-| CVE-2026-6653 | libxml2 2.12.7+dfsg+really2.9.14-2.1+deb13u3 | affected, no fix | worker, media-tools | Hard dependency of `libavformat61`. FFmpeg parses XML for DASH or IMF manifests. The demuxer is not restricted, so a crafted evidence file may reach it: reduced, not ruled out |
+| CVE-2026-6653 | libxml2 2.12.7+dfsg+really2.9.14-2.1+deb13u3 | affected, no fix | worker, media-tools | Hard dependency of `libavformat61`. FFmpeg parses XML for DASH or IMF manifests. On 2026-12-21 the demuxer was not restricted; since 2026-12-22 it is (see the follow-up below) |
 
 These are **not** suppressed. [security/trivyignore.proposed.yaml](../../security/trivyignore.proposed.yaml)
 holds proposed Trivy ignore entries with exact package versions, justifications and expiry dates,
@@ -94,6 +94,51 @@ The images were rebuilt from this branch and tagged `:dev` for the tests:
 
 The tests ran with the main checkout's interpreter (see above), which imports the package sources
 of the main checkout. This branch changes no Python package code, only Dockerfiles and tests.
+
+## Follow-up 2026-12-22: FFmpeg input policy and rescan
+
+> Automated agent record, pending maintainer acceptance. It changes no ignore file and accepts no risk.
+
+**Product mitigation** (`workers/media-worker/src/bugclone_media/video.py`). This is the only place in the
+repository that runs `ffmpeg` or `ffprobe` on product data. A repository-wide search found no other
+invocation outside tests.
+
+* `ffmpeg_input_format()` checks the bytes before FFmpeg is looked up. Only MP4/QuickTime (`mov`),
+  Matroska/WebM (`matroska`) and AVI (`avi`) pass. Other inputs get a typed `MediaRejectedError`:
+  * DASH MPD, IMF CPL, HLS playlists and any other content: `unsupported_video_format` (HTTP class 415);
+  * URL or protocol inputs (`rist://`, `concat:`, `file:`): `url_input_not_allowed`;
+  * anything that is not a regular local file: `unreadable`.
+* Every `ffmpeg`/`ffprobe` call passes these input options before the single `file:` input:
+  * `-protocol_whitelist file`;
+  * `-format_whitelist mov,matroska,avi`;
+  * `-f <demuxer>`.
+  So FFmpeg itself refuses the DASH and IMF demuxers (libxml2) and the rist protocol (librist, libmbedcrypto16).
+* Tests:
+  * `workers/media-worker/tests/test_ffmpeg_input_policy.py`: 16 tests with a stand-in binary that records every call. DASH, IMF and HLS inputs, including ones disguised as `.mp4`/`.mov`/`.webm` or with a BOM, are rejected with no FFmpeg call. So are `rist://` and `concat:` inputs and uploaded manifests. Synthetic MP4, QuickTime, WebM and AVI still run, and the tests check the exact options.
+  * `test_media_container_docker.py::test_shipped_ffmpeg_refuses_xml_demuxers_and_rist_under_the_input_policy`: the real FFmpeg 7.1.6 of the image, with the same options, answers "not on whitelist" for `-f dash` and `-f imf`, and "Protocol 'rist' not on whitelist" for `rist://`. It passed on `bugclone/media-tools:cve1222` and `bugclone/worker:cve1222`.
+
+**Debian packages, checked 2026-12-22** (`apt-cache policy` in `debian:13.8-slim` with trixie,
+trixie-security and trixie-backports):
+
+* `libmbedcrypto16`: 3.6.6-0.1~deb13u1 is the only version, so there is no fix.
+* `libxml2`: 2.12.7+dfsg+really2.9.14-2.1+deb13u3 is the newest version, so there is no fix. The backports package `libxml2-16` 2.15.4 has a different soname that `libavformat61` does not link.
+* `libavformat61` 7:7.1.6-0+deb13u1 (trixie-security) depends on `librist4` and `libxml2`. No Debian variant without librist exists. Dropping `librist4`/`libmbedcrypto16` would need a self-built or third-party FFmpeg, so no Dockerfile change was made.
+* The other installed users of libxml2 in both images are `librsvg2-2`, `libbluray2`, `libarchive13t64`, `shared-mime-info` and `libllvm19` (`apt-cache rdepends --installed`). The product does not call them on uploads. `libbluray2` needs the `bluray` protocol, which the whitelist refuses. This record does not show whether FFmpeg's librsvg SVG decoder could be selected for a stream inside an allowed container.
+
+**Rescan, 2026-12-22.** `build_images.py --only worker --only media-tools --tag cve1222`, then
+`image_scan.py --only worker --only media-tools --tag cve1222`, with the same pinned Trivy 0.77.0 and DB updated
+2026-12-22T07:12:42Z. Exit status: fail. Summary:
+[image-scan-summary-2026-12-22.json](data/image-scan-2026-12-21/image-scan-summary-2026-12-22.json).
+
+| Image | Image ID | CRITICAL | HIGH |
+|---|---|---:|---:|
+| media-tools | `f9bbc919ec01` | 3 | 99 |
+| worker | `aad339f8fe48` | 3 | 127 |
+
+The CRITICAL findings are the same three CVEs (CVE-2026-115490, CVE-2026-116375, CVE-2026-6653), still
+`affected` with no fixed version. They are not suppressed. The proposal text in
+`security/trivyignore.proposed.yaml` now describes this mitigation and remains unapproved and unapplied.
+The `image-scan` gate keeps failing until a maintainer decides.
 
 ## Before remediation: how the scan ran
 

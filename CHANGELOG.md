@@ -109,6 +109,9 @@ Release candidate of the Core product (Master §16, stage 16).
 - All Debian-based product images moved to Debian 13.8 (trixie) bases pinned by tag and digest
   (Python 3.12.16, Node 24.24.0) and apply pending Debian security updates at build time. This cut
   CRITICAL image findings from 53 to 6 (NFR-26).
+- FFmpeg and ffprobe accept only local MP4/QuickTime, Matroska/WebM and AVI files: every call passes
+  `-protocol_whitelist file`, `-format_whitelist mov,matroska,avi` and an explicit `-f`, and DASH, IMF,
+  HLS and URL inputs such as `rist://` are rejected with a typed error before FFmpeg runs (NFR-26, TH-04).
 - The Python SDK always builds a certificate-validating TLS context; `verify` accepts `True` or an
   existing CA bundle file or directory and refuses anything else.
 - Built capsule directories, extracted capsules and extracted media archives are written with

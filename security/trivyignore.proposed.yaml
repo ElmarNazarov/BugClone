@@ -22,16 +22,23 @@ vulnerabilities:
       Proposal, pending maintainer approval. Debian 13 has no fixed mbedtls package. Images:
       bugclone/worker, bugclone/media-tools. libmbedcrypto16 is pulled in only by librist4, a
       dependency of FFmpeg's libavformat61, and is used only for the rist:// protocol.
-      bugclone_media always runs ffmpeg/ffprobe with -protocol_whitelist file and an explicit
-      file: input, and media-tools containers run with --network none. Remediation: rebuild
-      when Debian ships a fix (the weekly image scan reports it).
+      Mitigation in the product (bugclone_media.video): every ffmpeg/ffprobe call passes
+      -protocol_whitelist file, -format_whitelist mov,matroska,avi, an explicit -f demuxer and
+      a file: input; URL or protocol inputs (rist://, concat:) are refused with the typed error
+      url_input_not_allowed before FFmpeg runs, and media-tools containers run with --network
+      none. Tests: workers/media-worker/tests/test_ffmpeg_input_policy.py, and the real FFmpeg
+      of the image answers "Protocol 'rist' not on whitelist" (test_media_container_docker.py).
+      No Debian 13 package variant of libavformat61 without librist4 exists (checked
+      2026-12-22: trixie, trixie-security, trixie-backports). Remediation: rebuild when Debian
+      ships a fix (the weekly image scan reports it).
     expired_at: 2027-03-31
   - id: CVE-2026-116375
     purls:
       - "pkg:deb/debian/libmbedcrypto16@3.6.6-0.1~deb13u1?arch=amd64&distro=debian-13.8"
     statement: >-
       Proposal, pending maintainer approval. Same package and reachability as CVE-2026-115490
-      (librist4 only, rist:// protocol never allowed by bugclone_media).
+      (librist4 only; the rist protocol is refused by bugclone_media before FFmpeg runs and by
+      FFmpeg's -protocol_whitelist file).
     expired_at: 2027-03-31
   - id: CVE-2026-6653
     purls:
@@ -40,9 +47,18 @@ vulnerabilities:
       Proposal, pending maintainer approval. Debian 13 has no fixed libxml2 package. Images:
       bugclone/worker, bugclone/media-tools. libxml2 is a hard dependency of libavformat61 (and
       tesseract's dependency chain), so it cannot be removed without dropping FFmpeg. FFmpeg
-      parses XML only for XML-based formats such as DASH or IMF manifests. bugclone_media limits
-      FFmpeg to the file protocol but does not restrict the demuxer, so a crafted evidence file
-      may still reach libxml2. The reachability is reduced, not ruled out. Remediation options
-      for the maintainer: restrict the demuxers (-format_whitelist), or accept until Debian
-      ships a fix.
+      parses XML only in XML-based demuxers such as DASH and IMF. Mitigation in the product
+      (bugclone_media.video, 2026-12-22): the input bytes must be an MP4/QuickTime,
+      Matroska/WebM or AVI container, otherwise the typed error unsupported_video_format is
+      raised before FFmpeg runs (DASH MPD, IMF CPL and HLS playlists are covered by tests), and
+      every ffmpeg/ffprobe call passes -format_whitelist mov,matroska,avi with an explicit -f
+      demuxer, so the real FFmpeg of the image refuses -f dash and -f imf with "not on
+      whitelist" (test_media_container_docker.py). The DASH/IMF demuxer path to libxml2 is
+      therefore not reachable from uploads. Not ruled out: the other installed users of
+      libxml2 (librsvg2-2, libbluray2, libarchive13t64, shared-mime-info, libllvm19, per
+      apt-cache rdepends --installed in both images). The product never calls them on uploads;
+      libbluray2 needs the bluray protocol, which the whitelist refuses, and whether FFmpeg's
+      librsvg SVG decoder can be selected for a stream inside an allowed container was not
+      proven either way. trixie-backports ships libxml2-16 2.15.x, a different soname that
+      libavformat61 does not use, so it is no fix. Remediation: rebuild when Debian ships a fix.
     expired_at: 2027-01-31
