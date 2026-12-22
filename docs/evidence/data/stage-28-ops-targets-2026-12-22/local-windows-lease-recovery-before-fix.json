@@ -1,0 +1,149 @@
+{
+  "case": "demo-order-system",
+  "finished_at": "2026-12-22T09:46:02.231+00:00",
+  "host": {
+    "commit": "826a0e798b61681e6f130e67dd409b5b4b6eda60",
+    "image": null,
+    "logical_cpus": 20,
+    "platform": "Windows-11",
+    "python": "3.12.9",
+    "runner": null
+  },
+  "kill_delay_s": 3.0,
+  "kill_stages": [
+    "BASELINE",
+    "SEARCHING",
+    "VERIFYING"
+  ],
+  "measure": "lease-recovery",
+  "project": "bctest-ops-88a8e268",
+  "requirement": "FP-27 (Master \u00a719.7 worker heartbeat/lease recovery <= 5 min)",
+  "result": {
+    "case_profile": "UI + API + PostgreSQL",
+    "demo": {
+      "error": "reproduce: status FAILED; verdict NOT_EVALUATED; summary: Run finished with status FAILED, verdict NOT_EVALUATED.; RETRYING: re-planning for a new approval; RETRYING: activity is running on another worker; FAILED: activity is running on another worker",
+      "seconds": 151.8,
+      "timings_s": null,
+      "verdict": null
+    },
+    "duplicate_oracle_keys": 0,
+    "expected_verdict": "VERIFIED_REPRODUCTION",
+    "final_attempt_no": "1",
+    "final_status": "FAILED",
+    "final_verdict": "NOT_EVALUATED",
+    "heartbeat_unhealthy_s": 46.11,
+    "killed": {
+      "at_utc": "2026-12-22T09:43:51.785+00:00",
+      "attempt_no": "1",
+      "run_id": "01a29d22-613b-70c1-8b9e-0ed1658142c9",
+      "status": "SEARCHING",
+      "t_s": 31.89,
+      "worker": "bctest-ops-88a8e268-a"
+    },
+    "killed_worker_leftovers": {
+      "containers": [
+        "323604e4fe71",
+        "75538e783fef",
+        "baa947284be5"
+      ],
+      "networks": [
+        "955d57735aa1"
+      ],
+      "volumes": [
+        "bc-d4bd6ec0-lease-1797934429"
+      ]
+    },
+    "recovery_s": 48.391,
+    "survivor": "bctest-ops-88a8e268-b",
+    "terminal_after_kill_s": 119.938,
+    "timeline": [
+      {
+        "lease_owner": "bctest-ops-88a8e268-a",
+        "status": "PROVISIONING",
+        "t_s": 5.906
+      },
+      {
+        "lease_owner": null,
+        "status": "WAITING_APPROVAL",
+        "t_s": 16.5
+      },
+      {
+        "lease_owner": "bctest-ops-88a8e268-a",
+        "status": "PROVISIONING",
+        "t_s": 18.671
+      },
+      {
+        "lease_owner": "bctest-ops-88a8e268-a",
+        "status": "BASELINE",
+        "t_s": 27.703
+      },
+      {
+        "lease_owner": "bctest-ops-88a8e268-a",
+        "status": "SEARCHING",
+        "t_s": 29.968
+      },
+      {
+        "lease_owner": "bctest-ops-88a8e268-b",
+        "status": "SEARCHING",
+        "t_s": 79.718
+      },
+      {
+        "lease_owner": null,
+        "status": "RETRYING",
+        "t_s": 98.25
+      },
+      {
+        "lease_owner": "bctest-ops-88a8e268-b",
+        "status": "PROVISIONING",
+        "t_s": 108.437
+      },
+      {
+        "lease_owner": "bctest-ops-88a8e268-b",
+        "status": "SEARCHING",
+        "t_s": 114.859
+      },
+      {
+        "lease_owner": null,
+        "status": "RETRYING",
+        "t_s": 117.859
+      },
+      {
+        "lease_owner": "bctest-ops-88a8e268-b",
+        "status": "RETRYING",
+        "t_s": 137.406
+      },
+      {
+        "lease_owner": "bctest-ops-88a8e268-b",
+        "status": "PROVISIONING",
+        "t_s": 138.187
+      },
+      {
+        "lease_owner": "bctest-ops-88a8e268-b",
+        "status": "SEARCHING",
+        "t_s": 146.375
+      },
+      {
+        "lease_owner": null,
+        "status": "FAILED",
+        "t_s": 151.515
+      }
+    ],
+    "verified_runs_for_case": 0
+  },
+  "started_at": "2026-12-22T09:42:52.399+00:00",
+  "teardown": {
+    "project": "bctest-ops-88a8e268",
+    "sandboxes_removed": {
+      "containers": 3,
+      "networks": 1,
+      "volumes": 1
+    },
+    "volumes_removed": true
+  },
+  "verdict": "FAIL",
+  "verdict_reason": "run ended FAILED; verdict NOT_EVALUATED != VERIFIED_REPRODUCTION",
+  "workers": [
+    "bctest-ops-88a8e268-a",
+    "bctest-ops-88a8e268-b"
+  ]
+}
