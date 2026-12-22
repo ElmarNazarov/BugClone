@@ -30,21 +30,23 @@ _SHIP_SCRIPT = """<script>
   var form = document.querySelector('[data-testid="ship-form"]');
   if (!form || !window.fetch) return;
   form.addEventListener("submit", function (event) {
+    event.preventDefault();
     var quantity = Number(form.elements.quantity.value);
     var page = form.getAttribute("data-page");
-    // Older Safari releases cancelled fetch() when the page navigated away, so on WebKit the native
-    // form submission goes ahead and the JSON request is sent with keepalive as well.
+    // Older Safari releases did not reload the page after fetch(), so on WebKit the form is submitted
+    // natively once the JSON request is done and the server renders the result page.
     var webkitFallback = (navigator.vendor || "").indexOf("Apple") === 0;
-    if (!webkitFallback) event.preventDefault();
     fetch(form.getAttribute("data-api"), {
       method: "POST",
-      keepalive: true,
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({quantity: quantity})
     }).then(function (resp) {
       return resp.json().then(function (body) { return {ok: resp.ok, body: body}; });
     }).then(function (res) {
-      if (webkitFallback) return;
+      if (webkitFallback) {
+        form.submit();
+        return;
+      }
       var code = res.ok ? null : ((res.body && res.body.error && res.body.error.code) || "SHIP_FAILED");
       window.location.assign(page + (code ? "?error=" + encodeURIComponent(code) : "?shipped=1"));
     });
