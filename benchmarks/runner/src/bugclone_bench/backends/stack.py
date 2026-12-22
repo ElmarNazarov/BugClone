@@ -343,6 +343,10 @@ class SdkBackend:
         self._sleep = sleep
         self._projects: dict[str, str] = {}
         self._sources: dict[tuple[str, Revision], str] = {}
+        # Cases of one app run concurrently: the first one creates the shared project and sources,
+        # the others wait (a second request with an idempotency key still in progress gets 409).
+        self._project_lock = anyio.Lock()
+        self._source_lock = anyio.Lock()
         self._repos: dict[str, DemoRepo] = dict(self.options.demo_repos)
         #: Optional local replay / fix verification of a downloaded capsule (in-process backend).
         self.capsule_replayer: CapsuleCheck[ReplayObs] | None = None
@@ -393,32 +397,34 @@ class SdkBackend:
             self._repos.update(build_bench_repos(self.options.demo_home, missing))
 
     async def _project(self, app: str) -> str:
-        if app not in self._projects:
-            slug = f"{self.options.project_prefix}-{app}"[:63].rstrip("-")
-            project = await self.client.create_project(
-                name=f"BugCloneBench {app}", slug=slug, idempotency_key=f"bench-project-{slug}"
-            )
-            self._projects[app] = project.id
-        return self._projects[app]
+        async with self._project_lock:
+            if app not in self._projects:
+                slug = f"{self.options.project_prefix}-{app}"[:63].rstrip("-")
+                project = await self.client.create_project(
+                    name=f"BugCloneBench {app}", slug=slug, idempotency_key=f"bench-project-{slug}"
+                )
+                self._projects[app] = project.id
+            return self._projects[app]
 
     async def _source(self, app: str, revision: Revision) -> str:
         key = (app, revision)
-        if key not in self._sources:
-            self._ensure_repos([app])
-            repo = self._repos[app]
-            project_id = await self._project(app)
-            source = await self.client.create_source(
-                project_id,
-                SourceCreate(
-                    kind=SourceKind.GIT_REVISION,
-                    repo_path=repo.path,
-                    commit=repo.commit(revision),
-                    license_note="fictional BugClone demo application",
-                ),
-                idempotency_key=f"bench-source-{self.options.project_prefix}-{app}-{revision.value}",
-            )
-            self._sources[key] = source.id
-        return self._sources[key]
+        project_id = await self._project(app)
+        async with self._source_lock:
+            if key not in self._sources:
+                self._ensure_repos([app])
+                repo = self._repos[app]
+                source = await self.client.create_source(
+                    project_id,
+                    SourceCreate(
+                        kind=SourceKind.GIT_REVISION,
+                        repo_path=repo.path,
+                        commit=repo.commit(revision),
+                        license_note="fictional BugClone demo application",
+                    ),
+                    idempotency_key=f"bench-source-{self.options.project_prefix}-{app}-{revision.value}",
+                )
+                self._sources[key] = source.id
+            return self._sources[key]
 
     # ------------------------------------------------------------------ approvals
     async def _approve(self, approval_id: str) -> bool:

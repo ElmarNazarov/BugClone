@@ -210,3 +210,19 @@ async def test_download_link_is_dead_after_membership_removal(env) -> None:
     url = urlparse(link["url"])
     response = await env.client.get(url.path, params=parse_qs(url.query))
     assert response.status_code in (403, 404)
+
+
+@pytest.mark.req("FR-03", "FR-04")
+async def test_concurrent_uploads_of_the_same_content_share_one_artifact(env) -> None:
+    """Regression (BugCloneBench order-overshipment--base and --report-terse): cases of one app
+    upload the same log at the same moment. Both requests found no duplicate, the second insert hit
+    the (project, sha256, classification) constraint and the client got 409 CONFLICT."""
+    import asyncio
+
+    project = await env.create_project()
+    content = b"2026-04-17T10:00:00Z ship order: shipped 18 of 15 (synthetic log line)\n"
+    responses = await asyncio.gather(
+        *(_upload(env, project["id"], content, role="log", name=f"app-{i}.log") for i in range(4))
+    )
+    assert all(r.status_code in (200, 201) for r in responses), [r.text for r in responses]
+    assert len({r.json()["id"] for r in responses}) == 1

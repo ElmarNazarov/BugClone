@@ -28,7 +28,7 @@ from bugclone_bench.grading import grade_case
 from bugclone_bench.inputs import CaseInput, ScenarioInput, build_case_input, build_scenario_input
 from bugclone_bench.loader import LoadedSuite
 from bugclone_bench.results import ResultStatus
-from bugclone_bench.suite import DiscoverySuite, ReproductionSuite
+from bugclone_bench.suite import DiscoverySuite, ReproductionSuite, Revision
 from bugclone_domain.enums import (
     ApprovalStatus,
     ApprovalType,
@@ -1094,6 +1094,54 @@ async def test_invariant_approval_named_by_the_invariant_is_decided_directly(
     assert reviewed and client.approved == reviewed
     assert result.approvals_granted == len(reviewed)
     assert result.model_calls is None, "null llm_calls and no legacy counter: not counted"
+
+
+class _InProgressClient:
+    """Like the API's idempotency layer: a second request with a key still in progress gets 409."""
+
+    def __init__(self) -> None:
+        self.in_progress: set[str] = set()
+        self.created: list[str] = []
+
+    async def _create(self, key: str) -> SimpleNamespace:
+        if key in self.in_progress:
+            raise RuntimeError(f"409 CONFLICT: request {key} still in progress")
+        self.in_progress.add(key)
+        await anyio.sleep(0.01)
+        self.in_progress.discard(key)
+        self.created.append(key)
+        return SimpleNamespace(id=f"id-{key}")
+
+    async def create_project(self, **kw: Any) -> SimpleNamespace:
+        return await self._create(kw["idempotency_key"])
+
+    async def create_source(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+        return await self._create(kw["idempotency_key"])
+
+
+@pytest.mark.req("FP-29", "FT-25")
+async def test_concurrent_cases_of_one_app_create_its_project_and_sources_once(tmp_path: Path) -> None:
+    """Regression (BugCloneBench --concurrency 2): two cases of one app asked for its project at the
+    same time; the second request reused the idempotency key still in progress and the API answered
+    409, so the case ended ERROR before it reached the product."""
+    client = _InProgressClient()
+    backend = SdkBackend(
+        client,  # type: ignore[arg-type]
+        StackOptions(demo_repos=dict.fromkeys(APPS, FAKE_REPO), work_dir=tmp_path / "work"),
+        sleep=_no_sleep,
+    )
+    projects: list[str] = []
+    sources: list[str] = []
+
+    async def case() -> None:
+        projects.append(await backend._project("demo-order-system"))
+        sources.append(await backend._source("demo-order-system", Revision.BUGGED))
+
+    async with anyio.create_task_group() as group:
+        for _ in range(3):
+            group.start_soon(case)
+    assert len(set(projects)) == 1 and len(set(sources)) == 1
+    assert len(client.created) == 2  # one project, one source
 
 
 # ------------------------------------------------------------------------------ typed refusals

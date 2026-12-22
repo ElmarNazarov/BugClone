@@ -21,7 +21,23 @@ from bugclone_domain.compile import ExecutablePlan
 from bugclone_domain.enums import OracleOutcome
 from bugclone_domain.errors import BugCloneError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.dataset import DatasetSchema, Fixture
-from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature
+from bugclone_domain.models.oracle import (
+    CommandAction,
+    CommandExitCheck,
+    CommandJsonCheck,
+    CompareCheck,
+    HttpAction,
+    HttpStatusCheck,
+    JsonFieldCheck,
+    NoMarkerCheck,
+    OracleResult,
+    OracleSpec,
+    ReferenceSignature,
+    UiAction,
+    UiTextCheck,
+    UiVisibleCheck,
+    ValueRef,
+)
 from bugclone_domain.models.platform import CompositeBarrierReport
 from bugclone_domain.protocols import ExecutionLimits
 from bugclone_oracle import INFRA_OUTCOMES, is_strict_match
@@ -116,6 +132,48 @@ def sequence_negative_oracle(spec: OracleSpec) -> OracleSpec | None:
     if not spec.actions:
         return None
     return spec.model_copy(update={"actions": [], "negative_control": None})
+
+
+def pre_action_oracle(spec: OracleSpec) -> OracleSpec | None:
+    """The oracle's checks that do not read what its actions produce, run without the actions.
+
+    A synthesized dataset must not already fail these before the triggering action (a state the
+    application never reaches). Checks that read an action's command output, HTTP response, saved
+    variable or UI state are left out: without the actions they cannot pass, which says nothing
+    about the dataset. ``None`` when the oracle has no actions or no check is left.
+    """
+    if not spec.actions:
+        return None
+    commands = {a.command for a in spec.actions if isinstance(a, CommandAction)}
+    requests = {a.request for a in spec.actions if isinstance(a, HttpAction)}
+    ui = any(isinstance(a, UiAction) for a in spec.actions)
+
+    def reads_actions(ref: ValueRef) -> bool:
+        if ref.source in ("response", "status"):
+            return bool(ref.ref in requests)
+        if ref.source == "command":
+            return bool(ref.ref in commands)
+        if ref.source == "ui":
+            return ui
+        return bool(ref.source == "var")
+
+    def independent(check: Any) -> bool:
+        if isinstance(check, CommandExitCheck | CommandJsonCheck):
+            return bool(check.command not in commands)
+        if isinstance(check, HttpStatusCheck | JsonFieldCheck):
+            return bool(check.request not in requests)
+        if isinstance(check, CompareCheck):
+            return not (reads_actions(check.left) or reads_actions(check.right))
+        if isinstance(check, UiVisibleCheck | UiTextCheck):
+            return not ui
+        if isinstance(check, NoMarkerCheck):
+            return not (check.source == "response" and bool(check.request in requests))
+        return True
+
+    kept = [c for c in spec.expected if independent(c)]
+    if not kept:
+        return None
+    return spec.model_copy(update={"actions": [], "expected": kept, "negative_control": None})
 
 
 class Evaluator:

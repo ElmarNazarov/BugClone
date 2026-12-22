@@ -32,7 +32,7 @@ EXPECTED_TRIGGERS = {
 #: Domain rules (``forall``) shipped next to the triggers: every row of the reference data satisfies
 #: them, and so must every negative control generated from it.
 EXPECTED_RULES = {
-    "demo-order-system": [],
+    "demo-order-system": ["shipped-within-ordered-rule"],
     "demo-api": [],
     "demo-data-only": [],
     "warehouse-crm": ["allocation-consistency-rule"],

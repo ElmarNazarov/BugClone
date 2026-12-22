@@ -56,6 +56,8 @@ change it was run for. Interpretation: [docs/evidence/discovery-handoff-2026-12-
 |---|---|---|---|
 | `2026-12-22-discovery-bench-full` | DiscoveryBench 1.0.0 and BugCloneBench 2.0.0 in one merged report, sharded workflow `benchmark-full` run 50903972980 on commit `395d2c6` (temporary branch `verify/discovery-recall`: `fix/discovery-recall` at `9ab9cb3` plus a push trigger) | in-process API + worker per shard, real Docker sandbox, GitHub-hosted Linux runners | all 47 scenarios, all 86 cases |
 | `2026-12-22-discovery-bench-invoice-dataset-control` | DiscoveryBench, one API-invariant scenario with the dataset engine, followed to its verification verdict | in-process, real Docker sandbox, Windows host | `invoice-api-error--functional-fuzz-s1` |
+| `2026-12-22-bugclone-bench-full` | BugCloneBench 2.0.0 and DiscoveryBench 1.0.0 in one merged report, sharded workflow `benchmark-full` run 50925848670 on commit `6001819` (temporary branch `verify/bench-fp29-2`: `fix/bugclone-bench-fp29` at `117a638` plus a push trigger) | in-process API + worker per shard, real Docker sandbox, GitHub-hosted Linux runners | all 86 cases, all 47 scenarios |
 
-The full report is the workflow's merged artifact, unchanged. Interpretation:
-[docs/evidence/discovery-recall-2026-12-22.md](../../docs/evidence/discovery-recall-2026-12-22.md).
+The full reports are the workflow's merged artifacts, unchanged. Interpretation:
+[docs/evidence/discovery-recall-2026-12-22.md](../../docs/evidence/discovery-recall-2026-12-22.md) (DiscoveryBench) and
+[docs/evidence/fp29-bugclone-bench-2026-12-22.md](../../docs/evidence/fp29-bugclone-bench-2026-12-22.md) (BugCloneBench).

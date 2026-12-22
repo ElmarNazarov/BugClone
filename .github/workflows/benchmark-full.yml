@@ -116,7 +116,7 @@ jobs:
           --suite "$SUITE" --count "$COUNT" --index "$INDEX"
           --out "bench-shard/${SUITE}-${INDEX}" --label-prefix "$LABEL"
           --
-          --in-process --approve --approve-build-egress
+          --in-process --home "$BUGCLONE_HOME" --approve --approve-build-egress
           --demo-home "$RUNNER_TEMP/bugclone-bench"
           --no-baseline --cache-state cold
           --case-timeout "$CASE_TIMEOUT" --campaign-timeout "$CAMPAIGN_TIMEOUT"
@@ -128,6 +128,16 @@ jobs:
           path: bench-shard/
           if-no-files-found: warn
           retention-days: 30
+      # The orchestrator worker's structured log (why a run ended FAILED); never the home itself, which
+      # holds the bootstrap token file.
+      - name: Upload worker logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-worker-logs-${{ matrix.name }}
+          path: ${{ runner.temp }}/bugclone-home/logs/
+          if-no-files-found: warn
+          retention-days: 14
 
   merge:
     name: Merge shard reports
