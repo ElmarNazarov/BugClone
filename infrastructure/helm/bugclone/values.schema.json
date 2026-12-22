@@ -423,7 +423,10 @@
           "type": "object",
           "properties": {
             "mode": {
-              "const": "remoteDocker"
+              "enum": [
+                "remoteDocker",
+                "kubernetes"
+              ]
             },
             "dockerHost": {
               "type": "string",
@@ -431,6 +434,90 @@
             },
             "tlsSecret": {
               "type": "string"
+            },
+            "kubernetes": {
+              "type": "object",
+              "properties": {
+                "runtimeClassName": {
+                  "type": "string",
+                  "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+                },
+                "hardenedRuntimeClassName": {
+                  "type": "string",
+                  "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+                },
+                "nodeSelector": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "tolerations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "operator": {
+                        "enum": [
+                          "Equal",
+                          "Exists"
+                        ]
+                      },
+                      "value": {
+                        "type": "string"
+                      },
+                      "effect": {
+                        "enum": [
+                          "NoSchedule",
+                          "PreferNoSchedule",
+                          "NoExecute"
+                        ]
+                      },
+                      "tolerationSeconds": {
+                        "type": "integer"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "apiServerEgress": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "cidr": {
+                        "type": "string",
+                        "pattern": "^[0-9a-fA-F:.]+/[0-9]{1,3}$"
+                      },
+                      "ports": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 65535
+                        }
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "cidr"
+                    ]
+                  }
+                },
+                "admissionPolicy": {
+                  "type": "boolean"
+                },
+                "tokenExpirationSeconds": {
+                  "type": "integer",
+                  "minimum": 600,
+                  "maximum": 86400
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false,
@@ -649,6 +736,34 @@
         "image",
         "resources"
       ]
+    },
+    "bootstrap": {
+      "type": "object",
+      "properties": {
+        "operatorToken": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "enabled"
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "migrations": {
       "type": "object",

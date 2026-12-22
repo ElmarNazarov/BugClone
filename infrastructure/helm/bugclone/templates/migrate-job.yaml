@@ -31,6 +31,66 @@ spec:
       {{- end }}
       securityContext:
         {{- include "bugclone.podSecurityContext" . | nindent 8 }}
+      {{- if .Values.bootstrap.operatorToken.enabled }}
+      initContainers:
+        - name: migrate
+          image: {{ include "bugclone.image" (dict "ctx" . "repository" .Values.api.image.repository) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["alembic", "-c", "migrations/alembic.ini", "upgrade", "head"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "bugclone.fullname" . }}-config
+          env:
+            {{- include "bugclone.env" . | nindent 12 }}
+          securityContext:
+            {{- include "bugclone.containerSecurityContext" . | nindent 12 }}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        # Registers the digest of the generated operator token (operator-token-secret.yaml). The token
+        # reaches the process only through the environment; the command prints ids, never the token.
+        - name: operator-token
+          image: {{ include "bugclone.image" (dict "ctx" . "repository" .Values.api.image.repository) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - python
+            - -m
+            - bugclone_api
+            - operator-token
+            - --from-env
+            - BUGCLONE_INITIAL_OPERATOR_TOKEN
+            - --name
+            - {{ .Values.bootstrap.operatorToken.name | quote }}
+            - --days
+            - {{ .Values.bootstrap.operatorToken.days | quote }}
+            - --home
+            - /tmp/bugclone-home
+          envFrom:
+            - configMapRef:
+                name: {{ include "bugclone.fullname" . }}-config
+          env:
+            {{- include "bugclone.env" . | nindent 12 }}
+            - name: BUGCLONE_INITIAL_OPERATOR_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-operator-token" (include "bugclone.fullname" .) }}
+                  key: token
+                  # Absent only when the option is switched on by an upgrade (the pre-upgrade hook
+                  # runs before the new Secret exists): the job then skips and the next upgrade registers it.
+                  optional: true
+          securityContext:
+            {{- include "bugclone.containerSecurityContext" . | nindent 12 }}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      {{- else }}
       containers:
         - name: migrate
           image: {{ include "bugclone.image" (dict "ctx" . "repository" .Values.api.image.repository) | quote }}
@@ -49,6 +109,7 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+      {{- end }}
       volumes:
         - name: tmp
           emptyDir:

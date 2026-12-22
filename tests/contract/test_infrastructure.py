@@ -12,6 +12,7 @@ validate``, ``otelcol validate`` and ``docker build --check`` — and inspect wh
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import secrets
@@ -648,6 +649,179 @@ def test_helm_mcp_server_accepts_its_rendered_environment(
     check_transport_security(config.api_url, allow_insecure_http=config.allow_insecure_http)
 
 
+K8S_MODE_SETS = [
+    f"secrets.databaseUrl={TEST_DSN}",
+    "postgresql.enabled=true",
+    "worker.runner.mode=kubernetes",
+    "worker.runner.dockerHost=tcp://runner.test.internal:2376",
+    "worker.runner.tlsSecret=bugclone-docker-tls",
+    "worker.runner.kubernetes.hardenedRuntimeClassName=gvisor",
+    "worker.runner.kubernetes.nodeSelector.bugclone\\.dev/pool=sandbox",
+    "worker.runner.kubernetes.tolerations[0].key=bugclone.dev/sandbox",
+    "worker.runner.kubernetes.tolerations[0].operator=Equal",
+    "worker.runner.kubernetes.tolerations[0].value=dedicated",
+    "worker.runner.kubernetes.tolerations[0].effect=NoSchedule",
+    "worker.runner.kubernetes.apiServerEgress[0].cidr=172.30.0.0/16",
+    "worker.runner.kubernetes.apiServerEgress[0].ports={6443}",
+]
+
+
+def _named(manifests: list[dict[str, Any]], kind: str) -> dict[str, dict[str, Any]]:
+    return {doc["metadata"]["name"]: doc for doc in manifests if doc["kind"] == kind}
+
+
+def _deployment(manifests: list[dict[str, Any]], suffix: str) -> dict[str, Any]:
+    return next(d for d in manifests if d["kind"] == "Deployment" and d["metadata"]["name"].endswith(suffix))
+
+
+@pytest.mark.docker
+@pytest.mark.req("FP-26", "FT-20", "TH-03", "NFR-25")
+def test_helm_kubernetes_mode_confines_the_worker_to_its_sandbox_namespaces(
+    docker: Any, docker_image: Callable[[str], str], tool_images: dict[str, str]
+) -> None:
+    """worker.runner.mode=kubernetes: the worker drives KubernetesRunner with a dedicated service account
+    whose cluster-wide rights stop at creating and deleting its own bc-* namespaces; everything inside a
+    sandbox namespace comes from a per-namespace RoleBinding, and an admission policy keeps the worker
+    out of every other namespace (no privileged pods, no node access, restricted pods unchanged)."""
+    manifests = _render(docker, docker_image, tool_images["helm"], K8S_MODE_SETS)
+    accounts = _named(manifests, "ServiceAccount")
+    assert set(accounts) == {"bc-bugclone", "bc-bugclone-worker"}
+    assert all(sa.get("automountServiceAccountToken") is False for sa in accounts.values())
+
+    worker = _deployment(manifests, "-worker")["spec"]["template"]["spec"]
+    assert worker["serviceAccountName"] == "bc-bugclone-worker"
+    assert worker.get("automountServiceAccountToken") is False
+    token_volumes = [v for v in worker["volumes"] if "projected" in v]
+    assert len(token_volumes) == 1
+    sources = token_volumes[0]["projected"]["sources"]
+    assert any("serviceAccountToken" in s and s["serviceAccountToken"]["expirationSeconds"] <= 3600 for s in sources)
+    container = worker["containers"][0]
+    mount = next(m for m in container["volumeMounts"] if m["name"] == token_volumes[0]["name"])
+    assert mount["mountPath"] == "/var/run/secrets/kubernetes.io/serviceaccount" and mount["readOnly"] is True
+    env = {item["name"]: item.get("value") for item in container["env"]}
+    assert env["BUGCLONE_RUNNER_MODE"] == "kubernetes"
+    assert env["BUGCLONE_K8S_SERVICE_ACCOUNT"] == "bugclone:bc-bugclone-worker"
+    assert env["BUGCLONE_K8S_SANDBOX_ROLE"] == "bugclone-bc-bugclone-sandbox"
+    assert env["BUGCLONE_K8S_EXECUTOR_ID"] == "bc-bugclone-worker"
+    assert env["BUGCLONE_K8S_HARDENED_RUNTIME_CLASS"] == "gvisor"
+    assert env["BUGCLONE_K8S_RUNTIME_CLASS"] == ""
+    assert json.loads(env["BUGCLONE_K8S_NODE_SELECTOR"]) == {"bugclone.dev/pool": "sandbox"}
+    assert json.loads(env["BUGCLONE_K8S_TOLERATIONS"])[0]["key"] == "bugclone.dev/sandbox"
+    assert env["KUBECACHEDIR"].startswith("/tmp/")
+    assert env["DOCKER_HOST"] == "tcp://runner.test.internal:2376"
+    for name, pod in _pod_specs(manifests):
+        assert pod.get("automountServiceAccountToken") is False, name
+        if not name.endswith("-worker"):
+            assert pod.get("serviceAccountName") in (None, "bc-bugclone"), name
+            assert not any("projected" in v for v in pod.get("volumes", [])), name
+        for flag in ("hostNetwork", "hostPID", "hostIPC"):
+            assert not pod.get(flag), f"{name}: {flag}"
+        for c in pod.get("initContainers", []) + pod["containers"]:
+            assert c["securityContext"]["allowPrivilegeEscalation"] is False and not c["securityContext"].get(
+                "privileged"
+            )
+
+    roles = _named(manifests, "ClusterRole")
+    assert set(roles) == {"bugclone-bc-bugclone-sandbox", "bugclone-bc-bugclone-worker"}
+    for role in roles.values():
+        for rule in role["rules"]:
+            assert "*" not in rule["verbs"] and "*" not in rule.get("resources", []), rule
+            assert not {"escalate", "impersonate"} & set(rule["verbs"]), rule
+            assert not {"nodes", "nodes/proxy", "clusterrolebindings", "serviceaccounts/token"} & set(rule["resources"])
+    cluster_wide = roles["bugclone-bc-bugclone-worker"]["rules"]
+    granted = {
+        (g, r): set(rule["verbs"]) for rule in cluster_wide for g in rule["apiGroups"] for r in rule["resources"]
+    }
+    assert set(granted) == {
+        ("", "namespaces"),
+        ("node.k8s.io", "runtimeclasses"),
+        ("rbac.authorization.k8s.io", "rolebindings"),
+        ("rbac.authorization.k8s.io", "clusterroles"),
+    }
+    assert granted[("rbac.authorization.k8s.io", "rolebindings")] == {"create"}
+    assert granted[("node.k8s.io", "runtimeclasses")] == {"get"}
+    bind = next(rule for rule in cluster_wide if "clusterroles" in rule["resources"])
+    assert bind["verbs"] == ["bind"] and bind["resourceNames"] == ["bugclone-bc-bugclone-sandbox"]
+    sandbox = roles["bugclone-bc-bugclone-sandbox"]["rules"]
+    sandbox_resources = {r for rule in sandbox for r in rule["resources"]}
+    assert {"pods/exec", "pods/log", "deployments", "jobs", "networkpolicies", "secrets"} <= sandbox_resources
+    assert not {"namespaces", "rolebindings", "roles", "persistentvolumes"} & sandbox_resources
+    bindings = _named(manifests, "ClusterRoleBinding")
+    assert list(bindings) == ["bugclone-bc-bugclone-worker"], "the sandbox role is only ever bound per namespace"
+    binding = bindings["bugclone-bc-bugclone-worker"]
+    assert binding["roleRef"]["name"] == "bugclone-bc-bugclone-worker"
+    assert binding["subjects"] == [{"kind": "ServiceAccount", "name": "bc-bugclone-worker", "namespace": "bugclone"}]
+    assert not _named(manifests, "RoleBinding") and not _named(manifests, "Role")
+
+    policies = _named(manifests, "ValidatingAdmissionPolicy")
+    assert len(policies) == 1
+    policy = next(iter(policies.values()))["spec"]
+    assert policy["failurePolicy"] == "Fail"
+    assert "system:serviceaccount:bugclone:bc-bugclone-worker" in policy["matchConditions"][0]["expression"]
+    resources = {r for rule in policy["matchConstraints"]["resourceRules"] for r in rule["resources"]}
+    assert resources == {"namespaces", "rolebindings"}
+    rules = " ".join(v["expression"] for v in policy["validations"])
+    for needle in ('"bc-"', "pod-security.kubernetes.io/enforce", "bugclone-bc-bugclone-sandbox", "bc-bugclone-worker"):
+        assert needle in rules
+    policy_bindings = list(_named(manifests, "ValidatingAdmissionPolicyBinding").values())
+    assert len(policy_bindings) == 1 and policy_bindings[0]["spec"]["validationActions"] == ["Deny"]
+
+    egress = next(
+        p for p in manifests if p["kind"] == "NetworkPolicy" and p["metadata"]["name"].endswith("worker-kubernetes-api")
+    )
+    assert egress["spec"]["podSelector"]["matchLabels"]["app.kubernetes.io/component"] == "worker"
+    assert egress["spec"]["egress"][0]["to"][0]["ipBlock"]["cidr"] == "172.30.0.0/16"
+    assert egress["spec"]["egress"][0]["ports"] == [{"protocol": "TCP", "port": 6443}]
+
+
+@pytest.mark.docker
+@pytest.mark.req("FP-26", "TH-03")
+def test_helm_remote_docker_mode_has_no_kubernetes_api_access(
+    docker: Any, docker_image: Callable[[str], str], tool_images: dict[str, str]
+) -> None:
+    manifests = _render(docker, docker_image, tool_images["helm"], [f"secrets.databaseUrl={TEST_DSN}"])
+    kinds = {doc["kind"] for doc in manifests}
+    assert not kinds & {"ClusterRole", "ClusterRoleBinding", "Role", "RoleBinding", "ValidatingAdmissionPolicy"}
+    for name, pod in _pod_specs(manifests):
+        assert pod.get("automountServiceAccountToken") is False, name
+        assert not any("projected" in v for v in pod.get("volumes", [])), name
+    worker = _deployment(manifests, "-worker")["spec"]["template"]["spec"]
+    env = {item["name"]: item.get("value") for item in worker["containers"][0]["env"]}
+    assert env["BUGCLONE_RUNNER_MODE"] == "remoteDocker" and "BUGCLONE_K8S_SANDBOX_ROLE" not in env
+
+
+@pytest.mark.docker
+@pytest.mark.req("FP-26", "FR-47", "NFR-25")
+def test_helm_migration_job_registers_a_generated_operator_token(
+    docker: Any, docker_image: Callable[[str], str], tool_images: dict[str, str]
+) -> None:
+    """The chart's first operator credential: a random bct_ token in a kept Secret, registered by the
+    migration job from that Secret (never on its command line, never printed)."""
+    manifests = _render(docker, docker_image, tool_images["helm"], [f"secrets.databaseUrl={TEST_DSN}"])
+    secret = _named(manifests, "Secret")["bc-bugclone-operator-token"]
+    assert secret["metadata"]["annotations"]["helm.sh/resource-policy"] == "keep"
+    token = base64.b64decode(secret["data"]["token"]).decode("ascii")
+    assert re.fullmatch(r"bct_[A-Za-z0-9_-]{43}", token)
+    job = next(doc for doc in manifests if doc["kind"] == "Job")
+    pod = job["spec"]["template"]["spec"]
+    assert [c["args"][:3] for c in pod["initContainers"]] == [["alembic", "-c", "migrations/alembic.ini"]]
+    register = pod["containers"][0]
+    assert register["args"][:5] == ["python", "-m", "bugclone_api", "operator-token", "--from-env"]
+    assert "BUGCLONE_INITIAL_OPERATOR_TOKEN" in register["args"] and token not in json.dumps(job)
+    ref = next(e for e in register["env"] if e["name"] == "BUGCLONE_INITIAL_OPERATOR_TOKEN")["valueFrom"]
+    assert ref["secretKeyRef"] == {"name": "bc-bugclone-operator-token", "key": "token", "optional": True}
+    assert register["securityContext"]["readOnlyRootFilesystem"] is True
+    disabled = _render(
+        docker,
+        docker_image,
+        tool_images["helm"],
+        [f"secrets.databaseUrl={TEST_DSN}", "bootstrap.operatorToken.enabled=false"],
+    )
+    assert "bc-bugclone-operator-token" not in _named(disabled, "Secret")
+    job = next(doc for doc in disabled if doc["kind"] == "Job")["spec"]["template"]["spec"]
+    assert [c["args"][0] for c in job["containers"]] == ["alembic"] and not job.get("initContainers")
+
+
 @pytest.mark.docker
 @pytest.mark.req("FP-26", "NFR-25", "TH-10", "FR-47")
 @pytest.mark.parametrize(
@@ -657,8 +831,10 @@ def test_helm_mcp_server_accepts_its_rendered_environment(
         (["containerSecurityContext.privileged=true"], "schema"),
         (["podSecurityContext.runAsNonRoot=false"], "schema"),
         (["ingress.enabled=true", "ingress.host=bugclone.test.internal"], "ingress.tlsSecret is required"),
+        (["worker.runner.mode=privileged"], "schema"),
+        (["worker.runner.mode=kubernetes", "serviceAccount.create=false"], "worker.runner.mode=kubernetes needs"),
     ],
-    ids=["latest-tag", "privileged", "root", "ingress-without-tls"],
+    ids=["latest-tag", "privileged", "root", "ingress-without-tls", "unknown-runner-mode", "kubernetes-without-sa"],
 )
 def test_helm_refuses_insecure_values(
     sets: list[str], message: str, docker: Any, docker_image: Callable[[str], str], tool_images: dict[str, str]
