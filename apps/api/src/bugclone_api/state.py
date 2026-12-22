@@ -21,7 +21,7 @@ from typing import Any
 from bugclone_api.db import Database, init_db, is_up_to_date
 from bugclone_api.metrics import ApiMetrics
 from bugclone_api.ports import Ports, load_default_ports
-from bugclone_api.ratelimit import TokenBucketLimiter
+from bugclone_api.ratelimit import DatabaseRequestLimits, MemoryRequestLimits, RequestLimits
 from bugclone_api.settings import Settings
 from bugclone_api.signing import load_or_create_key
 from bugclone_domain.errors import BackendUnavailableError
@@ -31,6 +31,22 @@ logger = logging.getLogger("bugclone_api")
 AUTH_FAILURE_RATE_PER_SECOND = 0.5
 
 
+def build_limits(settings: Settings, db: Database) -> RequestLimits:
+    """The rate-limit backend of ``settings``; several API worker processes need the shared one."""
+    rate, burst = settings.rate_limit_per_second, settings.rate_limit_burst
+    auth_rate, auth_burst = AUTH_FAILURE_RATE_PER_SECOND, settings.auth_failure_burst
+    if settings.rate_limit_backend == "database":
+        return DatabaseRequestLimits(
+            db.engine, rate_per_second=rate, burst=burst, auth_rate_per_second=auth_rate, auth_burst=auth_burst
+        )
+    if settings.api_workers > 1:
+        raise ValueError(
+            "BUGCLONE_API_WORKERS > 1 needs BUGCLONE_RATE_LIMIT_BACKEND=database: in-process rate limits "
+            "would give every worker process its own budget"
+        )
+    return MemoryRequestLimits(rate_per_second=rate, burst=burst, auth_rate_per_second=auth_rate, auth_burst=auth_burst)
+
+
 @dataclass
 class AppState:
     settings: Settings
@@ -38,8 +54,7 @@ class AppState:
     injected_ports: Ports | None = None
     ports_factory: Callable[[Settings], Ports] = load_default_ports
     metrics: ApiMetrics = field(default_factory=ApiMetrics)
-    limiter: TokenBucketLimiter | None = None
-    auth_failures: TokenBucketLimiter | None = None
+    limits: RequestLimits = field(init=False, repr=False)
     signing_key: bytes | None = None
     migrations_ok: bool = False
     ready: bool = False
@@ -54,12 +69,7 @@ class AppState:
 
     def __post_init__(self) -> None:
         self._ports = self.injected_ports
-        self.limiter = TokenBucketLimiter(
-            rate_per_second=self.settings.rate_limit_per_second, burst=self.settings.rate_limit_burst
-        )
-        self.auth_failures = TokenBucketLimiter(
-            rate_per_second=AUTH_FAILURE_RATE_PER_SECOND, burst=self.settings.auth_failure_burst
-        )
+        self.limits = build_limits(self.settings, self.db)
 
     @property
     def ports(self) -> Ports:
