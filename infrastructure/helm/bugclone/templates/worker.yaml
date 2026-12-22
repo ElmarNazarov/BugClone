@@ -22,7 +22,12 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
+      {{- if include "bugclone.kubernetesMode" . }}
+      serviceAccountName: {{ include "bugclone.workerServiceAccountName" . }}
+      {{- else }}
       serviceAccountName: {{ include "bugclone.serviceAccountName" . }}
+      {{- end }}
+      # Kubernetes mode projects a short-lived token explicitly (volume "kube-api-access" below).
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 120
       {{- with .Values.global.imagePullSecrets }}
@@ -61,6 +66,26 @@ spec:
             - name: DOCKER_CERT_PATH
               value: /etc/bugclone/docker-tls
             {{- end }}
+            {{- if include "bugclone.kubernetesMode" . }}
+            {{- with .Values.worker.runner.kubernetes }}
+            - name: BUGCLONE_K8S_EXECUTOR_ID
+              value: {{ include "bugclone.sandboxExecutorId" $ | quote }}
+            - name: BUGCLONE_K8S_SERVICE_ACCOUNT
+              value: {{ printf "%s:%s" $.Release.Namespace (include "bugclone.workerServiceAccountName" $) | quote }}
+            - name: BUGCLONE_K8S_SANDBOX_ROLE
+              value: {{ include "bugclone.clusterName" (dict "ctx" $ "suffix" "sandbox") | quote }}
+            - name: BUGCLONE_K8S_RUNTIME_CLASS
+              value: {{ .runtimeClassName | quote }}
+            - name: BUGCLONE_K8S_HARDENED_RUNTIME_CLASS
+              value: {{ .hardenedRuntimeClassName | quote }}
+            - name: BUGCLONE_K8S_NODE_SELECTOR
+              value: {{ .nodeSelector | toJson | quote }}
+            - name: BUGCLONE_K8S_TOLERATIONS
+              value: {{ .tolerations | toJson | quote }}
+            - name: KUBECACHEDIR
+              value: /tmp/.kube/cache
+            {{- end }}
+            {{- end }}
           # The worker has no HTTP API. Its metrics endpoint (127.0.0.1:9464 inside the pod, image
           # default) answers only while the event loop runs; the default-deny policy keeps it private.
           livenessProbe:
@@ -86,6 +111,11 @@ spec:
               mountPath: /etc/bugclone/docker-tls
               readOnly: true
             {{- end }}
+            {{- if include "bugclone.kubernetesMode" . }}
+            - name: kube-api-access
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+            {{- end }}
       volumes:
         {{- include "bugclone.homeVolume" . | nindent 8 }}
         {{- if .Values.worker.runner.tlsSecret }}
@@ -93,6 +123,25 @@ spec:
           secret:
             secretName: {{ .Values.worker.runner.tlsSecret }}
             defaultMode: 0440
+        {{- end }}
+        {{- if include "bugclone.kubernetesMode" . }}
+        - name: kube-api-access
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: {{ .Values.worker.runner.kubernetes.tokenExpirationSeconds }}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
         {{- end }}
       {{- with .Values.worker.nodeSelector }}
       nodeSelector:
