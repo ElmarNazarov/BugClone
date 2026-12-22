@@ -88,6 +88,17 @@ def test_windows_msvc_preconditions_are_typed_blocked_reasons(tmp_path: Path) ->
 
 
 @pytest.mark.req("FR-28")
+def test_the_rustc_host_line_survives_the_version_excerpt() -> None:
+    """``rustc -vV`` prints ``host:`` on its 5th line; the excerpt must keep it (stage 22 run 51032212924)."""
+    lines = ["rustc 1.92.0", "binary: rustc", "commit-hash: 0", "commit-date: 2026-12-01"]
+    lines += ["host: x86_64-pc-windows-msvc", "release: 1.92.0", "LLVM version: 21.1"]
+    script = "print(" + repr("\n".join(lines)) + ")"
+    excerpt = gate._tool_line([sys.executable, "-c", script], max_lines=10)
+    assert excerpt is not None and "host: x86_64-pc-windows-msvc" in excerpt
+    assert "host:" not in (gate._tool_line([sys.executable, "-c", script]) or "")  # the default keeps 4 lines
+
+
+@pytest.mark.req("FR-28")
 async def test_windows_gate_writes_a_blocked_report_when_the_profile_is_incomplete(tmp_path: Path) -> None:
     out = tmp_path / "windows.json"
     args = argparse.Namespace(engine_bin=str(tmp_path / "missing" / "bugclone-engine.exe"), out=out)
