@@ -135,6 +135,22 @@ provider and no reference data. On another supported host with access to the exa
 images it either reproduces the same failure signature or explains why the environment is
 incompatible (exit codes in the [CLI reference](cli.md#exit-codes)).
 
+A local replay of a `SOURCE_REFERENCE` capsule given a source directory (`--source DIR`) first checks
+that the directory is the revision the capsule was built from, **before any command runs**:
+
+* a git working tree (DIR is the top level of a repository) must have `HEAD` at the commit in the
+  manifest and every tracked file must still hold that commit's content (untracked files are not
+  compared); git is only asked for `rev-parse` and `ls-tree`, which run no hooks or filters;
+* a plain directory (for example a `git archive` of the commit) must match the `content_sha256` of
+  `app/source.lock.json`: SHA-256 over the relative path and content hash of every regular file of
+  the source snapshot, CRLF read as LF, without symbolic links, `.git/`, `.bugclone/`,
+  `__pycache__/` and the secret-like paths that snapshots leave out.
+
+A mismatch is refused with `error_code: SOURCE_MISMATCH`, status `POLICY_DENIED` and exit code 14;
+no sandbox is started. A capsule exported before `content_sha256` existed, or one without a commit,
+cannot be checked against a plain directory: the replay then reports `source_verified: false` and
+the limitation that only the lockfiles were compared.
+
 ## Safety rules for capsule consumers
 
 * Treat every capsule as **untrusted**: generated tests and SQL can be hostile even when the

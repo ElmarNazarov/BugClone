@@ -49,6 +49,7 @@ from bugclone_orchestrator.evaluation import NEGATIVE_ORACLE_FILE
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.portability import capsule_portability
 from bugclone_orchestrator.signing import signing_key
+from bugclone_orchestrator.source_check import source_content_digest
 
 if TYPE_CHECKING:
     from bugclone_orchestrator.workflow.reproduce import DataState, PlanContext, ReproduceWorkflow
@@ -184,6 +185,8 @@ def capsule_inputs(
             "commit": inputs.source.commit_sha,
             "snapshot_sha256": inputs.source.snapshot_sha256,
             "subdir": inputs.source.subdir,
+            # lets a replay check a plain source directory (no git metadata) before running anything
+            "content_sha256": source_content_digest(pc.checkout.app_dir),
             "repo_uri_redacted": inputs.source.repo_uri_redacted,
             "source_included": False,
             "requires_authorized_checkout": True,
