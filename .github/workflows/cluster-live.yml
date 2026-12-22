@@ -73,16 +73,29 @@ jobs:
           runsc="$(find "$dir" -type f -name runsc | head -n1)"
           test -n "$runsc"
           sudo install -m 0755 "$runsc" /usr/local/bin/runsc
-          sudo /usr/local/bin/runsc install
+          # Recent runsc releases start the Sentry from sidecar binaries in <runsc dir>/gvisor-bin.
+          # They come from the verified tarball; "runsc install" would otherwise fetch them itself.
+          sentry="$(find "$dir" -type f -name gvisor_sentry | head -n1)"
+          test -n "$sentry" || { echo "gvisor_sentry is missing from the gVisor release"; exit 1; }
+          sudo install -d -m 0755 /usr/local/bin/gvisor-bin
+          find "$(dirname "$sentry")" -maxdepth 1 -type f ! -name runsc ! -name containerd-shim-runsc-v1 \
+            -exec sudo install -m 0755 -t /usr/local/bin/gvisor-bin {} +
+          (cd /usr/local/bin/gvisor-bin && sha256sum ./*) > "$dir/sidecars.sha256"
+          sudo /usr/local/bin/runsc install 2>&1 | tee "$dir/runsc-install.log"
+          (cd /usr/local/bin/gvisor-bin && sha256sum -c "$dir/sidecars.sha256")
           sudo systemctl restart docker
           {
             echo "gvisor_release: $GVISOR_RELEASE"
+            echo "--- release contents"; tar -tjf "$dir/gvisor.tar.bz2"
+            echo "--- sidecars (sha256, from the verified tarball)"; cat "$dir/sidecars.sha256"
+            echo "--- runsc install"; cat "$dir/runsc-install.log"
             echo "--- runsc --version"; runsc --version
             echo "--- docker info runtimes"; docker info --format '{{json .Runtimes}}'
             echo "--- docker info"; docker info --format '{{.ServerVersion}} {{.KernelVersion}} {{.OperatingSystem}} cgroup={{.CgroupVersion}}'
             echo "--- nproc / memory"; nproc; free -g | head -2
-            echo "--- runsc smoke (dmesg inside the sandbox)"
-            docker run --rm --runtime=runsc "$POSTGRES_IMAGE" dmesg | head -n 5
+            echo "--- runsc smoke (kernel seen inside the sandbox vs the host)"
+            echo "host: $(uname -r)"
+            docker run --rm --runtime=runsc "$POSTGRES_IMAGE" sh -c 'uname -r; cat /proc/version'
           } | tee build/cluster-live/gvisor-docker-host.txt
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -164,12 +177,18 @@ jobs:
           curl -fsSL --retry 3 -o "$dir/gvisor.tar.bz2" "https://storage.googleapis.com/gvisor/releases/release/$GVISOR_RELEASE/x86_64/gvisor.tar.bz2"
           echo "$GVISOR_SHA512  $dir/gvisor.tar.bz2" | sha512sum -c -
           tar -xjf "$dir/gvisor.tar.bz2" -C "$dir"
-          sudo mkdir -p /opt/bctest-gvisor/bin
+          sudo mkdir -p /opt/bctest-gvisor/bin/gvisor-bin
           for bin in runsc containerd-shim-runsc-v1; do
             path="$(find "$dir" -type f -name "$bin" | head -n1)"
             test -n "$path" || { echo "missing $bin in the gVisor release"; exit 1; }
             sudo install -m 0755 "$path" "/opt/bctest-gvisor/bin/$bin"
           done
+          # Sidecar binaries (the Sentry) that recent runsc releases start from <runsc dir>/gvisor-bin.
+          sentry="$(find "$dir" -type f -name gvisor_sentry | head -n1)"
+          test -n "$sentry" || { echo "gvisor_sentry is missing from the gVisor release"; exit 1; }
+          find "$(dirname "$sentry")" -maxdepth 1 -type f ! -name runsc ! -name containerd-shim-runsc-v1 \
+            -exec sudo install -m 0755 -t /opt/bctest-gvisor/bin/gvisor-bin {} +
+          (cd /opt/bctest-gvisor/bin/gvisor-bin && sha256sum ./*) | tee "$RUNNER_TEMP/gvisor-sidecars.sha256"
           /opt/bctest-gvisor/bin/runsc --version | tee -a "$RESULTS/host-facts.txt"
       - name: Dedicated runner host - Docker over mutual TLS and runsc registered
         run: |
@@ -188,7 +207,8 @@ jobs:
           sudo install -d -m 0700 /etc/docker/bctest-tls
           sudo install -m 0600 ca.pem server-cert.pem server-key.pem /etc/docker/bctest-tls/
           rm -f ca-key.pem server-key.pem ./*.csr ./*.ext ./*.srl
-          sudo /opt/bctest-gvisor/bin/runsc install
+          sudo /opt/bctest-gvisor/bin/runsc install 2>&1 | tee -a "$GITHUB_WORKSPACE/$RESULTS/host-facts.txt"
+          (cd /opt/bctest-gvisor/bin/gvisor-bin && sha256sum -c "$RUNNER_TEMP/gvisor-sidecars.sha256")
           sudo mkdir -p /etc/systemd/system/docker.service.d
           printf '%s\n' '[Service]' 'ExecStart=' \
             "ExecStart=/usr/bin/dockerd -H fd:// -H tcp://0.0.0.0:2376 --tlsverify --tlscacert=/etc/docker/bctest-tls/ca.pem --tlscert=/etc/docker/bctest-tls/server-cert.pem --tlskey=/etc/docker/bctest-tls/server-key.pem --containerd=/run/containerd/containerd.sock" \
@@ -216,6 +236,11 @@ jobs:
         run: |
           set -euo pipefail
           start=$(date +%s)
+          # Kubernetes nodes run without swap (kubelet failSwapOn defaults to true; kind relaxes it).
+          # With swap, a gVisor pod exceeded its memory limit: only the pod slice carries the limit,
+          # without memory.swap.max, so the Sentry's memory went to swap (run 51047841794).
+          { echo "--- swap before swapoff"; swapon --show; free -m; } | tee -a "$RESULTS/host-facts.txt"
+          sudo swapoff -a
           docker network create -d bridge --subnet "$KIND_SUBNET" --gateway "$KIND_GATEWAY" \
             -o com.docker.network.bridge.enable_ip_masquerade=true kind
           kind create cluster --config infrastructure/kind/cluster-live.yaml --image "$KIND_NODE_IMAGE" --wait 300s
@@ -248,6 +273,40 @@ jobs:
             bugclone/api:dev bugclone/worker:dev bugclone/web:dev bugclone/mcp:dev
           kind load docker-image --name "$KIND_CLUSTER" bugclone/runner:dev "$HOSTILE_IMAGE" "$POSTGRES_IMAGE"
           echo "image_load_seconds=$(( $(date +%s) - start ))" | tee -a "$RESULTS/timings.txt"
+      - name: gVisor RuntimeClass smoke test on a sandbox node
+        # Early, readable evidence of the runtime; the live suite below still fails on any gVisor problem.
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          kubectl create namespace bctest-gvisor-smoke
+          cat <<'EOF' | kubectl apply -f -
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: smoke
+            namespace: bctest-gvisor-smoke
+          spec:
+            runtimeClassName: gvisor
+            automountServiceAccountToken: false
+            containers:
+              - name: smoke
+                image: bctest/hostile-app:dev
+                imagePullPolicy: IfNotPresent
+          EOF
+          set +e
+          kubectl -n bctest-gvisor-smoke wait --for=condition=Ready pod/smoke --timeout=180s
+          ready=$?
+          set -e
+          {
+            kubectl -n bctest-gvisor-smoke get pod smoke -o wide
+            kubectl -n bctest-gvisor-smoke describe pod smoke | tail -n 40
+            if [ "$ready" = 0 ]; then
+              echo "--- kernel inside the gVisor pod (host: $(uname -r))"
+              kubectl -n bctest-gvisor-smoke exec smoke -- sh -c 'uname -r; cat /proc/version'
+            fi
+          } 2>&1 | tee "$RESULTS/gvisor-smoke.txt"
+          kubectl delete namespace bctest-gvisor-smoke --wait=false
+          exit "$ready"
       - name: Install the product with the repository Helm chart
         run: |
           set -euo pipefail
@@ -269,14 +328,20 @@ jobs:
           set -euo pipefail
           home="$RUNNER_TEMP/bugclone-home"; work="$RUNNER_TEMP/demo-work"
           install -d -m 0700 "$home" "$work"
-          api="$(kubectl -n bugclone get deploy -l app.kubernetes.io/component=api -o jsonpath='{.items[0].metadata.name}')"
           api_svc="$(kubectl -n bugclone get svc -l app.kubernetes.io/component=api -o jsonpath='{.items[0].metadata.name}')"
-          minted="$(kubectl -n bugclone exec "deploy/$api" -- python /usr/local/lib/bugclone/operator_token.py --name cluster-live --days 1)"
+          # The chart's migrate job only migrates; the owner token is written into the shared home
+          # volume by the idempotent bootstrap (it prints ids and paths, never the token).
+          api_pod="$(kubectl -n bugclone get pods -l app.kubernetes.io/component=api --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')"
+          kubectl -n bugclone exec "pod/$api_pod" -- python -m bugclone_api bootstrap > "$RESULTS/bootstrap.json"
+          minted="$(kubectl -n bugclone exec "pod/$api_pod" -- python /usr/local/lib/bugclone/operator_token.py --name cluster-live --days 1)"
           token="$(printf '%s' "$minted" | jq -r .token)"
           echo "::add-mask::$token"
           ( umask 077; printf '%s' "$token" > "$home/token" )
           unset minted token
           worker="$(kubectl -n bugclone get deploy -l app.kubernetes.io/component=worker -o jsonpath='{.items[0].metadata.name}')"
+          # The worker creates its capsule signing key on first use; create it now (same code path) so
+          # the demo can require a valid capsule signature against this independent trust anchor.
+          kubectl -n bugclone exec "deploy/$worker" -- python -c 'import os; from pathlib import Path; from bugclone_orchestrator.signing import signing_key; signing_key(Path(os.environ.get("BUGCLONE_HOME", "/var/lib/bugclone")))'
           kubectl -n bugclone exec "deploy/$worker" -- cat /var/lib/bugclone/keys/capsule-ed25519.pub.pem > "$work/capsule-signing.pub.pem"
           kubectl -n bugclone port-forward "svc/$api_svc" 17460:7460 > "$RUNNER_TEMP/port-forward.log" 2>&1 &
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:17460/healthz > /dev/null 2>&1 && break; sleep 1; done
@@ -320,11 +385,19 @@ jobs:
           kubectl get nodes -o wide > "$RESULTS/diag-nodes.txt" 2>&1
           kubectl get pods -A -o wide > "$RESULTS/diag-pods.txt" 2>&1
           kubectl get events -A --sort-by=.lastTimestamp > "$RESULTS/diag-events.txt" 2>&1
-          kubectl -n bugclone logs deploy/bugclone-worker --tail=400 > "$RESULTS/diag-worker.log" 2>&1
-          kubectl -n bugclone logs deploy/bugclone-api --tail=200 > "$RESULTS/diag-api.log" 2>&1
-          for node in $(kind get nodes --name "$KIND_CLUSTER" 2>/dev/null); do
-            docker exec "$node" sh -c 'journalctl -u containerd --no-pager | tail -n 120' > "$RESULTS/diag-containerd-$node.log" 2>&1
+          for pod in $(kubectl -n bugclone get pods -o name 2>/dev/null); do
+            name="$(basename "$pod")"
+            kubectl -n bugclone logs "$pod" --all-containers --tail=300 > "$RESULTS/diag-product-$name.log" 2>&1
+            kubectl -n bugclone logs "$pod" --all-containers --previous --tail=100 >> "$RESULTS/diag-product-$name.log" 2>&1
           done
+          for node in $(kind get nodes --name "$KIND_CLUSTER" 2>/dev/null); do
+            docker exec "$node" sh -c 'journalctl -u containerd --no-pager | grep -v "ContainerStatus for" | grep -i -E "runsc|error|warn" | tail -n 200' > "$RESULTS/diag-containerd-$node.log" 2>&1
+          done
+          worker="$(kubectl -n bugclone get deploy -l app.kubernetes.io/component=worker -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)"
+          if [ -n "$worker" ]; then
+            # Bounded, redacted sandbox logs of the worker (build, compose up) for failed product runs.
+            kubectl -n bugclone exec "deploy/$worker" -- sh -c 'for f in /var/lib/bugclone/sandboxes/*/logs/*.log; do [ -f "$f" ] || continue; echo "=== $f"; tail -n 120 "$f"; done' > "$RESULTS/diag-worker-sandbox-logs.txt" 2>&1
+          fi
           df -h / > "$RESULTS/diag-disk.txt"
       - name: Upload results
         if: always()

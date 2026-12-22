@@ -5,8 +5,9 @@
 # * control-plane node: Kubernetes control plane plus the Helm-installed BugClone control plane
 #   (pool=control; the workflow removes the control-plane NoSchedule taint).
 # * two worker nodes: dedicated sandbox pool (pool=sandbox; the workflow taints them
-#   bugclone.dev/sandbox=true:NoSchedule) with the gVisor runtime (runsc + containerd shim,
-#   mounted read-only from the runner after checksum verification) for the "gvisor" RuntimeClass.
+#   bugclone.dev/sandbox=true:NoSchedule) with the gVisor runtime (runsc, its gvisor-bin sidecars
+#   and the containerd shim, mounted read-only from the runner after checksum verification) for the
+#   "gvisor" RuntimeClass.
 #
 # podPidsLimit bounds the processes of every pod; Kubernetes has no per-pod field for it, so the
 # cluster profile relies on this kubelet setting (see docs/operator-guide.md).
@@ -31,6 +32,9 @@ nodes:
       - hostPath: /opt/bctest-gvisor/bin/containerd-shim-runsc-v1
         containerPath: /usr/local/bin/containerd-shim-runsc-v1
         readOnly: true
+      - hostPath: /opt/bctest-gvisor/bin/gvisor-bin
+        containerPath: /usr/local/bin/gvisor-bin
+        readOnly: true
   - role: worker
     labels:
       bugclone.dev/pool: sandbox
@@ -40,4 +44,7 @@ nodes:
         readOnly: true
       - hostPath: /opt/bctest-gvisor/bin/containerd-shim-runsc-v1
         containerPath: /usr/local/bin/containerd-shim-runsc-v1
+        readOnly: true
+      - hostPath: /opt/bctest-gvisor/bin/gvisor-bin
+        containerPath: /usr/local/bin/gvisor-bin
         readOnly: true
