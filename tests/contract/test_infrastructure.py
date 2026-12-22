@@ -362,6 +362,12 @@ def test_caddy_hardens_the_public_entry_point() -> None:
 # ----------------------------------------------------------------------------- github
 
 
+_RELEASE_JOB_PERMISSIONS = {
+    "sign": {("id-token", "write")},
+    "publish": {("id-token", "write"), ("contents", "write"), ("packages", "write")},
+}
+
+
 def _workflows(load_yaml: LoadYaml) -> Iterator[tuple[Path, dict[str, Any]]]:
     for path in sorted(WORKFLOWS.glob("*.yml")):
         yield path, load_yaml(path)
@@ -390,6 +396,9 @@ def test_workflows_use_least_privilege(load_yaml: LoadYaml) -> None:
             extra = set((job.get("permissions") or {}).items()) - {("contents", "read")}
             if path.name == "codeql.yml":
                 assert extra <= {("security-events", "write"), ("actions", "read")}, job_name
+            elif path.name == "release.yml" and job_name in _RELEASE_JOB_PERMISSIONS:
+                # keyless signing needs an OIDC token; publishing (tag + approved environment) writes
+                assert extra <= _RELEASE_JOB_PERMISSIONS[job_name], job_name
             else:
                 assert not extra, f"{path.name}:{job_name} escalates permissions"
             assert job.get("timeout-minutes"), f"{path.name}:{job_name} needs a timeout"
