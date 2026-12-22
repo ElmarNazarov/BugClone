@@ -9,7 +9,10 @@ profile. Injected env values live in per-service env files inside the sandbox di
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import ipaddress
+import itertools
+import secrets
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -34,6 +37,42 @@ NETWORK_KEY = "sandbox"
 TARGET_CAP_DROP = ["NET_RAW", "MKNOD", "AUDIT_WRITE", "SETFCAP"]
 MIN_SERVICE_MEMORY_MIB = 64
 MIN_SERVICE_PIDS = 32
+#: First host offset of the static service addresses on a hardened sandbox subnet (.1 is the bridge).
+STATIC_HOST_OFFSET = 10
+#: Default pool of the hardened profile's per-sandbox /24 subnets (BUGCLONE_HARDENED_SUBNET_POOL).
+DEFAULT_HARDENED_SUBNET_POOL = "10.213.0.0/16"
+
+
+def static_addresses(subnet: str, services: Sequence[str]) -> dict[str, str]:
+    """Deterministic IPv4 address per service on a sandbox subnet (in service order).
+
+    The hardened profile cannot use Docker's embedded resolver (127.0.0.11): runsc's network stack
+    does not see the iptables redirect behind it, so names are resolved through /etc/hosts instead."""
+    net = ipaddress.ip_network(subnet)
+    if not isinstance(net, ipaddress.IPv4Network):
+        raise ValueError("the hardened sandbox subnet must be IPv4")
+    hosts = list(itertools.islice(net.hosts(), STATIC_HOST_OFFSET, STATIC_HOST_OFFSET + len(services)))
+    if len(hosts) < len(services):
+        raise ValueError(f"subnet {subnet} is too small for {len(services)} services")
+    return {name: str(addr) for name, addr in zip(services, hosts, strict=True)}
+
+
+def hardened_subnet_candidates(pool: str, *, count: int = 8) -> list[str]:
+    """Distinct random /24 subnets of ``pool``; the launcher tries them until Docker accepts one that
+    does not overlap an existing network."""
+    net = ipaddress.ip_network(pool)
+    if not isinstance(net, ipaddress.IPv4Network) or net.prefixlen > 23:
+        raise ValueError("the hardened subnet pool must be an IPv4 network of /23 or larger")
+    total = 2 ** (24 - net.prefixlen)
+    picks: list[str] = []
+    seen: set[int] = set()
+    while len(picks) < min(count, total):
+        index = secrets.randbelow(total)
+        if index in seen:
+            continue
+        seen.add(index)
+        picks.append(str(ipaddress.ip_network((int(net.network_address) + index * 256, 24))))
+    return picks
 
 
 def runtime_labels(
@@ -136,9 +175,12 @@ def render_compose(
     built_images: Mapping[str, str],
     env_files: Mapping[str, str],
     lease_id: str | None = None,
+    subnet: str | None = None,
 ) -> dict[str, Any]:
     """Compose document for one sandbox. ``env_files`` maps service -> env file path relative to the
-    compose file directory; ``built_images`` maps service -> locally built image tag."""
+    compose file directory; ``built_images`` maps service -> locally built image tag. With ``subnet``
+    (the hardened profile) every service gets a static address on that subnet and resolves the other
+    services through ``extra_hosts`` instead of Docker's embedded DNS."""
     labels = runtime_labels(
         manifest, runtime_id=runtime_id, executor_id=executor_id, expires_at=expires_at, lease_id=lease_id
     )
@@ -163,17 +205,25 @@ def render_compose(
         for vol in svc.volumes:
             if vol.kind == "ephemeral":
                 volumes[vol.name] = {"labels": dict(labels)}
+    network: dict[str, Any] = {
+        "name": network_name(runtime_id),
+        "driver": "bridge",
+        "internal": True,
+        "labels": dict(labels),
+    }
+    if subnet is not None:
+        addresses = static_addresses(subnet, [svc.name for svc in manifest.services])
+        hostnames = {name: services[name]["hostname"] for name in addresses}
+        entries = [f"{name}:{addr}" for name, addr in addresses.items()]
+        entries += [f"{hostnames[name]}:{addr}" for name, addr in addresses.items()]
+        network["ipam"] = {"config": [{"subnet": subnet}]}
+        for name, addr in addresses.items():
+            services[name]["networks"] = {NETWORK_KEY: {"ipv4_address": addr}}
+            services[name]["extra_hosts"] = list(entries)
     doc: dict[str, Any] = {
         "name": project_name(runtime_id),
         "services": services,
-        "networks": {
-            NETWORK_KEY: {
-                "name": network_name(runtime_id),
-                "driver": "bridge",
-                "internal": True,
-                "labels": dict(labels),
-            }
-        },
+        "networks": {NETWORK_KEY: network},
     }
     if volumes:
         doc["volumes"] = volumes

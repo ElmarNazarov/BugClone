@@ -23,7 +23,7 @@ auth declarations on the launcher host; both are imported lazily and their absen
 | `artifact_store_sink(store, *, classification=PROJECT_SANITIZED) -> ArtifactSink` (`bugclone_runner.evidence`) | Adapts a `bugclone_artifacts` store (`put_bytes`) to the sink; refs are `artifact:<artifact_id>` |
 | `AuthDeclaration` / `TokenVault` / `parse_token_map` (`bugclone_runner.auth`) | App auth declaration (from `bugclone.app.yaml`), in-memory per-sandbox token store, validated issue-command output |
 | `LABEL_MANAGED` (`io.bugclone.managed`) (`bugclone_runner.constants`) | Set to `true` on every Docker resource next to the `org.bugclone.*` labels |
-| `KubernetesRunner(*, home, executor_id="kubernetes", kubectl=None, context=None, runtime_class=None, ...)` | Cluster profile: namespace per sandbox |
+| `KubernetesRunner(*, home, executor_id="kubernetes", kubectl=None, context=None, runtime_class=None, node_selector=None, tolerations=None, ...)` | Cluster profile: namespace per sandbox; `node_selector`/`tolerations` pin sandbox pods and executor Jobs to dedicated nodes |
 | `python -m bugclone_runner.sandbox_exec --plan --context --out` | In-sandbox executor (runner image entrypoint) |
 | `python -m bugclone_runner.probe --spec <json>` | HTTP/TCP health probe run from inside the sandbox network |
 | `python -m bugclone_runner images build [--image runner\|fault-proxy] [--tag] [--no-cache] [--dry-run]` | Builds `bugclone/runner:dev` or `bugclone/fault-proxy:dev` from the repository root |
