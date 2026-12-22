@@ -307,6 +307,30 @@ async def test_observations_keep_plan_coordinates_and_report_element_text(tmp_pa
     await adapter.stop(session)
 
 
+@pytest.mark.req("FP-18", "FT-14")
+async def test_wipe_data_reset_stops_the_app_and_retries_transient_package_service_failures(tmp_path: Path) -> None:
+    """Seen on a real API 34 emulator: `pm clear` right after a run failed once with a binder 'Broken pipe'."""
+    sdk, runner = fake_sdk(tmp_path)
+    state = scripted_device(runner)
+    adapter = AndroidEmulatorAdapter(
+        DeviceConfig(work_dir=tmp_path / "w"), runner, env={"ANDROID_HOME": str(sdk)}, poll_interval_s=0.01
+    )
+    session = await adapter.start(profile())
+    runner.on("adb", "am force-stop com.example.shop", ok())
+    transient = fail("cmd: Failure calling service package: Broken pipe (32)")
+    runner.on("adb", "pm clear com.example.shop", ok(transient.stderr.decode()), times=2)
+    await adapter.reset(session)
+    calls = [c.argv[-1] for c in runner.calls if "force-stop" in c.argv[-1] or "pm clear" in c.argv[-1]]
+    assert calls[0] == "am force-stop com.example.shop" and calls.count("pm clear com.example.shop") == 3
+    assert state["cleared"] == 1
+
+    runner.on("adb", "pm clear com.example.shop", transient)
+    with pytest.raises(ActionFailed) as exc:
+        await adapter.reset(session)
+    assert exc.value.code == "wipe_failed" and "Broken pipe" in exc.value.detail
+    await adapter.stop(session)
+
+
 @pytest.mark.req("FP-18", "TH-06")
 def test_ui_dump_parsing_selectors_and_xml_hardening() -> None:
     nodes = parse_ui_dump(UI_XML)
