@@ -13,7 +13,7 @@ feature: 013-web-ui-capture
 - **Files:** apps/web/
 - **Verify:** `pnpm -r test`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-013-022-2026-12-21.md), e.g. `apps/web/src/features/cases/cases.test.tsx:81 [G-06] [T-26] walks the wizard by keyboard, uploads evidence and attaches it to `; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `apps/web/src/features/cases/cases.test.tsx:81 [G-06] [T-26] walks the wizard by keyboard, uploads evidence and attaches it to `; details in [analyze.md](analyze.md)
 
 ### WEBUI-02 Accessibility gate
 
@@ -22,7 +22,7 @@ feature: 013-web-ui-capture
 - **Files:** apps/web/
 - **Verify:** `pnpm -r test`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-013-022-2026-12-21.md), e.g. `apps/web/src/features/runs/runs.test.tsx:112 [FR-39] [NFR-27] a run waiting for input is resumed with an audited reason`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `apps/web/src/features/runs/runs.test.tsx:129 [FR-39] [NFR-27] a run waiting for input is resumed with an audited reason`; details in [analyze.md](analyze.md)
 
 ### WEBUI-03 Capture extension consent and stripping
 
@@ -31,4 +31,4 @@ feature: 013-web-ui-capture
 - **Files:** apps/capture-extension/
 - **Verify:** `pnpm -r test`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/open-tasks-013-022-2026-12-21.md), e.g. `apps/capture-extension/test/canary.test.ts:25 [T-10] [FR-06] a canary in console text, request URLs and JSON responses never r`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `apps/capture-extension/test/bundle.test.ts:49 [FR-06] EvidenceBundle export (.bugclone-evidence.json with hash refs)`; details in [analyze.md](analyze.md)
