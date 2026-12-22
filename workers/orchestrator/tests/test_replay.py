@@ -192,6 +192,39 @@ async def test_queued_replay_and_verify_fix_runs(stack_factory: Any, short_tmp: 
         assert not stack.runner.live
 
 
+@pytest.mark.req("FR-26", "FR-30", "FP-17", "FT-12", "T-18")
+async def test_verify_fix_report_explains_each_fix_verdict(stack_factory: Any, short_tmp: Path) -> None:
+    """The run report of a VERIFY_FIX run carries the fix verdict's reasons (summary and verification)."""
+    async with stack_factory() as stack:
+        project, _, capsule_id = await _capsule(stack, short_tmp)
+        fixed_source = await stack.source(project, stack.repo.fixed_sha)
+        unchanged_source = await stack.source(project, stack.repo.bugged_sha)
+        fixed = await stack.post(
+            f"/capsules/{capsule_id}/verify-fix", {"source_id": fixed_source, "idempotency_key": "fix-ok"}
+        )
+        unchanged = await stack.post(
+            f"/capsules/{capsule_id}/verify-fix", {"source_id": unchanged_source, "idempotency_key": "fix-none"}
+        )
+        await stack.drain()
+
+        ok = await stack.get(f"/runs/{fixed['id']}/report")
+        assert ok["fix_verdict"] == FixVerdict.VERIFIED_ON_PATCH.value, await stack.explain(fixed["id"])
+        assert ok["summary"].startswith("Fix verdict VERIFIED_ON_PATCH: ")
+        assert ok["verification"]["negative_control"] == "PASS"
+        assert ok["verification"]["total_replays"] >= 3 and ok["verification"]["matched_replays"] == 0
+        assert ok["verification"]["outcomes"] == [OracleOutcome.PASS.value] * ok["verification"]["total_replays"]
+        assert len(ok["verification"]["reasons"]) == 1
+        assert "the negative control passes and the baseline still fails" in ok["verification"]["reasons"][0]
+
+        bad = await stack.get(f"/runs/{unchanged['id']}/report")
+        assert bad["fix_verdict"] == FixVerdict.REGRESSION_FOUND.value, await stack.explain(unchanged["id"])
+        assert bad["summary"].startswith("Fix verdict REGRESSION_FOUND: ")
+        reasons = bad["verification"]["reasons"]
+        assert any("run(s) on the patch still fail (MATCHED_FAILURE" in reason for reason in reasons), reasons
+        assert bad["verification"]["matched_replays"] == bad["verification"]["total_replays"] >= 3
+        assert bad["verification"]["verdict"] == Verdict.NOT_EVALUATED.value
+
+
 @pytest.mark.req("FR-30", "NFR-12")
 @pytest.mark.parametrize(("env", "expected"), [(None, "replay-local"), ("ws-07 east/1", "ws-07_east_1")])
 async def test_standalone_replays_honour_the_worker_id(

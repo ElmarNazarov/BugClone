@@ -1,0 +1,100 @@
+# BugClone app manifest (schema: packages/adapter-sdk/schemas/bugclone.app.schema.json).
+schema_version: bugclone.app-manifest.v1
+name: demo-events
+description: >-
+  Fictional order and inventory microservices (Master §19.8 demo): the order service writes order_placed
+  events to a transactional outbox and its relay publishes them to RabbitMQ at least once; the inventory
+  service consumes them and reserves stock in PostgreSQL. A deterministic, data-declared fault (a lost
+  publisher confirm) makes the relay deliver one event twice. All data is synthetic.
+adapter: fastapi-postgres
+services:
+  - name: db
+    role: target_database
+    image: postgres:17.5-alpine
+    internal_port: 5432
+    health:
+      kind: pg_ready
+    env:
+      POSTGRES_DB: events
+      POSTGRES_USER: events
+    env_keys: [POSTGRES_PASSWORD]
+  - name: broker
+    role: broker
+    description: RabbitMQ (AMQP 0-9-1), the event bus between the two services
+    image: rabbitmq:4.4.2-alpine
+    internal_port: 5672
+    health:
+      kind: tcp_ready
+      port: 5672
+      timeout_s: 180
+    env:
+      RABBITMQ_DEFAULT_USER: events
+    env_keys: [RABBITMQ_DEFAULT_PASS]
+  - name: orders
+    role: backend
+    description: order service (producer) with the outbox relay
+    build:
+      context: .
+      dockerfile: Dockerfile
+    internal_port: 8000
+    health:
+      kind: http_ready
+      path: /healthz
+      timeout_s: 240
+    env:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: events
+      DB_USER: events
+      BROKER_HOST: broker
+      BROKER_PORT: "5672"
+      BROKER_USER: events
+      APP_FAULT_INJECTION: "1"
+    env_keys: [POSTGRES_PASSWORD, RABBITMQ_DEFAULT_PASS]
+    depends_on: [db, broker]
+  - name: inventory
+    role: worker
+    description: inventory service (consumer) that reserves stock for order_placed events
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: [uvicorn, "app.inventory:app", --host, 0.0.0.0, --port, "8000", --no-server-header]
+    internal_port: 8000
+    health:
+      kind: http_ready
+      path: /healthz
+      timeout_s: 240
+    env:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: events
+      DB_USER: events
+      BROKER_HOST: broker
+      BROKER_PORT: "5672"
+      BROKER_USER: events
+    env_keys: [POSTGRES_PASSWORD, RABBITMQ_DEFAULT_PASS]
+    depends_on: [db, broker]
+database:
+  service: db
+  engine: postgresql
+  schema: schema.sql
+  name: events
+  user: events
+api_service: orders
+reference:
+  generator: reference/generate.py
+  seed: 20261223
+  dataset_schema: reference/dataset-schema.json
+  fixture: reference/fixture.json
+  seed_sql: reference/seed.sql
+  trigger: reference/trigger.json
+  rows: 974
+oracles:
+  - oracle.yaml
+patches:
+  - patches/fix-idempotent-consumer.patch
+runtime:
+  cpu_cores: 2
+  memory_mib: 3072
+  pids: 1024
+  ttl_seconds: 2400

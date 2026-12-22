@@ -12,6 +12,7 @@ case                   profile                        planted defect
 ``demo-api``           API only (Node.js) + PostgreSQL  ``GET /invoices/2077/total`` -> 500 TOTAL_OVERFLOW
 ``demo-data-only``     data only (PostgreSQL + tool)  revenue report double-counts split payments
 ``warehouse-crm``      API + PostgreSQL, role tokens  two-step allocation over-commits order 3015
+``demo-events``        2 services + RabbitMQ + PG     an event delivered twice is applied twice
 =====================  =============================  ==========================================
 
 ``demo-source-included`` is the data-only case with a source tree free of secret-like literals, so its
@@ -273,6 +274,31 @@ CASES: dict[str, DemoCase] = {
             oracle="oracle.yaml",
             default_plan="approved-oracle",
         ),
+        DemoCase(
+            # Master §19.8: an event bug in microservices (producer -> RabbitMQ -> consumer -> PostgreSQL)
+            name="demo-events",
+            title="Demo events (order and inventory microservices)",
+            profile="2 services + RabbitMQ + PostgreSQL, deterministic fault",
+            case_title="An order event delivered twice reserves the stock twice",
+            description=(
+                "After the order relay retried a publish whose broker confirm timed out, the inventory service "
+                "reserved order 4071 (5 units of product 17) twice: product 17 now shows reserved 14 for 10 on "
+                "hand. Events are delivered at least once and carry a stable event id; each must be applied once."
+            ),
+            expected="each order_placed event is applied once; reserved <= on_hand",
+            observed="reserved 14 / on_hand 10 for product 17, two reservations for event evt-4071",
+            category=CaseCategory.EVENT,
+            evidence_name="inventory-service.log",
+            evidence_log=(
+                "2026-12-01T08:00:01Z WARN  orders relay event=evt-4071 publish confirm timeout, retrying\n"
+                "2026-12-01T08:00:02Z INFO  orders relay published=6 deliveries=7\n"
+                "2026-12-01T08:00:03Z INFO  inventory consumer event=evt-4071 order=4071 reserved=5\n"
+                "2026-12-01T08:00:03Z INFO  inventory consumer event=evt-4071 order=4071 reserved=5\n"
+                "2026-12-01T08:00:04Z WARN  inventory product=17 reserved=14 on_hand=10\n"
+            ),
+            oracle="oracle.yaml",
+            default_plan="approved-oracle",
+        ),
     )
 }
 DEFAULT_CASE = "demo-order-system"
@@ -352,6 +378,7 @@ class DemoSummary:
     offline_negative_control: str = ""
     fix_run_id: str = ""
     fix_verdict: str = ""
+    fixed_source_id: str = ""
     approvals: list[ApprovalRecord] = field(default_factory=list)
     timings_s: dict[str, float] = field(default_factory=dict)
 
@@ -529,6 +556,7 @@ class Demo:
         self.out = out
         self.deadline = time.monotonic() + options.timeout_s
         self.egress_approved = False
+        self.repo_path: Path | None = None  # the local demo repository (set by prepare_sources)
 
     # ---------------------------------------------------------------- timing / output
     def remaining(self, step: str) -> float:
@@ -694,6 +722,7 @@ class Demo:
         )
         info = json.loads(out)[self.case.name]
         repo = Path(info["path"])
+        self.repo_path = repo
         self.s.bugged_commit, self.s.fixed_commit = info["bugged_sha"], info["fixed_sha"]
         bugged = _git_archive(repo, self.s.bugged_commit, work / "bugged.tar")
         fixed = _git_archive(repo, self.s.fixed_commit, work / "fixed.tar")
@@ -941,7 +970,14 @@ class Demo:
         self.out(f"    fix verdict on {self.s.fixed_commit[:12]}: {run.fix_verdict.value}")
 
 
-async def run_demo(options: DemoOptions, out: Printer = _default_print) -> DemoSummary:
+#: Optional extra step after the capsule export (and the offline replay / fix verification when
+#: enabled), awaited with the connected :class:`Demo` and the work directory; it may raise DemoError.
+AfterCapsule = Callable[["Demo", Path], Awaitable[None]]
+
+
+async def run_demo(
+    options: DemoOptions, out: Printer = _default_print, *, after_capsule: AfterCapsule | None = None
+) -> DemoSummary:
     """Run the whole flow; raises :class:`DemoError` with the failing step and reason."""
     case = options.demo_case
     home = (options.home or Path(os.environ.get("BUGCLONE_HOME") or Path.home() / ".bugclone")).expanduser()
@@ -974,6 +1010,7 @@ async def run_demo(options: DemoOptions, out: Printer = _default_print) -> DemoS
                 fixed_id = await demo.timed(
                     "upload fixed snapshot", demo.upload_source(project.id, fixed_tar, summary.fixed_commit)
                 )
+                summary.fixed_source_id = fixed_id
                 summary.case_id = await demo.timed("create case", demo.create_case(project.id, bugged_id, work))
                 analysis = await demo.timed("analyze", demo.analyze(summary.case_id))
                 plan_id, approval_id = await demo.timed("choose plan", demo.choose_plan(summary.case_id, analysis))
@@ -991,6 +1028,8 @@ async def run_demo(options: DemoOptions, out: Printer = _default_print) -> DemoS
                     )
                 if options.verify_fix:
                     await demo.timed("verify fix", demo.verify_fix(summary.capsule_id, fixed_id))
+                if after_capsule is not None:
+                    await after_capsule(demo, work)
             except BugCloneAPIError as exc:
                 step = list(summary.timings_s)[-1] if summary.timings_s else "connect"
                 code = EXIT_BLOCKED if exc.status_code in (401, 403) else EXIT_FAILED

@@ -1,0 +1,125 @@
+{
+  "all_as_expected": true,
+  "api_url": "http://127.0.0.1:7460",
+  "bugged_commit": "eaf569c129ff30dc17fa7a8fe054d2a98eea1db1",
+  "candidates": [
+    {
+      "as_expected": true,
+      "baseline_still_fails": null,
+      "commit": "6347c6ec845b4783cab701927950b612d59b0f7e",
+      "expected_fix_verdict": "VERIFIED_ON_PATCH",
+      "expected_reasons": [
+        "the negative control passes and the baseline still fails"
+      ],
+      "fix_verdict": "VERIFIED_ON_PATCH",
+      "id": "remaining-check",
+      "limitations": [],
+      "on_patch": [
+        "PASS",
+        "PASS",
+        "PASS"
+      ],
+      "patch_negative_control": "PASS",
+      "problems": [],
+      "reasons": [
+        "3 run(s) pass on the patch, the negative control passes and the baseline still fails"
+      ],
+      "report_markdown": "report-remaining-check.md",
+      "run_id": "01a29f99-179f-71cc-a1a0-d8461455a52f",
+      "run_status": "COMPLETED",
+      "source_id": "01a29f98-53e6-72be-9a05-dc4034f82910",
+      "title": "Reject shipments larger than the remaining quantity"
+    },
+    {
+      "as_expected": true,
+      "baseline_still_fails": null,
+      "commit": "10f9026e47f5c241783fde31fc5ce57d57729360",
+      "expected_fix_verdict": "REGRESSION_FOUND",
+      "expected_reasons": [
+        "run(s) on the patch still fail"
+      ],
+      "fix_verdict": "REGRESSION_FOUND",
+      "id": "symptom-only",
+      "limitations": [],
+      "on_patch": [
+        "DIFFERENT_FAILURE",
+        "DIFFERENT_FAILURE",
+        "DIFFERENT_FAILURE"
+      ],
+      "patch_negative_control": "PASS",
+      "problems": [],
+      "reasons": [
+        "3 run(s) on the patch still fail (DIFFERENT_FAILURE, DIFFERENT_FAILURE, DIFFERENT_FAILURE)"
+      ],
+      "report_markdown": "report-symptom-only.md",
+      "run_id": "01a29f99-adaa-72dd-8a44-57b7416926d1",
+      "run_status": "COMPLETED",
+      "source_id": "01a29f99-ad9c-7213-835b-ff616d75ec65",
+      "title": "Clamp the shipped quantity shown by the API"
+    },
+    {
+      "as_expected": true,
+      "baseline_still_fails": null,
+      "commit": "045f436d1329fc36ba2d35bf026f270d8cbeb6b4",
+      "expected_fix_verdict": "REGRESSION_FOUND",
+      "expected_reasons": [
+        "negative control fails on the patch"
+      ],
+      "fix_verdict": "REGRESSION_FOUND",
+      "id": "breaks-accepted-shipments",
+      "limitations": [],
+      "on_patch": [
+        "PASS",
+        "PASS",
+        "PASS"
+      ],
+      "patch_negative_control": "FAIL",
+      "problems": [],
+      "reasons": [
+        "negative control fails on the patch (DIFFERENT_FAILURE)"
+      ],
+      "report_markdown": "report-breaks-accepted-shipments.md",
+      "run_id": "01a29f9a-4346-710f-826f-36271d01e0e3",
+      "run_status": "COMPLETED",
+      "source_id": "01a29f9a-4337-70d0-9b78-ac1838f3b9c9",
+      "title": "Remaining-quantity check plus a broken order-closing query"
+    },
+    {
+      "as_expected": true,
+      "baseline_still_fails": null,
+      "commit": "7a8a7968e40d089136510615c08152d1671950a5",
+      "expected_fix_verdict": "REGRESSION_FOUND",
+      "expected_reasons": [
+        "run(s) on the patch still fail (MATCHED_FAILURE"
+      ],
+      "fix_verdict": "REGRESSION_FOUND",
+      "id": "irrelevant",
+      "limitations": [],
+      "on_patch": [
+        "MATCHED_FAILURE",
+        "MATCHED_FAILURE",
+        "MATCHED_FAILURE"
+      ],
+      "patch_negative_control": "PASS",
+      "problems": [],
+      "reasons": [
+        "3 run(s) on the patch still fail (MATCHED_FAILURE, MATCHED_FAILURE, MATCHED_FAILURE)"
+      ],
+      "report_markdown": "report-irrelevant.md",
+      "run_id": "01a29f9a-d920-7124-ad1b-a3979e98efac",
+      "run_status": "COMPLETED",
+      "source_id": "01a29f9a-d911-73d7-a163-08df7225dcd7",
+      "title": "Reword the ORDER_NOT_OPEN message"
+    }
+  ],
+  "capsule_id": "01a29f99-0bcb-71e9-92ac-c0f4138336d7",
+  "capsule_manifest_hash": "sha256:88a8787743d35960634c64e66800ec40d24b5d6f0be449e53c345d2786570ffa",
+  "case": "demo-order-system",
+  "case_id": "01a29f98-53f8-7151-8024-1d8894a0f902",
+  "complete": true,
+  "plan_source": "approved-oracle",
+  "project_id": "01a29f98-4cfa-7134-9854-179028b34245",
+  "reproduction_run_id": "01a29f98-5af4-73fe-9508-59b6fc122519",
+  "reproduction_verdict": "VERIFIED_REPRODUCTION",
+  "schema_version": "bugclone.demo-fix-comparison.v1"
+}

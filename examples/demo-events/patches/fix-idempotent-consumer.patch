@@ -1,0 +1,33 @@
+warning: in the working copy of 'app/reservations.py', LF will be replaced by CRLF the next time Git touches it
+diff --git a/app/reservations.py b/app/reservations.py
+index 1659f11..4d1ddf7 100644
+--- a/app/reservations.py
++++ b/app/reservations.py
+@@ -15,16 +15,24 @@ from psycopg.rows import DictRow
+ 
+ def apply_order_placed(conn: psycopg.Connection[DictRow], event: dict[str, Any]) -> bool:
+     """Reserve the ordered quantity; returns whether the event changed the stock."""
+-    conn.execute(
+-        "INSERT INTO stock_reservations (id, event_id, order_id, product_id, quantity) VALUES (%s, %s, %s, %s, %s)",
++    # At-least-once delivery: an event id that was already applied is acknowledged without being applied
++    # again. The transaction-scoped advisory lock serialises concurrent deliveries of the same event id.
++    conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (event["event_id"],))
++    inserted = conn.execute(
++        "INSERT INTO stock_reservations (id, event_id, order_id, product_id, quantity)"
++        " SELECT %s, %s, %s, %s, %s"
++        " WHERE NOT EXISTS (SELECT 1 FROM stock_reservations WHERE event_id = %s)",
+         (
+             "rsv-" + secrets.token_hex(8),
+             event["event_id"],
+             event["order_id"],
+             event["product_id"],
+             event["quantity"],
++            event["event_id"],
+         ),
+-    )
++    ).rowcount
++    if inserted == 0:
++        return False
+     conn.execute(
+         "UPDATE stock_items SET reserved = reserved + %s WHERE product_id = %s",
+         (event["quantity"], event["product_id"]),
