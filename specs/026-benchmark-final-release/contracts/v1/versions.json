@@ -1,0 +1,25 @@
+{
+ "contracts_version": "0.13",
+ "protocols": {
+  "adapter": "bugclone.adapter.v1",
+  "app": "bugclone.app.v1",
+  "capsule": "bugclone.capsule.v1",
+  "case": "bugclone.case.v1",
+  "composite_barrier": "bugclone.composite-barrier.v1",
+  "dataset_schema": "bugclone.dataset-schema.v1",
+  "discovery": "bugclone.discovery.v1",
+  "engine": "bugclone.engine.v1",
+  "evidence_bundle": "bugclone.evidence-bundle.v1",
+  "fault_events": "bugclone.fault-events.v1",
+  "fixture": "bugclone.fixture.v1",
+  "launch": "bugclone.launch.v1",
+  "logical_entity_map": "bugclone.logical-entity-map.v1",
+  "oracle": "bugclone.oracle.v1",
+  "oracle_result": "bugclone.oracle-result.v1",
+  "portability": "bugclone.portability.v1",
+  "receipt": "bugclone.execution-receipt.v1",
+  "ui_result": "bugclone.ui-result.v1",
+  "visual_timeline": "bugclone.visual-timeline.v1"
+ },
+ "rest_base_paths": ["/api/v1"]
+}
