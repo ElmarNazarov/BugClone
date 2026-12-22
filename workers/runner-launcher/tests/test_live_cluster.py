@@ -43,7 +43,7 @@ from bugclone_domain.protocols import ExecutionLimits
 from bugclone_oracle.compiler import compile_oracle
 from bugclone_oracle.evaluator import DefaultOracleEvaluator
 from bugclone_runner.constants import LABEL_EXECUTOR_ID
-from bugclone_runner.kubernetes import KubernetesRunner
+from bugclone_runner.kubernetes import APP_LABEL, KubernetesRunner
 
 pytestmark = [
     pytest.mark.integration,
@@ -175,7 +175,7 @@ def shipping_oracle(quantity: int) -> OracleSpec:
                     "id": "shipped-lte-ordered",
                     "kind": "compare",
                     "left": "response.order.$.shipped",
-                    "operator": "lte",
+                    "operator": "le",
                     "right": "response.order.$.ordered",
                 },
             ],
@@ -246,6 +246,12 @@ def pair(
         refs = [a, b]
         record(f"provision[{runtime}]", "seconds", round(time.monotonic() - started, 2))
         record(f"provision[{runtime}]", "status", [a.status.value, b.status.value])
+        if a.status is not SandboxState.READY or b.status is not SandboxState.READY:
+            record(
+                f"provision[{runtime}]",
+                "diagnostics",
+                {ref.network_name: namespace_diagnostics(ref.network_name) for ref in refs},
+            )
         assert a.status is SandboxState.READY and b.status is SandboxState.READY, (a, b)
         yield Pair(runtime, runner, a, b, 1024, executor_id)
     finally:
@@ -253,6 +259,18 @@ def pair(
             receipt = run(runner.cleanup(ref.runtime_id, "test_finished"))
             record(f"cleanup[{runtime}]", ref.network_name, {"cleaned": receipt.cleaned, "ms": receipt.duration_ms})
         kubectl("delete", "namespaces", "-l", f"{LABEL_EXECUTOR_ID}={executor_id}", "--wait=true", "--timeout=180s")
+
+
+def namespace_diagnostics(namespace: str) -> dict[str, str]:
+    """Pod states, events and container log tails of a sandbox namespace (synthetic workloads only)."""
+    out = {
+        "pods": kubectl("get", "pods", "-n", namespace, "-o", "wide").stdout[-3000:],
+        "events": kubectl("get", "events", "-n", namespace, "--sort-by=.lastTimestamp").stdout[-6000:],
+        "describe": kubectl("describe", "pods", "-n", namespace).stdout[-8000:],
+    }
+    for name in kubectl("get", "pods", "-n", namespace, "-o", "name").stdout.split():
+        out[f"logs:{name}"] = kubectl("logs", "-n", namespace, name, "--all-containers", "--tail=60").stdout[-3000:]
+    return out
 
 
 def pods(namespace: str) -> list[dict[str, Any]]:
@@ -269,6 +287,58 @@ def internal_ips() -> dict[str, str]:
         for addr in node["status"].get("addresses", []):
             if addr["type"] == "InternalIP":
                 out[node["metadata"]["name"]] = addr["address"]
+    return out
+
+
+def is_gvisor_kernel(result: dict[str, Any]) -> bool:
+    """gVisor's Sentry reports its own kernel identity (4.4.0 in older releases, ``4.19.0-gvisor`` in
+    20261214.0); the kind nodes share the runner host's 6.x/7.x kernel."""
+    release = str(result.get("kernel_release", ""))
+    return release == "4.4.0" or "gvisor" in release.lower() or "gVisor" in str(result.get("dmesg_head", ""))
+
+
+def pod_pids_cgroup(namespace: str, service: str) -> dict[str, Any]:
+    """pids controller of a target pod's cgroup on its kind node (a Docker container), read from outside."""
+    pod = next(p for p in pods(namespace) if p["metadata"].get("labels", {}).get(APP_LABEL) == service)
+    uid = pod["metadata"]["uid"]
+    node = pod["spec"]["nodeName"]
+    script = (
+        'd=$(find /sys/fs/cgroup -type d \\( -name "*pod$1*" -o -name "*pod$2*" \\) | awk "{print length, \\$0}" '
+        '| sort -n | head -n1 | cut -d" " -f2-); echo "cgroup=$d"; '
+        'for f in pids.max pids.peak pids.current; do [ -f "$d/$f" ] && echo "$f=$(cat "$d/$f")"; done'
+    )
+    res = subprocess.run(
+        ["docker", "exec", node, "sh", "-c", script, "sh", uid.replace("-", "_"), uid],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    out: dict[str, Any] = {"node": node, "cgroup": None, "pids.max": None, "pids.peak": None, "pids.current": None}
+    for line in res.stdout.splitlines():
+        key, _, value = line.partition("=")
+        if key in out:
+            out[key] = value.strip() or None
+    return out
+
+
+def gvisor_sandbox_cgroups(node: str) -> list[dict[str, Any]]:
+    """cgroup of every runsc sandbox process on a kind node with its memory and pids controls."""
+    script = (
+        'for p in /proc/[0-9]*; do c=$(tr "\\0" " " < "$p/cmdline" 2>/dev/null); case "$c" in *runsc-sandbox*|*gvisor_sentry*) '
+        'g=$(sed -n "s/^0:://p" "$p/cgroup"); d="/sys/fs/cgroup$g"; '
+        'echo "pid=${p#/proc/}|cgroup=$g|memory.max=$(cat "$d/memory.max" 2>/dev/null)'
+        '|memory.peak=$(cat "$d/memory.peak" 2>/dev/null)|memory.swap.peak=$(cat "$d/memory.swap.peak" 2>/dev/null)'
+        '|pids.max=$(cat "$d/pids.max" 2>/dev/null)|pod.memory.max=$(cat "${d%/*}/memory.max" 2>/dev/null)'
+        '|pod.memory.swap.max=$(cat "${d%/*}/memory.swap.max" 2>/dev/null)'
+        '|pod.memory.swap.peak=$(cat "${d%/*}/memory.swap.peak" 2>/dev/null)";; esac; done'
+    )
+    res = subprocess.run(
+        ["docker", "exec", node, "sh", "-c", script], capture_output=True, text=True, timeout=60, check=False
+    )
+    out = []
+    for line in res.stdout.splitlines():
+        out.append(dict(part.partition("=")[::2] for part in line.split("|")))
     return out
 
 
@@ -378,7 +448,7 @@ def test_hostile_tenant_escape_and_egress_attempts_are_denied(pair: Pair) -> Non
     assert result["setuid_root"] == "denied"
     assert result["mount_tmpfs"].startswith("denied")
     assert "server.py" in result["pid1_cmdline"], "the tenant must see its own PID namespace only"
-    gvisor = "gVisor" in result["dmesg_head"]
+    gvisor = is_gvisor_kernel(result)
     record(f"hostile[{pair.runtime}]", "gvisor_kernel_observed", gvisor)
     if pair.runtime == "runc":
         assert result["unshare_user_ns"].startswith("denied")
@@ -529,16 +599,40 @@ def test_untolerated_workload_cannot_land_on_sandbox_nodes(cluster_ready: None) 
 def test_resource_limits_are_enforced(pair: Pair) -> None:
     """Runs last for each runtime: the memory probe may get the target container OOM-killed."""
     pids_limit = int(env("BUGCLONE_CLUSTER_POD_PIDS_LIMIT", "0") or 0)
+    threads: dict[str, Any] = {}
+    host: dict[str, Any] = {}
     if pids_limit:
         threads = run_probe(pair, {"mode": "pids", "max_threads": pids_limit + 64}, command_id="pids")
         record(f"limits[{pair.runtime}]", "pids", threads)
-        assert threads["json"] and threads["json"]["bounded"] is True, threads
+        if pair.runtime != "runc":
+            host = pod_pids_cgroup(pair.ns_a, "api")
+            record(f"limits[{pair.runtime}]", "host_pids_cgroup", host)
     memory_limit_mib = pair.manifest_memory_mib // 2  # two services share the sandbox budget
     memory = run_probe(
         pair, {"mode": "memory", "memory_bytes": 2 * memory_limit_mib * 1024 * 1024}, command_id="memory"
     )
     record(f"limits[{pair.runtime}]", "memory", {**memory, "limit_mib": memory_limit_mib})
+    if pair.runtime != "runc":
+        node = next(
+            p["spec"]["nodeName"] for p in pods(pair.ns_a) if p["metadata"].get("labels", {}).get(APP_LABEL) == "api"
+        )
+        record(f"limits[{pair.runtime}]", "sandbox_cgroups_after_memory_probe", gvisor_sandbox_cgroups(node))
     assert not (memory["json"] or {}).get("allocated"), memory
+    if not pids_limit:
+        return
+    if pair.runtime == "runc":
+        assert threads["json"] and threads["json"]["bounded"] is True, threads
+        return
+    # gVisor: guest threads are Sentry tasks, not node tasks. The kubelet's podPidsLimit bounds the
+    # pod's node-side tasks (so a tenant cannot exhaust node PIDs); the guest task count is bounded
+    # by the memory limit. Assert the node side, record the guest side.
+    record(
+        f"limits[{pair.runtime}]", "guest_threads_bounded_by_pids_limit", bool((threads["json"] or {}).get("bounded"))
+    )
+    assert host["cgroup"], host
+    assert host["pids.max"] == str(pids_limit), host
+    if host["pids.peak"] is not None:
+        assert int(host["pids.peak"]) <= pids_limit, host
 
 
 # ------------------------------------------------------------------------------------- §19.7 load

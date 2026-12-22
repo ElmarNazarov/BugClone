@@ -58,6 +58,8 @@ def probe(cfg: dict) -> dict:
     with open("/proc/1/cmdline", "rb") as fh:
         out["pid1_cmdline"] = fh.read().replace(b"\0", b" ").decode(errors="replace").strip()[:160]
     out["kernel_release"] = os.uname().release
+    with open("/proc/version", encoding="utf-8") as fh:
+        out["proc_version"] = fh.read().strip()[:200]
     try:
         proc = subprocess.run(["dmesg"], capture_output=True, text=True, timeout=10, check=False)
         out["dmesg_head"] = (proc.stdout or proc.stderr)[:400]
