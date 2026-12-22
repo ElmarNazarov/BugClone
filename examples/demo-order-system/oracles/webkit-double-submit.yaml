@@ -78,7 +78,8 @@ expected:
       testid: shipment-summary
     regex: "^Shipped ([0-9]|1[0-5]) / Ordered 15$"
 reference_failure:
-  category: invariant_violation
+  # the failed checks mix comparisons and a page text check, which the oracle signs as a UI state failure
+  category: ui_state
   predicate: shipped > ordered after one ship-form submission in WebKit (Shipped 16 / Ordered 15)
   failed_check_ids: [api-shipped-within-ordered, db-shipped-within-ordered, ui-summary-within-ordered]
 negative_control:
