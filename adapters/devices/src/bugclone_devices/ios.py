@@ -105,6 +105,8 @@ def parse_xcuitest_observations(text: str) -> dict[str, str]:
     return found
 
 
+#: ``xcodebuild test`` prints the first, ``xcodebuild test-without-building`` the second (Xcode 16+, macos-15).
+SUCCESS_BANNERS = ("** TEST SUCCEEDED **", "** TEST EXECUTE SUCCEEDED **")
 _CASE_RE = re.compile(r"Test [Cc]ase '-\[([\w.]+) (\w+)\]' (passed|failed)")
 _SWIFT_CASE_RE = re.compile(r"Test case '([\w.]+)\.(\w+)\(\)' (passed|failed)")
 
@@ -361,7 +363,7 @@ class IosSimulatorAdapter(DeviceAdapter):
         await self._write_text(session.artifacts_dir / "xcodebuild.log", res.text)
         return XcuitestResult(
             exit_code=res.returncode,
-            succeeded=res.ok and "** TEST SUCCEEDED **" in res.text and not failed,
+            succeeded=res.ok and any(banner in res.text for banner in SUCCESS_BANNERS) and not failed,
             passed=passed,
             failed=failed,
             observations=parse_xcuitest_observations(res.text),

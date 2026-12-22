@@ -264,6 +264,31 @@ async def test_run_xcuitest_returns_the_observations_reported_by_the_ui_test(tmp
     assert result.passed == ["CartUITests.CartUITests/testTotalAfterDiscount"] and result.failed == []
 
 
+@pytest.mark.req("FP-19", "FT-15")
+async def test_test_without_building_success_banner_counts_as_success(tmp_path: Path) -> None:
+    """Real ``xcodebuild test-without-building`` ends with ``** TEST EXECUTE SUCCEEDED **`` (seen on macos-15)."""
+    runner = mac_runner()
+    app = tmp_path / "Cart.app"
+    app.mkdir()
+    xctestrun = tmp_path / "Cart.xctestrun"
+    xctestrun.write_text("<plist/>", encoding="utf-8")
+    for needle in ("simctl boot", "simctl bootstatus", "simctl install", "simctl shutdown", "simctl delete"):
+        runner.on("xcrun", needle, ok())
+    runner.on("xcrun", "simctl create bugclone-cart-ios-", ok(UDID + "\n"))
+    adapter = IosSimulatorAdapter(DeviceConfig(work_dir=tmp_path / "work"), runner, host="darwin")
+    session = await adapter.start(profile(profile_id="cart-ios", app_identifier="test.bugclone.cart"), app)
+    try:
+        runner.on("xcodebuild", "test-without-building", ok(XCODEBUILD_EXECUTE_OUT))
+        assert (await adapter.run_xcuitest(session, xctestrun)).succeeded
+        failed_banner = XCODEBUILD_EXECUTE_OUT.replace("** TEST EXECUTE SUCCEEDED **", "** TEST EXECUTE FAILED **")
+        runner.on("xcodebuild", "test-without-building", ok(failed_banner, rc=65))
+        assert not (await adapter.run_xcuitest(session, xctestrun)).succeeded
+        runner.on("xcodebuild", "test-without-building", ok(XCODEBUILD_EXECUTE_OUT.replace("** TEST", "** BUILD")))
+        assert not (await adapter.run_xcuitest(session, xctestrun)).succeeded  # no success banner at all
+    finally:
+        await adapter.stop(session)
+
+
 @pytest.mark.e2e
 @pytest.mark.slow
 @pytest.mark.req("FP-19", "FT-15")
