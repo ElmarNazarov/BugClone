@@ -152,6 +152,25 @@ def build_parser() -> argparse.ArgumentParser:
     lat.add_argument("--warmup", type=_non_negative, default=20, help="unmeasured requests per client")
     lat.add_argument("--rate", type=float, default=10.0, help="requests per second per client (0 = closed loop)")
     lat.add_argument("--seed", type=int, default=20261)
+    ops = nfr_sub.add_parser(
+        "ops-latency", help="Master §19.7 / FP-27: metadata and queue read API p95 at 50 concurrent clients"
+    )
+    ops.add_argument("--api-url", default=None, help="measure this running stack instead of a private API")
+    ops.add_argument("--token-file", type=Path, default=None, help="owner/operator token file of --api-url")
+    ops.add_argument("--db", choices=["sqlite", "postgres"], default="postgres", help="private API database")
+    ops.add_argument("--clients", type=_positive, default=50)
+    ops.add_argument("--cases", type=_positive, default=100)
+    ops.add_argument("--requests", type=_positive, default=200, help="measured requests per client and profile")
+    ops.add_argument("--warmup", type=_non_negative, default=20, help="unmeasured requests per client and profile")
+    ops.add_argument("--interactive-rate", type=float, default=2.0, help="req/s per client in the interactive profile")
+    ops.add_argument(
+        "--profiles",
+        type=_ops_profiles,
+        default=["interactive", "saturation"],
+        help="comma list: interactive,saturation",
+    )
+    ops.add_argument("--load-processes", type=_positive, default=None, help="default: logical CPUs, <= clients")
+    ops.add_argument("--seed", type=int, default=20261)
     scale = nfr_sub.add_parser("dataset-scale", help="NFR-09: small / medium reference datasets through the engine")
     scale.add_argument("--profiles", type=_profiles, default=["small", "medium"])
     scale.add_argument("--engine-image", default=None, help="sets BUGCLONE_ENGINE_IMAGE for this run")
@@ -160,10 +179,18 @@ def build_parser() -> argparse.ArgumentParser:
     eng.add_argument("--sizes", type=_sizes, default=[10_000, 100_000, 1_000_000])
     eng.add_argument("--repeat", type=_positive, default=3)
     eng.add_argument("--engine-image", default="bugclone/engine:dev")
-    for p in (lat, scale, eng):
+    for p in (lat, ops, scale, eng):
         p.add_argument("--out", type=Path, default=None, help="default benchmarks/results/runs")
         p.add_argument("--label", default=None)
     return parser
+
+
+def _ops_profiles(value: str) -> list[str]:
+    names = [v.strip() for v in value.split(",") if v.strip()]
+    allowed = ("interactive", "saturation")
+    if not names or any(n not in allowed for n in names):
+        raise argparse.ArgumentTypeError(f"choose from {', '.join(allowed)}")
+    return names
 
 
 def _positive(value: str) -> int:
@@ -513,6 +540,23 @@ def cmd_nfr(args: argparse.Namespace) -> int:
         label = args.label or f"{stamp}-nfr02-api-latency"
         report = anyio.run(lambda: api_latency.measure(databases, config, run_label=label, command=command))
         markdown = api_latency.render_markdown(report)
+    elif args.nfr_command == "ops-latency":
+        from bugclone_bench.nfr import ops_latency
+
+        ops_config = ops_latency.OpsConfig(
+            clients=args.clients,
+            cases=args.cases,
+            requests_per_client=args.requests,
+            warmup_per_client=args.warmup,
+            interactive_rate=args.interactive_rate,
+            profiles=tuple(args.profiles),
+            load_processes=args.load_processes,
+            seed=args.seed,
+        )
+        target = ops_latency.Target(api_url=args.api_url, token_file=args.token_file, db=args.db)
+        label = args.label or f"{stamp}-ops-api-latency"
+        report = anyio.run(lambda: ops_latency.measure(target, ops_config, run_label=label, command=command))
+        markdown = ops_latency.render_markdown(report)
     elif args.nfr_command == "dataset-scale":
         from bugclone_bench.nfr import dataset_scale
 
