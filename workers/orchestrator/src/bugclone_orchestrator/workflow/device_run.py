@@ -19,6 +19,7 @@ Verdicts come only from the oracle and ``aggregate_verification``; nothing here 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable, Coroutine
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -234,23 +235,36 @@ class DeviceRunWorkflow:
                 await wf.advance(RunStatus.VERIFYING, "device replays")
             await wf.handle.progress(Stage.VERIFY if message != "baseline" else Stage.BASELINE, done, total, message)
 
-        async def run() -> dict[str, Any]:
+        main_loop = asyncio.get_running_loop()
+
+        def on_main_loop(fn: Callable[..., Coroutine[Any, Any, None]]) -> Callable[..., Coroutine[Any, Any, None]]:
+            async def call(*args: Any) -> None:
+                await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(fn(*args), main_loop))
+
+            return call
+
+        async def on_device() -> DeviceVerification:
             adapter = self.ctx.device_adapter(self.target.profile, self._device_config())
+            return await verify_on_device(
+                adapter,
+                self.target,
+                spec,
+                case_build,
+                control_build,
+                label=wf.run_id,
+                replays=max(spec.repetitions, 3),
+                infra_retries=self.ctx.config.infra_retries,
+                xcuitest_timeout_s=self.ctx.config.device_xcuitest_timeout_s,
+                progress=on_main_loop(progress),
+                checkpoint=on_main_loop(wf.handle.checkpoint),
+                evaluator=self.ctx.oracle,
+            )
+
+        async def run() -> dict[str, Any]:
             try:
-                verification = await verify_on_device(
-                    adapter,
-                    self.target,
-                    spec,
-                    case_build,
-                    control_build,
-                    label=wf.run_id,
-                    replays=max(spec.repetitions, 3),
-                    infra_retries=self.ctx.config.infra_retries,
-                    xcuitest_timeout_s=self.ctx.config.device_xcuitest_timeout_s,
-                    progress=progress,
-                    checkpoint=wf.handle.checkpoint,
-                    evaluator=self.ctx.oracle,
-                )
+                # Device tools run for minutes (simulator boot, xcodebuild): the device session gets its own event
+                # loop in a worker thread, so nothing it does can starve this loop's run lease renewal.
+                verification = await asyncio.to_thread(asyncio.run, on_device())
             except DeviceBlocked as exc:
                 raise BackendUnavailableError(
                     f"the device host cannot run profile {self.target.profile.profile_id}: {exc}",
