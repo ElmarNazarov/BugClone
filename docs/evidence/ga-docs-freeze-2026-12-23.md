@@ -83,4 +83,16 @@ missing baseline) and passed after `--init`; `tests/contract/test_sample_capsule
 
 ## CI on the pull request
 
-Recorded after the checks complete.
+Pull request #55, head c7203ef3: every check green.
+
+| Workflow run | Jobs | Result |
+|---|---|---|
+| ci 51168519972 | Spec guard and contracts (includes `check_contract_freeze.py` on Linux against the baseline generated on Windows), Python lint, types and tests, Rust engine, TypeScript packages | pass |
+| sample-capsules 51168520116 | Verify and replay the published sample capsules (`ubuntu-24.04`) | pass |
+| coverage 51168519791, codeql 51168519824, review 51168519664, guard 51168519782 | — | pass |
+
+In run 51168520116, both `capsule.bcz` files matched their SHA-256 values and passed `bugclone capsule verify` with
+signature and manifest hash. The `SOURCE_INCLUDED` replay returned `VERIFIED_REPRODUCTION` with a passing negative
+control. The `SOURCE_REFERENCE` replay without a source was refused with `SOURCE_REQUIRED` (exit code 13). With
+the exact demo revision it passed the `VERIFIED_REPRODUCTION`, `source_verified` and negative-control check. With
+the fixed revision it was refused with `SOURCE_MISMATCH` (exit code 14) after 0 repetitions.
