@@ -907,6 +907,10 @@ export interface OracleSpec {
       | NoMarkerCheck
     )[],
   ];
+  /**
+   * Approved FP-14 fault proxies the runner places in front of these sandbox services for every evaluation of this oracle: reproduction attempts, negative control, offline replay and fix verification (at most 4, one per service). They are part of the approved plan; each evaluation starts a new proxy attempt, and the proxy decisions are recorded as bugclone.fault-events.v1 evidence. Omitted from the wire while empty.
+   */
+  fault_proxies?: FaultProfile[];
   match?: MatchPolicy;
   negative_control?: NegativeControl | null;
   normalization?: Normalization;
@@ -1216,6 +1220,130 @@ export interface NoMarkerCheck {
   request?: string | null;
   service?: string | null;
   source?: "logs" | "response";
+}
+/**
+ * The approved fault scenarios for one sandbox service (FP-14). See the module docstring.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "FaultProfile".
+ */
+export interface FaultProfile {
+  direction?: "inbound" | "outbound";
+  /**
+   * Recorded FaultEvents per attempt (bound)
+   */
+  max_events?: number;
+  /**
+   * Service port; null = its internal_port
+   */
+  port?: number | null;
+  /**
+   * tcp: only delay and failure (reset/timeout), without method/path filters
+   */
+  protocol?: "http" | "tcp";
+  /**
+   * 1..16 scenarios, applied in order
+   */
+  scenarios: (
+    DelayScenario | FailureScenario | RetryScenario | DuplicateScenario | ReorderScenario
+  )[];
+  seed?: number;
+  /**
+   * Sandbox service behind the fault proxy
+   */
+  target_service: string;
+}
+/**
+ * Delay matching traffic by ``delay_ms`` plus a seeded uniform jitter in ``[0, jitter_ms]``.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "DelayScenario".
+ */
+export interface DelayScenario {
+  delay_ms: number;
+  jitter_ms?: number;
+  kind?: "delay";
+  /**
+   * Empty = every method (HTTP only)
+   */
+  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
+  /**
+   * HTTP only
+   */
+  path_prefix?: string | null;
+}
+/**
+ * Fail a seeded fraction ``rate`` of matching requests: connection reset, HTTP 503 or a timeout
+ * (the proxy holds the request until the caller gives up, bounded by the sandbox TTL).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "FailureScenario".
+ */
+export interface FailureScenario {
+  kind?: "failure";
+  /**
+   * Empty = every method (HTTP only)
+   */
+  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
+  mode: "reset" | "http_503" | "timeout";
+  /**
+   * HTTP only
+   */
+  path_prefix?: string | null;
+  rate: number;
+}
+/**
+ * Fail the first ``fail_first_n`` matching requests of each method + path with ``mode``, then let them
+ * through: exercises the caller's retry policy deterministically (HTTP only).
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "RetryScenario".
+ */
+export interface RetryScenario {
+  fail_first_n: number;
+  kind?: "retry";
+  /**
+   * Empty = every method
+   */
+  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
+  mode?: "reset" | "http_503" | "timeout";
+  path_prefix?: string | null;
+}
+/**
+ * Deliver a seeded fraction ``rate`` of matching requests twice (HTTP only).
+ *
+ * Only the listed methods are duplicated; the default is the idempotent ``GET``/``PUT``/``DELETE``.
+ * Listing ``POST`` or ``PATCH`` is an explicit statement that the protocol allows redelivery (for
+ * example an at-least-once event webhook) and is part of what the approval reviews.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "DuplicateScenario".
+ */
+export interface DuplicateScenario {
+  kind?: "duplicate";
+  /**
+   * Methods that may be redelivered (at least one)
+   */
+  only_methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
+  path_prefix?: string | null;
+  rate: number;
+}
+/**
+ * Collect up to ``window`` concurrent matching requests (waiting at most ``hold_ms``) and forward them
+ * in a seeded permutation (HTTP only). Sequential traffic is never reordered.
+ *
+ * This interface was referenced by `ApiDtos`'s JSON-Schema
+ * via the `definition` "ReorderScenario".
+ */
+export interface ReorderScenario {
+  hold_ms?: number;
+  kind?: "reorder";
+  /**
+   * Empty = every method
+   */
+  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
+  path_prefix?: string | null;
+  window: number;
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
@@ -2280,130 +2408,6 @@ export interface ExperimentCreate {
    * version_variant arms, at most 8: '<service>=<pinned image>' (added in 0.11)
    */
   variants?: string[];
-}
-/**
- * The approved fault scenarios for one sandbox service (FP-14). See the module docstring.
- *
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "FaultProfile".
- */
-export interface FaultProfile {
-  direction?: "inbound" | "outbound";
-  /**
-   * Recorded FaultEvents per attempt (bound)
-   */
-  max_events?: number;
-  /**
-   * Service port; null = its internal_port
-   */
-  port?: number | null;
-  /**
-   * tcp: only delay and failure (reset/timeout), without method/path filters
-   */
-  protocol?: "http" | "tcp";
-  /**
-   * 1..16 scenarios, applied in order
-   */
-  scenarios: (
-    DelayScenario | FailureScenario | RetryScenario | DuplicateScenario | ReorderScenario
-  )[];
-  seed?: number;
-  /**
-   * Sandbox service behind the fault proxy
-   */
-  target_service: string;
-}
-/**
- * Delay matching traffic by ``delay_ms`` plus a seeded uniform jitter in ``[0, jitter_ms]``.
- *
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "DelayScenario".
- */
-export interface DelayScenario {
-  delay_ms: number;
-  jitter_ms?: number;
-  kind?: "delay";
-  /**
-   * Empty = every method (HTTP only)
-   */
-  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
-  /**
-   * HTTP only
-   */
-  path_prefix?: string | null;
-}
-/**
- * Fail a seeded fraction ``rate`` of matching requests: connection reset, HTTP 503 or a timeout
- * (the proxy holds the request until the caller gives up, bounded by the sandbox TTL).
- *
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "FailureScenario".
- */
-export interface FailureScenario {
-  kind?: "failure";
-  /**
-   * Empty = every method (HTTP only)
-   */
-  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
-  mode: "reset" | "http_503" | "timeout";
-  /**
-   * HTTP only
-   */
-  path_prefix?: string | null;
-  rate: number;
-}
-/**
- * Fail the first ``fail_first_n`` matching requests of each method + path with ``mode``, then let them
- * through: exercises the caller's retry policy deterministically (HTTP only).
- *
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "RetryScenario".
- */
-export interface RetryScenario {
-  fail_first_n: number;
-  kind?: "retry";
-  /**
-   * Empty = every method
-   */
-  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
-  mode?: "reset" | "http_503" | "timeout";
-  path_prefix?: string | null;
-}
-/**
- * Deliver a seeded fraction ``rate`` of matching requests twice (HTTP only).
- *
- * Only the listed methods are duplicated; the default is the idempotent ``GET``/``PUT``/``DELETE``.
- * Listing ``POST`` or ``PATCH`` is an explicit statement that the protocol allows redelivery (for
- * example an at-least-once event webhook) and is part of what the approval reviews.
- *
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "DuplicateScenario".
- */
-export interface DuplicateScenario {
-  kind?: "duplicate";
-  /**
-   * Methods that may be redelivered (at least one)
-   */
-  only_methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
-  path_prefix?: string | null;
-  rate: number;
-}
-/**
- * Collect up to ``window`` concurrent matching requests (waiting at most ``hold_ms``) and forward them
- * in a seeded permutation (HTTP only). Sequential traffic is never reordered.
- *
- * This interface was referenced by `ApiDtos`'s JSON-Schema
- * via the `definition` "ReorderScenario".
- */
-export interface ReorderScenario {
-  hold_ms?: number;
-  kind?: "reorder";
-  /**
-   * Empty = every method
-   */
-  methods?: ("GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE")[];
-  path_prefix?: string | null;
-  window: number;
 }
 /**
  * This interface was referenced by `ApiDtos`'s JSON-Schema
