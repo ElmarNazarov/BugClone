@@ -33,7 +33,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-DEMOS = ("demo-order-system", "demo-api", "demo-data-only", "warehouse-crm")
+DEMOS = ("demo-order-system", "demo-api", "demo-data-only", "warehouse-crm", "demo-source-included")
 DEFAULT_EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 DEMO_NAME = "BugClone Demo"
 DEMO_EMAIL = "demo@example.invalid"

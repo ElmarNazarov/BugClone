@@ -14,6 +14,9 @@ case                   profile                        planted defect
 ``warehouse-crm``      API + PostgreSQL, role tokens  two-step allocation over-commits order 3015
 =====================  =============================  ==========================================
 
+``demo-source-included`` is the data-only case with a source tree free of secret-like literals, so its
+verified run can be exported as a SOURCE_INCLUDED capsule.
+
 Drives the RUNNING stack (``just up``) through ``bugclone_sdk`` and the command line tools only:
 
 1. connect (``/readyz``, ``/me``) with ``--api-url``, ``BUGCLONE_API_URL``, the API port that
@@ -247,6 +250,28 @@ CASES: dict[str, DemoCase] = {
             default_plan="approved-oracle",
             needs_actor_tokens=True,
             trigger_ids=("allocation-overcommit-trigger", "allocation-consistency-rule"),
+        ),
+        DemoCase(
+            # the data-only demo with a source tree free of secret-like literals: its verified run can be
+            # exported as a SOURCE_INCLUDED capsule (examples/demo-source-included/README.md)
+            name="demo-source-included",
+            title="Demo source-included (revenue report, exportable source)",
+            profile="data only (PostgreSQL + report tool), SOURCE_INCLUDED export",
+            case_title="Revenue per customer counts split payments twice",
+            description=(
+                "The revenue-per-customer report disagrees with an independent aggregation of paid orders "
+                "for the customer of order 5123, which was paid by card and voucher."
+            ),
+            expected="report revenue equals the sum of paid order totals per customer",
+            observed="REVENUE_MISMATCH for the customer of order 5123",
+            category=CaseCategory.DATA,
+            evidence_name="revenue-check.log",
+            evidence_log=(
+                "2026-03-02T08:00:05Z INFO  revenue-report check customers_checked=120\n"
+                "2026-03-02T08:00:05Z ERROR revenue-report check code=REVENUE_MISMATCH mismatch_count=1 order=5123\n"
+            ),
+            oracle="oracle.yaml",
+            default_plan="approved-oracle",
         ),
     )
 }

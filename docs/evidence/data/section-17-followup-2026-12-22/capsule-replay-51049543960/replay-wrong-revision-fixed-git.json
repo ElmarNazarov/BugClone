@@ -1,0 +1,34 @@
+{
+  "capsule": "/home/runner/work/_temp/capsules/source-reference.bcz",
+  "capsule_id": "01a29d98-5be3-7393-9507-4f5808a83b75",
+  "exit_code": 14,
+  "expect": null,
+  "mode": "local",
+  "outcome": "denied",
+  "result": {
+    "blocked": false,
+    "capsule_id": "01a29d98-5be3-7393-9507-4f5808a83b75",
+    "capsule_verdict": "VERIFIED_REPRODUCTION",
+    "duration_ms": 37,
+    "error_code": "SOURCE_MISMATCH",
+    "exit_code": 14,
+    "limitations": [],
+    "manifest_hash": "sha256:8e4dc092a14c7bfefe9c4db02f7b6a77c81ea6c00df4785df7bb90c38956c48b",
+    "matches_capsule": null,
+    "message": "the source checkout is at commit 6347c6ec845b, the capsule was built from commit eaf569c129ff",
+    "negative_control": null,
+    "prerequisites": [],
+    "reasons": [
+      "the source checkout is at commit 6347c6ec845b, the capsule was built from commit eaf569c129ff"
+    ],
+    "remediation": "pass an unmodified checkout of the commit the capsule names (git clone/worktree at that commit, or git archive of it) and keep build outputs out of a plain directory",
+    "repetitions": 0,
+    "results": [],
+    "signature_verified": true,
+    "source": null,
+    "source_verified": false,
+    "status": "POLICY_DENIED",
+    "verdict": "NOT_EVALUATED",
+    "verification": null
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "archive_sha256": "af094a59e193480d42fd2d91fad05d6ae11592f5edb7a58f266655fec01b43e5",
+  "capsule_id": "01a29da4-a3a8-725f-a305-ec8b606a8084",
+  "case_id": "01a29da3-9524-7055-be8e-a7995ccfab76",
+  "created_at": "2026-12-22T12:04:35.857733+00:00",
+  "entry_count": 19,
+  "entrypoints": {
+    "inspect": "bugclone capsule inspect <capsule>",
+    "replay": "bugclone replay <capsule>"
+  },
+  "executable_files": [
+    "app/launch-template.yaml",
+    "fixtures/schema.sql",
+    "fixtures/synthetic-data.sql",
+    "tests/negative-control/synthetic-data.sql",
+    "tests/test_api.py"
+  ],
+  "format": "bcz",
+  "issues": [
+    {
+      "code": "IMAGE_NOT_DIGEST_PINNED",
+      "message": "image is not digest-pinned: postgres:17.5-alpine",
+      "path": null,
+      "severity": "warning"
+    }
+  ],
+  "limitations": [
+    "Contains distributable application source; offline replay additionally needs the pinned images or a populated dependency cache.",
+    "Test data is synthetic or sanitized; a passing privacy gate does not prove formal anonymity of the data.",
+    "the negative-control dataset was already evaluated during the search"
+  ],
+  "manifest_hash": "sha256:7b2a7e9dd00091a66dd25740c6b9f757ab58332e240d7355a778f139e78f1686",
+  "path": "/home/runner/work/_temp/capsules-included/source-included.bcz",
+  "payload_bytes": 87665,
+  "privacy": {
+    "findings_count": 0,
+    "gate": "PASSED",
+    "scope": "listed-export-files"
+  },
+  "requirements": [
+    "Support profiles: compose-generic@1.0.0/postgresql/local_trusted",
+    "Adapters: app:compose-generic@1.0.0, datastore:postgresql@0.9.0",
+    "Local Docker runner with Compose v2",
+    "Pinned images: postgres:17.5-alpine"
+  ],
+  "run_id": "01a29da3-9f93-70e9-9dd8-379a8431bb2a",
+  "runtime": {
+    "adapter": "compose-generic",
+    "adapter_version": "1.0.0",
+    "images": [
+      "postgres:17.5-alpine"
+    ],
+    "profile": "local_trusted",
+    "runner_image": "bugclone/runner:dev",
+    "support_profile_ids": [
+      "compose-generic@1.0.0/postgresql/local_trusted"
+    ]
+  },
+  "signature_key_id": "sha256:c1e71118e1f1eb08b63fe8bf0071823757c645a98ec4369a1439f5825d289e3f",
+  "signature_verified": true,
+  "signed": true,
+  "source": {
+    "commit": "44e53ba1a60469867f9009f25bf79c3a198c7b2c",
+    "kind": "workspace_snapshot",
+    "repo_uri_redacted": null,
+    "requires_authorized_checkout": true,
+    "snapshot_sha256": "bc57fb111e5db52d305fbb2835698a5f8999dc685019dbccbd3758e40e4f6460",
+    "source_included": true
+  },
+  "tool_version": "0.9.0",
+  "total_bytes": 140699,
+  "valid": true,
+  "variant": "SOURCE_INCLUDED",
+  "verdict": "VERIFIED_REPRODUCTION",
+  "verification": {
+    "matched_replays": 3,
+    "negative_control": "PASS",
+    "total_replays": 3
+  }
+}

@@ -29,9 +29,11 @@ from bugclone_domain.enums import OracleOutcome, RunProfile, SupportLevel, Verdi
 from bugclone_domain.models.app import AppSpec, ServiceSpec
 from bugclone_domain.models.platform import CapabilityReport
 from bugclone_orchestrator import portability as portability_module
+from bugclone_orchestrator import replay as replay_module
 from bugclone_orchestrator import replay_capsule
 from bugclone_orchestrator.portability import check_prerequisites
 from bugclone_orchestrator.replay import open_capsule
+from bugclone_orchestrator.source_check import SourceCheck
 
 
 async def _capsule(stack: Any, dest: Path) -> Path:
@@ -90,7 +92,9 @@ async def test_offline_replay_on_a_clean_home_checks_prerequisites_and_calls_no_
         assert all(c.ok for c in result.prerequisites), [c for c in result.prerequisites if not c.ok]
         host = {c.name for c in result.prerequisites if c.kind == "host"}
         assert host == {"docker-engine", "docker-compose", "runner-image"}
-        assert any("explicit directory" in note for note in result.limitations)
+        # the plain source directory matches the capsule's content digest, so it counts as verified
+        assert result.source == "explicit-directory" and result.source_verified is True
+        assert not any("explicit directory" in note for note in result.limitations)
         assert runner.live == []
 
 
@@ -128,6 +132,14 @@ async def test_a_different_dependency_lockfile_blocks_before_anything_runs(
         (source / "requirements.txt").write_bytes(b"fastapi==0.0.1\n")
         counter = ModelCallCounter(monkeypatch)
         runner = PreflightRunner()
+        # the changed lockfile makes the directory another revision: refused before the prerequisites
+        refused = await replay_capsule(bcz, source=source, home=short_tmp / "clean", runner=runner)
+        assert refused.error_code == "SOURCE_MISMATCH" and refused.remediation
+        # a directory that cannot be checked by content (a capsule exported before the content digest)
+        # still meets the lockfile prerequisite check
+        monkeypatch.setattr(
+            replay_module, "check_explicit_source", lambda *_args, **_kwargs: SourceCheck(verified=False, method="none")
+        )
         result = await replay_capsule(bcz, source=source, home=short_tmp / "clean", runner=runner)
         assert result.status == "FAILED" and result.blocked and result.error_code == "PREREQUISITES_MISSING"
         assert result.remediation and "lockfile" in result.remediation

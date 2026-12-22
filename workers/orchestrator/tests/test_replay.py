@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -104,6 +106,54 @@ async def test_replay_without_source_is_blocked_with_remediation(stack_factory: 
         result = await replay_capsule(bcz, home=other_home, runner=FakeRunner())
         assert result.status == "FAILED" and result.blocked
         assert result.error_code == "SOURCE_REQUIRED" and result.remediation
+
+
+def _git_checkout(repo: Path, sha: str, dest: Path) -> Path:
+    """A git working tree of ``repo`` at ``sha`` (detached HEAD)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.run(["git", "clone", "--quiet", "--no-checkout", str(repo), str(dest)], check=True, env=env)
+    subprocess.run(
+        ["git", "-C", str(dest), "-c", "advice.detachedHead=false", "checkout", "--quiet", sha], check=True, env=env
+    )
+    return dest
+
+
+@pytest.mark.req("FR-37", "NFR-20", "T-32")
+async def test_replay_refuses_a_different_source_revision_before_any_command(
+    stack_factory: Any, short_tmp: Path
+) -> None:
+    async with stack_factory() as stack:
+        _, bcz, _ = await _capsule(stack, short_tmp)
+        runner = FakeRunner()
+        refusals = {
+            # a plain directory (git archive) of the fixed revision: its content differs from the capsule's
+            "archive-of-fixed": stack.repo.checkout(stack.repo.fixed_sha, short_tmp / "fixed"),
+            # a git checkout of the fixed revision: HEAD is not the recorded commit
+            "git-at-fixed": _git_checkout(stack.repo.path, stack.repo.fixed_sha, short_tmp / "fixed-git"),
+        }
+        edited = _git_checkout(stack.repo.path, stack.repo.bugged_sha, short_tmp / "edited-git")
+        tracked = sorted(p for p in edited.rglob("*.py") if ".git" not in p.relative_to(edited).parts)[0]
+        tracked.write_bytes(tracked.read_bytes() + b"\n# local change\n")
+        # the recorded commit with a modified tracked file is not the exact revision either
+        refusals["git-at-bugged-with-local-change"] = edited
+        for label, source in refusals.items():
+            result = await replay_capsule(bcz, source=source, home=stack.home, runner=runner)
+            assert result.status == "POLICY_DENIED", (label, result)
+            assert result.error_code == "SOURCE_MISMATCH", (label, result.error_code, result.message)
+            assert result.exit_code == int(ExitCode.DENIED), label
+            assert result.remediation and result.message, label
+            assert result.verdict == Verdict.NOT_EVALUATED and result.results == [], label
+        assert runner.provisioned == [], "no sandbox may start for a wrong revision"
+
+        exact = {
+            "archive-of-bugged": stack.repo.checkout(stack.repo.bugged_sha, short_tmp / "bugged"),
+            "git-at-bugged": _git_checkout(stack.repo.path, stack.repo.bugged_sha, short_tmp / "bugged-git"),
+        }
+        for label, source in exact.items():
+            ok = await replay_capsule(bcz, source=source, home=stack.home, runner=FakeRunner())
+            assert ok.verdict == Verdict.VERIFIED_REPRODUCTION, (label, ok)
+            assert ok.source == "explicit-directory" and ok.source_verified is True, label
+            assert not any("snapshot hash was not verified" in item for item in ok.limitations), label
 
 
 @pytest.mark.req("FR-29", "T-18")

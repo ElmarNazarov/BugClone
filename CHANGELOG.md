@@ -12,6 +12,10 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- `examples/demo-source-included` (`just demo --case demo-source-included`): the data-only demo with a
+  source tree free of secret-like literals, so its verified run exports as a `SOURCE_INCLUDED` capsule;
+  the `capsule-replay` workflow replays that capsule on a fresh runner to `VERIFIED_REPRODUCTION`
+  with a passing negative control.
 - Master §19.7 operational targets: `compose.backup.yaml`, a scheduled backup profile for the Compose
   stack (pg_dump snapshot plus home tar every 5 minutes by default, checksummed, with a restore
   service); `BUGCLONE_RATE_LIMIT_BACKEND=database` shares rate-limit buckets between API worker
@@ -57,6 +61,12 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Fixed
 
+- A local `bugclone replay --source DIR` refuses a directory of another revision before any command
+  (`SOURCE_MISMATCH`, exit code 14): a git working tree is checked by its `HEAD` commit and its tracked
+  files, a plain directory by the `content_sha256` that capsules now record in `app/source.lock.json`
+  (Master §17, NFR-20, T-32). Capsules exported earlier keep the lockfile-only check.
+- `scripts/dev/export_capsule_variant.py` reviews the `EXPORT_CAPSULE` approval that a capsule download
+  asks for (with `--yes` only) instead of failing.
 - The export leak gate scans tar and tar.gz members (the `SOURCE_INCLUDED` source archive) instead of
   blocking them as an unrecognised binary; links, devices, unreadable or oversized archives still block
   (T-10, NFR-24). The demo sources still trip the `PASSWORD` and `HIGH_ENTROPY` detectors, so their
@@ -116,6 +126,8 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Security
 
+- The launch policy checks mapping-form `extra_hosts` entries like list entries: a
+  `host.docker.internal` key is denied as `host_gateway` (FR-11, TH-03).
 - The Docker socket is mounted only into the worker of the local trusted profile; team and
   Kubernetes deployments use a dedicated runner host over Docker TLS.
 - All third-party images and CI actions are pinned.
