@@ -48,6 +48,8 @@ the demo app (`--list-cases` prints them):
 | `demo-data-only` | data only (PostgreSQL + report tool) | the revenue report counts split payments twice | the approved oracle |
 | `warehouse-crm` | API + PostgreSQL with synthetic role accounts | confirming reservation 30152 allocates 18 of 15 units | the approved oracle |
 | `demo-events` | order service + RabbitMQ + inventory service + PostgreSQL | after a lost publisher confirm, the inventory reserves order 4071 twice (reserved 14 / on hand 10) | the approved oracle |
+| `demo-screenshot` (§19.8) | UI + API + PostgreSQL, screenshot evidence (`demo-order-system`) | the order page after shipping 6 units, as a screenshot only | the analysis plan, which must span UI, API and DB |
+| `demo-webkit-only` (§19.8) | UI in WebKit + API + PostgreSQL, cross-browser lab (`demo-order-system`) | one ship-form submission in Safari ships 2 units twice | the approved oracle `oracles/webkit-double-submit.yaml` |
 
 `warehouse-crm` calls its API as the synthetic account `operator-01`. Its runs need the actor
 tokens that the orchestrator mints after every fixture load (`AppSpec.auth`). Without them every
@@ -69,8 +71,35 @@ The steps:
 | offline replay | `python -m bugclone_orchestrator replay <bcz> --source <bugged tree>` with no API and no LLM; requires `VERIFIED_REPRODUCTION`, a match with the capsule and a passing negative control |
 | verify fix | `POST /capsules/{id}/verify-fix` with the fixed source; requires `VERIFIED_ON_PATCH` |
 
+### The browser demos of Master §19.8
+
+`just demo-screenshot --yes` and `just demo-webkit-only --yes` (the same as `just demo --case ...`) run the
+two browser demos of the Definition of Done against the running stack; the stack needs the
+`bugclone/browser-runner` image (`just build-images`). `.github/workflows/demo-browser.yml` runs both on
+GitHub-hosted runners every week and on demand.
+
+* `demo-screenshot` files the Demo Order System case with a title, the expectation `shipped <= ordered`, a
+  description naming the trigger (`POST /orders/1042/ship` with `quantity: 6`) and **no observed text**.
+  Its only evidence is `order-1042-page.png`, a synthetic screenshot of the broken page that
+  `render_screenshot` draws ("Ordered 15", "Shipped 18", "Shipped 18 / Ordered 15"). The worker reads it
+  with OCR; the deterministic planner grounds the OCR lines in the source (`bugclone_analysis.screenshot`)
+  and the plan opens `/ui/orders/1042` in a browser, calls the API and checks the record in the database.
+  The demo uses only the analysis plan (`--plan analysis`) and fails when the plan does not span UI, API
+  and DB (`plan spans` in the output, `plan_profile` in the summary).
+* `demo-webkit-only` reproduces the second planted defect of the Demo Order System (the ship form submits
+  twice in WebKit, `examples/demo-order-system/README.md`) with an approved oracle whose browser steps run
+  in WebKit. After the capsule and the offline replay it runs the cross-browser lab: a `cross_browser`
+  experiment on Chromium, Firefox and WebKit with 9 attempts (3 per engine). The step fails unless WebKit
+  is `VERIFIED_REPRODUCTION` with a passing negative control, Chromium and Firefox are
+  `NO_REPRODUCTION` and the experiment reports the defect as engine-specific. The fix verification uses
+  the fixed commit, which applies both patches.
+
+`check_demo_summary.py SUMMARY.json` is the CI gate: it re-checks the `--summary-json` file (run and fix
+verdicts, replays, negative controls, capsule signature, offline replay, and the case's evidence role,
+plan profile and cross-browser arms) and exits 1 when an expectation is not met.
+
 ```sh
-uv run python scripts/demo/run_demo.py [--case demo-order-system|demo-api|demo-data-only|warehouse-crm|demo-events]
+uv run python scripts/demo/run_demo.py [--case demo-order-system|demo-api|demo-data-only|warehouse-crm|demo-events|demo-screenshot|demo-webkit-only]
     [--list-cases] [--api-url URL] [--home DIR] [--yes]
     [--stack-project bugclone | --public-key PEM] [--plan auto|analysis|approved-oracle]
     [--work-dir DIR] [--timeout 3600] [--summary-json FILE]

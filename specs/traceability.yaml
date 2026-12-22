@@ -721,7 +721,7 @@ trace:
   FP-07:
     features: [017-cross-browser-visual-lab]
     code_paths: [packages/browser-runner, apps/capture-extension, workers/media-worker, apps/web]
-    test_selectors: [packages/browser-runner, apps/capture-extension, workers/media-worker/tests, apps/web, packages/domain/tests, apps/api/tests, packages/capsule/tests, workers/orchestrator/tests, workers/runner-launcher/tests]
+    test_selectors: [packages/browser-runner, apps/capture-extension, workers/media-worker/tests, apps/web, packages/domain/tests, apps/api/tests, packages/capsule/tests, workers/orchestrator/tests, workers/runner-launcher/tests, tests/e2e/test_browser_demo_tooling.py]
     acceptance: [FT-05]
   FP-08:
     features: [017-cross-browser-visual-lab]
@@ -731,7 +731,7 @@ trace:
   FP-09:
     features: [017-cross-browser-visual-lab]
     code_paths: [packages/browser-runner, apps/capture-extension, workers/media-worker, apps/web, packages/analysis, packages/domain]
-    test_selectors: [packages/browser-runner, apps/capture-extension, workers/media-worker/tests, apps/web, packages/analysis/tests, packages/domain/tests, apps/api/tests, apps/cli/tests, mcp/server/tests, packages/sdk-python/tests, packages/sdk-typescript/tests, workers/orchestrator/tests]
+    test_selectors: [packages/browser-runner, apps/capture-extension, workers/media-worker/tests, apps/web, packages/analysis/tests, packages/domain/tests, apps/api/tests, apps/cli/tests, mcp/server/tests, packages/sdk-python/tests, packages/sdk-typescript/tests, workers/orchestrator/tests, tests/e2e/test_browser_demo_tooling.py]
     acceptance: [FT-06]
   FP-10:
     features: [018-distributed-async-flaky]
