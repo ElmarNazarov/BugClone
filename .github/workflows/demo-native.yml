@@ -1,0 +1,260 @@
+# Master §19.8 native demo cases (Android, iOS, Electron) through the product path (FP-18..20, FT-14..16, FT-24):
+#
+#   SDK -> API (case, plan with a DeviceTarget, LAUNCH_PLAN approval) -> worker (ReproduceWorkflow, device branch)
+#   -> device adapter -> deterministic oracle -> verification gate -> signed SOURCE_REFERENCE device capsule
+#   -> bugclone capsule verify (worker public key) -> offline replay (python -m bugclone_orchestrator replay
+#      --device-builds, no API, no model)
+#
+# scripts/demo/run_native_demo.py starts a local API + worker (SQLite home) on the runner, which is the device host.
+# Per platform it runs two scenarios: the known defect (defect build as the case, fixed build as the negative
+# control) must end VERIFIED_REPRODUCTION with a verified signed capsule whose replay is VERIFIED_REPRODUCTION
+# and matches the capsule; the fixed build as the case must end NO_REPRODUCTION without a capsule. A separate step
+# asserts these fields in the JSON summary. Verdicts come only from the oracle and the verification gate.
+# No secrets are used; all data is synthetic. Summaries, capsules and API/worker logs are uploaded as artifacts.
+#
+# The stage 22 gates without the product path stay in native-android-electron.yml and native-ios-windows.yml.
+name: demo-native
+
+on:
+  workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: "macOS runner image for the iOS demo"
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
+  schedule:
+    - cron: "37 5 * * 1"
+  pull_request:
+    paths:
+      - .github/workflows/demo-native.yml
+      - scripts/demo/run_native_demo.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-native-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  ANDROID_IMAGE: "system-images;android-34;default;x86_64"
+  IOS_DEVICE_TYPE: "iPhone 16"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  android:
+    name: Native demo - Android (product path, capsule, replay)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Install the emulator and the system image
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libnss3 libxcomposite1 libxcursor1 \
+            libxdamage1 libxi6 libxtst6 libxkbfile1 libasound2t64
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" --install "platform-tools" "emulator" "$ANDROID_IMAGE" > /dev/null
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Build the synthetic APKs (defect and fixed) into the device build root
+        run: |
+          mkdir -p "$RUNNER_TEMP/device-builds/android"
+          bash examples/native-defect/android/build.sh defect "$RUNNER_TEMP/device-builds/android/defect.apk"
+          bash examples/native-defect/android/build.sh fixed "$RUNNER_TEMP/device-builds/android/fixed.apk"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Host facts
+        run: |
+          mkdir -p build/native-demo
+          {
+            echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "image_os: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
+            uname -a; nproc; free -g | head -n 2
+            "$ANDROID_HOME/emulator/emulator" -version | head -n 1
+            "$ANDROID_HOME/platform-tools/adb" version | head -n 2
+          } | tee build/native-demo/android-host.txt
+      - name: Native demo (Android)
+        run: |
+          uv run python scripts/demo/run_native_demo.py android \
+            --defect "$RUNNER_TEMP/device-builds/android/defect.apk" \
+            --fixed "$RUNNER_TEMP/device-builds/android/fixed.apk" \
+            --builds-root "$RUNNER_TEMP/device-builds" --image "$ANDROID_IMAGE" \
+            --work-dir "$RUNNER_TEMP/native-demo" --out build/native-demo/android-summary.json --yes --timeout 4800
+      - name: Assert VERIFIED + signed capsule + replay, and the negative control
+        run: uv run python scripts/demo/check_native_demo.py build/native-demo/android-summary.json
+      - name: Collect capsule and logs
+        if: always()
+        run: |
+          mkdir -p build/native-demo/files
+          cp "$RUNNER_TEMP"/native-demo/*.bcz "$RUNNER_TEMP"/native-demo/*.log build/native-demo/files/ 2>/dev/null || true
+          "$ANDROID_HOME/platform-tools/adb" devices | tee build/native-demo/android-residual.txt
+      - name: Upload the demo artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-native-android
+          path: build/native-demo/
+          if-no-files-found: warn
+          retention-days: 30
+
+  electron:
+    name: Native demo - Electron on Linux/Xvfb (product path, capsule, replay)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Install Xvfb
+        run: |
+          command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb; }
+      - name: Prepare the synthetic Electron app (defect and fixed) in the device build root
+        run: |
+          for variant in defect fixed; do
+            app="$RUNNER_TEMP/device-builds/electron/$variant"
+            bash examples/native-defect/electron/prepare.sh "$variant" "$app"
+            # Electron's setuid sandbox helper must be owned by root (Chromium sandbox stays on).
+            sudo chown root:root "$app/node_modules/electron/dist/chrome-sandbox"
+            sudo chmod 4755 "$app/node_modules/electron/dist/chrome-sandbox"
+          done
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Host facts
+        run: |
+          mkdir -p build/native-demo
+          {
+            echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "image_os: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
+            uname -a; nproc; free -g | head -n 2
+            echo "node $(node --version)"
+            echo "electron $(node -p "require('$RUNNER_TEMP/device-builds/electron/defect/node_modules/electron/package.json').version")"
+          } | tee build/native-demo/electron-host.txt
+      - name: Native demo (Electron)
+        run: |
+          unset DISPLAY
+          uv run python scripts/demo/run_native_demo.py electron \
+            --defect "$RUNNER_TEMP/device-builds/electron/defect" \
+            --fixed "$RUNNER_TEMP/device-builds/electron/fixed" \
+            --builds-root "$RUNNER_TEMP/device-builds" \
+            --work-dir "$RUNNER_TEMP/native-demo" --out build/native-demo/electron-summary.json --yes --timeout 1800
+      - name: Assert VERIFIED + signed capsule + replay, and the negative control
+        run: uv run python scripts/demo/check_native_demo.py build/native-demo/electron-summary.json
+      - name: Collect capsule and logs
+        if: always()
+        run: |
+          mkdir -p build/native-demo/files
+          cp "$RUNNER_TEMP"/native-demo/*.bcz "$RUNNER_TEMP"/native-demo/*.log build/native-demo/files/ 2>/dev/null || true
+          { pgrep -a electron || echo "no electron process"; } | tee build/native-demo/electron-residual.txt
+      - name: Upload the demo artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-native-electron
+          path: build/native-demo/
+          if-no-files-found: warn
+          retention-days: 30
+
+  ios:
+    name: Native demo - iOS Simulator (product path, capsule, replay)
+    # Not on pull requests: one iOS demo takes about two hours on macos-15-intel (15 simulator attempts with
+    # erase/boot/reinstall). It runs on dispatch, on the weekly schedule and on the verification pushes recorded in
+    # docs/evidence/demo-19-8-native-2026-12-23.md.
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ inputs.macos_runner || 'macos-15-intel' }}
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Host facts
+        run: |
+          mkdir -p build/native-demo
+          {
+            echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
+            echo "--- sw_vers"; sw_vers
+            echo "--- uname -m"; uname -m
+            echo "--- hw.ncpu / hw.memsize"; sysctl -n hw.ncpu hw.memsize
+            echo "--- xcodebuild -version"; xcodebuild -version
+            echo "--- simctl runtimes"; xcrun simctl list runtimes
+          } | tee build/native-demo/ios-host.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build the defect and the fixed app (build-for-testing) into the device build root
+        working-directory: adapters/devices/testdata/ios-cart
+        run: |
+          xcodegen generate --spec project.yml
+          for variant in defect fixed; do
+            conditions=DEBUG
+            if [ "$variant" = fixed ]; then conditions="DEBUG BUGCLONE_FIXED"; fi
+            xcodebuild build-for-testing -project BugCloneCart.xcodeproj -scheme BugCloneCart \
+              -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/dd-$variant" \
+              CODE_SIGNING_ALLOWED=NO "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$conditions" \
+              > "$GITHUB_WORKSPACE/build/native-demo/xcodebuild-build-$variant.log" 2>&1 \
+              || { tail -n 60 "$GITHUB_WORKSPACE/build/native-demo/xcodebuild-build-$variant.log"; exit 1; }
+            mkdir -p "$RUNNER_TEMP/device-builds/ios"
+            cp -R "$RUNNER_TEMP/dd-$variant/Build/Products" "$RUNNER_TEMP/device-builds/ios/$variant"
+            ls -R "$RUNNER_TEMP/device-builds/ios/$variant" | head -n 20
+          done
+      - name: Native demo (iOS)
+        run: |
+          uv run python scripts/demo/run_native_demo.py ios \
+            --defect "$RUNNER_TEMP/device-builds/ios/defect" --fixed "$RUNNER_TEMP/device-builds/ios/fixed" \
+            --builds-root "$RUNNER_TEMP/device-builds" --app-bundle Debug-iphonesimulator/BugCloneCart.app \
+            --device-type "$IOS_DEVICE_TYPE" \
+            --work-dir "$RUNNER_TEMP/native-demo" --out build/native-demo/ios-summary.json --yes --timeout 18000
+      - name: Assert VERIFIED + signed capsule + replay, and the negative control
+        run: uv run python scripts/demo/check_native_demo.py build/native-demo/ios-summary.json
+      - name: Collect capsule, logs and residual simulators
+        if: always()
+        run: |
+          mkdir -p build/native-demo/files
+          cp "$RUNNER_TEMP"/native-demo/*.bcz "$RUNNER_TEMP"/native-demo/*.log build/native-demo/files/ 2>/dev/null || true
+          { xcrun simctl list devices | grep -c bugclone- || true; } | tee build/native-demo/ios-residual.txt
+      - name: Upload the demo artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-native-ios
+          path: build/native-demo/
+          if-no-files-found: warn
+          retention-days: 30
