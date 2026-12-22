@@ -67,6 +67,7 @@ The evidence registry uses the updated SHA-256 values. Measurements and results 
 | [wave4-bench-docs-benchmarks.md](wave4-bench-docs-benchmarks.md) | FP-29, BD-22, DT-07, FR-25 | wave-4 runner tests and BugCloneBench 2.0.0 / DiscoveryBench smoke run before the wave-4 merge |
 | [stage-22-android-electron-2026-12-22.md](stage-22-android-electron-2026-12-22.md) | FP-18, FP-20, FT-14, FT-16 | stage 22 gate: real Android emulator and Electron/Xvfb runs on GitHub Actions (automated agent record) |
 | [demo-19-8-events-2026-12-23.md](demo-19-8-events-2026-12-23.md) | FP-12, FP-14, FT-09 | Master §19.8 demo: an event bug in microservices (RabbitMQ, outbox relay, deterministic lost-confirm fault) VERIFIED with a signed capsule, offline replay on a fresh runner and a verified fix (automated agent record, not accepted) |
+| [ga-release-pipeline-2026-12-23.md](ga-release-pipeline-2026-12-23.md) | FP-30, G-08, NFR-26, TH-10 | stage 29 release pipeline rehearsal: every artefact built, keyless signed and verified on GitHub runners, nothing published (automated agent record, not accepted) |
 | [stage-28-ops-targets-2026-12-22.md](stage-28-ops-targets-2026-12-22.md) | FP-27, NFR-12, FT-21, FT-22, NFR-19 | Master §19.7 operational targets on GitHub runners: read API p95 at 50 clients, worker lease recovery, recovery drill (automated agent record, not accepted) |
 
 Benchmark reports themselves are committed under [`benchmarks/results/`](../../benchmarks/results/).

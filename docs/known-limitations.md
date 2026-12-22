@@ -12,6 +12,11 @@ kept up to date with each change that adds or removes a limitation.
   (governance, NFR-26 and NFR-30 acceptance, the final release): see
   [final task derivation](evidence/final-task-derivation-2026-12-22.md).
 * **Independent human review** (SDD-10) has not taken place.
+* **No release has been published.** The GA release pipeline is verified only in rehearsals (built,
+  signed with a branch identity and verified as workflow artifacts); the publish job runs only after a
+  maintainer's signed tag and environment approval. Images are linux/amd64 only
+  ([release procedure](operations/release.md),
+  [pipeline record](evidence/ga-release-pipeline-2026-12-23.md)).
 
 ## Reproduction and verification
 
