@@ -12,6 +12,16 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- Stage 29 release documents: `docs/compatibility-matrix.md` (only combinations tested in CI or
+  recorded in `docs/evidence`), `docs/support-policy.md` and `docs/upgrade-guide.md` (0.x to 1.0).
+- `examples/sample-capsules`: a signed `SOURCE_REFERENCE` and a signed `SOURCE_INCLUDED` capsule
+  exported by the product, checked by `tests/contract/test_sample_capsules.py` and verified and
+  replayed on a fresh runner by the `sample-capsules` workflow.
+- Public contract baseline v1 (`specs/026-benchmark-final-release/contracts/v1`, proposed): a snapshot
+  of the REST API, CLI, MCP tools, JSON schemas and version identifiers;
+  `scripts/spec/check_contract_freeze.py` (part of `just spec-contract-check` and the CI spec job)
+  fails on a breaking change without a major version bump or a deprecation register entry (NFR-21).
+
 - Helm `worker.runner.mode=kubernetes` (ADR 0015, proposed): cluster- and hardened-profile sandboxes
   run as namespaces on the execution cluster through `KubernetesRunner`. Hardened uses a gVisor
   RuntimeClass and is refused without one. The worker uses a namespaced service account with an

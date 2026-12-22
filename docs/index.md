@@ -32,6 +32,9 @@ runs in fresh sandboxes with a negative control (see [Concepts](concepts.md#verd
 | Measure BugClone on curated cases | [Benchmark](benchmark.md) |
 | See what was measured, scanned and reviewed, with raw numbers | [Evidence](evidence/README.md) |
 | Fix a failing installation or run | [Troubleshooting](troubleshooting.md) |
+| Check which hosts, toolchains, browsers, platforms and stores were tested | [Compatibility matrix](compatibility-matrix.md) |
+| Know which versions get fixes and how contracts are deprecated | [Support policy](support-policy.md) |
+| Upgrade a pre-release (0.x) installation to 1.0 | [Upgrade guide](upgrade-guide.md) |
 
 ## Three modes, one product
 

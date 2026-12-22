@@ -24,6 +24,9 @@ and without the original data. The normative definition is Master §11; the mani
 Private source code is never included unless an Owner approved `EXPORT_PRIVATE_CODE`. The
 manifest states before replay whether an authorized checkout is required.
 
+Signed examples of both variants, with replay instructions, are published in
+[examples/sample-capsules](../examples/sample-capsules/README.md).
+
 ## Layout
 
 ```text
