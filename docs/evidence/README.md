@@ -65,5 +65,6 @@ The evidence registry uses the updated SHA-256 values. Measurements and results 
 | [wave4-bench-docs-sdd-review.md](wave4-bench-docs-sdd-review.md) | SDD-03, SDD-10, SDD-05, SDD-06, SDD-09, SDD-12 | wave-4 automated agent re-review of the spec-driven workflow after the analyze step and evidence-based task states |
 | [sdd-12-regression-backfill-2026-12-21.md](sdd-12-regression-backfill-2026-12-21.md) | SDD-12 | automated agent record: regression tests backfilled for the 26 historical fixes without one, with red-before/green-after evidence (not accepted) |
 | [wave4-bench-docs-benchmarks.md](wave4-bench-docs-benchmarks.md) | FP-29, BD-22, DT-07, FR-25 | wave-4 runner tests and BugCloneBench 2.0.0 / DiscoveryBench smoke run before the wave-4 merge |
+| [stage-22-android-electron-2026-12-22.md](stage-22-android-electron-2026-12-22.md) | FP-18, FP-20, FT-14, FT-16 | stage 22 gate: real Android emulator and Electron/Xvfb runs on GitHub Actions (automated agent record) |
 
 Benchmark reports themselves are committed under [`benchmarks/results/`](../../benchmarks/results/).
