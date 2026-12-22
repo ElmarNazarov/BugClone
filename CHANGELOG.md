@@ -12,6 +12,11 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- Master §19.8 discovery demo (`just demo-discovery`, `scripts/demo/discovery_demo.py`). A discovery
+  campaign finds the unannounced `warehouse-crm` allocation over-commit. The verification gate makes
+  it `VERIFIED_DEFECT`. The same campaign on the fixed revision is the negative control. The signed
+  capsule is exported and replayed offline in a fresh home, then checked against the fixed revision.
+  The `demo-discovery` workflow runs it weekly and replays on a fresh runner.
 - Helm `worker.runner.mode=kubernetes` (ADR 0015, proposed): cluster- and hardened-profile sandboxes
   run as namespaces on the execution cluster through `KubernetesRunner`. Hardened uses a gVisor
   RuntimeClass and is refused without one. The worker uses a namespaced service account with an
