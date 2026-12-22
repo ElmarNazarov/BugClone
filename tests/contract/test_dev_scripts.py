@@ -168,6 +168,29 @@ def test_docs_check_accepts_a_complete_tree(tmp_path: Path, run_json: RunJson, d
     assert report["warnings"] == []
 
 
+@pytest.mark.req("FR-48", "G-08")
+def test_docs_check_requires_the_section_17_release_documents(
+    tmp_path: Path, run_json: RunJson, docs_check_module: ModuleType
+) -> None:
+    # Master §17: maintainer docs, contribution guide, code of conduct, SECURITY.md, issue templates,
+    # changelog, licence and known limitations must be present.
+    section_17 = (
+        "CONTRIBUTING.md",
+        "CODE_OF_CONDUCT.md",
+        "SECURITY.md",
+        "CHANGELOG.md",
+        "LICENSE",
+        "docs/known-limitations.md",
+        ".github/ISSUE_TEMPLATE/bug_report.yml",
+    )
+    assert set(section_17) <= set(docs_check_module.REQUIRED_DOCS)
+    _docs_tree(tmp_path, docs_check_module.REQUIRED_DOCS)
+    (tmp_path / "docs/known-limitations.md").unlink()
+    code, report = run_json(DOCS_CHECK, "--root", str(tmp_path))
+    assert code != EXIT_OK
+    assert _has(report["errors"], "docs/known-limitations.md")
+
+
 @pytest.mark.req("FR-48")
 def test_docs_check_reports_missing_docs_links_and_anchors(
     tmp_path: Path, run_json: RunJson, docs_check_module: ModuleType
