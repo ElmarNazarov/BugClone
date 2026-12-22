@@ -23,6 +23,8 @@ from bugclone_domain.enums import ApprovalType, RunStatus, Stage, Verdict
 from bugclone_domain.errors import ConflictError, NotFoundError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.ids import new_id
 from bugclone_domain.models.app import ApprovedLaunchManifest, AppSpec, RuntimeRef
+from bugclone_domain.models.oracle import VerificationSummary
+from bugclone_oracle import is_strict_match, negative_control_status
 from bugclone_orchestrator.replay import (
     CapsuleBundle,
     ReplayRuntime,
@@ -300,18 +302,51 @@ class FixRunWorkflow(CapsuleRunWorkflow):
             runtime_factory=self.runtime,
             policy=self.inputs.policy,
         )
-        report = {
-            "capsule_id": bundle.manifest.capsule_id,
-            "manifest_hash": bundle.manifest_hash,
-            "fix_verdict": outcome["verdict"].value,
-            "reasons": outcome["reasons"],
-            "baseline_still_fails": outcome["baseline_still_fails"],
-            "on_patch": [r.outcome.value for r in outcome["on_patch"]],
-            "patch_control": outcome["patch_control"].outcome.value if outcome["patch_control"] else "NOT_RUN",
-            "limitations": outcome["limitations"],
-            "patched_snapshot_sha256": patched.snapshot_sha256,
-        }
-        await self.complete(verdict=Verdict.NOT_EVALUATED, fix_verdict=outcome["verdict"], report=report)
+        report, verification = fix_run_record(outcome)
+        report.update(
+            capsule_id=bundle.manifest.capsule_id,
+            manifest_hash=bundle.manifest_hash,
+            patched_snapshot_sha256=patched.snapshot_sha256,
+        )
+        await self.complete(
+            verdict=Verdict.NOT_EVALUATED, fix_verdict=outcome["verdict"], verification=verification, report=report
+        )
 
 
-__all__ = ["CapsuleRunWorkflow", "FixRunWorkflow", "ReplayRunWorkflow"]
+def fix_run_record(outcome: dict[str, Any]) -> tuple[dict[str, Any], VerificationSummary]:
+    """Report and verification summary of a VERIFY_FIX run (Master §7.7, FR-26, FP-17).
+
+    The fix verdict and its reasons come only from :func:`bugclone_oracle.explain_fix_verdict`; the
+    report's ``summary`` and ``verification.reasons`` repeat them so ``GET /runs/{id}/report`` (API, CLI,
+    SDK, Web UI) explains each verdict. ``verification`` describes the runs on the patch: how many still
+    match the reference failure, their outcomes and the patch's negative control. The reproduction
+    verdict of a fix run stays ``NOT_EVALUATED``.
+    """
+    on_patch = list(outcome["on_patch"])
+    control = outcome["patch_control"]
+    reasons = [str(reason) for reason in outcome["reasons"]]
+    verdict = outcome["verdict"].value
+    control_status, _ = negative_control_status(control)
+    total = len(on_patch)
+    verification = VerificationSummary(
+        matched_replays=sum(1 for result in on_patch if is_strict_match(result)),
+        total_replays=total,
+        negative_control=control_status,
+        outcomes=[result.outcome for result in on_patch],
+        verdict=Verdict.NOT_EVALUATED,
+        reasons=reasons,
+    )
+    report: dict[str, Any] = {
+        "summary": f"Fix verdict {verdict}: " + "; ".join(reasons),
+        "fix_verdict": verdict,
+        "reasons": reasons,
+        "baseline_still_fails": outcome["baseline_still_fails"],
+        "on_patch": [result.outcome.value for result in on_patch],
+        "patch_control": control.outcome.value if control else "NOT_RUN",
+        "limitations": list(outcome["limitations"]),
+        "repetitions": outcome.get("repetitions", total),
+    }
+    return report, verification
+
+
+__all__ = ["CapsuleRunWorkflow", "FixRunWorkflow", "ReplayRunWorkflow", "fix_run_record"]
