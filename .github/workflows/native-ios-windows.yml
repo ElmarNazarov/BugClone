@@ -1,0 +1,191 @@
+# Stage 22 gate runs that need real hosts (Master stage 22, §19.7; specs/020-native-adapters):
+#
+# * ios-simulator: a GitHub macOS runner with Xcode builds the synthetic iOS app
+#   (adapters/devices/testdata/ios-cart) twice, the defect build and the fixed build, and
+#   scripts/dev/native_gate.py drives the iOS Simulator through IosSimulatorAdapter. The oracle and the
+#   verification gate decide: the known defect must be VERIFIED_REPRODUCTION, the fixed build
+#   NO_REPRODUCTION.
+# * windows-msvc: windows-latest with the runner's Visual Studio (MSVC via ilammy/msvc-dev-cmd) builds
+#   the Rust engine for x86_64-pc-windows-msvc, runs its cargo tests, bugclone doctor and the
+#   engine-bridge suite against it, then the same two-case gate on a synthetic dataset defect.
+#
+# Android and Electron live in their own workflow. No secrets are used; all data is synthetic. Every
+# report is uploaded as an artifact.
+name: native-ios-windows
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+  pull_request:
+    paths:
+      - .github/workflows/native-ios-windows.yml
+      - scripts/dev/native_gate.py
+      - adapters/devices/testdata/ios-cart/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ios-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  IOS_DEVICE_TYPE: "iPhone 16"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ios-simulator:
+    name: Stage 22 iOS Simulator gate (macOS, Xcode)
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Host facts
+        run: |
+          mkdir -p build/native-gate
+          {
+            echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "runner_name: ${RUNNER_NAME:-unknown}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "--- sw_vers"; sw_vers
+            echo "--- uname -m"; uname -m
+            echo "--- hw.ncpu / hw.memsize"; sysctl -n hw.ncpu hw.memsize
+            echo "--- xcode-select -p"; xcode-select -p
+            echo "--- xcodebuild -version"; xcodebuild -version
+            echo "--- simctl runtimes"; xcrun simctl list runtimes
+          } | tee build/native-gate/ios-host-facts.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen
+          echo "xcodegen: $(xcodegen --version)" | tee -a build/native-gate/ios-host-facts.txt
+      - name: Build the defect and the fixed app (build-for-testing)
+        working-directory: adapters/devices/testdata/ios-cart
+        run: |
+          xcodegen generate --spec project.yml
+          for variant in defect fixed; do
+            conditions=DEBUG
+            if [ "$variant" = fixed ]; then conditions="DEBUG BUGCLONE_FIXED"; fi
+            start=$(date +%s)
+            xcodebuild build-for-testing -project BugCloneCart.xcodeproj -scheme BugCloneCart \
+              -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/dd-$variant" \
+              CODE_SIGNING_ALLOWED=NO "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$conditions" \
+              > "$GITHUB_WORKSPACE/build/native-gate/xcodebuild-build-$variant.log" 2>&1 \
+              || { tail -n 60 "$GITHUB_WORKSPACE/build/native-gate/xcodebuild-build-$variant.log"; exit 1; }
+            echo "build_${variant}_seconds=$(( $(date +%s) - start ))" | tee -a "$GITHUB_WORKSPACE/build/native-gate/ios-build.txt"
+            ls "$RUNNER_TEMP/dd-$variant/Build/Products"
+          done
+      - name: Gate run (defect VERIFIED, fixed build NO_REPRODUCTION)
+        run: |
+          xctestrun() { ls "$RUNNER_TEMP/dd-$1/Build/Products/"*.xctestrun | head -n 1; }
+          app() { echo "$RUNNER_TEMP/dd-$1/Build/Products/Debug-iphonesimulator/BugCloneCart.app"; }
+          uv run python scripts/dev/native_gate.py ios \
+            --defect-app "$(app defect)" --defect-xctestrun "$(xctestrun defect)" \
+            --fixed-app "$(app fixed)" --fixed-xctestrun "$(xctestrun fixed)" \
+            --device-type "$IOS_DEVICE_TYPE" --work-dir "$RUNNER_TEMP/ios-work" \
+            --out build/native-gate/ios.json
+      - name: Collect the xcodebuild test logs
+        if: always()
+        run: |
+          mkdir -p build/native-gate/ios-test-logs
+          find "$RUNNER_TEMP/ios-work" -name xcodebuild.log 2>/dev/null | while read -r log; do
+            cp "$log" "build/native-gate/ios-test-logs/$(basename "$(dirname "$log")")-xcodebuild.log"
+          done
+          xcrun simctl list devices | grep -c bugclone- || true
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage-22-ios
+          path: build/native-gate/
+          if-no-files-found: warn
+          retention-days: 30
+
+  windows-msvc:
+    name: Windows/MSVC profile (engine, doctor, gate)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+      - name: Rust toolchain for x86_64-pc-windows-msvc
+        run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          rustc -vV
+      - name: Host facts
+        run: |
+          mkdir -p build/native-gate
+          {
+            echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "runner_name: ${RUNNER_NAME:-unknown}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "--- os"; cmd //c ver
+            echo "--- NUMBER_OF_PROCESSORS"; echo "${NUMBER_OF_PROCESSORS:-unknown}"
+            echo "--- where cl / link"; where cl; where link
+            echo "--- cl"; cl 2>&1 | head -n 2 || true
+            echo "--- VCToolsVersion"; echo "${VCToolsVersion:-unknown}"
+            echo "--- rustc -vV"; rustc -vV
+            echo "--- cargo -V"; cargo -V
+          } | tee build/native-gate/windows-host-facts.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Build the engine natively with MSVC
+        run: |
+          start=$(date +%s)
+          uv run python -m bugclone_engine.build --mode native | tee build/native-gate/windows-engine-build.json
+          echo "engine_build_seconds=$(( $(date +%s) - start ))" | tee build/native-gate/windows-engine-build.txt
+      - name: Engine cargo tests natively (MSVC)
+        run: |
+          start=$(date +%s)
+          uv run python scripts/dev/run_rust_tests.py --mode native 2>&1 | tee build/native-gate/windows-cargo-test.log
+          echo "cargo_test_seconds=$(( $(date +%s) - start ))" | tee -a build/native-gate/windows-engine-build.txt
+      - name: bugclone doctor
+        env:
+          BUGCLONE_ENGINE_BIN: ${{ github.workspace }}\packages\engine-rs\target\release\bugclone-engine.exe
+        run: |
+          set +e
+          uv run bugclone doctor --json > build/native-gate/windows-doctor.json
+          echo "doctor_exit_code=$?" | tee build/native-gate/windows-doctor-exit-code.txt
+          cat build/native-gate/windows-doctor.json
+      - name: engine-bridge suite against the MSVC engine
+        env:
+          BUGCLONE_ENGINE_BIN: ${{ github.workspace }}\packages\engine-rs\target\release\bugclone-engine.exe
+        run: |
+          uv run python -m pytest -q -rs -p no:cacheprovider packages/engine-bridge/tests \
+            --junitxml build/native-gate/windows-engine-bridge-junit.xml
+      - name: Gate run (defect VERIFIED, fixed dataset NO_REPRODUCTION)
+        run: |
+          uv run python scripts/dev/native_gate.py windows-msvc \
+            --engine-bin packages/engine-rs/target/release/bugclone-engine.exe \
+            --out build/native-gate/windows-msvc.json
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-msvc
+          path: build/native-gate/
+          if-no-files-found: warn
+          retention-days: 30
