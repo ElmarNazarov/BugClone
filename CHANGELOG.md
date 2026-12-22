@@ -87,6 +87,10 @@ Release candidate of the Core product (Master §16, stage 16).
 - The sandbox executor opens one connection per oracle request: a target that closes a kept-alive
   connection after a 500 no longer turns the next request into an `INFRA_ERROR` (a fix that broke
   accepted requests was reported `INCONCLUSIVE` instead of `REGRESSION_FOUND`).
+- The pytest runtime rendered into capsules (`bugclone_oracle/render/_pytest_runtime.py`) also opens
+  one connection per request, so an offline capsule replay against a target that closes the connection
+  after a 500 reports the violated rule instead of a scenario infrastructure error. Capsules exported
+  earlier, including the published `examples/sample-capsules`, keep the previous runtime.
 - A local `bugclone replay --source DIR` refuses a directory of another revision before any command
   (`SOURCE_MISMATCH`, exit code 14): a git working tree is checked by its `HEAD` commit and its tracked
   files, a plain directory by the `content_sha256` that capsules now record in `app/source.lock.json`

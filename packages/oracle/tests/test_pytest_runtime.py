@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Runtime embedded in generated capsule tests: HTTP/SQL execution, error classes and check reporting (FR-21, FR-36).
 
-The runtime is exercised in place with an in-process ``httpx.MockTransport`` (no sockets) and a fake
-``psycopg`` module, so every outcome (ERROR for configuration/infrastructure, SKIP for sandbox-only
+The runtime is exercised in place with an in-process ``httpx.MockTransport`` and a fake ``psycopg``
+module (one test uses a loopback socket server to reproduce a connection the target closes), so every outcome (ERROR for configuration/infrastructure, SKIP for sandbox-only
 checks, FAIL for violated rules) is asserted without a live target. All data is synthetic.
 """
 
@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import copy
 import json
+import socket
 import sys
+import threading
+import time as clock
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
@@ -485,3 +488,92 @@ def test_ungoverned_server_errors_fail_the_scenario() -> None:
     with pytest.raises(pytest.fail.Exception, match="unexpected server error 502 from request 'audit'"):
         runtime.assert_no_server_errors(oracle, obs)
     runtime.assert_no_server_errors(oracle, runtime.LiveObservations(http=obs.http[:1]))
+
+
+# ------------------------------------------------------------------------------------ connection reuse
+
+
+class _ClosingApi:
+    """Loopback HTTP/1.1 server that, like uvicorn after an unhandled exception, answers ``POST /orders``
+    with a complete keep-alive 500 and closes the connection a moment later without reading the next
+    request; every other request gets a JSON 200. All data is synthetic."""
+
+    def __init__(self) -> None:
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        self.url = f"http://127.0.0.1:{self.sock.getsockname()[1]}"
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self) -> None:
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
+
+    @staticmethod
+    def _handle(conn: socket.socket) -> None:
+        with conn:
+            buffer = b""
+            while True:
+                while b"\r\n\r\n" not in buffer:
+                    chunk = conn.recv(65536)
+                    if not chunk:
+                        return
+                    buffer += chunk
+                head, _, buffer = buffer.partition(b"\r\n\r\n")
+                lines = head.decode("latin-1").split("\r\n")
+                length = next(
+                    (int(v) for k, _, v in (h.partition(":") for h in lines[1:]) if k.lower() == "content-length"), 0
+                )
+                while len(buffer) < length:
+                    buffer += conn.recv(65536)
+                buffer = buffer[length:]
+                method, path = lines[0].split(" ")[:2]
+                if method == "POST" and path == "/orders":
+                    body = b"Internal Server Error"
+                    conn.sendall(
+                        b"HTTP/1.1 500 Internal Server Error\r\ncontent-type: text/plain\r\n"
+                        + f"content-length: {len(body)}\r\n\r\n".encode()
+                        + body
+                    )
+                    clock.sleep(0.3)  # the next request arrives on this connection and is never answered
+                    return
+                body = b'{"ok": true}'
+                conn.sendall(
+                    b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n"
+                    + f"content-length: {len(body)}\r\n\r\n".encode()
+                    + body
+                )
+
+    def close(self) -> None:
+        self.sock.close()
+
+
+@pytest.mark.req("FR-21", "FR-36")
+def test_a_server_error_that_closes_the_connection_does_not_fail_the_next_request(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A 500 from a target that then drops the connection is an observation, not an infrastructure
+    error: the next request must not be sent on that closed connection."""
+    server = _ClosingApi()
+    monkeypatch.setenv(API_ENV, server.url)
+    monkeypatch.delenv(runtime.ENV_DB_DSN, raising=False)
+    oracle = _oracle()
+    oracle["phases"]["observe"] = [{"kind": "http", "request": "health"}, {"kind": "http", "request": "health"}]
+    try:
+        obs = runtime.run_scenario(oracle, api_base_env=API_ENV, skip_reason=None, test_file=str(tmp_path / "t.py"))
+    finally:
+        server.close()
+
+    assert [(o["phase"], o["request"], o["status"], o["error"]) for o in obs.http] == [
+        ("setup", "health", 200, None),
+        ("actions", "create_order", 500, None),
+        ("observe", "health", 200, None),
+        ("observe", "health", 200, None),
+    ]
+    with pytest.raises(pytest.fail.Exception, match="rule-1 violated"):
+        runtime.assert_expected(oracle, obs, "rule-1")
