@@ -4,6 +4,10 @@
 > requirement accepted. IDs: FP-27 (operational targets of Master §19.7), NFR-12, FT-21, FT-22,
 > NFR-19.
 
+> **Follow-up:** the open points of this record (strict latency profile, RPO, sandboxes of a killed
+> worker) are addressed and measured in
+> [stage-28-ops-targets-strict-2026-12-22.md](stage-28-ops-targets-strict-2026-12-22.md).
+
 Master §19.7 sets four operational targets for the reference deployment. This record covers three of
 them: the read API p95 at 50 concurrent clients, worker lease recovery after a simulated failure,
 and the recovery drill RTO/RPO. The fourth, "20 concurrent tasks on a 3-node cluster", belongs to the

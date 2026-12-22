@@ -1,0 +1,32 @@
+{
+  "api_container_stats": [
+    "bctest-ops-be58584a-api-1 0.06% 124.7MiB / 15.61GiB",
+    "bctest-ops-be58584a-mcp-1 0.05% 53.59MiB / 15.61GiB",
+    "bctest-ops-be58584a-metadata-db-1 0.15% 78.24MiB / 15.61GiB",
+    "bctest-ops-be58584a-web-1 0.00% 44.28MiB / 15.61GiB",
+    "bctest-ops-be58584a-worker-1 0.44% 106MiB / 15.61GiB"
+  ],
+  "bench_exit_code": 3,
+  "compose_up_wait_s": 19.82,
+  "finished_at": "2026-12-22T11:35:23.162+00:00",
+  "host": {
+    "commit": "deb59aad3ef168242f3a71f964aee7b2aeb1eb59",
+    "image": "ubuntu26 20261214.36.1",
+    "logical_cpus": 4,
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.13",
+    "runner": "GitHub Actions 1000004175"
+  },
+  "measure": "ops-latency",
+  "project": "bctest-ops-be58584a",
+  "started_at": "2026-12-22T11:34:07.757+00:00",
+  "teardown": {
+    "project": "bctest-ops-be58584a",
+    "sandboxes_removed": {
+      "containers": 0,
+      "networks": 0,
+      "volumes": 0
+    },
+    "volumes_removed": true
+  }
+}

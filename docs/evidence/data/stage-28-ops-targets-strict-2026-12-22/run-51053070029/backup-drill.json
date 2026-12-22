@@ -1,0 +1,75 @@
+{
+  "finished_at": "2026-12-22T12:19:52.999+00:00",
+  "host": {
+    "commit": "da7a003256092e8c105e53735ecc603b1fdedfd9",
+    "image": "ubuntu26 20261214.36.1",
+    "logical_cpus": 4,
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.13",
+    "runner": "GitHub Actions 1000004248"
+  },
+  "interval_s": 300,
+  "measure": "backup-drill",
+  "profile": "infrastructure/compose/compose.backup.yaml",
+  "project": "bctest-ops-4efbd6fd",
+  "requirement": "FP-27 (Master \u00a719.7 recovery drill RTO <= 2 h and RPO <= 15 min, production-grade backup profile); NFR-19, FT-22",
+  "result": {
+    "backup_duration_max_s": 0.0,
+    "backup_intervals_s": [
+      300.0
+    ],
+    "backups": [
+      {
+        "finished_utc": "2026-12-22T12:09:19Z",
+        "name": "20261222T120919Z",
+        "snapshot_started_utc": "2026-12-22T12:09:19Z"
+      },
+      {
+        "finished_utc": "2026-12-22T12:14:19Z",
+        "name": "20261222T121419Z",
+        "snapshot_started_utc": "2026-12-22T12:14:19Z"
+      }
+    ],
+    "crash_at": "2026-12-22T12:18:59.721+00:00",
+    "killed": [
+      "api",
+      "worker",
+      "backup",
+      "metadata-db"
+    ],
+    "lost_volumes": [
+      "metadata-db",
+      "bugclone-home"
+    ],
+    "profile_rpo_bound_s": 300.0,
+    "restored_backup": "restored 20261222T121419Z",
+    "restored_snapshot_started_utc": "2026-12-22T12:14:19Z",
+    "rpo": {
+      "crash_after_snapshot_s": 280.721,
+      "data_loss_window_s": 279.974,
+      "first_lost_write_acked_at": "2026-12-22T12:14:21.761+00:00",
+      "last_restored_write_acked_at": "2026-12-22T12:14:19.747+00:00",
+      "lost_writes_acked_before_snapshot": [],
+      "restored_writes_are_a_prefix": true,
+      "unknown_restored_writes": [],
+      "writes_acknowledged": 282,
+      "writes_lost": 138,
+      "writes_restored": 144
+    },
+    "rto_s": 21.425,
+    "writer_errors": 0
+  },
+  "started_at": "2026-12-22T12:09:05.366+00:00",
+  "teardown": {
+    "project": "bctest-ops-4efbd6fd",
+    "sandboxes_removed": {
+      "containers": 0,
+      "networks": 0,
+      "volumes": 0
+    },
+    "volumes_removed": true
+  },
+  "verdict": "PASS",
+  "verdict_reason": "RTO 21.425 s (target <= 7200 s); data-loss window 279.974 s and profile worst case 300.0 s (target <= 900 s); 138 of 282 acknowledged writes lost, all after the restored snapshot",
+  "write_every_s": 2.0
+}
