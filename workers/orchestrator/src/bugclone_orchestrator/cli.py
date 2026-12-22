@@ -157,6 +157,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
         replay_capsule(
             Path(args.capsule),
             source=Path(args.source) if args.source else None,
+            device_builds=Path(args.device_builds) if args.device_builds else None,
             **_common_replay_kwargs(args),
         )
     )
@@ -219,6 +220,11 @@ def build_parser() -> argparse.ArgumentParser:
     replay = sub.add_parser("replay", help="replay a capsule locally (no API, no LLM)")
     _replay_options(replay)
     replay.add_argument("--source", help="checkout of the capsule's source (for SOURCE_REFERENCE capsules)")
+    replay.add_argument(
+        "--device-builds",
+        help="device capsules: directory holding the pinned case and control builds "
+        "(default: BUGCLONE_ORCHESTRATOR_DEVICE_BUILDS_DIR or {home}/device-builds)",
+    )
     replay.set_defaults(func=cmd_replay)
 
     fix = sub.add_parser("verify-fix", help="check a patched source against a capsule")

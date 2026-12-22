@@ -144,6 +144,8 @@ class WorkerContext:
     metrics: WorkerMetrics = field(default_factory=WorkerMetrics)
     ports: Ports | None = None
     local_receipts: LocalReceiptStore | None = None
+    #: ``(DeviceProfile, DeviceConfig) -> DeviceAdapter``; None selects the adapter of the profile's platform.
+    device_adapter_factory: Callable[..., Any] | None = None
     _principal_id: str | None = field(default=None, init=False, repr=False)
     _runs: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
 
@@ -280,6 +282,17 @@ class WorkerContext:
 
     def engine(self) -> Any:
         return self.engine_factory()
+
+    def device_adapter(self, profile: Any, config: Any) -> Any:
+        """The device adapter for one run (FP-18..20): the injected factory, or the registry's choice."""
+        if self.device_adapter_factory is not None:
+            return self.device_adapter_factory(profile, config)
+        from bugclone_orchestrator.device import default_adapter_factory
+
+        return default_adapter_factory(profile, config)
+
+    def device_builds_dir(self) -> Path:
+        return Path(self.config.device_builds_dir) if self.config.device_builds_dir else self.home / "device-builds"
 
 
 def build_context(
