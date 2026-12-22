@@ -15,6 +15,12 @@ name: native-ios-windows
 
 on:
   workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: "macOS runner image for the iOS gate"
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
   schedule:
     - cron: "17 4 * * 1"
   pull_request:
@@ -42,7 +48,9 @@ defaults:
 jobs:
   ios-simulator:
     name: Stage 22 iOS Simulator gate (macOS, Xcode)
-    runs-on: macos-15
+    # macos-15-intel by default: during the first verification the arm64 macos-15 pool did not acquire
+    # the job twice ("not acquired ... capacity constraints"); arm64 stays selectable on dispatch.
+    runs-on: ${{ inputs.macos_runner || 'macos-15-intel' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
