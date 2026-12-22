@@ -17,6 +17,12 @@ Release candidate of the Core product (Master §16, stage 16).
   it `VERIFIED_DEFECT`. The same campaign on the fixed revision is the negative control. The signed
   capsule is exported and replayed offline in a fresh home, then checked against the fixed revision.
   The `demo-discovery` workflow runs it weekly and replays on a fresh runner.
+- Master §19.8 browser demos: `just demo-screenshot` turns a synthetic screenshot of a broken order
+  page, given as the case's only observation, into a UI + API + DB reproduction (the planner grounds
+  the OCR values to the page route and its `data-testid` hooks and adds a database precondition).
+  `just demo-webkit-only` reproduces a WebKit-only double submission in the demo order system and runs
+  the cross-browser lab, which marks it engine-specific (reproduces on WebKit, not on Chromium or
+  Firefox). The weekly `demo-browser` workflow runs both and fails unless the results are as expected.
 - Stage 29 release documents: `docs/compatibility-matrix.md` (only combinations tested in CI or
   recorded in `docs/evidence`), `docs/support-policy.md` and `docs/upgrade-guide.md` (0.x to 1.0).
 - `examples/sample-capsules`: a signed `SOURCE_REFERENCE` and a signed `SOURCE_INCLUDED` capsule
