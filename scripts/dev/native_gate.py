@@ -190,7 +190,7 @@ def write_report(path: Path, report: dict[str, Any]) -> None:
     path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def _tool_line(argv: Sequence[str], timeout: float = 60) -> str | None:
+def _tool_line(argv: Sequence[str], timeout: float = 60, max_lines: int = 4) -> str | None:
     """First lines of a version command (argv list, never a shell); ``None`` when it cannot run."""
     exe = shutil.which(argv[0])
     if exe is None:
@@ -200,7 +200,7 @@ def _tool_line(argv: Sequence[str], timeout: float = 60) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     text = (proc.stdout + proc.stderr).decode("utf-8", errors="replace").strip()
-    return "\n".join(text.splitlines()[:4])[:400]
+    return "\n".join(text.splitlines()[:max_lines])[:800]
 
 
 def _host_facts() -> dict[str, Any]:
@@ -505,7 +505,7 @@ async def run_windows(args: argparse.Namespace) -> int:
     }
     started = time.monotonic()
     toolchain = {
-        "rustc": _tool_line(["rustc", "-vV"]),
+        "rustc": _tool_line(["rustc", "-vV"], max_lines=10),  # the host: line is the 5th
         "cargo": _tool_line(["cargo", "-V"]),
         "cl": _tool_line(["cl"]),
     }
