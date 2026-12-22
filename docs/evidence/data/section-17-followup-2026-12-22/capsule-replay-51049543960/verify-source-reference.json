@@ -1,0 +1,80 @@
+{
+  "archive_sha256": "b5512bd76be2288dd5cb4d7283215730cc31605231d4e38978665fa96d11b5c3",
+  "capsule_id": "01a29d98-5be3-7393-9507-4f5808a83b75",
+  "case_id": "01a29d97-c7d0-7026-aa9e-5f9b5479b408",
+  "created_at": "2026-12-22T11:51:41.409382+00:00",
+  "entry_count": 18,
+  "entrypoints": {
+    "inspect": "bugclone capsule inspect <capsule>",
+    "replay": "bugclone replay <capsule>"
+  },
+  "executable_files": [
+    "app/launch-template.yaml",
+    "fixtures/schema.sql",
+    "fixtures/synthetic-data.sql",
+    "tests/negative-control/synthetic-data.sql",
+    "tests/test_api.py"
+  ],
+  "format": "bcz",
+  "issues": [
+    {
+      "code": "IMAGE_NOT_DIGEST_PINNED",
+      "message": "image is not digest-pinned: postgres:17.5-alpine",
+      "path": null,
+      "severity": "warning"
+    }
+  ],
+  "limitations": [
+    "Requires an authorized checkout or approved snapshot of the exact source revision eaf569c129ff30dc17fa7a8fe054d2a98eea1db1; the capsule does not contain application source code.",
+    "Test data is synthetic or sanitized; a passing privacy gate does not prove formal anonymity of the data."
+  ],
+  "manifest_hash": "sha256:8e4dc092a14c7bfefe9c4db02f7b6a77c81ea6c00df4785df7bb90c38956c48b",
+  "path": "/home/runner/work/_temp/capsules/source-reference.bcz",
+  "payload_bytes": 86431,
+  "privacy": {
+    "findings_count": 0,
+    "gate": "PASSED",
+    "scope": "listed-export-files"
+  },
+  "requirements": [
+    "Authorized checkout or approved snapshot of source revision eaf569c129ff30dc17fa7a8fe054d2a98eea1db1 (workspace_snapshot)",
+    "Support profiles: fastapi-postgres@1.0.0/postgresql/local_trusted",
+    "Adapters: app:fastapi-postgres@1.0.0, datastore:postgresql@0.9.0",
+    "Local Docker runner with Compose v2",
+    "Pinned images: postgres:17.5-alpine"
+  ],
+  "run_id": "01a29d97-ce63-72cd-9a22-473f40484ad3",
+  "runtime": {
+    "adapter": "fastapi-postgres",
+    "adapter_version": "1.0.0",
+    "images": [
+      "postgres:17.5-alpine"
+    ],
+    "profile": "local_trusted",
+    "runner_image": "bugclone/runner:dev",
+    "support_profile_ids": [
+      "fastapi-postgres@1.0.0/postgresql/local_trusted"
+    ]
+  },
+  "signature_key_id": "sha256:222d40987465594a5229012df4f87b66cc5e92677ae70d8ddd7e2d0e1d3ca0bc",
+  "signature_verified": true,
+  "signed": true,
+  "source": {
+    "commit": "eaf569c129ff30dc17fa7a8fe054d2a98eea1db1",
+    "kind": "workspace_snapshot",
+    "repo_uri_redacted": null,
+    "requires_authorized_checkout": true,
+    "snapshot_sha256": "5a74ea044a5b05c2f639ccefd38e3feef3bd3f6de6db71266604940c92c6b8d8",
+    "source_included": false
+  },
+  "tool_version": "0.9.0",
+  "total_bytes": 96221,
+  "valid": true,
+  "variant": "SOURCE_REFERENCE",
+  "verdict": "VERIFIED_REPRODUCTION",
+  "verification": {
+    "matched_replays": 3,
+    "negative_control": "PASS",
+    "total_replays": 3
+  }
+}

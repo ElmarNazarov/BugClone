@@ -1,0 +1,34 @@
+{
+  "capsule": "/home/runner/work/_temp/capsules-included/source-included.bcz",
+  "capsule_id": "01a29da4-a3a8-725f-a305-ec8b606a8084",
+  "exit_code": 14,
+  "expect": null,
+  "mode": "local",
+  "outcome": "denied",
+  "result": {
+    "blocked": false,
+    "capsule_id": "01a29da4-a3a8-725f-a305-ec8b606a8084",
+    "capsule_verdict": "VERIFIED_REPRODUCTION",
+    "duration_ms": 48,
+    "error_code": "SOURCE_MISMATCH",
+    "exit_code": 14,
+    "limitations": [],
+    "manifest_hash": "sha256:7b2a7e9dd00091a66dd25740c6b9f757ab58332e240d7355a778f139e78f1686",
+    "matches_capsule": null,
+    "message": "the source directory does not hold the content of the revision the capsule was built from",
+    "negative_control": null,
+    "prerequisites": [],
+    "reasons": [
+      "the source directory does not hold the content of the revision the capsule was built from"
+    ],
+    "remediation": "pass an unmodified checkout of the commit the capsule names (git clone/worktree at that commit, or git archive of it) and keep build outputs out of a plain directory",
+    "repetitions": 0,
+    "results": [],
+    "signature_verified": true,
+    "source": null,
+    "source_verified": false,
+    "status": "POLICY_DENIED",
+    "verdict": "NOT_EVALUATED",
+    "verification": null
+  }
+}
