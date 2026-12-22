@@ -172,6 +172,16 @@ def test_the_negative_control_scenario_is_the_same_spec_on_the_fixed_revision() 
     assert "allocation-lte-order-v1" in planted
 
 
+@pytest.mark.req("FT-27")
+def test_a_relative_output_directory_is_made_absolute(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """git archive runs with -C <repo>, so a relative --out would be read against the demo repository."""
+    mod = _module()
+    monkeypatch.chdir(tmp_path)
+    args = mod.parse_args(["replay", "--out", "demo-out"])
+    assert args.out.is_absolute()
+    assert args.out == (tmp_path / "demo-out").resolve()
+
+
 @pytest.fixture(scope="module")
 def workflow(load_yaml: LoadYaml) -> dict[str, Any]:
     assert WORKFLOW.is_file(), "the discovery demo workflow exists"
