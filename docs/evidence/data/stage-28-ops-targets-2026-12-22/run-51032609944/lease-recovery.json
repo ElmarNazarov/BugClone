@@ -1,0 +1,138 @@
+{
+  "case": "demo-order-system",
+  "finished_at": "2026-12-22T10:27:49.524+00:00",
+  "host": {
+    "commit": "ad1cd270b07d215e7ace2352ec0d420be951aa1f",
+    "image": "ubuntu26 20261214.36.1",
+    "logical_cpus": 4,
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.13",
+    "runner": "GitHub Actions 1000003655"
+  },
+  "kill_delay_s": 3.0,
+  "kill_stages": [
+    "BASELINE",
+    "SEARCHING",
+    "VERIFYING"
+  ],
+  "measure": "lease-recovery",
+  "project": "bctest-ops-63bdc6b9",
+  "requirement": "FP-27 (Master \u00a719.7 worker heartbeat/lease recovery <= 5 min)",
+  "result": {
+    "case_profile": "UI + API + PostgreSQL",
+    "demo": {
+      "error": null,
+      "seconds": 96.8,
+      "timings_s": {
+        "analyze": 1.04,
+        "approve plan": 0.02,
+        "choose plan": 0.0,
+        "connect": 0.05,
+        "create case": 0.59,
+        "create project": 0.02,
+        "export capsule": 2.09,
+        "prepare demo sources": 0.06,
+        "reproduce": 90.45,
+        "total": 96.79,
+        "upload bugged snapshot": 0.87,
+        "upload fixed snapshot": 0.9,
+        "verify capsule": 0.58
+      },
+      "verdict": "VERIFIED_REPRODUCTION"
+    },
+    "duplicate_oracle_keys": 0,
+    "expected_verdict": "VERIFIED_REPRODUCTION",
+    "final_attempt_no": "1",
+    "final_status": "COMPLETED",
+    "final_verdict": "VERIFIED_REPRODUCTION",
+    "heartbeat_unhealthy_s": 53.931,
+    "killed": {
+      "at_utc": "2026-12-22T10:26:45.746+00:00",
+      "attempt_no": "1",
+      "run_id": "01a29d49-9179-70f7-96a5-c40c3a3a6ed4",
+      "status": "SEARCHING",
+      "t_s": 35.35,
+      "worker": "bctest-ops-63bdc6b9-b"
+    },
+    "killed_worker_leftovers": {
+      "containers": [
+        "5613e1ee1573",
+        "c2387dc2428b",
+        "409f83c54805"
+      ],
+      "networks": [
+        "441bcc7c51df"
+      ],
+      "volumes": [
+        "bc-3ed01757-lease-1797937004"
+      ]
+    },
+    "recovery_s": 41.945,
+    "survivor": "bctest-ops-63bdc6b9-a",
+    "terminal_after_kill_s": 58.161,
+    "timeline": [
+      {
+        "lease_owner": null,
+        "status": "QUEUED",
+        "t_s": 4.085
+      },
+      {
+        "lease_owner": "bctest-ops-63bdc6b9-a",
+        "status": "PROVISIONING",
+        "t_s": 4.663
+      },
+      {
+        "lease_owner": null,
+        "status": "WAITING_APPROVAL",
+        "t_s": 13.926
+      },
+      {
+        "lease_owner": "bctest-ops-63bdc6b9-b",
+        "status": "PROVISIONING",
+        "t_s": 16.809
+      },
+      {
+        "lease_owner": "bctest-ops-63bdc6b9-b",
+        "status": "BASELINE",
+        "t_s": 31.587
+      },
+      {
+        "lease_owner": "bctest-ops-63bdc6b9-b",
+        "status": "SEARCHING",
+        "t_s": 33.34
+      },
+      {
+        "lease_owner": "bctest-ops-63bdc6b9-a",
+        "status": "SEARCHING",
+        "t_s": 77.202
+      },
+      {
+        "lease_owner": "bctest-ops-63bdc6b9-a",
+        "status": "VERIFYING",
+        "t_s": 88.003
+      },
+      {
+        "lease_owner": null,
+        "status": "COMPLETED",
+        "t_s": 93.398
+      }
+    ],
+    "verified_runs_for_case": 1
+  },
+  "started_at": "2026-12-22T10:25:41.909+00:00",
+  "teardown": {
+    "project": "bctest-ops-63bdc6b9",
+    "sandboxes_removed": {
+      "containers": 0,
+      "networks": 0,
+      "volumes": 0
+    },
+    "volumes_removed": true
+  },
+  "verdict": "PASS",
+  "verdict_reason": "lease recovered 41.945 s after the kill (target <= 300 s); run COMPLETED",
+  "workers": [
+    "bctest-ops-63bdc6b9-a",
+    "bctest-ops-63bdc6b9-b"
+  ]
+}

@@ -1,0 +1,10 @@
+date_utc: 2026-12-22T10:32:57Z
+image: ubuntu26 20261214.36.1
+commit: a508234840fb3117d57f965d8d1f09ae268b82d7
+4
+CPU(s):                                  4
+Model name:                              AMD EPYC 9V74 80-Core Processor
+               total        used        free      shared  buff/cache   available
+Mem:     16759398400  1621905408 12571750400    49721344  2966507520 15137492992
+Swap:     3221221376           0  3221221376
+4 16759398400 29.4.2
