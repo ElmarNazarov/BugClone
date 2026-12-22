@@ -149,9 +149,16 @@ with that capsule, each in its own `POST /capsules/{id}/verify-fix` run:
 | `irrelevant` | rewords the `ORDER_NOT_OPEN` message | `REGRESSION_FOUND` | the capsule's failure still matches on the patch |
 
 ```sh
-just demo-fix-compare --yes [--out-dir build/fix-compare] [--work-dir DIR] [--timeout 5400]
+just demo-fix-compare --yes [--plan approved-oracle|analysis|auto] [--out-dir build/fix-compare] [--work-dir DIR] [--timeout 5400]
 # = uv run python scripts/demo/fix_compare.py --stack-project bugclone --yes ...
 ```
+
+The reproduction uses the reviewed oracle `examples/demo-order-system/oracle.yaml` by default
+(`--plan approved-oracle`): it checks the shipped quantity both in the API and in the database. The
+deterministic analysis plan (`--plan analysis` or `auto`) checks only the API representation; with
+that capsule the `symptom-only` candidate passes every check and the product reports it
+`VERIFIED_ON_PATCH` (observed in workflow run 51167665108, 2026-12-22). A fix verdict is only as
+strong as the oracle it is measured with.
 
 How it works:
 

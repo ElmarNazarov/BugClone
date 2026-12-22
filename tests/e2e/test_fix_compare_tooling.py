@@ -36,7 +36,7 @@ def fc() -> ModuleType:
 def _report(verdict: str, reasons: list[str], **extra: Any) -> dict[str, Any]:
     return {
         "run_id": "run-1",
-        "kind": "VERIFY_FIX",
+        "kind": "verify_fix",
         "status": "COMPLETED",
         "fix_verdict": verdict,
         "summary": f"Fix verdict {verdict}: " + "; ".join(reasons),
@@ -146,8 +146,8 @@ def test_the_product_verdict_is_compared_with_the_expectation_never_replaced(fc:
     assert "run status FAILED, expected COMPLETED" in unfinished.problems
     assert "the report summary does not state the fix verdict" in unfinished.problems
 
-    wrong_kind = fc.judge(cand, _report("REGRESSION_FOUND", ["negative control fails on the patch"], kind="REPLAY"))
-    assert "run kind REPLAY, expected VERIFY_FIX" in wrong_kind.problems
+    wrong_kind = fc.judge(cand, _report("REGRESSION_FOUND", ["negative control fails on the patch"], kind="replay"))
+    assert "run kind replay, expected verify_fix" in wrong_kind.problems
 
 
 @pytest.mark.req("FP-17", "FT-12")
