@@ -746,3 +746,33 @@ async def test_two_concurrent_attaches_to_one_service_start_a_single_proxy(tmp_p
     starts = [c for c in docker.calls if c[:2] == ["run", "--detach"]]
     assert len(starts) == 1, "the refused attach must not start a second proxy container"
     assert list(read_record(runner.home, RUNTIME_ID).fault_proxies) == ["api"]
+
+
+@pytest.mark.req("FP-14", "FT-09", "T-19")
+async def test_fault_attempts_restart_every_placed_proxy_and_survive_a_launcher_restart(
+    tmp_path: Path, h: Any
+) -> None:
+    from bugclone_runner.routing import RUNTIME_METHODS
+
+    engine = ProxyEngine()
+    docker = FakeDocker(engine)
+    runner = _ready(tmp_path, h, docker)
+    assert await runner.begin_fault_attempt(RUNTIME_ID) == {"attempt": None, "services": []}
+    assert await runner.fault_event_logs(RUNTIME_ID) == {}
+    assert not any(c[0] == "exec" for c in docker.calls)
+
+    profile = _proxy()
+    engine.log = _event_log(profile)
+    await runner.attach_fault_proxy(RUNTIME_ID, profile)
+    assert await runner.begin_fault_attempt(RUNTIME_ID) == {"attempt": 1, "services": ["api"]}
+    assert docker.calls[-1][-3:] == ["ctl", "attempt", "1"]
+    assert read_record(runner.home, RUNTIME_ID).fault_attempt == 1
+    # a restarted launcher continues the numbering: attempts are never reused inside one sandbox
+    restarted = DockerRunner(home=runner.home, docker=docker, executor_id="exec-1")
+    assert await restarted.begin_fault_attempt(RUNTIME_ID) == {"attempt": 2, "services": ["api"]}
+    assert docker.calls[-1][-3:] == ["ctl", "attempt", "2"]
+    logs = await restarted.fault_event_logs(RUNTIME_ID)
+    assert list(logs) == ["api"] and logs["api"].profile_fingerprint == profile.fingerprint()
+    assert [(e.action, e.attempt) for e in logs["api"].events] == [("delayed", 1)]
+    # the profile router keeps both calls on the backend that owns the sandbox
+    assert {"begin_fault_attempt", "fault_event_logs"} <= RUNTIME_METHODS
