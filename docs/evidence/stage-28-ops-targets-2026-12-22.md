@@ -44,8 +44,10 @@ Latency profiles (`benchmarks/runner/src/bugclone_bench/nfr/ops_latency.py`):
 | [51034193542](https://github.com/ElmarNazarov/BugClone/actions/runs/51034193542) | `workflow_dispatch` on `verify/ops-targets`, ad1cd27 | AMD EPYC 7763 | success (all measurement jobs) |
 | [51034322081](https://github.com/ElmarNazarov/BugClone/actions/runs/51034322081) | pull request #46, merge commit a508234 | AMD EPYC 9V74 | measurement jobs green |
 
-ad1cd27 is the feature branch head 0a197c4 plus one commit that only adds the `push` trigger for
-the verification branch, which was deleted afterwards.
+ad1cd27 is the feature branch head at the time (0a197c4) plus one commit that only adds the `push`
+trigger for the verification branch, which was deleted afterwards. The feature branch was later
+rebased onto main (0a197c4 became c2dfd44); the measurement and product code did not change in the
+rebase. Run 51034322081 measured the pull request merge commit before the rebase.
 
 ## Results against the targets
 
