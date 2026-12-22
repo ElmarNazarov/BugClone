@@ -115,7 +115,8 @@ down-lite:
 
 # --yes approves the printed approval scopes as the operator; without it each one is asked.
 # A demo app from report to verified fix against the running stack; --case picks it
-# (demo-order-system by default, demo-api, demo-data-only, warehouse-crm, demo-source-included; --list-cases).
+# (demo-order-system by default, demo-api, demo-data-only, warehouse-crm, demo-source-included, demo-events;
+# --list-cases).
 demo *ARGS:
     uv run python scripts/demo/run_demo.py --stack-project {{env("BUGCLONE_STACK_PROJECT", "bugclone")}} {{ARGS}}
 
@@ -123,6 +124,10 @@ demo *ARGS:
 # makes it VERIFIED_DEFECT, the signed capsule is exported and replayed offline (in-process API, Docker).
 demo-discovery *ARGS:
     uv run python scripts/demo/discovery_demo.py all {{ARGS}}
+
+# Patch comparison demo (Master §19.8): one capsule, several candidate fixes, one VERIFY_FIX run each.
+demo-fix-compare *ARGS:
+    uv run python scripts/demo/fix_compare.py --stack-project {{env("BUGCLONE_STACK_PROJECT", "bugclone")}} {{ARGS}}
 
 # Whole-stack end-to-end tests (demo cases, observability) under throw-away bctest-* projects.
 e2e:

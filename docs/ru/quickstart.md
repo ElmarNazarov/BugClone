@@ -70,6 +70,7 @@ API (<http://127.0.0.1:7460>), worker, Web UI (<http://127.0.0.1:7461>) и MCP
 | `just demo --yes --case demo-api` | Только API (Node.js): `GET /invoices/2077/total` отвечает 500 `TOTAL_OVERFLOW`. |
 | `just demo --yes --case demo-data-only` | Только данные: отчёт о выручке дважды учитывает раздельные платежи. |
 | `just demo --yes --case warehouse-crm` | API с синтетическими ролями: вторая резервация перераспределяет заказ. |
+| `just demo-fix-compare --yes` | Сравнение исправлений: одна капсула демо заказов, четыре кандидата исправления, по отдельному запуску `VERIFY_FIX` на каждый; итог с вердиктами и причинами в `build/fix-compare/comparison.md`. |
 | `just up --observability` | Добавляет OpenTelemetry Collector, Prometheus (127.0.0.1:9090) и Grafana (127.0.0.1:3000); сначала задайте `GF_ADMIN_PASSWORD`. |
 | `just up --small` | Малый профиль хоста: 4 потока CPU, лимиты памяти, один запуск за раз. |
 | `just e2e` | Сквозные тесты на одноразовых стеках (`bctest-*`, эфемерные порты); около часа. |

@@ -1,0 +1,234 @@
+# Master §19.8 demo: an event bug in microservices packaged as a capsule.
+#
+# examples/demo-events is a synthetic order service (producer with a transactional outbox relay), RabbitMQ, an
+# inventory service (consumer) and PostgreSQL. A deterministic, data-declared fault (a lost publisher confirm on
+# one outbox row) makes the at-least-once relay deliver one order_placed event twice; the bugged consumer is not
+# idempotent and reserves the stock twice.
+#
+# "produce" runs the case through the product on the local Docker stack (just demo): the run must end
+# VERIFIED_REPRODUCTION (3 matching replays, the dataset negative control PASS), the signed capsule must verify,
+# the offline replay on the same host must match, and the fixed revision must end VERIFIED_ON_PATCH (the negative
+# control also passes on the patch). "replay" starts on a different, fresh runner that only installs the
+# documented prerequisites, replays the signed capsule offline (no API, no model provider) with the exact bugged
+# source revision and requires VERIFIED_REPRODUCTION with a passing negative control; the fixed revision given
+# as the source must be refused before any command (SOURCE_MISMATCH). Verdicts come only from the deterministic
+# oracle and the verification gate. All data is synthetic; no secrets are used.
+name: demo-events
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "29 5 * * 2"
+  pull_request:
+    paths:
+      - .github/workflows/demo-events.yml
+      - examples/demo-events/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-events-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  produce:
+    name: Event bug reproduced, VERIFIED, capsule signed, fix verified
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      OUT: build/events-evidence
+    steps:
+      - name: Environment
+        run: echo "BUGCLONE_HOME=$RUNNER_TEMP/bugclone-home" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Install just
+        run: sudo apt-get update -q && sudo apt-get install -y -q just && just --version
+      - run: uv sync --all-packages --locked
+      - run: just build-images
+      - run: just up
+      - name: Host facts
+        run: |
+          mkdir -p "$OUT"
+          {
+            echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "image_os: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
+            uname -a; nproc; free -g | head -n 2
+            docker version --format 'docker {{.Server.Version}}'
+          } | tee "$OUT/produce-host.txt"
+      - name: Demo run (report -> VERIFIED -> signed capsule -> offline replay -> verified fix)
+        run: >-
+          just demo --yes --case demo-events --work-dir build/events/work --summary-json "$OUT/summary.json"
+      - name: Require VERIFIED_REPRODUCTION, a passing negative control, the offline replay and VERIFIED_ON_PATCH
+        run: |
+          set -euo pipefail
+          jq '{case, run_id, verdict, matched_replays, total_replays, negative_control, plan_source, dataset_status,
+               baseline_rows, final_rows, capsule_id, capsule_manifest_hash, capsule_signature_verified,
+               offline_replay_verdict, offline_replay_matches_capsule, offline_negative_control, fix_run_id,
+               fix_verdict, bugged_commit, fixed_commit, timings_s}' "$OUT/summary.json" | tee "$OUT/summary-short.json"
+          jq -e '.case == "demo-events" and .verdict == "VERIFIED_REPRODUCTION" and .negative_control == "PASS"
+                 and .matched_replays >= 3 and .matched_replays == .total_replays
+                 and .capsule_signature_verified == true
+                 and .offline_replay_verdict == "VERIFIED_REPRODUCTION" and .offline_replay_matches_capsule == true
+                 and .offline_negative_control == "PASS"
+                 and .fix_verdict == "VERIFIED_ON_PATCH"' "$OUT/summary.json"
+      - name: Collect the capsule and the public signing key
+        run: |
+          set -euo pipefail
+          mkdir -p build/events/capsule
+          cp "$(jq -r .capsule_path "$OUT/summary.json")" build/events/capsule/demo-events.bcz
+          cp "$OUT/summary-short.json" build/events/capsule/run.json
+          docker compose -p bugclone exec -T worker cat /var/lib/bugclone/keys/capsule-ed25519.pub.pem > key.tmp
+          grep -q "BEGIN PUBLIC KEY" key.tmp
+          mv key.tmp build/events/capsule/capsule-ed25519.pub.pem
+          sha256sum build/events/capsule/* | tee "$OUT/capsule-sha256.txt"
+      - name: Run reports of the reproduction and of the fix verification (evidence only)
+        run: |
+          set -uo pipefail
+          for key in run_id fix_run_id; do
+            id="$(jq -r ".$key" "$OUT/summary.json")"
+            uv run bugclone report "$id" --format json > "$OUT/report-$key.json" 2> "$OUT/report-$key.err" \
+              || echo "report of $key not available (exit $?)"
+          done
+          ls -l "$OUT"/report-* || true
+      - name: Inspect the capsule (no source, no secrets)
+        run: |
+          set -euo pipefail
+          uv run bugclone capsule inspect build/events/capsule/demo-events.bcz --json > "$OUT/capsule-inspect.json" || true
+          jq '{capsule_id, variant, verdict, files: ((.files // []) | length)}' "$OUT/capsule-inspect.json" || true
+      - name: Residual sandboxes
+        if: always()
+        run: |
+          mkdir -p "$OUT"
+          docker ps -a --filter "label=bugclone.managed" --format '{{.Names}} {{.Status}}' | tee "$OUT/residual.txt" || true
+      - name: Stack logs on failure
+        if: failure()
+        run: |
+          mkdir -p "$OUT"
+          docker compose -p bugclone logs --no-color --tail 400 > "$OUT/stack.log" 2>&1 || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: events-capsule
+          path: build/events/capsule/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: events-produce-evidence
+          path: build/events-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+  replay:
+    name: Offline replay of the signed capsule on a fresh runner
+    needs: produce
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OUT: build/events-evidence
+      CAPS: ${{ github.workspace }}/../capsule
+    steps:
+      - name: Environment
+        run: |
+          echo "BUGCLONE_HOME=$RUNNER_TEMP/bugclone-home" >> "$GITHUB_ENV"
+          echo "CAPS=$RUNNER_TEMP/capsule" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Install just (documented prerequisite)
+        run: sudo apt-get update -q && sudo apt-get install -y -q just && just --version
+      - name: Install BugClone (docs/getting-started.md §2)
+        run: |
+          uv sync --all-packages --locked
+          just build-images
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: events-capsule
+          path: ${{ runner.temp }}/capsule
+      - name: Host facts
+        run: |
+          mkdir -p "$OUT"
+          { echo "runner: $RUNNER_NAME ($ImageOS $ImageVersion)"; docker version --format 'docker {{.Server.Version}}';
+            uv --version; just --version; git --version; test ! -e "$BUGCLONE_HOME" && echo "BUGCLONE_HOME is empty";
+            echo "run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"; } \
+            | tee "$OUT/replay-host.txt"
+      - name: Verify the capsule (integrity, signature, manifest hash)
+        run: |
+          set -euo pipefail
+          hash="$(jq -r .capsule_manifest_hash "$CAPS/run.json")"
+          uv run bugclone capsule verify "$CAPS/demo-events.bcz" --public-key "$CAPS/capsule-ed25519.pub.pem" \
+            --require-signature --manifest-hash "$hash" --json > "$OUT/verify.json"
+          jq -e '.valid == true and .signature_verified == true' "$OUT/verify.json"
+      - name: Demo source revisions (authorized checkout)
+        run: |
+          set -euo pipefail
+          uv run python scripts/demo/setup_demo_repos.py --demo demo-events > "$OUT/demo-repos.json"
+          repo="$(jq -r '."demo-events".path' "$OUT/demo-repos.json")"
+          bugged="$(jq -r .bugged_commit "$CAPS/run.json")"
+          fixed="$(jq -r .fixed_commit "$CAPS/run.json")"
+          test "$bugged" = "$(jq -r '."demo-events".bugged_sha' "$OUT/demo-repos.json")"
+          mkdir -p "$RUNNER_TEMP/src/bugged" "$RUNNER_TEMP/src/fixed"
+          git -C "$repo" archive "$bugged" | tar -x -C "$RUNNER_TEMP/src/bugged"
+          git -C "$repo" archive "$fixed" | tar -x -C "$RUNNER_TEMP/src/fixed"
+      - name: Offline replay with the exact bugged revision (VERIFIED_REPRODUCTION, negative control PASS)
+        run: |
+          set -euo pipefail
+          # The capsule pins hash-locked dependencies but embeds no dependency cache: the image build of this
+          # replay may download them (explicit consent); the replay itself stays offline.
+          uv run bugclone replay "$CAPS/demo-events.bcz" --public-key "$CAPS/capsule-ed25519.pub.pem" \
+            --require-signature --source "$RUNNER_TEMP/src/bugged" --allow-dependency-egress --expect defect --json \
+            > "$OUT/replay.json"
+          jq '{exit_code, outcome, verdict: .result.verdict, matches_capsule: .result.matches_capsule,
+               source_verified: .result.source_verified, negative_control: .result.negative_control.outcome,
+               repetitions: .result.repetitions, duration_ms: .result.duration_ms}' "$OUT/replay.json" \
+            | tee "$OUT/replay-short.json"
+          jq -e '.exit_code == 0 and .result.verdict == "VERIFIED_REPRODUCTION" and .result.matches_capsule == true
+                 and .result.source_verified == true and .result.negative_control.outcome == "PASS"' "$OUT/replay.json"
+      - name: The fixed revision as source is refused before any command
+        run: |
+          set -euo pipefail
+          code=0
+          uv run bugclone replay "$CAPS/demo-events.bcz" --public-key "$CAPS/capsule-ed25519.pub.pem" \
+            --require-signature --source "$RUNNER_TEMP/src/fixed" --allow-dependency-egress --json \
+            > "$OUT/replay-wrong-revision.json" || code=$?
+          echo "exit code $code"
+          test "$code" -eq 14
+          jq -e '.result.error_code == "SOURCE_MISMATCH" and .result.repetitions == 0' "$OUT/replay-wrong-revision.json"
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Demo events (Master §19.8): offline replay on a fresh runner"
+            for f in "$OUT"/replay*.json; do
+              [ -f "$f" ] || continue
+              echo "* $(basename "$f"): $(jq -c '{exit_code, verdict: .result.verdict, negative_control: .result.negative_control.outcome, error_code: .result.error_code}' "$f" 2>/dev/null || echo unreadable)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: events-replay-evidence
+          path: build/events-evidence/
+          if-no-files-found: warn
+          retention-days: 30

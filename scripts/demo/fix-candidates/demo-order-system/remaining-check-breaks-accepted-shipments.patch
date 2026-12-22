@@ -1,0 +1,28 @@
+diff --git a/app/orders.py b/app/orders.py
+index 0000000..0000000 100644
+--- a/app/orders.py
++++ b/app/orders.py
+@@ -103,15 +103,19 @@ def ship_order(conn: Conn, order_id: int, quantity: int) -> int:
+         raise ApiError(404, "ORDER_NOT_FOUND", "order not found")
+     if order["status"] != "open":
+         raise ApiError(409, "ORDER_NOT_OPEN", "only open orders can be shipped")
+-    # A shipment may not be larger than the order itself.
+-    if quantity > order["ordered_quantity"]:
+-        raise ApiError(409, "QUANTITY_EXCEEDS_ORDER", "shipment quantity exceeds the ordered quantity")
++    # The new shipment plus everything already shipped may not exceed the ordered quantity.
++    shipped_before = conn.execute(
++        "SELECT COALESCE(SUM(quantity), 0) AS shipped FROM shipments WHERE order_id = %s", (order_id,)
++    ).fetchone()
++    remaining = order["ordered_quantity"] - (int(shipped_before["shipped"]) if shipped_before else 0)
++    if quantity > remaining:
++        raise ApiError(409, "QUANTITY_EXCEEDS_REMAINING", "shipment quantity exceeds the remaining quantity")
+     created = conn.execute(
+         "INSERT INTO shipments (order_id, quantity) VALUES (%s, %s) RETURNING id", (order_id, quantity)
+     ).fetchone()
+     assert created is not None
+     shipped = conn.execute(
+-        "SELECT COALESCE(SUM(quantity), 0) AS shipped FROM shipments WHERE order_id = %s", (order_id,)
++        "SELECT COALESCE(SUM(shipped_quantity), 0) AS shipped FROM shipments WHERE order_id = %s", (order_id,)
+     ).fetchone()
+     if shipped is not None and int(shipped["shipped"]) >= order["ordered_quantity"]:
+         conn.execute("UPDATE orders SET status = 'fulfilled' WHERE id = %s", (order_id,))
