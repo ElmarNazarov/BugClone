@@ -78,6 +78,37 @@ def test_missing_or_disagreeing_observations_never_verify() -> None:
         gate.gate_cases(gate.ios_oracle(), _variant("defect", ["81.00"]), fixed)
 
 
+@pytest.mark.req("FP-19", "FR-25")
+async def test_infrastructure_attempts_are_retried_like_the_orchestrator_and_never_judged() -> None:
+    def infra(index: int) -> Any:
+        attempt = _attempt("defect", index, None)
+        attempt.receipt = attempt.receipt.model_copy(
+            update={"infra": attempt.receipt.infra.model_copy(update={"runner_ok": False, "errors": ["lost"]})}
+        )
+        return attempt
+
+    script = iter([infra(1), _attempt("defect", 1, "81.00")])
+    tries: list[int] = []
+
+    async def once(retry: int) -> Any:
+        tries.append(retry)
+        return next(script)
+
+    final, discarded = await gate.with_infra_retries(once)
+    assert tries == [0, 1] and len(discarded) == 1
+    assert final.receipt.infra.runner_ok and final.receipt.commands[0].json_body["observations"]["cartTotal"] == "81.00"
+
+    async def always(retry: int) -> Any:
+        return infra(retry)
+
+    final, discarded = await gate.with_infra_retries(always)
+    assert gate.INFRA_RETRIES == 2 and len(discarded) == gate.INFRA_RETRIES
+    assert not final.receipt.infra.runner_ok  # retries exhausted: the infrastructure outcome stays, never a PASS
+    defect = [_attempt("defect", 0, "81.00"), final, *_variant("defect", ["81.00"] * 2)]
+    case = gate.gate_cases(gate.ios_oracle(), defect, _variant("fixed", ["90.00"] * 4))["known-defect"]
+    assert case["verdict"] != "VERIFIED_REPRODUCTION" and not case["met"]
+
+
 @pytest.mark.req("FP-19")
 async def test_latest_available_ios_runtime_is_selected() -> None:
     data = {
