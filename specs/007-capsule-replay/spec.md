@@ -60,6 +60,12 @@ Packages a verified reproduction into a portable Bug Capsule (`.bcz`) with a sig
 - **When** the approved source is absent
 - **Then** replay refuses with remediation
 
+### S4. Wrong source revision (FR-37, NFR-20, T-32)
+
+- **Given** a SOURCE_REFERENCE or SOURCE_INCLUDED capsule and a local source directory of another revision
+- **When** `bugclone replay --source DIR` runs
+- **Then** it refuses before any command (`SOURCE_MISMATCH`, exit code 14) and names the mismatch
+
 ## Acceptance criteria
 
 Each criterion is proven by the named acceptance group (tests marked with the IDs) or,
@@ -82,3 +88,9 @@ for non-test verification methods, by evidence recorded in `specs/requirements.y
 
 - **Q:** Is signing mandatory?
   **A:** Signing is supported when `BUGCLONE_SIGNING_KEY_FILE` is set; unsigned capsules are marked and still hash-verified.
+- **Q:** How is an explicit source directory recognised as the exact revision (Master §17 "wrong revision")?
+  **A:** A git working tree must have `HEAD` at the manifest commit with unmodified tracked files; a plain
+  directory must match the `content_sha256` of `app/source.lock.json`. Capsules exported before that
+  digest existed cannot be checked against a plain directory and report `source_verified: false`.
+  The spec names no error code for this refusal; `SOURCE_MISMATCH` with exit code 14 (`DENIED`) follows
+  the other refusals before execution (tampered capsule, unsupported profile).

@@ -266,17 +266,17 @@ SERVICE_ALLOWED: list[tuple[str, dict[str, Any]]] = [
 
 
 @pytest.mark.req("FR-11", "T-05", "TH-03")
-@pytest.mark.xfail(
-    strict=True,
-    reason="policy gap: the dict form of extra_hosts checks only values, so a host.docker.internal key is "
-    "accepted while the equivalent list entry 'host.docker.internal:IP' is denied as host_gateway",
-)
 def test_extra_hosts_dict_key_host_docker_internal_matches_list_form() -> None:
+    # The mapping form gets the same check as the list form: a host.docker.internal key is denied
+    # like the list entry 'host.docker.internal:IP'.
     as_list = validate_compose_policy(_compose(extra_hosts=["host.docker.internal:10.0.0.1"]))
     as_dict = validate_compose_policy(_compose(extra_hosts={"host.docker.internal": "10.0.0.1"}))
     assert _pairs(as_list) == {("host_gateway", f"{F}.extra_hosts[0]")}
     assert not as_dict.allowed, as_dict.violations
     assert PolicyRule.HOST_GATEWAY.value in {v.rule for v in as_dict.violations}
+    assert ("host_gateway", f"{F}.extra_hosts.host.docker.internal") in _pairs(as_dict)
+    upper = validate_compose_policy(_compose(extra_hosts={"HOST.Docker.Internal": "10.0.0.1"}))
+    assert ("host_gateway", f"{F}.extra_hosts.HOST.Docker.Internal") in _pairs(upper)
 
 
 @pytest.mark.req("FR-11", "T-05")

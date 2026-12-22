@@ -1,0 +1,123 @@
+{
+  "capsule": "/home/runner/work/_temp/capsules/source-reference.bcz",
+  "capsule_id": "01a29da3-b27b-72c1-b10c-d4ac77262bc9",
+  "exit_code": 14,
+  "expect": null,
+  "mode": "local",
+  "outcome": "denied",
+  "result": {
+    "blocked": false,
+    "capsule_id": "01a29da3-b27b-72c1-b10c-d4ac77262bc9",
+    "capsule_verdict": "VERIFIED_REPRODUCTION",
+    "duration_ms": 290,
+    "error_code": "POLICY_DENIED",
+    "exit_code": 14,
+    "limitations": [
+      "replayed under the cluster profile; the capsule was verified under local_trusted"
+    ],
+    "manifest_hash": "sha256:355519457bb210da3e8f3538c13ab754264873ffaf6ebb15e93ad873d2351104",
+    "matches_capsule": null,
+    "message": "the launch manifest violates the sandbox policy",
+    "negative_control": null,
+    "prerequisites": [
+      {
+        "found": "1.0.0",
+        "kind": "adapter",
+        "name": "app:fastapi-postgres",
+        "ok": true,
+        "remediation": null,
+        "required": "1.0.0"
+      },
+      {
+        "found": "0.9.0",
+        "kind": "adapter",
+        "name": "datastore:postgresql",
+        "ok": true,
+        "remediation": null,
+        "required": "0.9.0"
+      },
+      {
+        "found": "fastapi-postgres@1.0.0/postgresql/local_trusted",
+        "kind": "support_profile",
+        "name": "fastapi-postgres@1.0.0/postgresql/local_trusted",
+        "ok": true,
+        "remediation": null,
+        "required": "fastapi-postgres@1.0.0/postgresql/local_trusted"
+      },
+      {
+        "found": "supported",
+        "kind": "host",
+        "name": "docker-engine",
+        "ok": true,
+        "remediation": null,
+        "required": "supported"
+      },
+      {
+        "found": "supported",
+        "kind": "host",
+        "name": "docker-compose",
+        "ok": true,
+        "remediation": null,
+        "required": "supported"
+      },
+      {
+        "found": "supported",
+        "kind": "host",
+        "name": "runner-image",
+        "ok": true,
+        "remediation": null,
+        "required": "supported"
+      },
+      {
+        "found": "5a74ea044a5b05c2f639ccefd38e3feef3bd3f6de6db71266604940c92c6b8d8",
+        "kind": "source",
+        "name": "snapshot",
+        "ok": true,
+        "remediation": null,
+        "required": "5a74ea044a5b05c2f639ccefd38e3feef3bd3f6de6db71266604940c92c6b8d8"
+      },
+      {
+        "found": "0debf209fc5e03a3a0dae1b1fb3f8c53fe031f0a93ea96306c12e846ac06257c",
+        "kind": "lockfile",
+        "name": "requirements.txt",
+        "ok": true,
+        "remediation": null,
+        "required": "0debf209fc5e03a3a0dae1b1fb3f8c53fe031f0a93ea96306c12e846ac06257c"
+      },
+      {
+        "found": "db > api",
+        "kind": "dependency_graph",
+        "name": "services",
+        "ok": true,
+        "remediation": null,
+        "required": "db > api"
+      },
+      {
+        "found": "sha256:6567bca8d7bc8c82c5922425a0baee57be8402df92bae5eacad5f01ae9544daa",
+        "kind": "image",
+        "name": "db",
+        "ok": true,
+        "remediation": null,
+        "required": "sha256:6567bca8d7bc8c82c5922425a0baee57be8402df92bae5eacad5f01ae9544daa"
+      },
+      {
+        "found": "loadable",
+        "kind": "fixture_set",
+        "name": "db:postgresql",
+        "ok": true,
+        "remediation": null,
+        "required": "fixtures/schema.sql, fixtures/synthetic-data.sql, tests/negative-control/synthetic-data.sql"
+      }
+    ],
+    "reasons": [],
+    "remediation": null,
+    "repetitions": 0,
+    "results": [],
+    "signature_verified": true,
+    "source": "explicit-directory",
+    "source_verified": true,
+    "status": "POLICY_DENIED",
+    "verdict": "NOT_EVALUATED",
+    "verification": null
+  }
+}
