@@ -13,7 +13,7 @@ feature: 020-native-adapters
 - **Files:** adapters/devices/
 - **Verify:** `uv run python -m pytest adapters/devices -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `adapters/devices/tests/test_devices_android.py::test_preflight_is_blocked_with_remediation_on_a_host_without_sdk`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `adapters/devices/tests/test_devices_android.py::test_preflight_is_blocked_with_remediation_on_a_host_without_sdk`; details in [analyze.md](analyze.md)
 
 ### NATIVE-02 iOS simulator adapter
 
@@ -22,7 +22,7 @@ feature: 020-native-adapters
 - **Files:** adapters/devices/
 - **Verify:** `uv run python -m pytest adapters/devices -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `adapters/devices/tests/test_devices_ios.py::test_non_macos_host_is_blocked_with_remediation`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `adapters/devices/tests/test_devices_ios.py::test_non_macos_host_is_blocked_with_remediation`; details in [analyze.md](analyze.md)
 
 ### NATIVE-03 Electron adapter
 
@@ -31,7 +31,7 @@ feature: 020-native-adapters
 - **Files:** adapters/devices/
 - **Verify:** `uv run python -m pytest adapters/devices -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `adapters/devices/tests/test_devices_electron.py::test_preflight_reports_node_binary_display_and_mode`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `adapters/devices/tests/test_devices_electron.py::test_preflight_reports_node_binary_display_and_mode`; details in [analyze.md](analyze.md)
 
 ### NATIVE-04 Multi-runtime capsule
 
@@ -40,4 +40,4 @@ feature: 020-native-adapters
 - **Files:** packages/capsule/
 - **Verify:** `uv run python -m pytest packages/capsule -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `packages/capsule/tests/test_portability.py::test_image_refs_and_the_dependency_graph_are_exact`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `packages/capsule/tests/test_manifest_extensions.py::test_the_manifest_carries_portability_the_negative_oracle_and_experiments`; details in [analyze.md](analyze.md)

@@ -13,7 +13,7 @@ feature: 019-source-analysis-fix-lab
 - **Files:** packages/analysis/
 - **Verify:** `uv run python -m pytest packages/analysis -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `packages/analysis/tests/test_analysis_codeindex.py::test_routes_for_all_supported_frameworks`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `packages/analysis/tests/test_analysis_codeindex.py::test_routes_for_all_supported_frameworks`; details in [analyze.md](analyze.md)
 
 ### SOURCE-02 Fix laboratory
 
@@ -22,7 +22,7 @@ feature: 019-source-analysis-fix-lab
 - **Files:** packages/analysis/, workers/orchestrator/
 - **Verify:** `uv run python -m pytest packages/analysis -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `workers/orchestrator/tests/test_fix_proposals.py::test_a_checked_diff_is_stored_with_file_contents_and_never_applied`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `workers/orchestrator/tests/test_fix_proposals.py::test_a_checked_diff_is_stored_with_file_contents_and_never_applied`; details in [analyze.md](analyze.md)
 
 ### SOURCE-03 Developer platform
 
@@ -31,4 +31,4 @@ feature: 019-source-analysis-fix-lab
 - **Files:** packages/sdk-python/, packages/sdk-typescript/, mcp/server/
 - **Verify:** `uv run python -m pytest packages/sdk-python mcp/server -q`
 - **Status:** done
-- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/wave4-bench-docs-sdd-review.md), e.g. `packages/sdk-python/tests/test_contract_dtos.py::test_public_dtos_are_the_domain_contracts`; details in [analyze.md](analyze.md)
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `packages/sdk-python/tests/test_contract_dtos.py::test_public_dtos_are_the_domain_contracts`; details in [analyze.md](analyze.md)
