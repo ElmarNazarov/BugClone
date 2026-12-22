@@ -51,7 +51,8 @@ jobs:
     # macos-15-intel by default: during the first verification the arm64 macos-15 pool did not acquire
     # the job twice ("not acquired ... capacity constraints"); arm64 stays selectable on dispatch.
     runs-on: ${{ inputs.macos_runner || 'macos-15-intel' }}
-    timeout-minutes: 120
+    # an Intel run took 70-85 minutes (8 attempts with erase/boot/reinstall, plus infrastructure retries)
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
