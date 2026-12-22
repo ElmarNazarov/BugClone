@@ -29,11 +29,12 @@ running stack (see ``bugclone_bench.nfr.ops_latency`` for the profiles and the e
 4. measured from the kill: when the API reports the killed worker unhealthy (heartbeat), when the
    surviving worker owns the run's lease (**recovery**), and when the run reaches a terminal state;
 5. checked afterwards: the demo's verdict, that the case has exactly one ``VERIFIED_REPRODUCTION``
-   run and no duplicated oracle invocation, and which sandbox resources of the killed worker are left.
+   run and no duplicated oracle invocation, and that the killed worker's sandbox resources
+   (containers, networks, volumes labelled with its executor id) are removed by the surviving
+   worker within ``--reap-timeout`` seconds (the takeover cleanup, else the 300 s reaper).
 
-PASS needs recovery <= 300 s, the run COMPLETED with the demo's expected verdict, and no duplicate.
-Leftover sandboxes of the killed worker are reported, not hidden; they do not change the verdict of
-the §19.7 lease target (the stage 24 orphan-cleanup gate is a separate requirement).
+PASS needs recovery <= 300 s, the run COMPLETED with the demo's expected verdict, no duplicate and no
+sandbox resource of the killed worker left.
 
 Exit codes: 0 target met, 1 target missed or a step failed, 2 blocked (Docker or images missing).
 Only synthetic demo data is used; tokens are never printed.
@@ -43,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import itertools
 import json
 import os
 import platform
@@ -51,6 +53,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
@@ -253,6 +256,34 @@ class DemoThread(threading.Thread):
         self.seconds = round(time.monotonic() - began, 1)
 
 
+def killed_worker_leftovers(stack: Any, worker: str) -> dict[str, list[str]]:
+    """Docker resources still labelled with the killed worker's executor id (its sandboxes)."""
+    label = f"label={stack_mod.EXECUTOR_LABEL}={worker}"
+    return {
+        kind: devlib.capture(argv, cwd=ROOT, timeout=60).split()
+        for kind, argv in (
+            ("containers", [stack.docker, "ps", "-aq", "--filter", label]),
+            ("networks", [stack.docker, "network", "ls", "-q", "--filter", label]),
+            ("volumes", [stack.docker, "volume", "ls", "-q", "--filter", label]),
+        )
+    }
+
+
+def wait_for_orphan_cleanup(
+    probe: Any, *, timeout_s: float, interval_s: float = 2.0, sleep: Any = time.sleep, clock: Any = time.monotonic
+) -> tuple[dict[str, list[str]], dict[str, list[str]], float]:
+    """Poll ``probe()`` until it reports no resource or ``timeout_s`` passes.
+
+    Returns the first observation, the last one and the seconds waited. The surviving worker removes a
+    lost worker's sandboxes when it takes the run over, and its reaper (every 300 s) removes any rest."""
+    began = clock()
+    first = last = probe()
+    while any(last.values()) and clock() - began < timeout_s:
+        sleep(interval_s)
+        last = probe()
+    return first, last, round(clock() - began, 3)
+
+
 def lease_verdict(result: dict[str, Any]) -> tuple[str, str]:
     recovery = result.get("recovery_s")
     if result.get("killed") is None:
@@ -268,9 +299,19 @@ def lease_verdict(result: dict[str, Any]) -> tuple[str, str]:
         problems.append(f"verdict {result.get('final_verdict')} != {result['expected_verdict']}")
     if result.get("verified_runs_for_case", 0) > 1 or result.get("duplicate_oracle_keys", 0) > 0:
         problems.append("duplicate verified result")
+    leftovers = result.get("killed_worker_leftovers")
+    if leftovers is None:
+        problems.append("the killed worker's leftover sandboxes were not checked")
+    elif any(leftovers.values()):
+        counts = ", ".join(f"{len(v)} {k}" for k, v in sorted(leftovers.items()) if v)
+        problems.append(f"orphaned sandboxes of the killed worker were not removed: {counts}")
     if problems:
         return "FAIL", "; ".join(problems)
-    return "PASS", f"lease recovered {recovery} s after the kill (target <= {LEASE_TARGET_S:.0f} s); run COMPLETED"
+    orphans = result.get("orphans_removed_after_kill_s")
+    return "PASS", (
+        f"lease recovered {recovery} s after the kill (target <= {LEASE_TARGET_S:.0f} s); run COMPLETED; "
+        f"the killed worker's sandboxes were removed {orphans} s after the kill"
+    )
 
 
 def cmd_lease(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
@@ -411,15 +452,20 @@ def cmd_lease(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
             result["duplicate_oracle_keys"] = int(duplicates[0][0]) if duplicates else 0
         result["timeline"] = timeline.events
         if killed is not None:
-            label = f"label={stack_mod.EXECUTOR_LABEL}={killed['worker']}"
-            result["killed_worker_leftovers"] = {
-                kind: devlib.capture(argv, cwd=ROOT, timeout=60).split()
-                for kind, argv in (
-                    ("containers", [stack.docker, "ps", "-aq", "--filter", label]),
-                    ("networks", [stack.docker, "network", "ls", "-q", "--filter", label]),
-                    ("volumes", [stack.docker, "volume", "ls", "-q", "--filter", label]),
-                )
-            }
+            first, leftovers, waited = wait_for_orphan_cleanup(
+                lambda: killed_worker_leftovers(stack, killed["worker"]), timeout_s=args.reap_timeout
+            )
+            result["killed_worker_leftovers_at_terminal"] = first
+            result["killed_worker_leftovers"] = leftovers
+            result["orphans_removed_after_kill_s"] = (
+                round(time.monotonic() - kill_mono, 3) if not any(leftovers.values()) else None
+            )
+            result["orphan_wait_s"] = waited
+            worker_sql = (
+                "select cleanup_state, count(*) from sandboxes "  # noqa: S608 - worker id checked by _sql_name
+                f"where executor_id = '{_sql_name(killed['worker'])}' group by cleanup_state order by 1"
+            )
+            result["killed_worker_sandbox_rows"] = {state: int(n) for state, n in psql.query(worker_sql)}
     except stack_mod.StackError as exc:
         code = devlib.EXIT_BLOCKED if exc.blocked else devlib.EXIT_FAILED
         result["error"] = str(exc)[:2000]
@@ -447,11 +493,304 @@ def cmd_lease(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     return code, report
 
 
+def _sql_name(value: str) -> str:
+    """Worker ids come from this script (``bctest-ops-<hex>-a``); refuse anything else before SQL."""
+    if not value or any(not (c.isascii() and (c.isalnum() or c in "-_.")) for c in value):
+        raise RuntimeError("unexpected worker id format")
+    return value
+
+
 def _sql_id(value: str) -> str:
     """Ids are UUIDv7 strings from our own database; refuse anything else before it reaches SQL."""
     if not value or any(c not in "0123456789abcdefABCDEF-" for c in value):
         raise RuntimeError("unexpected id format from the runs table")
     return value
+
+
+# ------------------------------------------------------------------------------- backup drill
+BACKUP_OVERLAY = ROOT / "infrastructure" / "compose" / "compose.backup.yaml"
+BACKUP_SCRIPT = "/opt/bugclone/bugclone-backup.sh"
+RPO_TARGET_S = 900.0
+RTO_TARGET_S = 7200.0
+DRILL_TITLE = "rpo-drill-"
+
+
+@dataclass
+class Write:
+    seq: int
+    acked_at: float  # epoch seconds when the API answered 201 (the write is committed)
+
+
+def _parse_utc(text: str) -> float:
+    return datetime.strptime(text.strip(), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC).timestamp()
+
+
+def rpo_analysis(
+    writes: list[Write], surviving: set[int], *, crash_at: float, snapshot_started_at: float
+) -> dict[str, Any]:
+    """What the restore kept of the acknowledged writes.
+
+    * data-loss window: from the last surviving acknowledged write to the crash. Every write acknowledged
+      after that write was lost, so this is the RPO this crash actually cost (an upper bound: the first
+      lost write came at most one write interval after the last surviving one);
+    * a write acknowledged before the restored snapshot started must survive, and the survivors must be a
+      gap-free prefix of the writes; anything else is a broken backup, not a late one."""
+    acked = sorted(writes, key=lambda w: w.seq)
+    kept = [w for w in acked if w.seq in surviving]
+    lost = [w for w in acked if w.seq not in surviving]
+    last = kept[-1] if kept else None
+    prefix_ok = all(w.seq in surviving for w in acked if last is not None and w.seq <= last.seq)
+    missing_before_snapshot = [w.seq for w in lost if w.acked_at < snapshot_started_at]
+    return {
+        "writes_acknowledged": len(acked),
+        "writes_restored": len(kept),
+        "writes_lost": len(lost),
+        "last_restored_write_acked_at": _iso(last.acked_at) if last else None,
+        "first_lost_write_acked_at": _iso(lost[0].acked_at) if lost else None,
+        "data_loss_window_s": round(crash_at - (last.acked_at if last else crash_at), 3),
+        "crash_after_snapshot_s": round(crash_at - snapshot_started_at, 3),
+        "restored_writes_are_a_prefix": prefix_ok,
+        "lost_writes_acked_before_snapshot": missing_before_snapshot[:20],
+        "unknown_restored_writes": sorted(surviving - {w.seq for w in acked})[:20],
+    }
+
+
+def _iso(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch, tz=UTC).isoformat(timespec="milliseconds")
+
+
+def backup_verdict(result: dict[str, Any]) -> tuple[str, str]:
+    rpo = result.get("rpo") or {}
+    rto = result.get("rto_s")
+    window = rpo.get("data_loss_window_s")
+    if rto is None or window is None:
+        return "FAIL", "the drill did not reach a verified restore"
+    problems: list[str] = []
+    if rto > RTO_TARGET_S:
+        problems.append(f"RTO {rto} s > {RTO_TARGET_S:.0f} s")
+    if window > RPO_TARGET_S:
+        problems.append(f"data-loss window {window} s > {RPO_TARGET_S:.0f} s")
+    if not rpo.get("restored_writes_are_a_prefix") or rpo.get("lost_writes_acked_before_snapshot"):
+        problems.append("the restored data is not the snapshot's consistent prefix")
+    if rpo.get("unknown_restored_writes"):
+        problems.append("the restore holds writes the drill never made")
+    bound = result.get("profile_rpo_bound_s")
+    if bound is None or bound > RPO_TARGET_S:
+        problems.append(f"the profile's worst case (interval + backup duration) {bound} s > {RPO_TARGET_S:.0f} s")
+    if problems:
+        return "FAIL", "; ".join(problems)
+    return "PASS", (
+        f"RTO {rto} s (target <= {RTO_TARGET_S:.0f} s); data-loss window {window} s and profile worst case "
+        f"{bound} s (target <= {RPO_TARGET_S:.0f} s); {rpo['writes_lost']} of {rpo['writes_acknowledged']} "
+        "acknowledged writes lost, all after the restored snapshot"
+    )
+
+
+def _api_post(api_url: str, token: str, path: str, body: dict[str, Any], key: str) -> Any:
+    request = urllib.request.Request(  # noqa: S310 - loopback URL of the stack under test
+        f"{api_url}/api/v1{path}",
+        data=json.dumps(body).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Idempotency-Key": key,
+        },
+    )
+    with urllib.request.urlopen(request, timeout=15) as response:  # noqa: S310
+        return json.loads(response.read().decode("utf-8"))
+
+
+class Writer(threading.Thread):
+    """Creates one synthetic case every ``every_s`` seconds and records when each was acknowledged."""
+
+    def __init__(self, api_url: str, token: str, project_id: str, every_s: float, prefix: str) -> None:
+        super().__init__(daemon=True)
+        self.api_url, self.token, self.project_id, self.every_s, self.prefix = (
+            api_url,
+            token,
+            project_id,
+            every_s,
+            prefix,
+        )
+        self.writes: list[Write] = []
+        self.errors = 0
+        self.stop = threading.Event()
+
+    def run(self) -> None:
+        seq = 0
+        while not self.stop.is_set():
+            seq += 1
+            body = {
+                "title": f"{DRILL_TITLE}{seq:06d}",
+                "description": "Synthetic case written by the RPO drill (no real data).",
+                "idempotency_key": f"{self.prefix}-{seq}",
+            }
+            try:
+                _api_post(self.api_url, self.token, f"/projects/{self.project_id}/cases", body, f"{self.prefix}-{seq}")
+                self.writes.append(Write(seq, time.time()))
+            except Exception:  # a write that was not acknowledged is not counted as written
+                self.errors += 1
+            self.stop.wait(self.every_s)
+
+
+def _backup_cmd(stack: Any, *args: str) -> str:
+    argv = stack.compose("exec", "-T", "backup", "/bin/sh", BACKUP_SCRIPT, *args)
+    return devlib.capture(argv, cwd=ROOT, env=stack.env(), timeout=120)
+
+
+def _backup_facts(stack: Any, name: str) -> dict[str, str]:
+    if not name or any(c not in "0123456789TZ" for c in name):
+        raise RuntimeError("unexpected backup name")
+    argv = stack.compose("exec", "-T", "backup", "cat", f"/backups/{name}/BACKUP")
+    text = devlib.capture(argv, cwd=ROOT, env=stack.env(), timeout=60)
+    return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+
+
+def _surviving(api_url: str, token: str, project_id: str) -> set[int]:
+    seqs: set[int] = set()
+    cursor: str | None = None
+    while True:
+        path = f"/projects/{project_id}/cases?limit=100" + (f"&cursor={urllib.parse.quote(cursor)}" if cursor else "")
+        page = _api_get(api_url, token, path)
+        for item in page.get("items", []):
+            title = str(item.get("title", ""))
+            if title.startswith(DRILL_TITLE) and title[len(DRILL_TITLE) :].isdigit():
+                seqs.add(int(title[len(DRILL_TITLE) :]))
+        cursor = page.get("next_cursor")
+        if not cursor:
+            return seqs
+
+
+def cmd_backup_drill(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
+    report: dict[str, Any] = {
+        "measure": "backup-drill",
+        "requirement": "FP-27 (Master §19.7 recovery drill RTO <= 2 h and RPO <= 15 min, production-grade backup "
+        "profile); NFR-19, FT-22",
+        "profile": "infrastructure/compose/compose.backup.yaml",
+        "interval_s": args.interval,
+        "write_every_s": args.write_every,
+        "started_at": utc_now(),
+        "host": host_facts(),
+    }
+    os.environ["BUGCLONE_BACKUP_INTERVAL_SECONDS"] = str(args.interval)
+    try:
+        base, home = new_stack()
+    except stack_mod.StackError as exc:
+        return devlib.EXIT_BLOCKED, {**report, "error": str(exc), "verdict": "BLOCKED"}
+    stack = stack_mod.Stack(
+        docker=base.docker,
+        root=ROOT,
+        project=base.project,
+        ephemeral_ports=True,
+        worker_id=base.worker_id,
+        extra_files=(BACKUP_OVERLAY,),
+    )
+    report["project"] = stack.project
+    result: dict[str, Any] = {}
+    code = devlib.EXIT_OK
+    home2 = Path(tempfile.mkdtemp(prefix="bco-r-"))
+    try:
+        info = stack_mod.up(stack, home=home, timeout_s=args.up_timeout)
+        token = Path(info["token_file"]).read_text(encoding="utf-8").strip()
+        prefix = f"rpo-{uuid.uuid4().hex[:8]}"
+        project = _api_post(
+            info["api_url"], token, "/projects", {"name": "RPO drill", "slug": prefix}, f"{prefix}-project"
+        )
+        writer = Writer(info["api_url"], token, project["id"], args.write_every, prefix)
+        writer.start()
+        # the profile backs up at start and then every interval: wait for the scheduled ones
+        deadline = time.monotonic() + args.min_backups * args.interval + 600
+        backups: list[str] = []
+        while time.monotonic() < deadline:
+            backups = _backup_cmd(stack, "list").split()
+            if len(backups) >= args.min_backups:
+                break
+            time.sleep(5)
+        else:
+            raise stack_mod.StackError(f"only {len(backups)} scheduled backup(s) appeared")
+        facts = {name: _backup_facts(stack, name) for name in backups}
+        last = facts[backups[-1]]
+        last_started = _parse_utc(last["snapshot_started_utc"])
+        # crash shortly before the next scheduled backup: the worst case of the schedule
+        crash_due = last_started + args.interval - args.crash_margin
+        while time.time() < crash_due:
+            time.sleep(0.5)
+        backups = _backup_cmd(stack, "list").split()
+        facts = {name: _backup_facts(stack, name) for name in backups}
+        durations = [_parse_utc(f["finished_utc"]) - _parse_utc(f["snapshot_started_utc"]) for f in facts.values()]
+        starts = sorted(_parse_utc(f["snapshot_started_utc"]) for f in facts.values())
+        result["backups"] = [{"name": n, **{k: facts[n][k] for k in ("snapshot_started_utc", "finished_utc")}}
+                             for n in backups]  # fmt: skip
+        result["backup_intervals_s"] = [round(b - a, 3) for a, b in itertools.pairwise(starts)]
+        result["backup_duration_max_s"] = max(durations)
+        result["profile_rpo_bound_s"] = round(args.interval + max(durations), 3)
+        # the disaster: every container is killed and the database and home volumes are lost
+        crash_at = time.time()
+        writer.stop.set()
+        killed = []
+        for service in ("api", "worker", "backup", "metadata-db"):
+            container = compose_container(stack, service)
+            devlib.capture([stack.docker, "kill", "--signal", "KILL", container], cwd=ROOT, timeout=60)
+            killed.append(service)
+        writer.join(timeout=30)
+        result["crash_at"] = _iso(crash_at)
+        result["killed"] = killed
+        result["writer_errors"] = writer.errors
+        devlib.capture(stack.compose("rm", "--force", "--stop", "--volumes"), cwd=ROOT, env=stack.env(), timeout=300)
+        for volume in ("metadata-db", "bugclone-home"):
+            devlib.capture(
+                [stack.docker, "volume", "rm", "--force", f"{stack.project}_{volume}"], cwd=ROOT, timeout=120
+            )
+        result["lost_volumes"] = ["metadata-db", "bugclone-home"]
+        # recovery: empty database and home, restore the newest backup, start the stack, verify
+        restore_started = time.monotonic()
+        devlib.capture(
+            stack.compose("up", "--detach", "--wait", "--wait-timeout", str(args.up_timeout), "metadata-db"),
+            cwd=ROOT,
+            env=stack.env(),
+            timeout=args.up_timeout + 60,
+        )
+        restored = devlib.capture(
+            stack.compose("--profile", "restore", "run", "--rm", "restore", "latest"),
+            cwd=ROOT,
+            env=stack.env(),
+            timeout=args.timeout,
+        )
+        result["restored_backup"] = restored.strip().splitlines()[-1] if restored.strip() else None
+        info2 = stack_mod.up(stack, home=home2, timeout_s=args.up_timeout)
+        token2 = Path(info2["token_file"]).read_text(encoding="utf-8").strip()
+        surviving = _surviving(info2["api_url"], token2, project["id"])
+        result["rto_s"] = round(time.monotonic() - restore_started, 3)
+        name = (result["restored_backup"] or "").removeprefix("restored ").strip()
+        snapshot = facts.get(name) or last
+        result["restored_snapshot_started_utc"] = snapshot["snapshot_started_utc"]
+        result["rpo"] = rpo_analysis(
+            writer.writes,
+            surviving,
+            crash_at=crash_at,
+            snapshot_started_at=_parse_utc(snapshot["snapshot_started_utc"]),
+        )
+    except stack_mod.StackError as exc:
+        code = devlib.EXIT_BLOCKED if exc.blocked else devlib.EXIT_FAILED
+        result["error"] = str(exc)[:2000]
+    except RuntimeError as exc:
+        code = devlib.EXIT_FAILED
+        result["error"] = str(exc)[:2000]
+    finally:
+        teardown(stack, home, report, [])
+        run_demo._remove_tree(home2)
+    report["result"] = result
+    if "error" in result and code == devlib.EXIT_BLOCKED:
+        verdict, reason = "BLOCKED", result["error"]
+    else:
+        verdict, reason = backup_verdict(result)
+        if verdict != "PASS":
+            code = devlib.EXIT_FAILED
+    report["verdict"], report["verdict_reason"] = verdict, reason
+    report["finished_at"] = utc_now()
+    return code, report
 
 
 # ----------------------------------------------------------------------------------------- CLI
@@ -478,16 +817,33 @@ def _parser() -> argparse.ArgumentParser:
     lease.add_argument("--kill-stages", type=_stages, default=DEFAULT_KILL_STAGES)
     lease.add_argument("--kill-delay", type=float, default=3.0, help="seconds in a kill stage before the kill")
     lease.add_argument("--recovery-timeout", type=float, default=900.0)
+    lease.add_argument(
+        "--reap-timeout",
+        type=float,
+        default=420.0,
+        help="seconds to wait after the run ended for the killed worker's sandboxes to be removed",
+    )
     lease.add_argument("--timeout", type=float, default=2400.0)
     lease.add_argument("--up-timeout", type=int, default=420)
     lease.add_argument("--out", type=Path, help="write the JSON report here")
+    drill = sub.add_parser("backup-drill", help="§19.7 RPO/RTO of the production-grade backup profile")
+    drill.add_argument("--interval", type=int, default=300, help="BUGCLONE_BACKUP_INTERVAL_SECONDS of the profile")
+    drill.add_argument("--write-every", type=float, default=2.0, help="seconds between the drill's writes")
+    drill.add_argument("--min-backups", type=int, default=2, help="scheduled backups to see before the crash")
+    drill.add_argument(
+        "--crash-margin", type=float, default=20.0, help="crash this many seconds before the next scheduled backup"
+    )
+    drill.add_argument("--timeout", type=float, default=1800.0)
+    drill.add_argument("--up-timeout", type=int, default=420)
+    drill.add_argument("--out", type=Path, help="write the JSON report here")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     devlib.configure_stdout()
     args = _parser().parse_args(argv)
-    code, report = cmd_latency(args) if args.command == "latency" else cmd_lease(args)
+    commands = {"latency": cmd_latency, "lease-recovery": cmd_lease, "backup-drill": cmd_backup_drill}
+    code, report = commands[args.command](args)
     text = json.dumps(report, indent=2, sort_keys=True, default=str)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
