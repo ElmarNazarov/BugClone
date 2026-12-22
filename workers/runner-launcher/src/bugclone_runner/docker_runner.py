@@ -19,7 +19,7 @@ import re
 import secrets
 import shutil
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -987,9 +987,9 @@ class DockerRunner(SandboxRunnerBase):
         record = self._record(runtime_id)
         return [FaultProxyHandle(self, runtime_id, state) for _, state in sorted(record.fault_proxies.items())]
 
-    async def begin_fault_attempt(self, runtime_id: str) -> dict[str, Any]:
-        """Start the next attempt on every placed fault proxy (``fault_proxies.begin_fault_attempt``)."""
-        return await begin_fault_attempt(self, runtime_id)
+    async def begin_fault_attempt(self, runtime_id: str, services: Sequence[str] | None = None) -> dict[str, Any]:
+        """Start the next attempt on the placed fault proxies (``fault_proxies.begin_fault_attempt``)."""
+        return await begin_fault_attempt(self, runtime_id, services)
 
     async def fault_event_logs(self, runtime_id: str) -> dict[str, Any]:
         """The fault-event log of every placed fault proxy, by target service."""
