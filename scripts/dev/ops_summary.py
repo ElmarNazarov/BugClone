@@ -8,7 +8,9 @@ Usage::
 
 Reads, wherever they are below ``<reports-dir>``: the ``bugclone_bench nfr ops-latency`` report
 (``ops-api-latency.json``), the lease-recovery report of ``scripts/dev/ops_targets.py``
-(``lease-recovery.json``) and the NFR-19 drill's ``restore.json``. Standard library only (the
+(``lease-recovery.json``), the backup-profile drill of ``scripts/dev/ops_targets.py backup-drill``
+(``backup-drill.json``: RPO and RTO of the production-grade backup profile) and the NFR-19 drill's
+``restore.json``. Standard library only (the
 summary job does not install the workspace). A report that is missing is listed as "not measured";
 nothing is filled in.
 """
@@ -57,7 +59,7 @@ def rows(root: Path) -> list[dict[str, Any]]:
                     "verdict": (
                         profile["status"]
                         if profile.get("role", "acceptance") == "acceptance"
-                        else f"capacity only, not gated ({profile['status']} vs 500 ms)"
+                        else f"informational, not gated ({profile['status']} vs 500 ms)"
                     ),
                 }
             )
@@ -80,35 +82,55 @@ def rows(root: Path) -> list[dict[str, Any]]:
                     f"{result.get('heartbeat_unhealthy_s')} s; lease taken over after {result.get('recovery_s')} s; "
                     f"run {result.get('final_status')} {result.get('final_verdict')} "
                     f"{result.get('terminal_after_kill_s')} s after the kill; verified runs for the case "
-                    f"{result.get('verified_runs_for_case')}"
+                    f"{result.get('verified_runs_for_case')}; killed worker's sandboxes " + _orphans(result)
                 ),
                 "verdict": lease.get("verdict", "?"),
             }
         )
     drill = _find(root, "restore.json")
     if drill is None:
-        out.append({"target": "RTO <= 2 h, RPO <= 15 min", "measured": "not measured", "verdict": "-"})
+        out.append({"target": "recovery drill RTO <= 2 h (NFR-19 drill)", "measured": "not measured", "verdict": "-"})
     else:
         rto = drill.get("rto_seconds_restore_to_verified_service")
-        gap = drill.get("rpo_seconds_last_write_to_snapshot")
         out.append(
             {
-                "target": "recovery drill RTO <= 2 h",
+                "target": "recovery drill RTO <= 2 h (NFR-19 drill)",
                 "measured": f"{rto} s restore start to verified service on a separate runner",
                 "verdict": "PASS" if isinstance(rto, (int, float)) and rto <= RTO_TARGET_S else "FAIL",
             }
         )
+    profile = _find(root, "backup-drill.json")
+    if profile is None:
+        out.append(
+            {"target": "RPO <= 15 min, RTO <= 2 h (production-grade backup profile)", "measured": "not measured",
+             "verdict": "-"}
+        )  # fmt: skip
+    else:
+        result = profile.get("result", {})
+        rpo = result.get("rpo") or {}
         out.append(
             {
-                "target": "RPO <= 15 min (production-grade backup profile)",
+                "target": "RPO <= 15 min, RTO <= 2 h (production-grade backup profile)",
                 "measured": (
-                    f"write-to-snapshot gap {gap} s; the RPO of an installation is its backup interval, which "
-                    "BugClone does not schedule (docs/operations/backup-restore.md)"
+                    f"backup every {profile.get('interval_s')} s; crash {rpo.get('crash_after_snapshot_s')} s after "
+                    f"the last snapshot; data-loss window {rpo.get('data_loss_window_s')} s "
+                    f"({rpo.get('writes_lost')} of {rpo.get('writes_acknowledged')} writes lost); profile worst case "
+                    f"{result.get('profile_rpo_bound_s')} s; RTO {result.get('rto_s')} s (database and home lost, "
+                    "restored from the newest backup)"
                 ),
-                "verdict": "NOT MEASURED (interval)",
+                "verdict": profile.get("verdict", "?"),
             }
         )
     return out
+
+
+def _orphans(result: dict[str, Any]) -> str:
+    leftovers = result.get("killed_worker_leftovers")
+    if leftovers is None:
+        return "not checked"
+    if any(leftovers.values()):
+        return "LEFT: " + ", ".join(f"{len(v)} {k}" for k, v in sorted(leftovers.items()) if v)
+    return f"removed {result.get('orphans_removed_after_kill_s')} s after the kill"
 
 
 def markdown(table: list[dict[str, Any]]) -> str:

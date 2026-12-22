@@ -26,9 +26,26 @@ NetworkPolicies default deny, restricted pod security, TLS at the edge, secrets 
 
 Probes, PodDisruptionBudgets and documented recovery procedures.
 
+* **Lost worker (FT-21, §19.7 lease recovery).** A worker that dies keeps its sandboxes on the host. The
+  worker that takes over a run removes the previous executor's sandboxes once that executor's heartbeat
+  lease has expired (three heartbeat intervals); the reaper removes the remaining recorded sandboxes of
+  lost executors whose run lease has expired. Sandboxes of a live executor are never touched.
+* **Backups (FP-27, NFR-19, §19.7).** NFR-19 sets RPO 24 h for every installation; §19.7 sets RPO ≤ 15 min
+  and RTO ≤ 2 h for the configured production-grade backup profile. For the Compose stack that profile is
+  `infrastructure/compose/compose.backup.yaml`: a backup service takes a `pg_dump` snapshot and a home
+  tar at start and every `BUGCLONE_BACKUP_INTERVAL_SECONDS` (default 300 s), checksummed and written
+  atomically, with a one-off restore service. Helm deployments use the database's continuous archiving.
+
+## Scaling
+
+Several API processes or replicas share one rate-limit budget: `BUGCLONE_RATE_LIMIT_BACKEND=database` keeps
+the token buckets in an unlogged PostgreSQL table updated by one statement per request; more than one
+worker process with the in-process backend is refused at start-up. The Compose stack runs two API worker
+processes so the read API meets p95 ≤ 500 ms at 50 concurrent clients (§19.7).
+
 ## Test strategy
 
-Contract tests parse and validate compose/Helm/observability configs; docker-marked tests run `helm lint/template`, `promtool` and `caddy validate`; drills for FT-21/22.
+Contract tests parse and validate compose/Helm/observability configs; docker-marked tests run `helm lint/template`, `promtool` and `caddy validate`; drills for FT-21/22. The `ops-targets` workflow measures the §19.7 targets on the Compose stack: read p95 at 50 concurrent clients, lease recovery with orphan cleanup after SIGKILL, and the backup-profile RPO/RTO drill.
 
 Test selectors (traceability): `apps/api/tests`, `workers/orchestrator/tests`, `benchmarks/runner/tests`, `tests/contract`, `packages/domain/tests`, `packages/sdk-python/tests`, `tests/e2e`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-typescript/tests`.
 

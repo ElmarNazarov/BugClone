@@ -1,0 +1,8 @@
+date_utc: 2026-12-22T12:06:23Z
+image: ubuntu26 20261214.36.1
+commit: da7a003256092e8c105e53735ecc603b1fdedfd9
+4
+               total        used        free      shared  buff/cache   available
+Mem:     16759402496  1751846912 12450451456    49782784  2957737984 15007555584
+Swap:     3221221376           0  3221221376
+4 16759402496 29.4.2

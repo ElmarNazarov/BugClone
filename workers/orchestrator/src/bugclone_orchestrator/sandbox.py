@@ -8,6 +8,10 @@
   crash between ``docker compose up`` and the database insert, then provisions generation ``n+1``.
 * ``cleanup_all`` is idempotent and bounded by ``cleanup_timeout_s``; failures are recorded on the
   row and counted (``bugclone_cleanup_failures_total``); the reaper retries expired sandboxes.
+* Reaping is executor-scoped: a sandbox of another executor is touched only once that executor is
+  *lost*, i.e. its worker heartbeat (the worker lease) is older than the unhealthy limit
+  (:func:`lost_executors`, the same rule as ``GET /workers``). The worker that takes over the run of a
+  lost executor removes that executor's sandboxes of the run at once; the reaper removes the rest.
 """
 
 from __future__ import annotations
@@ -52,6 +56,34 @@ class SandboxHandle:
 
 async def _worker_registered(session: Any, worker_id: str) -> bool:
     return (await session.get(Worker, worker_id)) is not None
+
+
+def _aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
+async def lost_executors(
+    session: Any, executor_ids: set[str], *, unhealthy_after_s: float, now: datetime | None = None
+) -> set[str]:
+    """The executors of ``executor_ids`` whose worker heartbeat lease has expired: no heartbeat for
+    longer than ``max(unhealthy_after_s, 3 * heartbeat_interval_s)`` (``services.workers`` rule).
+
+    An executor without a worker row is not reported: nothing proves that it is gone, so its
+    sandboxes are left to their own TTL."""
+    if not executor_ids:
+        return set()
+    moment = now or _now()
+    rows = await session.execute(
+        select(Worker.id, Worker.last_heartbeat_at, Worker.heartbeat_interval_s).where(
+            Worker.id.in_(sorted(executor_ids))
+        )
+    )
+    lost: set[str] = set()
+    for worker_id, last_heartbeat, interval in rows.all():
+        limit = max(float(unhealthy_after_s), float(interval or 0) * 3)
+        if (moment - _aware(last_heartbeat)).total_seconds() > limit:
+            lost.add(str(worker_id))
+    return lost
 
 
 class SandboxManager:
@@ -104,9 +136,18 @@ class SandboxManager:
                 .all()
             )
             pending = [(r.id, r.runtime_handle, r.executor_id) for r in rows]
+            foreign = {executor for _, _, executor in pending if executor != self.ctx.executor_id}
+            lost = await lost_executors(session, foreign, unhealthy_after_s=self._unhealthy_after_s())
         for row_id, runtime_id, executor in pending:
             if executor != self.ctx.executor_id:
-                # Another executor's sandbox: its own reaper owns it (executor-scoped reaping).
+                if executor in lost:
+                    # This worker took the run over from a lost executor: nobody else will clean up.
+                    log.info(
+                        "removing a lost executor's sandbox", extra={"run_id": self.run_id, "runtime_id": runtime_id}
+                    )
+                    await self.cleanup(runtime_id, reason="lost_executor")
+                    continue
+                # A live executor's sandbox: its own reaper owns it (executor-scoped reaping).
                 await self._mark(row_id, CLEANUP_FOREIGN, [f"owned by executor {executor[:60]}"])
                 continue
             try:
@@ -124,6 +165,9 @@ class SandboxManager:
                 return ref
             await self.cleanup(runtime_id, reason="stale_on_resume")
         return None
+
+    def _unhealthy_after_s(self) -> float:
+        return float(self.ctx.config.heartbeat_interval_s) * 3
 
     def _manifest_id_of(self, runtime_id: str) -> str | None:
         record = getattr(self.runner, "_record", None)

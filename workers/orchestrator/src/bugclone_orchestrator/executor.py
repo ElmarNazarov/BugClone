@@ -15,7 +15,8 @@
   depth, active sandboxes and heartbeat ages are exported as metrics.
 * **Schedules**: due discovery campaign schedules fire every ``schedule_interval_s``.
 * **Reaper**: expired sandboxes of this executor (``DockerRunner.reap_expired`` and recorded rows
-  of finished runs), stale activity leases, expired worker leases, runs waiting on an approval that
+  of finished runs), recorded sandboxes of lost executors (worker heartbeat lease expired, see
+  ``sandbox.lost_executors``), stale activity leases, expired worker leases, runs waiting on an approval that
   expired or was rejected, and WAITING_INPUT runs whose case received new input.
 """
 
@@ -52,7 +53,13 @@ from bugclone_orchestrator.discovery_link import fire_due_schedules
 from bugclone_orchestrator.handlers import EVENT_TYPES, Handler, builtin_handlers
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.plugins import PluginReport, load_plugins
-from bugclone_orchestrator.sandbox import CLEANUP_FAILED, CLEANUP_PENDING, SandboxManager
+from bugclone_orchestrator.sandbox import (
+    CLEANUP_FAILED,
+    CLEANUP_FOREIGN,
+    CLEANUP_PENDING,
+    SandboxManager,
+    lost_executors,
+)
 from bugclone_orchestrator.workflow.driver import SUPPORTED_KINDS, drive_run
 
 log = get_logger("executor")
@@ -405,6 +412,43 @@ class LocalExecutor:
             manager = SandboxManager(self.ctx, run_id, runner)
             for runtime_id in runtime_ids:
                 await manager.cleanup(runtime_id, reason="reaper")
+                report.sandboxes += 1
+        await self._reap_lost_executors(runner, report)
+
+    async def _reap_lost_executors(self, runner: Any, report: ReapReport) -> None:
+        """Recorded sandboxes of other executors whose worker heartbeat lease expired (a killed worker
+        cleans nothing up). A sandbox whose run is still leased by its executor is left alone."""
+        now = _now()
+        async with self.ctx.database.session() as session:
+            rows = (
+                await session.execute(
+                    select(
+                        Sandbox.run_id, Sandbox.runtime_handle, Sandbox.executor_id, Run.lease_owner, Run.lease_until
+                    )
+                    .join(Run, Run.id == Sandbox.run_id)
+                    .where(
+                        Sandbox.executor_id != self.ctx.executor_id,
+                        Sandbox.cleanup_state.in_([CLEANUP_PENDING, CLEANUP_FAILED, CLEANUP_FOREIGN]),
+                    )
+                )
+            ).all()
+            lost = await lost_executors(
+                session,
+                {str(executor) for _, _, executor, _, _ in rows},
+                unhealthy_after_s=float(self.config.heartbeat_interval_s) * 3,
+                now=now,
+            )
+        by_run: dict[str, list[str]] = {}
+        for run_id, runtime_id, executor, lease_owner, lease_until in rows:
+            if executor not in lost:
+                continue
+            if lease_owner == executor and lease_until is not None and (_aware(lease_until) or now) > now:
+                continue
+            by_run.setdefault(run_id, []).append(runtime_id)
+        for run_id, runtime_ids in by_run.items():
+            manager = SandboxManager(self.ctx, run_id, runner)
+            for runtime_id in runtime_ids:
+                await manager.cleanup(runtime_id, reason="lost_executor")
                 report.sandboxes += 1
 
     async def _reap_activities(self, report: ReapReport) -> None:

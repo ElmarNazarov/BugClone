@@ -12,6 +12,13 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- Master §19.7 operational targets: `compose.backup.yaml`, a scheduled backup profile for the Compose
+  stack (pg_dump snapshot plus home tar every 5 minutes by default, checksummed, with a restore
+  service); `BUGCLONE_RATE_LIMIT_BACKEND=database` shares rate-limit buckets between API worker
+  processes, and the Compose API runs two workers; a worker that takes over a run, and the reaper,
+  remove the sandboxes of a worker whose heartbeat lease expired. The `ops-targets` workflow gates
+  the 50-concurrent-clients latency profile and measures orphan cleanup and the backup-profile RPO/RTO.
+
 - Master §17 release checks: a `coverage` workflow enforces 85 % line coverage for every policy,
   oracle and state-machine file of the Python and Rust code (`scripts/dev/coverage_gate.py`, scope
   in `scripts/dev/coverage-scope.json`) and reports branch coverage; a `capsule-replay` workflow

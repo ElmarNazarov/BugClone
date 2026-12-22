@@ -76,9 +76,12 @@ kept up to date with each change that adds or removes a limitation.
 
 ## Operations
 
-* **Operational targets of Master §19.7 are not measured on a reference stand**: p95 ≤ 500 ms with
-  50 clients, 20 concurrent tasks on a 3-node cluster, worker lease recovery ≤ 5 minutes, RTO ≤ 2 h
-  and RPO ≤ 15 min.
+* **Operational targets of Master §19.7 are not measured on a reference stand.** p95 ≤ 500 ms with
+  50 concurrent clients, worker lease recovery ≤ 5 minutes, and RTO ≤ 2 h / RPO ≤ 15 min for the Compose
+  backup profile were measured only on 4-vCPU GitHub runners
+  ([record](evidence/stage-28-ops-targets-strict-2026-12-22.md)). 20 concurrent tasks on a 3-node
+  cluster is a `cluster-live` measurement. Helm deployments have no RPO drill. Compose backups stay on
+  the Docker host unless the operator copies them elsewhere.
 
 ## Security and licensing
 
