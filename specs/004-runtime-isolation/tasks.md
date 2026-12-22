@@ -71,7 +71,7 @@ feature: 004-runtime-isolation
 
 ### RUNTIME-08 extra_hosts mapping form checked like the list form
 
-- **Requirements:** FR-11, T-05, TH-03
+- **Requirements:** FR-11, T-05
 - **Depends on:** RUNTIME-03
 - **Files:** workers/runner-launcher/
 - **Verify:** `uv run python -m pytest workers/runner-launcher -q`
