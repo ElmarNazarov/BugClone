@@ -59,14 +59,16 @@ kept up to date with each change that adds or removes a limitation.
 
 ## Platforms and profiles
 
-* **Native profiles.** Android SDK, Xcode and MSVC are absent on the reference host; the Android,
-  iOS and Windows/MSVC profiles return a typed `BLOCKED` result with remediation. Runs with a known
-  defect and a negative control on an Android emulator (Linux CI), a macOS runner with Xcode and
-  Electron on Linux have **not been performed**; the Windows/MSVC profile is `BLOCKED` until a Windows
-  runner is available.
-* **Cluster profile.** The live Kubernetes profile has not been run ("no cluster is reachable"), and
-  gVisor (`runsc`) has not been run; adversarial isolation and node placement tests on a real cluster
-  are still to do. The Helm chart does not run sandboxes inside the cluster (DEC-010).
+* **Native profiles.** Android SDK, Xcode and MSVC are absent on the reference host, where these
+  profiles return a typed `BLOCKED` result with remediation. In CI, the Android emulator (API 34),
+  the iOS simulator (Xcode 16.4) and Electron 45.8.2 runs pass with a known defect and a negative
+  control, and the Windows/MSVC engine and data gate passes; sandboxed runs on a Windows runner stay
+  `BLOCKED` ([Android/Electron](evidence/stage-22-android-electron-2026-12-22.md),
+  [iOS/Windows](evidence/stage-22-ios-windows-2026-12-22.md)). Physical devices were not tested.
+* **Cluster profile.** The cluster profile and gVisor (`runsc`) run only on a 3-node kind cluster in
+  CI (Kubernetes 1.36.4); multi-VM and managed clusters were not tested
+  ([cluster/gVisor](evidence/stage-24-cluster-gvisor-2026-12-22.md)). The
+  [compatibility matrix](compatibility-matrix.md) lists every tested version.
 * **Host profiles.** The 8-thread / 32 GiB reference profile was not run on a hosted runner
   ([host profiles](evidence/nfr-01-19-host-profiles-2026-12-21.md)).
 

@@ -76,6 +76,7 @@ spec-trace:
 
 spec-contract-check:
     uv run python scripts/spec/check_contract_drift.py
+    uv run python scripts/spec/check_contract_freeze.py
 
 spec-release-check:
     uv run python scripts/spec/check_traceability.py --release
