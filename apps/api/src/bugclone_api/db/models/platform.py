@@ -62,6 +62,21 @@ class WorkerLease(Base):
     released_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
+class RateLimitBucket(Base):
+    """A token bucket of the shared rate limiter (``BUGCLONE_RATE_LIMIT_BACKEND=database``).
+
+    ``key`` is a SHA-256 digest of the bucket kind and the principal id or client address (never the raw
+    value); ``updated`` is the database clock in epoch seconds. PostgreSQL creates the table ``UNLOGGED``
+    (migration 0005): the buckets are transient and need no WAL; a crash only refills them."""
+
+    __tablename__ = "rate_limit_buckets"
+
+    key: Mapped[str] = mapped_column(sa.String(64), primary_key=True)
+    tokens: Mapped[float] = mapped_column(sa.Float, nullable=False)
+    updated: Mapped[float] = mapped_column(sa.Float, nullable=False)
+    allowed: Mapped[bool] = mapped_column(sa.Boolean, nullable=False)
+
+
 class ProjectIntegration(Base):
     """Integration configuration; only secret *references* are stored (never secret values)."""
 

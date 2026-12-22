@@ -28,6 +28,9 @@ from bugclone_api.db.models import (
     Project,
     Run,
     RunEvent,
+    Sandbox,
+    Worker,
+    WorkerLease,
 )
 from bugclone_api.services import activities, outbox
 from bugclone_domain.enums import ActivityState, RunEventType, RunStatus, Verdict
@@ -592,3 +595,96 @@ async def test_a_long_handler_renews_its_claim_and_a_permanent_failure_is_dead_l
             assert dead.processed_at is not None and dead.claim_token is None
             assert dead.attempts == 1, "a typed failure is final at once"
             assert "sk-bctest-0000" not in (dead.last_error or "")
+
+
+async def _crash_worker_a(stack: Any, runner: CrashingRunner, run_id: str) -> LocalExecutor:
+    """worker-a registers, provisions a sandbox for the run and dies mid-run (SIGKILL: nothing cleaned)."""
+    worker_a = LocalExecutor(stack.with_context(executor_id="worker-a"), plugin_entry_points=[])
+    await worker_a.heartbeat()
+    await worker_a.process_outbox()
+    claim = await worker_a.claim_run()
+    assert claim is not None and claim[0] == run_id
+    with pytest.raises(SimulatedCrash):
+        await drive_run(worker_a.ctx, *claim)
+    runner.revive()
+    return worker_a
+
+
+async def _age_heartbeat(stack: Any, worker_id: str, seconds: float) -> None:
+    async with stack.ctx.database.transaction() as session:
+        await session.execute(
+            update(Worker).where(Worker.id == worker_id).values(last_heartbeat_at=utcnow() - timedelta(seconds=seconds))
+        )
+
+
+async def _sandbox_states(stack: Any, executor_id: str) -> list[str]:
+    async with stack.ctx.database.session() as session:
+        return list(
+            (await session.execute(select(Sandbox.cleanup_state).where(Sandbox.executor_id == executor_id))).scalars()
+        )
+
+
+@pytest.mark.req("FT-21", "NFR-13", "FP-27")
+async def test_the_survivor_removes_the_sandboxes_of_a_lost_worker_when_it_takes_over_the_run(
+    stack_factory: Any,
+) -> None:
+    """§19.7 lease recovery leaves no orphans: the worker that takes over the run of a killed worker
+    (heartbeat lease expired) removes that worker's sandboxes long before their TTL runs out."""
+    runner = CrashingRunner()
+    runner.crash_at = 2
+    async with stack_factory(runner=runner) as stack:
+        _, run_id = await _queued_run(stack)
+        await _crash_worker_a(stack, runner, run_id)
+        orphaned = list(runner.live)
+        assert len(orphaned) == 1, "the killed worker left its sandbox behind"
+        assert all(rec.expires_at > utcnow() + timedelta(minutes=5) for rec in runner.records.values())
+        await _age_heartbeat(stack, "worker-a", 120)
+        await _expire_leases(stack, run_id)
+        worker_b = LocalExecutor(stack.with_context(executor_id="worker-b"), plugin_entry_points=[])
+        await stack.drain(worker_b)
+        out = await stack.run(run_id)
+        assert out["status"] == RunStatus.COMPLETED.value, await stack.explain(run_id)
+        assert set(orphaned) <= set(runner.cleaned), "the lost worker's sandbox was removed"
+        assert runner.live == []
+        assert await _sandbox_states(stack, "worker-a") == ["CLEANED"]
+
+
+@pytest.mark.req("FT-21", "NFR-13", "FP-27")
+async def test_the_reaper_adopts_sandboxes_of_a_worker_only_after_its_heartbeat_lease_expired(
+    stack_factory: Any,
+) -> None:
+    """A live worker's sandboxes are never touched (executor-scoped reaping); once its heartbeat is older
+    than the unhealthy limit (3 heartbeat intervals) another worker's reaper removes them."""
+    runner = CrashingRunner()
+    runner.crash_at = 2
+    async with stack_factory(runner=runner) as stack:
+        _, run_id = await _queued_run(stack)
+        await _crash_worker_a(stack, runner, run_id)
+        orphaned = list(runner.live)
+        assert len(orphaned) == 1
+        worker_b = LocalExecutor(stack.with_context(executor_id="worker-b"), plugin_entry_points=[])
+        await worker_b.heartbeat()
+        # worker-a's heartbeat is still fresh: its sandbox stays
+        report = await worker_b.reap()
+        assert report.errors == []
+        assert runner.live == orphaned
+        assert await _sandbox_states(stack, "worker-a") == ["PENDING"]
+        # no heartbeat for longer than the unhealthy limit, the TTL is still far away
+        limit = worker_b.config.heartbeat_interval_s * 3
+        await _age_heartbeat(stack, "worker-a", limit + 5)
+        await _expire_run_lease_only(stack, run_id)  # nobody has claimed the run yet
+        report = await worker_b.reap()
+        assert report.errors == []
+        assert runner.live == [], "the lost worker's sandbox was reaped before its TTL"
+        assert report.sandboxes >= 1
+        assert await _sandbox_states(stack, "worker-a") == ["CLEANED"]
+        async with stack.ctx.database.session() as session:
+            leases = (
+                await session.execute(
+                    select(func.count())
+                    .select_from(WorkerLease)
+                    .where(WorkerLease.worker_id == "worker-a", WorkerLease.released_at.is_(None))
+                    .where(WorkerLease.resource_type == "sandbox")
+                )
+            ).scalar_one()
+        assert leases == 0, "the sandbox lease of the lost worker is released"

@@ -72,6 +72,17 @@ class Settings(BaseSettings):
     auto_migrate: bool = True
     docs_enabled: bool = True
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: list(DEFAULT_WEB_ORIGINS))
+    api_workers: int = Field(
+        default=1,
+        ge=1,
+        le=64,
+        description="API worker processes (uvicorn --workers); more than one needs rate_limit_backend=database",
+    )
+    rate_limit_backend: Literal["memory", "database"] = Field(
+        default="memory",
+        description="memory: per-process token buckets; database: buckets shared by every process and replica "
+        "(PostgreSQL only)",
+    )
     rate_limit_per_second: float = Field(default=20.0, gt=0)
     rate_limit_burst: int = Field(default=120, ge=1)
     auth_failure_burst: int = Field(default=30, ge=1)
