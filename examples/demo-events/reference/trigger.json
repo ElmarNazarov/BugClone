@@ -1,0 +1,40 @@
+[
+  {
+    "id": "lost-publish-confirm-trigger",
+    "scope_table": "public.outbox_events",
+    "quantifier": "exists",
+    "description": "a pending outbox event whose first publish loses its broker confirm, so the relay publishes it again (at-least-once delivery)",
+    "predicate": {
+      "kind": "and",
+      "args": [
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "col",
+            "table": "public.outbox_events",
+            "column": "status"
+          },
+          "op": "eq",
+          "right": {
+            "kind": "lit",
+            "value": "pending"
+          }
+        },
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "col",
+            "table": "public.outbox_events",
+            "column": "relay_fault"
+          },
+          "op": "eq",
+          "right": {
+            "kind": "lit",
+            "value": "confirm_lost"
+          }
+        }
+      ]
+    },
+    "negate": false
+  }
+]
