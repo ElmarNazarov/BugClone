@@ -289,6 +289,36 @@ async def test_test_without_building_success_banner_counts_as_success(tmp_path: 
         await adapter.stop(session)
 
 
+@pytest.mark.req("FP-19", "FT-15", "FR-25")
+async def test_xcodebuild_failing_before_any_test_result_is_an_infrastructure_error(tmp_path: Path) -> None:
+    """Seen on macos-15-intel: ``Testing started``, then exit 65 and no test case result at all."""
+    runner = mac_runner()
+    app = tmp_path / "Cart.app"
+    app.mkdir()
+    xctestrun = tmp_path / "Cart.xctestrun"
+    xctestrun.write_text("<plist/>", encoding="utf-8")
+    for needle in ("simctl boot", "simctl bootstatus", "simctl install", "simctl shutdown", "simctl delete"):
+        runner.on("xcrun", needle, ok())
+    runner.on("xcrun", "simctl create bugclone-cart-ios-", ok(UDID + "\n"))
+    adapter = IosSimulatorAdapter(DeviceConfig(work_dir=tmp_path / "work"), runner, host="darwin")
+    session = await adapter.start(profile(profile_id="cart-ios", app_identifier="test.bugclone.cart"), app)
+    try:
+        runner.on("xcodebuild", "test-without-building", ok("Running tests...\n\nTesting started\n", rc=65))
+        lost = await adapter.run_xcuitest(session, xctestrun)
+        assert not lost.succeeded and lost.passed == [] and lost.failed == []
+        assert lost.infra_error is not None and "65" in lost.infra_error
+        failed_case = XCODEBUILD_EXECUTE_OUT.replace("passed", "failed").replace(
+            "** TEST EXECUTE SUCCEEDED **", "** TEST EXECUTE FAILED **"
+        )
+        runner.on("xcodebuild", "test-without-building", ok(failed_case, rc=65))
+        judged = await adapter.run_xcuitest(session, xctestrun)
+        assert judged.failed and judged.infra_error is None  # a failing test is a result, not infrastructure
+        runner.on("xcodebuild", "test-without-building", ok(XCODEBUILD_EXECUTE_OUT))
+        assert (await adapter.run_xcuitest(session, xctestrun)).infra_error is None
+    finally:
+        await adapter.stop(session)
+
+
 @pytest.mark.e2e
 @pytest.mark.slow
 @pytest.mark.req("FP-19", "FT-15")

@@ -69,6 +69,10 @@ class XcuitestResult(StrictModel):
     )
     result_bundle: str | None = None
     timed_out: bool = False
+    infra_error: str | None = Field(
+        default=None,
+        description="Set when xcodebuild failed before any test reported a result: the run says nothing about the app",
+    )
 
     def to_command_observation(
         self, command: str, *, phase: Literal["setup", "actions", "observe"] = "actions"
@@ -361,6 +365,10 @@ class IosSimulatorAdapter(DeviceAdapter):
         res = await self.runner.run(argv, timeout_s=timeout_s, max_output=16 << 20)
         passed, failed = parse_xcodebuild_output(res.text)
         await self._write_text(session.artifacts_dir / "xcodebuild.log", res.text)
+        infra_error = None
+        if not res.ok and not res.timed_out and not passed and not failed:
+            # e.g. the test runner never reported back from the simulator (seen on macos-15-intel)
+            infra_error = f"xcodebuild exited {res.returncode} before any test reported a result"
         return XcuitestResult(
             exit_code=res.returncode,
             succeeded=res.ok and any(banner in res.text for banner in SUCCESS_BANNERS) and not failed,
@@ -369,6 +377,7 @@ class IosSimulatorAdapter(DeviceAdapter):
             observations=parse_xcuitest_observations(res.text),
             result_bundle=bundle.name,
             timed_out=res.timed_out,
+            infra_error=infra_error,
         )
 
     async def collect_logs(self, session: DeviceSession) -> Path:
