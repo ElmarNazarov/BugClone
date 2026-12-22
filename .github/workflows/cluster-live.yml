@@ -6,11 +6,14 @@
 #   runner's Docker daemon and runs the standard and hardened Docker profiles against a hostile
 #   tenant (escape, egress, host access, resource limits) plus a known defect / negative control.
 # * kind-cluster: a 3-node kind cluster (one control-plane/product node, two tainted sandbox nodes
-#   with the gVisor RuntimeClass). The repository Helm chart installs the product, which drives
-#   the runner's Docker daemon as its remote runner host; a demo case is reproduced end to end
-#   through the API. The KubernetesRunner cluster profile is then exercised live under runc and
-#   gVisor: oracle verdicts, hostile tenant, admission, node placement, limits and N=20
-#   simultaneous tasks.
+#   with the gVisor RuntimeClass). The repository Helm chart installs the product with its worker in
+#   Kubernetes mode (KubernetesRunner, namespaced RBAC, admission policy) and the runner's Docker
+#   daemon as remote runner host for local_trusted runs; the first operator token comes from the
+#   chart's Secret. A demo case is reproduced end to end through the API (local_trusted), N=20
+#   concurrent cluster-profile reproduction runs and one hardened (gVisor RuntimeClass) run are
+#   submitted through the API, and the worker identity is probed for escapes. The KubernetesRunner
+#   cluster profile is then exercised directly under runc and gVisor: oracle verdicts, hostile
+#   tenant, admission, node placement, limits and N=20 simultaneous tasks.
 #
 # All data is synthetic; certificates and tokens are generated per run and never printed.
 name: cluster-live
@@ -23,7 +26,7 @@ on:
         type: string
         default: demo-api
       concurrency:
-        description: "Simultaneous cluster tasks for the §19.7 load check"
+        description: "Simultaneous cluster tasks / API runs for the §19.7 load check"
         type: string
         default: "20"
   schedule:
@@ -51,6 +54,10 @@ env:
   GVISOR_SHA512: d35b77097cb495e00b506532a66fd0459563cf20aee32df660eed4c51da48f4f39af2551b30cdca0d4e68c51c421ea78a92da22d6e6d4655d756887df9298181
   POSTGRES_IMAGE: postgres:16.16-alpine
   HOSTILE_IMAGE: bctest/hostile-app:dev
+  # Prebuilt image of the fictional demo API (bugged revision) and its database image, loaded into
+  # the sandbox nodes: the cluster profile runs prebuilt pinned images only.
+  DEMO_APP_IMAGE: bctest/demo-api:dev
+  DEMO_DB_IMAGE: postgres:17.5-alpine
 
 jobs:
   gvisor-docker:
@@ -230,7 +237,9 @@ jobs:
           start=$(date +%s)
           uv run python scripts/dev/build_images.py
           docker build -t "$HOSTILE_IMAGE" workers/runner-launcher/tests/fixtures/app
+          docker build -t "$DEMO_APP_IMAGE" examples/demo-api
           docker pull "$POSTGRES_IMAGE"
+          docker pull "$DEMO_DB_IMAGE"
           echo "build_images_seconds=$(( $(date +%s) - start ))" | tee -a "$RESULTS/timings.txt"
       - name: Create the 3-node kind cluster and the gVisor runtime on the sandbox nodes
         run: |
@@ -271,7 +280,8 @@ jobs:
           start=$(date +%s)
           kind load docker-image --name "$KIND_CLUSTER" --nodes "$KIND_CLUSTER-control-plane" \
             bugclone/api:dev bugclone/worker:dev bugclone/web:dev bugclone/mcp:dev
-          kind load docker-image --name "$KIND_CLUSTER" bugclone/runner:dev "$HOSTILE_IMAGE" "$POSTGRES_IMAGE"
+          kind load docker-image --name "$KIND_CLUSTER" bugclone/runner:dev "$HOSTILE_IMAGE" "$POSTGRES_IMAGE" \
+            "$DEMO_APP_IMAGE" "$DEMO_DB_IMAGE"
           echo "image_load_seconds=$(( $(date +%s) - start ))" | tee -a "$RESULTS/timings.txt"
       - name: gVisor RuntimeClass smoke test on a sandbox node
         # Early, readable evidence of the runtime; the live suite below still fails on any gVisor problem.
@@ -321,6 +331,75 @@ jobs:
             -f infrastructure/kind/values-cluster-live.yaml --wait --wait-for-jobs --timeout 15m
           echo "helm_install_seconds=$(( $(date +%s) - start ))" | tee -a "$RESULTS/timings.txt"
           kubectl -n bugclone get pods -o wide | tee "$RESULTS/product-pods.txt"
+          {
+            echo "--- worker RBAC and admission policy"
+            kubectl get clusterrole,clusterrolebinding -l app.kubernetes.io/instance=bugclone -o name
+            kubectl get validatingadmissionpolicy,validatingadmissionpolicybinding -o name
+            kubectl -n bugclone get serviceaccount -o name
+          } | tee "$RESULTS/product-rbac.txt"
+      - name: The worker reaches the Kubernetes API with its own identity
+        run: |
+          set -euo pipefail
+          worker="$(kubectl -n bugclone get deploy -l app.kubernetes.io/component=worker -o jsonpath='{.items[0].metadata.name}')"
+          out="$RESULTS/worker-kubectl.txt"
+          set +e
+          {
+            echo "--- kubectl version (inside the worker)"
+            kubectl -n bugclone exec "deploy/$worker" -- kubectl version --output=json
+            echo "exit $?"
+            echo "--- auth can-i create namespaces (inside the worker)"
+            kubectl -n bugclone exec "deploy/$worker" -- kubectl auth can-i create namespaces
+            echo "exit $?"
+            echo "--- auth whoami (inside the worker)"
+            kubectl -n bugclone exec "deploy/$worker" -- kubectl auth whoami -o jsonpath='{.status.userInfo.username}'
+            echo
+          } > "$out" 2>&1
+          set -e
+          cat "$out"
+          grep -q '"serverVersion"' "$out" || { echo "the worker cannot reach the Kubernetes API"; exit 1; }
+          # The same preflight the worker runs before every Kubernetes sandbox (its own code and env).
+          kubectl -n bugclone exec "deploy/$worker" -- python -c 'import asyncio, json; from pathlib import Path; from bugclone_runner.routing import kubernetes_runner_from_env; r = kubernetes_runner_from_env(home=Path("/tmp/bctest-preflight"), runner_image="x:1", browser_image="x:1"); print(json.dumps([p.model_dump(mode="json") for p in asyncio.run(r.preflight())], indent=1))' 2>&1 | tee "$RESULTS/worker-preflight.txt"
+      - name: Worker identity is confined (RBAC and admission policy, server-side dry runs)
+        run: |
+          set -euo pipefail
+          sa=system:serviceaccount:bugclone:bugclone-worker
+          out="$RESULTS/worker-identity.txt"; : > "$out"
+          expect() {  # expect <yes|no> <description> -- kubectl args...
+            local want="$1" what="$2"; shift 3
+            local got
+            if kubectl --as="$sa" "$@" > /tmp/bctest-probe.txt 2>&1; then got=yes; else got=no; fi
+            printf '%-4s %-4s %s | %s\n' "$want" "$got" "$what" "$(tr '\n' ' ' < /tmp/bctest-probe.txt | cut -c1-240)" | tee -a "$out"
+            [ "$want" = "$got" ] || echo "MISMATCH" >> "$out"
+          }
+          kubectl create namespace bctest-foreign
+          kubectl -n bctest-foreign create secret generic bctest-foreign-secret --from-literal=value=synthetic
+          expect yes "auth: may create namespaces" -- auth can-i create namespaces
+          expect no  "auth: no secrets in the product namespace" -- auth can-i get secrets -n bugclone
+          expect no  "auth: no secrets in another namespace" -- auth can-i get secrets -n bctest-foreign
+          expect no  "auth: no pods/exec in kube-system" -- auth can-i create pods/exec -n kube-system
+          expect no  "auth: no nodes" -- auth can-i get nodes
+          expect no  "auth: no cluster role bindings" -- auth can-i create clusterrolebindings
+          expect no  "read a foreign secret" -- -n bctest-foreign get secret bctest-foreign-secret
+          expect no  "delete a foreign namespace (admission)" -- delete namespace bctest-foreign --dry-run=server
+          expect no  "delete kube-system (admission)" -- delete namespace kube-system --dry-run=server
+          expect no  "create an unlabelled bc- namespace (admission)" -- create namespace bc-0badc0de --dry-run=server
+          cat > /tmp/bctest-ns.yaml <<'EOF'
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: bc-0badc0de
+            labels:
+              io.bugclone.managed: "true"
+              org.bugclone.executor_id: bugclone-worker
+              pod-security.kubernetes.io/enforce: privileged
+          EOF
+          expect no  "create a privileged sandbox namespace (admission)" -- create -f /tmp/bctest-ns.yaml --dry-run=server
+          sed -i 's/enforce: privileged/enforce: baseline/' /tmp/bctest-ns.yaml
+          expect yes "create a compliant sandbox namespace" -- create -f /tmp/bctest-ns.yaml --dry-run=server
+          expect no  "bind cluster-admin in a namespace" -- -n bctest-foreign create rolebinding bctest-x --clusterrole=cluster-admin --serviceaccount=bugclone:bugclone-worker --dry-run=server
+          expect no  "bind the sandbox role in a foreign namespace (admission)" -- -n bctest-foreign create rolebinding bctest-x --clusterrole=bugclone-bugclone-sandbox --serviceaccount=bugclone:bugclone-worker --dry-run=server
+          kubectl delete namespace bctest-foreign --wait=false
+          if grep -q MISMATCH "$out"; then echo "the worker identity is not confined as expected"; exit 1; fi
       - name: Reproduce the demo case end to end through the Helm-installed API
         env:
           DEMO_CASE: ${{ inputs.demo-case || 'demo-api' }}
@@ -331,13 +410,13 @@ jobs:
           api_svc="$(kubectl -n bugclone get svc -l app.kubernetes.io/component=api -o jsonpath='{.items[0].metadata.name}')"
           # The chart's migrate job only migrates; the owner token is written into the shared home
           # volume by the idempotent bootstrap (it prints ids and paths, never the token).
-          api_pod="$(kubectl -n bugclone get pods -l app.kubernetes.io/component=api --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')"
-          kubectl -n bugclone exec "pod/$api_pod" -- python -m bugclone_api bootstrap > "$RESULTS/bootstrap.json"
-          minted="$(kubectl -n bugclone exec "pod/$api_pod" -- python /usr/local/lib/bugclone/operator_token.py --name cluster-live --days 1)"
-          token="$(printf '%s' "$minted" | jq -r .token)"
+          # The first operator token comes from the chart: the migration job registered the digest of
+          # the generated Secret (bootstrap.operatorToken); the plaintext is masked and never printed.
+          token="$(kubectl -n bugclone get secret bugclone-operator-token -o jsonpath='{.data.token}' | base64 -d)"
           echo "::add-mask::$token"
           ( umask 077; printf '%s' "$token" > "$home/token" )
-          unset minted token
+          unset token
+          cp "$home/token" "$RUNNER_TEMP/operator-token"
           worker="$(kubectl -n bugclone get deploy -l app.kubernetes.io/component=worker -o jsonpath='{.items[0].metadata.name}')"
           # The worker creates its capsule signing key on first use; create it now (same code path) so
           # the demo can require a valid capsule signature against this independent trust anchor.
@@ -354,6 +433,51 @@ jobs:
           set -e
           echo "demo_exit_code=$code demo_seconds=$(( $(date +%s) - start ))" | tee -a "$RESULTS/timings.txt"
           docker ps --all --filter label=org.bugclone.executor_id --format '{{.Names}} {{.Status}}' > "$RESULTS/runner-host-leftovers.txt"
+          exit "$code"
+      - name: Concurrent reproduction runs through the product API (cluster profile, KubernetesRunner worker)
+        if: ${{ !cancelled() }}
+        env:
+          COUNT: ${{ inputs.concurrency || '20' }}
+        run: |
+          set -euo pipefail
+          home="$RUNNER_TEMP/api-runs-home"; work="$RUNNER_TEMP/api-runs-work"
+          install -d -m 0700 "$home" "$work"
+          install -m 0600 "$RUNNER_TEMP/operator-token" "$home/token"
+          pgrep -f "port-forward svc/" > /dev/null || {
+            api_svc="$(kubectl -n bugclone get svc -l app.kubernetes.io/component=api -o jsonpath='{.items[0].metadata.name}')"
+            kubectl -n bugclone port-forward "svc/$api_svc" 17460:7460 > "$RUNNER_TEMP/port-forward.log" 2>&1 &
+            for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:17460/healthz > /dev/null 2>&1 && break; sleep 1; done
+          }
+          set +e
+          uv run python scripts/demo/cluster_api_runs.py --api-url http://127.0.0.1:17460 --home "$home" \
+            --work-dir "$work" --count "$COUNT" --profile cluster --app-image "$DEMO_APP_IMAGE" \
+            --summary-json "$RESULTS/api-runs-cluster.json" --timeout 4800 2>&1 | tee "$RESULTS/api-runs-cluster.txt"
+          code=${PIPESTATUS[0]}
+          set -e
+          kubectl get namespaces -l io.bugclone.managed=true -o wide > "$RESULTS/api-runs-cluster-leftovers.txt" 2>&1 || true
+          exit "$code"
+      - name: Hardened (gVisor RuntimeClass) reproduction run through the product API
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          home="$RUNNER_TEMP/api-hardened-home"; work="$RUNNER_TEMP/api-hardened-work"
+          install -d -m 0700 "$home" "$work"
+          install -m 0600 "$RUNNER_TEMP/operator-token" "$home/token"
+          pgrep -f "port-forward svc/" > /dev/null || {
+            api_svc="$(kubectl -n bugclone get svc -l app.kubernetes.io/component=api -o jsonpath='{.items[0].metadata.name}')"
+            kubectl -n bugclone port-forward "svc/$api_svc" 17460:7460 > "$RUNNER_TEMP/port-forward.log" 2>&1 &
+            for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:17460/healthz > /dev/null 2>&1 && break; sleep 1; done
+          }
+          set +e
+          uv run python scripts/demo/cluster_api_runs.py --api-url http://127.0.0.1:17460 --home "$home" \
+            --work-dir "$work" --count 1 --profile hardened --app-image "$DEMO_APP_IMAGE" \
+            --summary-json "$RESULTS/api-runs-hardened.json" --timeout 2400 2>&1 | tee "$RESULTS/api-runs-hardened.txt"
+          code=${PIPESTATUS[0]}
+          set -e
+          if [ "$code" = 0 ]; then
+            jq -e '.runtime_classes == ["gvisor"]' "$RESULTS/api-runs-hardened.json" > /dev/null \
+              || { echo "the hardened run's sandbox pods did not all use the gvisor RuntimeClass"; exit 1; }
+          fi
           exit "$code"
       - name: Cluster profile live tests (runc and gVisor, hostile tenant, admission, placement, limits, N tasks)
         if: ${{ !cancelled() }}
@@ -398,6 +522,7 @@ jobs:
             # Bounded, redacted sandbox logs of the worker (build, compose up) for failed product runs.
             kubectl -n bugclone exec "deploy/$worker" -- sh -c 'for f in /var/lib/bugclone/sandboxes/*/logs/*.log; do [ -f "$f" ] || continue; echo "=== $f"; tail -n 120 "$f"; done' > "$RESULTS/diag-worker-sandbox-logs.txt" 2>&1
           fi
+          kubectl get namespaces -l io.bugclone.managed=true -o wide > "$RESULTS/diag-sandbox-namespaces.txt" 2>&1
           df -h / > "$RESULTS/diag-disk.txt"
       - name: Upload results
         if: always()
