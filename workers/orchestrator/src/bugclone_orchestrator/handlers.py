@@ -488,6 +488,13 @@ class BuiltinHandlers:
                     else None
                 )
         inputs = CapsuleInputs.model_validate_json(await self.ctx.artifacts.read_bytes(inputs_ref))
+        if inputs.privacy.gate == ExportGate.BLOCKED:
+            # The run's own leak gate (with the sensitive values of its reference data) blocked the
+            # capsule: no variant of it is built, and the capsule says so instead of staying NOT_RUN.
+            await self._mark_capsule_blocked(capsule_id)
+            raise ValidationFailedError(
+                "the privacy leak gate of the run blocked its capsule", details={"capsule_id": capsule_id}
+            )
         update: dict[str, Any] = {"capsule_id": capsule_id, "variant": variant}
         if variant == CapsuleVariant.SOURCE_INCLUDED:
             if source_view is None:
@@ -506,13 +513,7 @@ class BuiltinHandlers:
         gated = await gate_inputs(self.ctx, draft, sensitive=[])
         principal = await self.ctx.service_principal_id()
         if gated.privacy.gate == ExportGate.BLOCKED:
-            async with self.ctx.database.transaction() as session:
-                row = await session.get(Capsule, capsule_id, populate_existing=True)
-                if row is not None:
-                    from bugclone_domain.enums import CapsuleVerificationState
-
-                    row.export_gate = ExportGate.BLOCKED
-                    row.verification_state = CapsuleVerificationState.BLOCKED
+            await self._mark_capsule_blocked(capsule_id)
             raise ValidationFailedError(
                 "the privacy leak gate blocked this capsule", details={"capsule_id": capsule_id}
             )
@@ -523,6 +524,15 @@ class BuiltinHandlers:
             )
 
         await self.ctx.activity(None, f"capsule.build:{capsule_id}", build, scope=f"capsule:{capsule_id}")
+
+    async def _mark_capsule_blocked(self, capsule_id: str) -> None:
+        from bugclone_domain.enums import CapsuleVerificationState
+
+        async with self.ctx.database.transaction() as session:
+            row = await session.get(Capsule, capsule_id, populate_existing=True)
+            if row is not None:
+                row.export_gate = ExportGate.BLOCKED
+                row.verification_state = CapsuleVerificationState.BLOCKED
 
     # ------------------------------------------------------------------ deletion
     async def case_delete(self, payload: dict[str, Any]) -> None:
