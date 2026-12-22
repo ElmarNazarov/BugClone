@@ -262,6 +262,33 @@ def test_the_ci_gate_accepts_only_the_complete_demo_results(
         sys.modules.pop("check_demo_summary", None)
 
 
+@pytest.mark.req("FR-48", "FP-07")
+def test_a_run_that_did_not_verify_names_the_checks_that_passed_or_failed(
+    scripts: tuple[ModuleType, ModuleType],
+) -> None:
+    from bugclone_domain.enums import OracleOutcome
+    from bugclone_domain.models.oracle import AssertionResult, OracleResult
+
+    _, demo_mod = scripts
+    passed = OracleResult(
+        run_id="run-1",
+        run_index=1,
+        outcome=OracleOutcome.PASS,
+        assertions=[AssertionResult(id="api-shipped-within-ordered", phase="expected", passed=True, actual=14)],
+    )
+    failed = OracleResult(
+        run_id="run-1",
+        run_index=2,
+        outcome=OracleOutcome.DIFFERENT_FAILURE,
+        is_negative_control=True,
+        assertions=[AssertionResult(id="ui-summary", phase="expected", passed=False, actual="Shipped 16 / Ordered 15")],
+    )
+    lines = demo_mod.oracle_result_lines([passed, failed])
+    assert lines[0] == "oracle attempt 1: PASS; all 1 checks passed"
+    assert lines[1].startswith("oracle negative control 2: DIFFERENT_FAILURE; expected ui-summary failed")
+    assert "Shipped 16 / Ordered 15" in lines[1]
+
+
 class ExperimentClient:
     def __init__(self, result: ExperimentResult, status: RunStatus = RunStatus.COMPLETED) -> None:
         self.result, self.status = result, status

@@ -639,6 +639,23 @@ def actor_tokens_missing(text: str) -> bool:
     return any(marker in text for marker in ACTOR_TOKEN_MARKERS)
 
 
+def oracle_result_lines(results: Sequence[Any]) -> list[str]:
+    """One line per oracle result: outcome and the checks that failed, with their bounded actual values."""
+    lines = []
+    for result in results:
+        assertions = list(getattr(result, "assertions", None) or [])
+        failed = [a for a in assertions if not a.passed]
+        label = "negative control" if getattr(result, "is_negative_control", False) else "attempt"
+        outcome = getattr(result.outcome, "value", result.outcome)
+        detail = (
+            ", ".join(f"{a.phase} {a.id} failed (actual {json.dumps(a.actual, default=str)[:120]})" for a in failed[:4])
+            if failed
+            else f"all {len(assertions)} checks passed"
+        )
+        lines.append(f"oracle {label} {getattr(result, 'run_index', '?')}: {outcome}; {detail}")
+    return lines
+
+
 def render_screenshot(lines: Sequence[str], dest: Path) -> Path:
     """A synthetic PNG of a page showing ``lines`` (large dark text on white, one line per row)."""
     from PIL import Image, ImageDraw, ImageFont
@@ -830,6 +847,7 @@ class Demo:
             failed = [result for result in page.items if not result.infrastructure_ok]
             notes = sorted({note[:160] for result in failed for note in result.notes})
             parts.extend(f"infrastructure: {note}" for note in notes[:5])
+            parts.extend(oracle_result_lines(page.items)[:6])
         except BugCloneAPIError:
             pass
         if run.status != RunStatus.COMPLETED:
