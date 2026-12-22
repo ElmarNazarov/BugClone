@@ -160,6 +160,17 @@ def test_bugclone_services_are_hardened(load_yaml: LoadYaml) -> None:
     assert worker_groups == ["${BUGCLONE_DOCKER_GID:-0}"]
 
 
+@pytest.mark.req("FP-27", "NFR-25")
+def test_compose_api_workers_share_one_rate_limit_budget(load_yaml: LoadYaml) -> None:
+    api = _compose(load_yaml, "compose.local.yaml")["services"]["api"]
+    command = [str(part) for part in api["command"]]
+    workers = command[command.index("--workers") + 1]
+    assert workers == api["environment"]["BUGCLONE_API_WORKERS"] == "${BUGCLONE_API_WORKERS:-2}"
+    assert api["environment"]["BUGCLONE_RATE_LIMIT_BACKEND"] == "database", (
+        "several worker processes must draw from the shared rate-limit buckets"
+    )
+
+
 @pytest.mark.req("TH-13", "FR-44")
 def test_internal_networks_isolate_state_and_telemetry(load_yaml: LoadYaml) -> None:
     local = _compose(load_yaml, "compose.local.yaml")

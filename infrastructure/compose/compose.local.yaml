@@ -88,8 +88,24 @@ services:
     build:
       context: ../..
       dockerfile: infrastructure/docker/api.Dockerfile
+    # Two uvicorn worker processes by default (Master §19.7: read API p95 <= 500 ms at 50 concurrent
+    # clients; one process saturates first). Several workers share their rate-limit buckets through the
+    # metadata database (BUGCLONE_RATE_LIMIT_BACKEND=database; bugclone_api.ratelimit).
+    command:
+      - uvicorn
+      - bugclone_api.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "7460"
+      - --proxy-headers
+      - --no-server-header
+      - --workers
+      - ${BUGCLONE_API_WORKERS:-2}
     environment:
       <<: *bugclone-env
+      BUGCLONE_API_WORKERS: ${BUGCLONE_API_WORKERS:-2}
+      BUGCLONE_RATE_LIMIT_BACKEND: database
     ports:
       - "127.0.0.1:${BUGCLONE_API_PORT-7460}:7460"
     volumes:
