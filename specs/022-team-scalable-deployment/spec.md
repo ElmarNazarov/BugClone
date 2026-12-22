@@ -1,7 +1,7 @@
 ---
 feature: 022-team-scalable-deployment
 title: "Team security and scalable deployment"
-status: in_progress
+status: implemented
 master_revision: 2.2-draft
 task_prefix: TEAM
 requirements: [NFR-19, FP-25, FP-26, FP-27, FP-32]

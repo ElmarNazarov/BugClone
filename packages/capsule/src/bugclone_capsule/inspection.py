@@ -540,12 +540,12 @@ def extract_capsule(
                 if not target.resolve().is_relative_to(root):
                     raise IntegrityError("entry escapes the destination", details={"issues": ["UNSAFE_PATH"]})
                 target.parent.mkdir(parents=True, exist_ok=True)
-                fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+                fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
                 with os.fdopen(fd, "wb") as fh:
                     digest, _ = reader.copy_to(name, fh)
                 if digest != expected[name]:
                     raise IntegrityError("entry changed after verification", details={"issues": ["HASH_MISMATCH"]})
-                os.chmod(target, 0o644)
+                os.chmod(target, 0o600)  # capsule content stays private to the extracting user
     except CapsuleReadError as exc:
         _clear_dir(root, created)
         raise IntegrityError("capsule entry could not be extracted", details={"issues": [exc.code]}) from exc

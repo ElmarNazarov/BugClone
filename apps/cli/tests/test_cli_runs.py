@@ -401,6 +401,83 @@ def test_discover_run_wait_gate(
     assert as_json(result)["exit_code"] == code
 
 
+def _gate_finding(fid: str, status: str, severity: str | None, fingerprint: str) -> dict[str, Any]:
+    return {
+        "id": fid,
+        "campaign_id": "cm1",
+        "fingerprint": fingerprint,
+        "status": status,
+        "expected": "allocated <= ordered",
+        "actual": "allocated > ordered",
+        "occurrence_count": 1,
+        "severity": severity,
+        "confidence": "strict" if status == "VERIFIED_DEFECT" else "observation",
+    }
+
+
+@pytest.mark.req("BD-21", "DT-16")
+@pytest.mark.parametrize(
+    ("options", "known", "code", "gating_verified"),
+    [
+        ([], None, ExitCode.DEFECT_REPRODUCED, None),
+        (["--fail-on-severity", "high"], None, ExitCode.DEFECT_REPRODUCED, 1),
+        (["--fail-on-severity", "critical"], None, ExitCode.DIFFERENT_OR_UNKNOWN, 0),
+        (["--fail-on-severity", "high"], ["sha256:fp-high"], ExitCode.DIFFERENT_OR_UNKNOWN, 0),
+        ([], {"items": [{"fingerprint": "sha256:fp-high"}, {"fingerprint": "sha256:fp-low"}]}, 12, 0),
+    ],
+)
+def test_discover_wait_gate_follows_the_user_selected_severity_and_known_findings(
+    cli: Any,
+    api: respx.MockRouter,
+    payloads: Any,
+    tmp_path: Path,
+    as_json: Any,
+    options: list[str],
+    known: Any,
+    code: int,
+    gating_verified: int | None,
+) -> None:
+    """BD-21: the CI policy decides which verified findings fail the pipeline; accepted prior findings
+    (the baseline) never fail it again, and the candidate left over keeps the gate inconclusive (12),
+    never all-clear."""
+    final = {**payloads.campaign, "status": "COMPLETED", "findings_count": 4, "verified_findings": 2}
+    api.get("/discovery/campaigns/cm1").mock(return_value=httpx.Response(200, json=final))
+    findings = [
+        _gate_finding("f1", "VERIFIED_DEFECT", "high", "sha256:fp-high"),
+        _gate_finding("f2", "VERIFIED_DEFECT", "low", "sha256:fp-low"),
+        _gate_finding("f3", "CANDIDATE", "critical", "sha256:fp-candidate"),
+        _gate_finding("f4", "EXPECTED_BEHAVIOR", "critical", "sha256:fp-expected"),
+    ]
+    listed = api.get("/discovery/campaigns/cm1/findings").mock(
+        return_value=httpx.Response(200, json=payloads.page(*findings))
+    )
+    args = ["discover", "wait", "cm1", "--json", *options]
+    if known is not None:
+        baseline = tmp_path / "known.json"
+        baseline.write_text(json.dumps(known), encoding="utf-8")
+        args += ["--known-findings", str(baseline)]
+    result = cli(*args)
+    assert result.exit_code == code, result.output
+    data = as_json(result)
+    assert data["exit_code"] == code
+    if gating_verified is None:
+        assert "policy" not in data and not listed.called, "without a policy the server counters decide"
+    else:
+        assert data["policy"]["gating_verified_findings"] == gating_verified
+
+
+@pytest.mark.req("BD-21", "DT-16")
+def test_discover_wait_gate_rejects_an_unknown_severity_and_a_malformed_baseline(cli: Any, tmp_path: Path) -> None:
+    result = cli("discover", "wait", "cm1", "--fail-on-severity", "urgent")
+    assert result.exit_code == ExitCode.INFRA_OR_CONFIG
+    assert "unknown severity" in result.stderr
+    baseline = tmp_path / "known.json"
+    baseline.write_text(json.dumps({"fingerprints": "sha256:x"}), encoding="utf-8")
+    result = cli("discover", "wait", "cm1", "--known-findings", str(baseline))
+    assert result.exit_code == ExitCode.INFRA_OR_CONFIG
+    assert "--known-findings" in result.stderr
+
+
 @pytest.mark.req("DT-01")
 def test_discover_commands(cli: Any, api: respx.MockRouter, payloads: Any, as_json: Any) -> None:
     api.post("/discovery/campaigns/cm1/pause").mock(

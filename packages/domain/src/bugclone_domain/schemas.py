@@ -32,11 +32,13 @@ from bugclone_domain.models.faults import FaultEventLog
 from bugclone_domain.models.oracle import ExecutionReceipt, OracleResult, OracleSpec, TestPlan
 from bugclone_domain.models.platform import (
     AdapterManifest,
+    CompositeBarrierReport,
     DependencySpec,
     DeviceProfile,
     EventPlan,
     ExperimentResult,
     FixtureSet,
+    LogicalEntityMap,
     StoreSpec,
 )
 from bugclone_domain.models.visual import VisualTimeline
@@ -74,6 +76,9 @@ SCHEMAS: dict[str, type[BaseModel]] = {
     "visual-timeline.v1.json": VisualTimeline,
     "capsule-portability.v1.json": CapsulePortability,
     "fault-events.v1.json": FaultEventLog,
+    # added in contracts 0.12 (FP-06)
+    "logical-entity-map.v1.json": LogicalEntityMap,
+    "composite-barrier-report.v1.json": CompositeBarrierReport,
 }
 
 #: Exported type: a pydantic model, a parametrized generic model (``Page[Any]``) or a string enum.

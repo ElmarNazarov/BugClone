@@ -60,10 +60,10 @@ import sys
 import tarfile
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import yaml
 
@@ -102,11 +102,23 @@ EXIT_TIMEOUT = 3
 #: Run outcomes that mean the demo app's synthetic accounts got no tokens (the orchestrator mints
 #: them after each fixture load from ``AppSpec.auth``); the e2e test reports this as a known gap.
 ACTOR_TOKEN_MARKERS = ("actor_credentials_missing",)
-#: ``409`` codes the API answers when a concurrent background update touched the same row; the API
-#: rolled the request back and asks the client to retry it.
+#: ``409`` codes the API answers when a concurrent update touched the same row; the API rolled the
+#: request back and asks the client to retry it. Only commands sent with an idempotency key are retried.
 RETRYABLE_CONFLICTS = ("VERSION_CONFLICT", "CONFLICT")
-START_RUN_ATTEMPTS = 5
-START_RUN_BACKOFF_S = 1.0
+CONFLICT_ATTEMPTS = 5
+CONFLICT_BACKOFF_S = 1.0
+#: ``AnalysisOut.status`` values meaning the worker has not recorded the result yet.
+ANALYSIS_OPEN = ("PENDING", "RUNNING")
+ANALYSIS_POLL_S = 1.0
+
+T = TypeVar("T")
+
+
+def analysis_open(analysis: AnalysisOut) -> bool:
+    """The worker is still analysing: wait before choosing a plan (an older API reports it in a warning)."""
+    if analysis.status is not None:
+        return analysis.status in ANALYSIS_OPEN
+    return any("poll again" in w for w in analysis.warnings)
 
 
 @dataclass(frozen=True)
@@ -703,9 +715,9 @@ class Demo:
 
     async def analyze(self, case_id: str) -> AnalysisOut:
         analysis = await self.c.analyze_case(case_id)
-        while analysis.plan is None and any("pending" in w for w in analysis.warnings):
+        while analysis_open(analysis):
             self.remaining("analyze")
-            await asyncio.sleep(1)
+            await asyncio.sleep(ANALYSIS_POLL_S)
             analysis = await self.c.get_analysis(case_id)
         self.out(f"    verdict hint: {analysis.verdict_hint}")
         for obs in analysis.observations[:8]:
@@ -747,24 +759,36 @@ class Demo:
         plan = approved_oracle_plan(self.case, case_id)
         self.out(f"    using the approved demo oracle {self.case.oracle_path.relative_to(REPO_ROOT).as_posix()}")
         self._describe_plan(plan)
-        submitted = await self.c.submit_plan(case_id, plan)
+        key = f"demo-plan-{new_id()}"
+        submitted = await self.retry_conflict(
+            "plan submission", lambda: self.c.submit_plan(case_id, plan, idempotency_key=key)
+        )
         if submitted.plan is None or not submitted.plan_approval_id:
             raise DemoError("plan", "the API did not register the submitted plan for approval")
         self.s.plan_source = "approved-oracle"
         return submitted.plan.plan_id, submitted.plan_approval_id
 
+    async def retry_conflict(self, what: str, call: Callable[[], Awaitable[T]]) -> T:
+        """Run ``call`` (one idempotency key for all attempts); retry a rolled-back ``409`` conflict."""
+        for attempt in range(1, CONFLICT_ATTEMPTS + 1):
+            try:
+                return await call()
+            except BugCloneAPIError as exc:
+                if exc.status_code != 409 or exc.raw_code not in RETRYABLE_CONFLICTS or attempt == CONFLICT_ATTEMPTS:
+                    raise
+                self.out(
+                    f"    the API reported a concurrent change to the {what} ({exc.raw_code}); retrying ({attempt})"
+                )
+                await asyncio.sleep(CONFLICT_BACKOFF_S * attempt)
+        raise AssertionError("unreachable")
+
     async def start_run(self, case_id: str, plan_id: str) -> RunOut:
         """Start the run; retry a rolled-back ``409`` with the same idempotency key (one run at most)."""
         key = f"demo-run-{new_id()}"
-        for attempt in range(1, START_RUN_ATTEMPTS + 1):
-            try:
-                return await self.c.start_run(case_id, plan_id=plan_id, data_mode="synthetic_only", idempotency_key=key)
-            except BugCloneAPIError as exc:
-                if exc.status_code != 409 or exc.raw_code not in RETRYABLE_CONFLICTS or attempt == START_RUN_ATTEMPTS:
-                    raise
-                self.out(f"    the API reported a concurrent change ({exc.raw_code}); retrying ({attempt})")
-                await asyncio.sleep(START_RUN_BACKOFF_S * attempt)
-        raise AssertionError("unreachable")
+        return await self.retry_conflict(
+            "run start",
+            lambda: self.c.start_run(case_id, plan_id=plan_id, data_mode="synthetic_only", idempotency_key=key),
+        )
 
     async def reproduce(self, case_id: str, plan_id: str) -> RunOut:
         run = await self.start_run(case_id, plan_id)

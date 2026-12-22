@@ -15,8 +15,14 @@ function files(dir: string): string[] {
   });
 }
 
-function isClientModule(source: string): boolean {
-  return /^\s*(\/\/[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*["']use client["']/.test(source);
+/** True when the module's directive prologue holds "use client" (parsed, not matched with a regex). */
+export function isClientModule(source: string): boolean {
+  const sf = ts.createSourceFile("module.tsx", source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+  for (const statement of sf.statements) {
+    if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) return false;
+    if (statement.expression.text === "use client") return true;
+  }
+  return false;
 }
 
 function resolveAlias(specifier: string): string | null {
@@ -56,6 +62,17 @@ describe("server/client module boundary (FP-31 robustness)", () => {
   it("FP-31: the checker flags a function imported from a client module into a server module", () => {
     const sample = `import { ArtifactsView, artifactFiltersFrom } from "@/features/artifacts/artifacts-view";\nexport default function P() { return null; }`;
     expect(serverCallsIntoClient(join(SRC, "app", "sample.tsx"), sample)).toEqual(["app/sample.tsx: artifactFiltersFrom from @/features/artifacts/artifacts-view"]);
+  });
+
+  it("[FP-31] a client module is one whose directive prologue holds \"use client\", detected in linear time", () => {
+    expect(isClientModule('"use client";\nexport const x = 1;')).toBe(true);
+    expect(isClientModule("// SPDX-License-Identifier: Apache-2.0\n/* note */\n\n'use client';\n")).toBe(true);
+    expect(isClientModule('"use strict";\n"use client";\n')).toBe(true);
+    expect(isClientModule('import x from "y";\n"use client";\n')).toBe(false);
+    expect(isClientModule('const s = "use client";\n')).toBe(false);
+    const started = performance.now();
+    expect(isClientModule(`/*${"*/\n/*".repeat(20_000)}`)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it("FP-31: server components import only components (and types) from client modules", () => {

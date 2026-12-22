@@ -13,6 +13,7 @@ baseline:
 | [`results/baseline.json`](results/baseline.json) | measured baseline for regression comparison |
 | [`results/`](results/README.md) `<date>-<suite>.json/.md` | committed, dated reports of recorded runs (see the results README) |
 | `results/runs/` | ad-hoc run outputs (gitignored) |
+| [`METHODOLOGY.md`](METHODOLOGY.md) | public methodology: case selection, environment, oracle, metrics, thresholds, sharded full rounds, raw metrics, known limits (Master §19.7) |
 
 Every case uses one of the four demo apps under [`examples/`](../examples) and data from their
 deterministic generators. Nothing here contains real personal data, and no number in a report is
@@ -137,6 +138,28 @@ warehouse-crm. Each scenario declares the planted defect ids with the invariant 
 that detects them, the reviewed invariants, the arm (model-based, boundary values,
 coverage-guided, property-based, AI-guided) and the budget. Flaky scenarios inject a transient
 fault, so a `VERIFIED_DEFECT` on them is a strict false positive.
+
+## Full rounds on GitHub Actions and raw metrics
+
+The [`benchmark-full`](../.github/workflows/benchmark-full.yml) workflow runs every case of both
+locked suites, deferred ones included, weekly and on manual dispatch. One round takes 6-10 runner
+hours, so the suites are split into shards (sorted ids dealt round-robin, one job per shard) and a
+final job merges the shard reports into one `bench-report.v1` report:
+
+```sh
+uv run python -m bugclone_bench.shards matrix --shards bugclone-bench=12 --shards discovery-bench=8
+uv run python -m bugclone_bench.shards ids --suite bugclone-bench --count 12 --index 0   # one shard's ids
+uv run python -m bugclone_bench.shards run --suite bugclone-bench --count 12 --index 0 --out shard-0 \
+  -- --in-process --approve --demo-home ~/.bugclone/bench --no-baseline
+uv run python -m bugclone_bench.shards merge shard-* --out merged --label full-local \
+  --baseline benchmarks/results/baseline.json
+uv run python -m bugclone_bench.raw_metrics merged/full-local.json --out merged/raw
+```
+
+`raw_metrics` writes the anonymised per-case metrics (JSON and CSV) that are published with a
+round: host paths, hostnames, user names, tokens, server ids and copied failure output are removed.
+What is kept, dropped and scrubbed, and how a round is sharded and merged, is described in
+[METHODOLOGY.md](METHODOLOGY.md).
 
 ## Metrics and gates
 

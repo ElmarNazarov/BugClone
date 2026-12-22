@@ -225,7 +225,9 @@ def _make_backend(args: argparse.Namespace) -> Backend:
     if args.in_process:
         from bugclone_bench.backends.inprocess import InProcessBackend
 
-        return InProcessBackend(options, home=args.home)
+        # The worker runs as many runs at once as the runner drives cases: a queued run's case
+        # timeout and time to verdict would otherwise include the wait for a worker slot.
+        return InProcessBackend(options, home=args.home, worker_concurrency=args.concurrency)
     from bugclone_sdk import BugCloneClient
 
     client = BugCloneClient(args.api_url, home=args.home)

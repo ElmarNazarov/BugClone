@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Configuration from the environment and the generated contract types. */
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import {
   ERROR_CODES,
   isLoopbackHost,
   resolveApiUrl,
+  resolveLink,
   resolveToken,
   type ErrorEnvelope,
   type MeOut,
@@ -44,6 +45,17 @@ describe("resolveApiUrl", () => {
     expect(resolveApiUrl()).toBe("http://localhost:9999");
   });
 
+  it("[TH-09] strips long runs of trailing slashes in linear time", () => {
+    const slashes = "/".repeat(200_000);
+    const started = performance.now();
+    expect(resolveApiUrl(`https://bugclone.example.com${slashes}`)).toBe("https://bugclone.example.com");
+    expect(() => resolveApiUrl(`https://bugclone.example.com${slashes}x?`)).toThrow();
+    expect(resolveLink(`https://bugclone.example.com${slashes}`, "/api/v1/x")).toBe(
+      "https://bugclone.example.com/api/v1/x",
+    );
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it.each(["ftp://x", "not a url", "https://user:pw@h.example", "https://h.example/?q=1", "https://h.example/#f"])(
     "rejects %s",
     (url) => {
@@ -63,10 +75,17 @@ describe("resolveToken", () => {
     expect(await resolveToken("")).toBeUndefined();
   });
 
-  it("ignores oversized or missing token files", async () => {
+  it("[FR-47] ignores oversized or missing token files and a directory named token", async () => {
     expect(await resolveToken(undefined, dir)).toBeUndefined();
     await writeFile(join(dir, "token"), "x".repeat(70 * 1024), "utf8");
     expect(await resolveToken(undefined, dir)).toBeUndefined();
+    const nested = await mkdtemp(join(tmpdir(), "bc-home-"));
+    try {
+      await mkdir(join(nested, "token"));
+      expect(await resolveToken(undefined, nested)).toBeUndefined();
+    } finally {
+      await rm(nested, { recursive: true, force: true });
+    }
   });
 
   it("the client sends the token from the home directory", async () => {

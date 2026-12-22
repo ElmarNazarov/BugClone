@@ -28,7 +28,7 @@ describe("FP-08 §12.2 minimal-permission MV3 manifests", () => {
     });
   }
 
-  it("differs per target only where the browsers require it", () => {
+  it("[FP-08] differs per target only where the browsers require it", () => {
     const c = buildManifest("chromium", "1.0.0");
     const f = buildManifest("firefox", "1.0.0");
     expect(c.background).toEqual({ service_worker: "background.js" });
@@ -110,7 +110,7 @@ describe("FP-08 build output for Chromium and Firefox", () => {
     expect(() => new Function(`return (${fn});`)()).not.toThrow();
   });
 
-  it("passes Mozilla's addons-linter without errors or warnings", () => {
+  it("[FP-08] passes Mozilla's addons-linter without errors or warnings", () => {
     const pkgJson = createRequire(import.meta.url).resolve("addons-linter/package.json");
     const bin = join(dirname(pkgJson), "bin", "addons-linter");
     const raw = execFileSync(process.execPath, [bin, join(out, "firefox"), "--output", "json"], { cwd: root, stdio: "pipe" }).toString();

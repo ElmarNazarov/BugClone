@@ -281,7 +281,7 @@ async def test_renewed_lease_extends_the_expiry_and_labels_a_marker(tmp_path: Pa
         await runner.renew_lease(RUNTIME_ID, lease.model_copy(update={"lease_id": new_id()}))
 
 
-@pytest.mark.req("NFR-13", "TH-14")
+@pytest.mark.req("NFR-13", "TH-14", "T-22", "G-07")
 async def test_renewal_is_bounded_and_fails_closed(tmp_path: Path, h: Any) -> None:
     old = datetime.now(UTC) - timedelta(seconds=MAX_SANDBOX_LIFETIME_SECONDS - 60)
     docker = FakeDocker()
@@ -707,3 +707,42 @@ def test_redis_seed_helpers_quote_validate_and_classify_without_values() -> None
     bad = parse_redis_replies("OK\nOK\n(error) WRONGTYPE Operation against a key holding the wrong kind\n", expected=3)
     assert (bad.errors, bad.first_error_line, bad.error_class) == (1, 3, "wrongtype")
     assert parse_redis_replies("OK\n", expected=3).error_class == "reply_count_mismatch"
+
+
+class YieldingDocker(FakeDocker):
+    """Docker double that yields to the event loop on every call, so concurrent attaches interleave."""
+
+    async def run(
+        self,
+        args: Sequence[str],
+        *,
+        input_bytes: bytes | None = None,
+        timeout_s: float = 60.0,
+        max_output: int = 1 << 20,
+    ) -> ProcResult:
+        import asyncio
+
+        await asyncio.sleep(0)
+        return await super().run(args, input_bytes=input_bytes, timeout_s=timeout_s, max_output=max_output)
+
+
+@pytest.mark.req("FP-14", "FT-09")
+async def test_two_concurrent_attaches_to_one_service_start_a_single_proxy(tmp_path: Path, h: Any) -> None:
+    """Regression for 4d24aff: the duplicate check ran only before the sandbox lock, so two concurrent
+    attaches both passed it and both started a proxy for the same service. The check is repeated under
+    the lock: exactly one attach succeeds, the other is refused with a conflict and starts nothing."""
+    import asyncio
+
+    docker = YieldingDocker(ProxyEngine())
+    runner = _ready(tmp_path, h, docker)
+    results = await asyncio.gather(
+        runner.attach_fault_proxy(RUNTIME_ID, _proxy()),
+        runner.attach_fault_proxy(RUNTIME_ID, _proxy()),
+        return_exceptions=True,
+    )
+    conflicts = [r for r in results if isinstance(r, ConflictError)]
+    handles = [r for r in results if not isinstance(r, BaseException)]
+    assert len(handles) == 1 and len(conflicts) == 1, results
+    starts = [c for c in docker.calls if c[:2] == ["run", "--detach"]]
+    assert len(starts) == 1, "the refused attach must not start a second proxy container"
+    assert list(read_record(runner.home, RUNTIME_ID).fault_proxies) == ["api"]

@@ -608,6 +608,21 @@ def _invariant(**extra: Any) -> dict[str, Any]:
     return spec
 
 
+@pytest.mark.req("BD-10")
+async def test_concurrent_registrations_of_one_invariant_version_share_one_record(env, code) -> None:
+    """Two campaigns of one project register the same reviewed rule at the same time (the benchmark runs
+    its scenarios concurrently): both requests get the one record, neither fails with a conflict."""
+    import asyncio
+
+    project = await env.create_project("Concurrent invariants")
+    url = f"/api/v1/projects/{project['id']}/invariants"
+    body = {"spec": _invariant(review_status="APPROVED")}
+    answers = await asyncio.gather(*(env.client.post(url, json=body, headers=env.owner.headers) for _ in range(4)))
+    assert sorted(a.status_code for a in answers) == [200, 200, 200, 201], [a.text for a in answers]
+    assert len({a.json()["id"] for a in answers}) == 1
+    assert len(await _approvals(env, project["id"], ApprovalType.APPROVE_INVARIANT)) == 1
+
+
 @pytest.mark.req("BD-10", "DT-07")
 async def test_invariant_registry_requires_human_approval(env, code) -> None:
     project = await env.create_project("Invariants")

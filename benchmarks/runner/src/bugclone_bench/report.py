@@ -289,7 +289,9 @@ def _scenario_rows(scenarios: Sequence[DiscoveryResult]) -> list[str]:
             ", ".join(s.confirmed_defects) or "-",
             s.strict_false_positives,
             _num(s.time_to_first_verified_s, 1),
-            "; ".join(p for p in (s.blocked_reason, s.error) if p)[:160],
+            "; ".join(p for p in (s.blocked_reason, s.refusal and f"expected refusal: {s.refusal}", s.error) if p)[
+                :160
+            ],
         ]
         for s in scenarios
     ]

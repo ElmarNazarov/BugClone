@@ -117,11 +117,16 @@ The failing step and the exact reason go to stderr. Tokens are never printed. `r
    run report (summary, limitations, verification reasons) and the notes of oracle results that
    had an infrastructure failure. A missing actor token shows up there as
    `actor_credentials_missing:<actor>`.
-10. **A rolled-back `409` is retried.** The API answers `VERSION_CONFLICT` (or `CONFLICT`) when a
-    background update touched the case at the same moment as the run start, rolls the request back
-    and asks the client to retry. The demo retries the start up to five times with the same
-    idempotency key, so at most one run exists. Observed once in the 2026-12-20 end-to-end run
-    (`demo-order-system`, right after the plan approval).
+10. **The analysis is awaited and a rolled-back `409` is retried.** The demo polls the analysis
+    while its `status` is `PENDING` or `RUNNING`; before, it stopped waiting at `RUNNING` and
+    submitted its plan while the worker was still recording the result, which the API answered with
+    `409 VERSION_CONFLICT` (`demo-api`, 2026-12-21, workflow run 50802200360). The API no longer
+    rejects a plan submission or run start for that reason (the plan link and the case's run state
+    are conditional updates). Should the API still answer `VERSION_CONFLICT` (or `CONFLICT`) after
+    rolling the request back, the demo retries the plan submission and the run start up to five times
+    with the same idempotency key, so at most one plan approval request and one run exist. The run
+    start conflict was observed once in the 2026-12-20 end-to-end run (`demo-order-system`, right
+    after the plan approval).
 11. **The bugged demo repository does not ship the fix.** `setup_demo_repos.py` removes `patches/`
     and the top-level `patches:` list of `bugclone.app.yaml` from the bugged commit (since
     `8458924`), so the manifest never names missing files. Keeping `patches/` in both commits, as

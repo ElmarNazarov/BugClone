@@ -58,7 +58,7 @@ async def test_streaming_quarantine_records_provenance(store: FilesystemCAS | S3
     assert (await store.get_quarantined(ref.artifact_id)).sha256 == ref.sha256
 
 
-@pytest.mark.req("NFR-08", "FR-03")
+@pytest.mark.req("NFR-08", "FR-03", "NFR-18")
 async def test_max_bytes_enforced_while_streaming(store: FilesystemCAS | S3CAS) -> None:
     async def endless() -> AsyncIterator[bytes]:
         for _ in range(1000):

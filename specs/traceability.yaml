@@ -11,7 +11,7 @@ trace:
   G-01:
     features: [003-intake-evidence-privacy]
     code_paths: [workers/media-worker, packages/privacy, packages/artifact-store, apps/api, packages/analysis]
-    test_selectors: [workers/media-worker/tests, packages/privacy/tests, packages/artifact-store/tests, packages/analysis/tests]
+    test_selectors: [workers/media-worker/tests, packages/privacy/tests, packages/artifact-store/tests, packages/analysis/tests, apps/api/tests]
     acceptance: [T-02, T-03]
   G-02:
     features: [004-runtime-isolation]
@@ -121,7 +121,7 @@ trace:
   FR-15:
     features: [004-runtime-isolation]
     code_paths: [workers/runner-launcher, adapters/apps, adapters/dependencies, infrastructure]
-    test_selectors: [workers/runner-launcher/tests, adapters/apps/tests, apps/cli/tests]
+    test_selectors: [workers/runner-launcher/tests, adapters/apps/tests, apps/cli/tests, adapters/dependencies/tests]
     acceptance: [T-06]
   FR-16:
     features: [004-runtime-isolation]
@@ -171,7 +171,7 @@ trace:
   FR-25:
     features: [005-oracle-verification]
     code_paths: [packages/oracle, packages/browser-runner, packages/analysis, workers/orchestrator, packages/domain, benchmarks/runner]
-    test_selectors: [packages/oracle/tests, packages/browser-runner, packages/analysis/tests, workers/orchestrator/tests, tests/e2e, apps/cli/tests, packages/capsule/tests, benchmarks/runner/tests]
+    test_selectors: [packages/oracle/tests, packages/browser-runner, packages/analysis/tests, workers/orchestrator/tests, tests/e2e, apps/cli/tests, packages/capsule/tests, benchmarks/runner/tests, adapters/apps/tests]
     acceptance: [T-13, T-14]
   FR-26:
     features: [005-oracle-verification]
@@ -216,12 +216,12 @@ trace:
   FR-34:
     features: [006-data-engine]
     code_paths: [packages/engine-rs, packages/engine-bridge, adapters/datastores, packages/privacy, workers/orchestrator, mcp/server, packages/sdk-python, packages/sdk-typescript]
-    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, apps/api/tests, mcp/server/tests, packages/sdk-python/tests, packages/sdk-typescript/tests]
+    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, apps/api/tests, mcp/server/tests, packages/sdk-python/tests, packages/sdk-typescript/tests, workers/orchestrator/tests]
     acceptance: [T-10]
   FR-35:
     features: [006-data-engine]
     code_paths: [packages/engine-rs, packages/engine-bridge, adapters/datastores, packages/privacy, workers/orchestrator]
-    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, apps/api/tests, apps/cli/tests]
+    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, apps/api/tests, apps/cli/tests, workers/orchestrator/tests]
     acceptance: [T-08]
   FR-36:
     features: [007-capsule-replay]
@@ -281,7 +281,7 @@ trace:
   FR-47:
     features: [002-projects-access-audit]
     code_paths: [apps/api, apps/cli, packages/sdk-python, migrations, packages/domain, mcp/server]
-    test_selectors: [apps/api/tests, tests/contract, apps/cli/tests, packages/sdk-python/tests, mcp/server/tests, tests/e2e]
+    test_selectors: [apps/api/tests, tests/contract, apps/cli/tests, packages/sdk-python/tests, mcp/server/tests, tests/e2e, packages/sdk-typescript]
     acceptance: [T-01, T-21, T-25]
   FR-48:
     features: [012-release-docs-extensibility]
@@ -481,7 +481,7 @@ trace:
   T-08:
     features: [006-data-engine]
     code_paths: [packages/engine-rs, packages/engine-bridge, adapters/datastores, packages/privacy, workers/orchestrator]
-    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, adapters/apps/tests, benchmarks/runner/tests]
+    test_selectors: [packages/engine-rs, packages/engine-bridge/tests, adapters/datastores/tests, packages/privacy/tests, tests/e2e, adapters/apps/tests, benchmarks/runner/tests, workers/orchestrator/tests]
     acceptance: []
   T-09:
     features: [006-data-engine]
@@ -715,8 +715,8 @@ trace:
     acceptance: [FT-03]
   FP-06:
     features: [016-adapters-multistore]
-    code_paths: [packages/adapter-sdk, adapters/datastores, adapters/apps, packages/engine-rs, examples]
-    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests]
+    code_paths: [packages/adapter-sdk, adapters/datastores, adapters/apps, packages/engine-rs, examples, adapters/dependencies, workers/runner-launcher, workers/orchestrator, packages/domain]
+    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests, packages/domain/tests, adapters/dependencies/tests, workers/runner-launcher/tests, workers/orchestrator/tests]
     acceptance: [FT-04]
   FP-07:
     features: [017-cross-browser-visual-lab]
@@ -865,8 +865,8 @@ trace:
     acceptance: []
   FT-04:
     features: [016-adapters-multistore]
-    code_paths: [packages/adapter-sdk, adapters/datastores, adapters/apps, packages/engine-rs, examples]
-    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests, adapters/dependencies/tests]
+    code_paths: [packages/adapter-sdk, adapters/datastores, adapters/apps, packages/engine-rs, examples, adapters/dependencies, workers/runner-launcher, workers/orchestrator, packages/domain]
+    test_selectors: [packages/adapter-sdk/tests, adapters/datastores/tests, adapters/apps/tests, adapters/dependencies/tests, packages/domain/tests, workers/runner-launcher/tests, workers/orchestrator/tests]
     acceptance: []
   FT-05:
     features: [017-cross-browser-visual-lab]

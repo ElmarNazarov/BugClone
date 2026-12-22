@@ -111,6 +111,14 @@ evaluation.
 The default campaign budget is 30 minutes, 100 accepted actions, 10 episodes, 2 sessions, 10 model
 calls and 256 MiB of storage; comparisons always use identical budgets.
 
+## Methodology, full rounds and raw metrics
+
+The public methodology (case selection, environment, oracle, metrics and thresholds, known limits)
+is [`benchmarks/METHODOLOGY.md`](../benchmarks/METHODOLOGY.md). Full rounds of both locked suites run
+in the `benchmark-full` GitHub Actions workflow, sharded over hosted runners and merged into one
+report; `python -m bugclone_bench.raw_metrics` exports the anonymised raw per-case metrics that are
+published with each round (see [the benchmarks README](../benchmarks/README.md#full-rounds-on-github-actions-and-raw-metrics)).
+
 ## Rules
 
 * Results are reported as measured. If a target is missed, the release does not claim it; defects

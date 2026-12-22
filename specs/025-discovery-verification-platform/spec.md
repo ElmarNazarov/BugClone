@@ -1,7 +1,7 @@
 ---
 feature: 025-discovery-verification-platform
 title: "Discovery verification, product interfaces and benchmark"
-status: in_progress
+status: implemented
 master_revision: 2.2-draft
 task_prefix: DVER
 requirements: [BD-16, BD-17, BD-18, BD-19, BD-20, BD-21, BD-22, BD-23, BD-24]
@@ -84,3 +84,10 @@ for non-test verification methods, by evidence recorded in `specs/requirements.y
 
 - **Q:** Benchmark data?
   **A:** Locked fixtures with ground truth, synthetic only.
+- **Q:** Which negative control verifies a handed-off finding (BD-17, §21.7 step 7)?
+  **A:** First the recorded sequence without its violating step. When that control still shows every
+  failed check of the reference failure (the violation does not need the step: a data-caused failure such
+  as an API invariant probed on a stored record), the invariant's recipe applies as the Master describes
+  ("known-valid input ... excluding the violation"): the same oracle on a dataset in which no approved
+  trigger predicate holds (`generated:negative` from the app manifest's reference trigger). If no such
+  dataset exists or it does not pass, the finding stays unverified; the gate is not relaxed.

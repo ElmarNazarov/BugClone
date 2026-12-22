@@ -10,19 +10,20 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
-from bugclone_discovery.appmodel import LoadedApp
+from bugclone_discovery.appmodel import LoadedApp, load_app
 from bugclone_discovery.bench import GroundTruth, bench_spec, run_bench, run_campaign, score_findings
 from bugclone_discovery.engine import CampaignResult, EngineConfig
 from bugclone_discovery.findings import EngineFinding
 from bugclone_discovery.handoff import build_test_plan, derive_oracle, handoff_supported
 from bugclone_discovery.recorder import MemoryRecorder
-from bugclone_discovery.replicas import WarehouseReplica
+from bugclone_discovery.replicas import OrderSystemReplica, WarehouseReplica
 from bugclone_discovery.testing import InProcessSandbox
 from bugclone_domain.compile import compile_executable_plan
 from bugclone_domain.enums import DiscoveryCapability, DiscoveryStrategy, FindingStatus
 from bugclone_domain.errors import UnsupportedError
-from bugclone_domain.models.discovery import DiscoveryBudget, DiscoverySpec
+from bugclone_domain.models.discovery import DiscoveryBudget, DiscoverySpec, InvariantSpec
 from bugclone_oracle import DefaultOracleEvaluator
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -86,6 +87,77 @@ async def test_campaign_finds_both_planted_defects_without_being_told(warehouse_
     assert recorder.phases == ["exploring", "triaging"]
     assert len(recorder.checkpoints) == result.episodes_done + 1
     assert sandbox.closed_reason == "discovery campaign completed"
+
+
+WH_ALLOCATION_ARMS = [
+    (["model_based"], 1),
+    (["model_based"], 2),
+    (["model_based"], 3),
+    (["coverage_guided"], 1),
+    (["coverage_guided"], 2),
+    (["property_based"], 1),
+    (["property_based"], 2),
+]
+
+
+@pytest.mark.req("BD-07", "BD-14", "DT-04")
+@pytest.mark.parametrize(("strategies", "seed"), WH_ALLOCATION_ARMS)
+async def test_one_operator_confirms_an_earlier_reservation_after_a_later_one(
+    warehouse_app: LoadedApp, strategies: list[str], seed: int
+) -> None:
+    """The two-step over-commit needs two outstanding reservations of one order, the later one confirmed
+    first: with a single operator account and the default budget, every single-strategy arm reaches it
+    (the target of a transition is a sibling it was not yet applied to; some episodes produce a sibling
+    before the first child is transitioned)."""
+    invariants = [
+        i
+        for i in warehouse_app.declared_invariants
+        if i.invariant_id in ("allocation-lte-order-v1", "shipped-lte-order-v1")
+    ]
+    spec = _spec(
+        actor_profiles=["operator-01", "buyer-01"],
+        strategies=strategies,
+        budget=DiscoveryBudget(),
+        seed=seed,
+    )
+    result, _ = await run_campaign(
+        warehouse_app,
+        spec,
+        InProcessSandbox(WarehouseReplica(warehouse_app)),
+        invariants=invariants,
+        campaign_id="c-alloc",
+    )
+    candidates = _by_invariant(result.findings, FindingStatus.CANDIDATE)
+    assert "allocation-lte-order-v1" in candidates, sorted(candidates)
+    overcommit = candidates["allocation-lte-order-v1"]
+    assert overcommit.confidence == "strict"
+    assert overcommit.violation.operation_id == "confirm_allocation"
+    assert overcommit.triage["outcome"] == "MATCHED_FAILURE"
+    confirmed = [
+        a.path for a in overcommit.occurrences[0].actions if a.operation_id == "confirm_allocation" and a.status == 200
+    ]
+    assert len(set(confirmed)) >= 2, "two different reservations were confirmed"
+
+
+@pytest.mark.req("BD-15", "BD-22", "DT-14", "DT-18")
+@pytest.mark.parametrize(("strategies", "seed"), WH_ALLOCATION_ARMS)
+async def test_sibling_ordering_finds_no_overcommit_on_the_fixed_revision(
+    warehouse_app: LoadedApp, strategies: list[str], seed: int
+) -> None:
+    spec = _spec(actor_profiles=["operator-01", "buyer-01"], strategies=strategies, budget=DiscoveryBudget(), seed=seed)
+    result, _ = await run_campaign(
+        warehouse_app,
+        spec,
+        InProcessSandbox(WarehouseReplica(warehouse_app, overcommit=False, duplicate_events=False)),
+        campaign_id="c-alloc-fixed",
+    )
+    claims = [
+        f
+        for f in result.findings
+        if f.status in (FindingStatus.CANDIDATE, FindingStatus.NEEDS_ORACLE_REVIEW, FindingStatus.VERIFIED_DEFECT)
+        and f.confidence == "strict"
+    ]
+    assert claims == []
 
 
 @pytest.mark.req("BD-04", "BD-15", "DT-03")
@@ -210,7 +282,10 @@ async def test_derived_oracle_matches_on_the_defect_and_passes_on_the_fix(wareho
     result, _, _ = await _run(warehouse_app)
     candidates = _by_invariant(result.findings, FindingStatus.CANDIDATE)
     evaluator = DefaultOracleEvaluator()
-    for invariant_id in ("allocation-lte-order-v1", "shipment-idempotency-v1"):
+    # each derived oracle passes on the revision with its own defect fixed (a recorded sequence may pass
+    # through the other planted defect, e.g. two confirmed reservations before the duplicated event)
+    fixes = {"allocation-lte-order-v1": {"overcommit": False}, "shipment-idempotency-v1": {"duplicate_events": False}}
+    for invariant_id, fix in fixes.items():
         payload = candidates[invariant_id].spec_payload()
         assert handoff_supported(payload)
         oracle = derive_oracle(payload)
@@ -226,7 +301,7 @@ async def test_derived_oracle_matches_on_the_defect_and_passes_on_the_fix(wareho
         await defective.start()
         bugged = await evaluator.evaluate(spec, await defective.run(executable, label="verify"), None)
         assert bugged.outcome.value == "MATCHED_FAILURE", (invariant_id, bugged.notes)
-        fixed = InProcessSandbox(WarehouseReplica(warehouse_app, overcommit=False, duplicate_events=False))
+        fixed = InProcessSandbox(WarehouseReplica(warehouse_app, **fix))
         await fixed.start()
         control = await evaluator.evaluate(spec, await fixed.run(executable, label="control"), None)
         assert control.outcome.value == "PASS", (invariant_id, control.notes)
@@ -303,3 +378,71 @@ async def test_failed_provisioning_still_closes_the_sandbox(warehouse_app: Loade
     with pytest.raises(BackendUnavailableError):
         await _run(warehouse_app, sandbox=sandbox)
     assert sandbox.closed_reason is not None
+
+
+# ------------------------------------------------------------------ demo order system (in-process replica)
+ORDER_INVARIANTS = (
+    Path(__file__).resolve().parents[3]
+    / "benchmarks"
+    / "suites"
+    / "discovery-bench"
+    / "invariants"
+    / "order-system.yaml"
+)
+
+
+@pytest.fixture(scope="module")
+def order_app() -> LoadedApp:
+    return load_app(Path(__file__).resolve().parents[3] / "examples" / "demo-order-system")
+
+
+async def _order_campaign(app: LoadedApp, strategies: list[str], seed: int, *, overshipment: bool) -> CampaignResult:
+    invariants = [
+        InvariantSpec.model_validate(item) for item in yaml.safe_load(ORDER_INVARIANTS.read_text(encoding="utf-8"))
+    ]
+    spec = DiscoverySpec(
+        project_id="p1",
+        source_ref="src",
+        allowed_capabilities=[DiscoveryCapability.REST_CONTRACT, DiscoveryCapability.STORE_OBSERVATION],
+        strategies=strategies,
+        budget=DiscoveryBudget(),
+        seed=seed,
+    )
+    result, _ = await run_campaign(
+        app,
+        spec,
+        InProcessSandbox(OrderSystemReplica(app, overshipment=overshipment)),
+        invariants=invariants,
+        campaign_id="c-order",
+    )
+    return result
+
+
+@pytest.mark.req("BD-07", "BD-14", "DT-04")
+@pytest.mark.parametrize(("strategies", "seed"), [(["model_based"], 1), (["model_based"], 2), (["boundary_values"], 1)])
+async def test_a_rejected_step_is_retried_with_its_next_value_before_the_episode_moves_on(
+    order_app: LoadedApp, strategies: list[str], seed: int
+) -> None:
+    """A 409 on a step whose inputs rotate (relational numbers, fixture ids) gets one more attempt in the same
+    state with the next value: on the demo order system a second shipment of a partly shipped order is
+    retried instead of the episode ending, which reaches the over-shipment with the default budget."""
+    result = await _order_campaign(order_app, strategies, seed, overshipment=True)
+    candidates = _by_invariant(result.findings, FindingStatus.CANDIDATE)
+    assert "order-shipped-lte-ordered-v1" in candidates, sorted(candidates)
+    finding = candidates["order-shipped-lte-ordered-v1"]
+    assert finding.confidence == "strict" and finding.triage["outcome"] == "MATCHED_FAILURE"
+    assert finding.violation.operation_id == "ship_order"
+
+
+@pytest.mark.req("BD-15", "BD-22", "DT-14", "DT-18")
+@pytest.mark.parametrize(("strategies", "seed"), [(["model_based"], 1), (["model_based"], 2), (["boundary_values"], 1)])
+async def test_the_fixed_order_system_yields_no_strict_claim(
+    order_app: LoadedApp, strategies: list[str], seed: int
+) -> None:
+    result = await _order_campaign(order_app, strategies, seed, overshipment=False)
+    claims = [
+        f
+        for f in result.findings
+        if f.status in (FindingStatus.CANDIDATE, FindingStatus.VERIFIED_DEFECT) and f.confidence == "strict"
+    ]
+    assert claims == []
