@@ -2,7 +2,7 @@
 """RabbitMQ topology and connections (pika, AMQP 0-9-1).
 
 The order service publishes ``order_placed`` events to the durable direct exchange ``orders``; the queue
-``inventory.order-placed`` of the inventory service is bound to it. Both services declare the same topology
+``inventory.order-placed`` of the inventory dispatcher is bound to it. Both services declare the same topology
 idempotently. The broker credential is injected at runtime (``RABBITMQ_DEFAULT_PASS``) and never logged.
 """
 
