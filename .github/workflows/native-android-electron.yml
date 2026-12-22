@@ -53,7 +53,7 @@ jobs:
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses > /dev/null || true
           "$sdkmanager" --install "platform-tools" "emulator" "$ANDROID_IMAGE" > /dev/null
-          "$ANDROID_HOME/emulator/emulator" -version | head -n 1
+          "$ANDROID_HOME/emulator/emulator" -version; echo "emulator -version exit code: $?"
           "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Build the synthetic APKs (defect and fixed)
         run: |
@@ -87,6 +87,7 @@ jobs:
       - name: Residual AVDs and emulators
         if: always()
         run: |
+          mkdir -p build/native-report
           "$ANDROID_HOME/platform-tools/adb" devices | tee build/native-report/android-residual.txt
           ls -la "$RUNNER_TEMP/bc-android" 2>/dev/null | tee -a build/native-report/android-residual.txt || true
       - name: Upload the report
@@ -149,6 +150,7 @@ jobs:
       - name: Residual processes and profiles
         if: always()
         run: |
+          mkdir -p build/native-report
           { pgrep -a electron || echo "no electron process"; ls -la "$RUNNER_TEMP/bc-electron" 2>/dev/null || true; } \
             | tee build/native-report/electron-residual.txt
       - name: Upload the report

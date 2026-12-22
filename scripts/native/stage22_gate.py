@@ -284,6 +284,8 @@ def main(argv: list[str] | None = None) -> int:
             f"control={scenario['negative_control']} cleanup_ok={scenario['cleanup_ok']} "
             f"duration={scenario['duration_s']}s"
         )
+    for blocked in report.get("blocked", []):
+        print(f"blocked: {blocked['component']}: {blocked['detail']}")
     print(f"status={report['status']}")
     return 0 if report["status"] == "PASSED" else 1
 
