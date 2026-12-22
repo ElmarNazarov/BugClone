@@ -150,6 +150,7 @@ class ScenarioSummary:
     total_replays: int = 0
     negative_control: str = ""
     oracle_outcomes: list[str] = field(default_factory=list)
+    oracle_results: list[dict[str, Any]] = field(default_factory=list)
     reference_signature_id: str | None = None
     capsule_id: str | None = None
     capsule_manifest_hash: str | None = None
@@ -513,6 +514,22 @@ class NativeDemo:
         s.reference_signature_id = report.reference_signature_id
         results = await self.c.list_oracle_results(run.id, limit=50)
         s.oracle_outcomes = [r.outcome.value for r in results.items]
+        s.oracle_results = [
+            {
+                "run_index": r.run_index,
+                "negative_control": r.is_negative_control,
+                "outcome": r.outcome.value,
+                "preconditions_pass": r.preconditions_pass,
+                "infrastructure_ok": r.infrastructure_ok,
+                "failed_assertions": [a.model_dump(mode="json") for a in r.assertions if not a.passed][:3],
+                "notes": r.notes[:5],
+                "duration_ms": r.duration_ms,
+            }
+            for r in results.items
+        ]
+        for detail in s.oracle_results:
+            if detail["outcome"] not in ("MATCHED_FAILURE", "PASS"):
+                self.out(f"    oracle result {detail['run_index']}: {json.dumps(detail, default=str)[:1500]}")
         self.out(
             f"    {name}: status {s.status}, verdict {s.verdict}, replays {s.matched_replays}/{s.total_replays}, "
             f"negative control {s.negative_control}, oracle outcomes {s.oracle_outcomes}"
