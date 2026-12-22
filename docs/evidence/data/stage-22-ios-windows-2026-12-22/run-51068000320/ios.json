@@ -1,0 +1,537 @@
+{
+  "gate": "stage-22-ios",
+  "host": {
+    "date_utc": "2026-12-22T13:34:06+00:00",
+    "platform": "darwin",
+    "machine": "x86_64",
+    "os": "macOS-15.8.3-x86_64-i386-64bit",
+    "python": "3.12.10"
+  },
+  "oracle": {
+    "schema_version": "bugclone.oracle.v1",
+    "oracle_id": "ios-cart-discount-total",
+    "description": "Synthetic iOS cart: the total after one 10% discount on 100.00 is 90.00",
+    "requests": {},
+    "sql_observations": {},
+    "commands": {
+      "xcuitest": {
+        "command_id": "xcuitest",
+        "argv": [
+          "xcodebuild",
+          "test-without-building"
+        ],
+        "service": "ios-simulator",
+        "cwd_relative": ".",
+        "timeout_ms": 1800000,
+        "expects_json": true
+      }
+    },
+    "variables": {},
+    "setup": [],
+    "preconditions": [],
+    "actions": [
+      {
+        "kind": "command",
+        "command": "xcuitest"
+      }
+    ],
+    "observe": [],
+    "expected": [
+      {
+        "id": "rule-total",
+        "description": "cart total shown after one 10% discount",
+        "kind": "command_json",
+        "command": "xcuitest",
+        "path": "$.observations.cartTotal",
+        "operator": "eq",
+        "value": "90.00"
+      }
+    ],
+    "reference_failure": {
+      "category": "invariant_violation",
+      "predicate": "the cart total after one 10% discount differs from 90.00",
+      "stable_markers": [],
+      "operation_id": "command:xcuitest",
+      "http_status": null,
+      "error_code": null,
+      "failed_check_ids": [
+        "rule-total"
+      ]
+    },
+    "match": {
+      "require_preconditions": true,
+      "require_same_predicate": true,
+      "require_no_infra_failure": true,
+      "require_same_operation": true,
+      "require_stable_markers": true
+    },
+    "negative_control": {
+      "fixture_ref": "generated:negative",
+      "expected_outcome": "pass",
+      "description": "the fixed build (BUGCLONE_FIXED) of the same app"
+    },
+    "repetitions": 3,
+    "normalization": {
+      "dynamic_fields": [],
+      "patterns": []
+    },
+    "symptom_only": false
+  },
+  "profile": {
+    "profile_id": "bugclone-cart-ios",
+    "platform": "ios",
+    "os_version": "26.2",
+    "image_ref": "iPhone 16",
+    "prerequisites": [],
+    "architecture": "x86_64",
+    "app_identifier": "test.bugclone.cart",
+    "build_recipe": [],
+    "locale": "en-US",
+    "timezone": "UTC",
+    "viewport": null,
+    "automation_driver": "xcuitest",
+    "reset_policy": "fresh_snapshot"
+  },
+  "capability": [
+    {
+      "component": "ios-xcode",
+      "level": "supported",
+      "detail": "Xcode available",
+      "remediation": null,
+      "version": "16.4"
+    },
+    {
+      "component": "ios-runtime",
+      "level": "supported",
+      "detail": "runtime com.apple.CoreSimulator.SimRuntime.iOS-26-2",
+      "remediation": null,
+      "version": null
+    },
+    {
+      "component": "ios-device-type",
+      "level": "supported",
+      "detail": "com.apple.CoreSimulator.SimDeviceType.iPhone-16",
+      "remediation": null,
+      "version": null
+    }
+  ],
+  "xcodebuild_log_tail": {
+    "defect": [
+      "    t =    33.69s Tear Down",
+      "Test Case '-[CartUITests.CartUITests testTotalAfterDiscount]' passed (38.873 seconds).",
+      "Test Suite 'CartUITests' passed at 2026-12-22 14:08:33.302.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 38.873 (38.884) seconds",
+      "Test Suite 'CartUITests.xctest' passed at 2026-12-22 14:08:33.303.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 38.873 (38.890) seconds",
+      "Test Suite 'All tests' passed at 2026-12-22 14:08:33.305.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 38.873 (38.899) seconds",
+      "",
+      "Test session results, code coverage, and logs:",
+      "\t/Users/runner/work/_temp/ios-work/ios-601d08d99acf/xcresult-1797948390.xcresult",
+      "",
+      "** TEST EXECUTE SUCCEEDED **",
+      "",
+      "Testing started"
+    ],
+    "fixed": [
+      "    t =    29.53s Tear Down",
+      "Test Case '-[CartUITests.CartUITests testTotalAfterDiscount]' passed (40.750 seconds).",
+      "Test Suite 'CartUITests' passed at 2026-12-22 14:55:32.303.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 40.750 (40.763) seconds",
+      "Test Suite 'CartUITests.xctest' passed at 2026-12-22 14:55:32.305.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 40.750 (40.776) seconds",
+      "Test Suite 'All tests' passed at 2026-12-22 14:55:32.307.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 40.750 (40.829) seconds",
+      "",
+      "Test session results, code coverage, and logs:",
+      "\t/Users/runner/work/_temp/ios-work/ios-f97b20c47c7d/xcresult-1797951131.xcresult",
+      "",
+      "** TEST EXECUTE SUCCEEDED **",
+      "",
+      "Testing started"
+    ]
+  },
+  "candidates": {
+    "defect": "sha256:75def5c6067561a2b663be122df03f27f3ba1183e09b92c9d14e93876f06322a",
+    "fixed": "sha256:d72560337c715d6fa8fe4c9aaa69507a074f724a30dd4cff2c1297a949b4111b"
+  },
+  "tool_versions": {
+    "xcode": "16.4",
+    "ios_runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-2"
+  },
+  "attempts": [
+    {
+      "attempt": "defect#0",
+      "duration_s": 155.552,
+      "started_at": "2026-12-22T13:42:12.998536+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "81.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "infra_retry": 0,
+      "xcuitest_seconds": 155.544,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "9C97E619-E113-4E8B-80E2-E3745A663D63"
+    },
+    {
+      "attempt": "defect#1",
+      "duration_s": 479.434,
+      "started_at": "2026-12-22T13:49:51.436057+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "81.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "infra_retry": 0,
+      "xcuitest_seconds": 176.548,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "9C97E619-E113-4E8B-80E2-E3745A663D63"
+    },
+    {
+      "attempt": "defect#2",
+      "duration_s": 460.524,
+      "started_at": "2026-12-22T13:58:02.340395+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "81.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "infra_retry": 0,
+      "xcuitest_seconds": 146.168,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "9C97E619-E113-4E8B-80E2-E3745A663D63"
+    },
+    {
+      "attempt": "defect#3",
+      "duration_s": 486.1,
+      "started_at": "2026-12-22T14:06:30.937618+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "81.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "infra_retry": 0,
+      "xcuitest_seconds": 123.667,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "9C97E619-E113-4E8B-80E2-E3745A663D63"
+    },
+    {
+      "attempt": "fixed#0",
+      "duration_s": 140.841,
+      "started_at": "2026-12-22T14:15:01.781552+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "90.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "infra_retry": 0,
+      "xcuitest_seconds": 140.839,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "08B35783-BCB4-4C2F-A3DC-69DD1E107929"
+    },
+    {
+      "attempt": "fixed#1",
+      "duration_s": 548.899,
+      "started_at": "2026-12-22T14:22:37.138406+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "90.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "infra_retry": 0,
+      "xcuitest_seconds": 234.382,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "08B35783-BCB4-4C2F-A3DC-69DD1E107929"
+    },
+    {
+      "attempt": "fixed#2",
+      "duration_s": 462.784,
+      "started_at": "2026-12-22T14:44:52.521974+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "90.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "infra_retry": 1,
+      "xcuitest_seconds": 106.888,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "08B35783-BCB4-4C2F-A3DC-69DD1E107929"
+    },
+    {
+      "attempt": "fixed#3",
+      "duration_s": 533.846,
+      "started_at": "2026-12-22T14:52:11.224279+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "90.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "infra_retry": 0,
+      "xcuitest_seconds": 202.03,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "08B35783-BCB4-4C2F-A3DC-69DD1E107929"
+    }
+  ],
+  "infra_attempts": [
+    {
+      "attempt": "fixed#2",
+      "duration_s": 745.104,
+      "started_at": "2026-12-22T14:33:00.182450+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 65,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": false,
+          "passed": [],
+          "failed": [],
+          "observations": {}
+        },
+        "timed_out": false
+      },
+      "infra_errors": [
+        "xcodebuild exited 65 before any test reported a result"
+      ],
+      "infra_retry": 0,
+      "xcuitest_seconds": 356.438,
+      "xcodebuild_exit_code": 65,
+      "xcuitest_succeeded": false,
+      "simulator_udid": "08B35783-BCB4-4C2F-A3DC-69DD1E107929",
+      "xcodebuild_log_tail": [
+        "",
+        "2026-12-22 14:34:49.841949+0000 CartUITests-Runner[83795:245226] [UIKit App Config] `UIScene` lifecycle will soon be required. Failure to adopt will result in an assert in the future.",
+        "2026-12-22 14:34:49.849209+0000 CartUITests-Runner[83795:245226] [Default] Running tests...",
+        "2026-12-22 14:34:50.034210+0000 CartUITests-Runner[83795:245700] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric",
+        "2026-12-22 14:34:50.077433+0000 CartUITests-Runner[83795:245699] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics",
+        "2026-12-22 14:35:56.483628+0000 CartUITests-Runner[83795:245226] [Default] Failed to initialize for UI testing: Error Domain=XCTDaemonErrorDomain Code=18 \"Timed out waiting for AX loaded notification\" UserInfo={NSLocalizedDescription=Timed out waiting for AX loaded notification}",
+        "",
+        "",
+        "*** If you believe this error represents a bug, please attach the result bundle at /Users/runner/work/_temp/ios-work/ios-f97b20c47c7d/xcresult",
+        "",
+        "",
+        "Test session results, code coverage, and logs:",
+        "\t/Users/runner/work/_temp/ios-work/ios-f97b20c47c7d/xcresult-1797949980.xcresult",
+        "",
+        "Testing started"
+      ]
+    }
+  ],
+  "cases": {
+    "known-defect": {
+      "baseline": {
+        "attempt": "defect#0",
+        "outcome": "MATCHED_FAILURE",
+        "notes": [
+          "failure signature matches the declared reference failure"
+        ]
+      },
+      "reference_signature_id": "sha256:0066c46364173c205e50d9c76902591c5b2d47765b13d3c5d8efb4fe9e2c7792",
+      "replays": [
+        {
+          "attempt": "defect#1",
+          "outcome": "MATCHED_FAILURE",
+          "notes": [
+            "failure signature matches the reference signature"
+          ]
+        },
+        {
+          "attempt": "defect#2",
+          "outcome": "MATCHED_FAILURE",
+          "notes": [
+            "failure signature matches the reference signature"
+          ]
+        },
+        {
+          "attempt": "defect#3",
+          "outcome": "MATCHED_FAILURE",
+          "notes": [
+            "failure signature matches the reference signature"
+          ]
+        }
+      ],
+      "negative_control": {
+        "attempt": "fixed#0",
+        "outcome": "PASS",
+        "notes": []
+      },
+      "verdict": "VERIFIED_REPRODUCTION",
+      "matched_replays": 3,
+      "total_replays": 3,
+      "negative_control_status": "PASS",
+      "reasons": [
+        "3/3 independent replays matched the reference signature and the negative control passed"
+      ],
+      "expected": "VERIFIED_REPRODUCTION",
+      "met": true
+    },
+    "negative-control": {
+      "baseline": {
+        "attempt": "fixed#0",
+        "outcome": "PASS",
+        "notes": []
+      },
+      "reference_signature_id": null,
+      "replays": [
+        {
+          "attempt": "fixed#1",
+          "outcome": "PASS",
+          "notes": []
+        },
+        {
+          "attempt": "fixed#2",
+          "outcome": "PASS",
+          "notes": []
+        },
+        {
+          "attempt": "fixed#3",
+          "outcome": "PASS",
+          "notes": []
+        }
+      ],
+      "negative_control": null,
+      "verdict": "NO_REPRODUCTION",
+      "matched_replays": 0,
+      "total_replays": 3,
+      "negative_control_status": "NOT_RUN",
+      "reasons": [
+        "negative control was not run",
+        "the reported failure was not reproduced in the evaluated scenarios"
+      ],
+      "expected": "NO_REPRODUCTION",
+      "met": true
+    }
+  },
+  "duration_s": 4904.7,
+  "status": "PASS"
+}
