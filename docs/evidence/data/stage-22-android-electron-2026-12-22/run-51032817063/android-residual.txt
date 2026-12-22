@@ -1,0 +1,9 @@
+List of devices attached
+
+total 24
+drwxr-xr-x 6 runner runner 4096 Dec 22 10:27 .
+drwxr-xr-x 9 runner runner 4096 Dec 22 10:28 ..
+drwxr-xr-x 2 runner runner 4096 Dec 22 10:26 android-23a7f1c41be2
+drwxr-xr-x 2 runner runner 4096 Dec 22 10:27 android-53498ef94686
+drwxr-xr-x 2 runner runner 4096 Dec 22 10:28 android-6c6e47ab64dc
+drwxr-xr-x 2 runner runner 4096 Dec 22 10:25 android-a5b590d14276

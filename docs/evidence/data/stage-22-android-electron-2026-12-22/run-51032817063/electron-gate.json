@@ -1,0 +1,534 @@
+{
+  "builds": {
+    "defect": {
+      "candidate_hash": "abe87761b88ca06f9b1d932b3afd4a94fade48d114df5c0b3c9eb909cdbbb0f6"
+    },
+    "fixed": {
+      "candidate_hash": "f98baacd29d725838d39062cf033837f1f91185342656eef6cd3091213dad74b"
+    }
+  },
+  "capability": [
+    {
+      "component": "electron-host",
+      "detail": "Linux test session",
+      "level": "supported",
+      "remediation": null,
+      "version": null
+    },
+    {
+      "component": "electron-node",
+      "detail": "node available",
+      "level": "supported",
+      "remediation": null,
+      "version": "v24.24.0"
+    },
+    {
+      "component": "electron-binary",
+      "detail": "Electron executable found",
+      "level": "supported",
+      "remediation": null,
+      "version": "45.8.2"
+    },
+    {
+      "component": "electron-automation",
+      "detail": "driver mode cdp",
+      "level": "supported",
+      "remediation": null,
+      "version": null
+    },
+    {
+      "component": "electron-display",
+      "detail": "xvfb-run",
+      "level": "supported",
+      "remediation": null,
+      "version": null
+    }
+  ],
+  "duration_s": 8.664,
+  "oracle_id": "native-ship-quantity",
+  "oracle_spec_hash": "sha256:cf22d58e33eb25e76aa123ac44dcc245f9d151c542203dcda500af7490ece9c3",
+  "platform": "electron",
+  "profile": {
+    "app_identifier": "com.example.bugclone.warehouse",
+    "architecture": "x86_64",
+    "automation_driver": "playwright-electron",
+    "build_recipe": [],
+    "locale": "en-US",
+    "os_version": "Linux-7.0.0-1024-azure",
+    "platform": "electron",
+    "prerequisites": [],
+    "profile_id": "native-defect-electron-defect",
+    "reset_policy": "wipe_data",
+    "timezone": "Etc/UTC",
+    "viewport": [
+      900,
+      600
+    ]
+  },
+  "scenarios": [
+    {
+      "as_expected": true,
+      "case_build": "defect",
+      "cleanup": [
+        {
+          "checked": [
+            "user-data"
+          ],
+          "leftovers": [],
+          "session_id": "ca95c81fefe4"
+        },
+        {
+          "checked": [
+            "user-data"
+          ],
+          "leftovers": [],
+          "session_id": "e7a907f0399e"
+        }
+      ],
+      "cleanup_ok": true,
+      "control_build": "fixed",
+      "duration_s": 6.768,
+      "expected_verdict": "VERIFIED_REPRODUCTION",
+      "matched_replays": 3,
+      "negative_control": "PASS",
+      "reasons": [
+        "3/3 independent replays matched the reference signature and the negative control passed"
+      ],
+      "reference_signature_id": "sha256:78b266723a1855acc41969b5aa57799766b62d3cce81d23ea403f9038e0ed7bb",
+      "runs": [
+        {
+          "build": "defect",
+          "duration_s": 3.739,
+          "infra_errors": [],
+          "kind": "baseline",
+          "notes": [
+            "failure signature matches the declared reference failure"
+          ],
+          "observed_signature_id": "sha256:78b266723a1855acc41969b5aa57799766b62d3cce81d23ea403f9038e0ed7bb",
+          "observed_texts": [
+            "Shipped: 2"
+          ],
+          "outcome": "MATCHED_FAILURE",
+          "reached_actions": "3/3",
+          "reference_signature_id": null,
+          "run_id": "known_defect-baseline-0",
+          "run_index": 0,
+          "ui_steps": [
+            {
+              "action": "launch",
+              "ok": true,
+              "step": "actions[0].steps[0]"
+            },
+            {
+              "action": "type_text",
+              "ok": true,
+              "step": "actions[0].steps[1]"
+            },
+            {
+              "action": "tap",
+              "ok": true,
+              "step": "actions[0].steps[2]"
+            },
+            {
+              "action": "wait_for",
+              "ok": true,
+              "step": "observe[0].steps[0]"
+            }
+          ]
+        },
+        {
+          "build": "defect",
+          "duration_s": 0.392,
+          "infra_errors": [],
+          "kind": "replay",
+          "notes": [
+            "failure signature matches the reference signature"
+          ],
+          "observed_signature_id": "sha256:78b266723a1855acc41969b5aa57799766b62d3cce81d23ea403f9038e0ed7bb",
+          "observed_texts": [
+            "Shipped: 2"
+          ],
+          "outcome": "MATCHED_FAILURE",
+          "reached_actions": "3/3",
+          "reference_signature_id": "sha256:78b266723a1855acc41969b5aa57799766b62d3cce81d23ea403f9038e0ed7bb",
+          "run_id": "known_defect-replay-1",
+          "run_index": 1,
+          "ui_steps": [
+            {
+              "action": "launch",
+              "ok": true,
+              "step": "actions[0].steps[0]"
+            },
+            {
+              "action": "type_text",
+              "ok": true,
+              "step": "actions[0].steps[1]"
+            },
+            {
+              "action": "tap",
+              "ok": true,
+              "step": "actions[0].steps[2]"
+            },
+            {
+              "action": "wait_for",
+              "ok": true,
+              "step": "observe[0].steps[0]"
+            }
+          ]
+        },
+        {
+          "build": "defect",
+          "duration_s": 0.301,
+          "infra_errors": [],
+          "kind": "replay",
+          "notes": [
+            "failure signature matches the reference signature"
+          ],
+          "observed_signature_id": "sha256:78b266723a1855acc41969b5aa57799766b62d3cce81d23ea403f9038e0ed7bb",
+          "observed_texts": [
+            "Shipped: 2"
+          ],
+          "outcome": "MATCHED_FAILURE",
+          "reached_actions": "3/3",
+          "reference_signature_id": "sha256:78b266723a1855acc41969b5aa57799766b62d3cce81d23ea403f9038e0ed7bb",
+          "run_id": "known_defect-replay-2",
+          "run_index": 2,
+          "ui_steps": [
+            {
+              "action": "launch",
+              "ok": true,
+              "step": "actions[0].steps[0]"
+            },
+            {
+              "action": "type_text",
+              "ok": true,
+              "step": "actions[0].steps[1]"
+            },
+            {
+              "action": "tap",
+              "ok": true,
+              "step": "actions[0].steps[2]"
+            },
+            {
+              "action": "wait_for",
+              "ok": true,
+              "step": "observe[0].steps[0]"
+            }
+          ]
+        },
+        {
+          "build": "defect",
+          "duration_s": 0.288,
+          "infra_errors": [],
+          "kind": "replay",
+          "notes": [
+            "failure signature matches the reference signature"
+          ],
+          "observed_signature_id": "sha256:78b266723a1855acc41969b5aa57799766b62d3cce81d23ea403f9038e0ed7bb",
+          "observed_texts": [
+            "Shipped: 2"
+          ],
+          "outcome": "MATCHED_FAILURE",
+          "reached_actions": "3/3",
+          "reference_signature_id": "sha256:78b266723a1855acc41969b5aa57799766b62d3cce81d23ea403f9038e0ed7bb",
+          "run_id": "known_defect-replay-3",
+          "run_index": 3,
+          "ui_steps": [
+            {
+              "action": "launch",
+              "ok": true,
+              "step": "actions[0].steps[0]"
+            },
+            {
+              "action": "type_text",
+              "ok": true,
+              "step": "actions[0].steps[1]"
+            },
+            {
+              "action": "tap",
+              "ok": true,
+              "step": "actions[0].steps[2]"
+            },
+            {
+              "action": "wait_for",
+              "ok": true,
+              "step": "observe[0].steps[0]"
+            }
+          ]
+        },
+        {
+          "build": "fixed",
+          "duration_s": 0.036,
+          "infra_errors": [],
+          "kind": "negative_control",
+          "notes": [],
+          "observed_signature_id": null,
+          "observed_texts": [
+            "Shipped: 3"
+          ],
+          "outcome": "PASS",
+          "reached_actions": "3/3",
+          "reference_signature_id": "sha256:78b266723a1855acc41969b5aa57799766b62d3cce81d23ea403f9038e0ed7bb",
+          "run_id": "known_defect-negative_control-4",
+          "run_index": 4,
+          "ui_steps": [
+            {
+              "action": "launch",
+              "ok": true,
+              "step": "actions[0].steps[0]"
+            },
+            {
+              "action": "type_text",
+              "ok": true,
+              "step": "actions[0].steps[1]"
+            },
+            {
+              "action": "tap",
+              "ok": true,
+              "step": "actions[0].steps[2]"
+            },
+            {
+              "action": "wait_for",
+              "ok": true,
+              "step": "observe[0].steps[0]"
+            }
+          ]
+        }
+      ],
+      "scenario": "known_defect",
+      "total_replays": 3,
+      "verdict": "VERIFIED_REPRODUCTION"
+    },
+    {
+      "as_expected": true,
+      "case_build": "fixed",
+      "cleanup": [
+        {
+          "checked": [
+            "user-data"
+          ],
+          "leftovers": [],
+          "session_id": "a0e7aca094ef"
+        },
+        {
+          "checked": [
+            "user-data"
+          ],
+          "leftovers": [],
+          "session_id": "4aa137cadd32"
+        }
+      ],
+      "cleanup_ok": true,
+      "control_build": "fixed",
+      "duration_s": 1.887,
+      "expected_verdict": "NO_REPRODUCTION",
+      "matched_replays": 0,
+      "negative_control": "PASS",
+      "reasons": [
+        "the reported failure was not reproduced in the evaluated scenarios"
+      ],
+      "reference_signature_id": null,
+      "runs": [
+        {
+          "build": "fixed",
+          "duration_s": 0.033,
+          "infra_errors": [],
+          "kind": "baseline",
+          "notes": [],
+          "observed_signature_id": null,
+          "observed_texts": [
+            "Shipped: 3"
+          ],
+          "outcome": "PASS",
+          "reached_actions": "3/3",
+          "reference_signature_id": null,
+          "run_id": "negative_control-baseline-0",
+          "run_index": 0,
+          "ui_steps": [
+            {
+              "action": "launch",
+              "ok": true,
+              "step": "actions[0].steps[0]"
+            },
+            {
+              "action": "type_text",
+              "ok": true,
+              "step": "actions[0].steps[1]"
+            },
+            {
+              "action": "tap",
+              "ok": true,
+              "step": "actions[0].steps[2]"
+            },
+            {
+              "action": "wait_for",
+              "ok": true,
+              "step": "observe[0].steps[0]"
+            }
+          ]
+        },
+        {
+          "build": "fixed",
+          "duration_s": 0.321,
+          "infra_errors": [],
+          "kind": "replay",
+          "notes": [],
+          "observed_signature_id": null,
+          "observed_texts": [
+            "Shipped: 3"
+          ],
+          "outcome": "PASS",
+          "reached_actions": "3/3",
+          "reference_signature_id": null,
+          "run_id": "negative_control-replay-1",
+          "run_index": 1,
+          "ui_steps": [
+            {
+              "action": "launch",
+              "ok": true,
+              "step": "actions[0].steps[0]"
+            },
+            {
+              "action": "type_text",
+              "ok": true,
+              "step": "actions[0].steps[1]"
+            },
+            {
+              "action": "tap",
+              "ok": true,
+              "step": "actions[0].steps[2]"
+            },
+            {
+              "action": "wait_for",
+              "ok": true,
+              "step": "observe[0].steps[0]"
+            }
+          ]
+        },
+        {
+          "build": "fixed",
+          "duration_s": 0.299,
+          "infra_errors": [],
+          "kind": "replay",
+          "notes": [],
+          "observed_signature_id": null,
+          "observed_texts": [
+            "Shipped: 3"
+          ],
+          "outcome": "PASS",
+          "reached_actions": "3/3",
+          "reference_signature_id": null,
+          "run_id": "negative_control-replay-2",
+          "run_index": 2,
+          "ui_steps": [
+            {
+              "action": "launch",
+              "ok": true,
+              "step": "actions[0].steps[0]"
+            },
+            {
+              "action": "type_text",
+              "ok": true,
+              "step": "actions[0].steps[1]"
+            },
+            {
+              "action": "tap",
+              "ok": true,
+              "step": "actions[0].steps[2]"
+            },
+            {
+              "action": "wait_for",
+              "ok": true,
+              "step": "observe[0].steps[0]"
+            }
+          ]
+        },
+        {
+          "build": "fixed",
+          "duration_s": 0.329,
+          "infra_errors": [],
+          "kind": "replay",
+          "notes": [],
+          "observed_signature_id": null,
+          "observed_texts": [
+            "Shipped: 3"
+          ],
+          "outcome": "PASS",
+          "reached_actions": "3/3",
+          "reference_signature_id": null,
+          "run_id": "negative_control-replay-3",
+          "run_index": 3,
+          "ui_steps": [
+            {
+              "action": "launch",
+              "ok": true,
+              "step": "actions[0].steps[0]"
+            },
+            {
+              "action": "type_text",
+              "ok": true,
+              "step": "actions[0].steps[1]"
+            },
+            {
+              "action": "tap",
+              "ok": true,
+              "step": "actions[0].steps[2]"
+            },
+            {
+              "action": "wait_for",
+              "ok": true,
+              "step": "observe[0].steps[0]"
+            }
+          ]
+        },
+        {
+          "build": "fixed",
+          "duration_s": 0.043,
+          "infra_errors": [],
+          "kind": "negative_control",
+          "notes": [],
+          "observed_signature_id": null,
+          "observed_texts": [
+            "Shipped: 3"
+          ],
+          "outcome": "PASS",
+          "reached_actions": "3/3",
+          "reference_signature_id": null,
+          "run_id": "negative_control-negative_control-4",
+          "run_index": 4,
+          "ui_steps": [
+            {
+              "action": "launch",
+              "ok": true,
+              "step": "actions[0].steps[0]"
+            },
+            {
+              "action": "type_text",
+              "ok": true,
+              "step": "actions[0].steps[1]"
+            },
+            {
+              "action": "tap",
+              "ok": true,
+              "step": "actions[0].steps[2]"
+            },
+            {
+              "action": "wait_for",
+              "ok": true,
+              "step": "observe[0].steps[0]"
+            }
+          ]
+        }
+      ],
+      "scenario": "negative_control",
+      "total_replays": 3,
+      "verdict": "NO_REPRODUCTION"
+    }
+  ],
+  "schema": "bugclone.stage22-native-gate.v1",
+  "status": "PASSED",
+  "tool_versions": {
+    "electron": "45.8.2",
+    "node": "v24.24.0"
+  }
+}
