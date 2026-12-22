@@ -21,7 +21,7 @@ from bugclone_api.principal import AuthPrincipal
 from bugclone_api.routers._common import CursorQuery, LimitQuery
 from bugclone_api.services import access, capsules, reports, runs
 from bugclone_api.state import AppState
-from bugclone_api.views import event_out, run_out
+from bugclone_api.views import event_out, run_out, runs_out
 from bugclone_domain.enums import RunEventType, RunKind, RunStatus, Scope
 from bugclone_domain.errors import BugCloneError, NotFoundError
 from bugclone_domain.models.api import (
@@ -63,7 +63,7 @@ async def list_project_runs(
     if kind is not None:
         stmt = stmt.where(Run.kind == kind)
     rows, next_cursor = await paginate(ctx.session, stmt, Run.id, limit=limit, cursor=cursor)
-    return Page[RunOut](items=[await run_out(ctx.session, r) for r in rows], next_cursor=next_cursor)
+    return Page[RunOut](items=await runs_out(ctx.session, rows), next_cursor=next_cursor)
 
 
 @router.get("/runs/{run_id}", response_model=RunOut)

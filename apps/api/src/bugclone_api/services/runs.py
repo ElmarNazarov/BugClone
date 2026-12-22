@@ -13,6 +13,7 @@ Rules enforced here (never in callers):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -645,10 +646,24 @@ async def release_usage(session: AsyncSession, run_id: str, metric: str, amount:
 
 
 async def usage_snapshot(session: AsyncSession, run_id: str) -> dict[str, tuple[float, float | None]]:
+    return (await usage_snapshots(session, [run_id])).get(run_id, {})
+
+
+async def usage_snapshots(
+    session: AsyncSession, run_ids: Sequence[str]
+) -> dict[str, dict[str, tuple[float, float | None]]]:
+    """Usage counters of several runs in one query (list pages must not query once per run)."""
+    snapshots: dict[str, dict[str, tuple[float, float | None]]] = {run_id: {} for run_id in run_ids}
+    if not snapshots:
+        return snapshots
     rows = await session.execute(
-        select(UsageCounter.metric, UsageCounter.used, UsageCounter.limit_value).where(UsageCounter.run_id == run_id)
+        select(UsageCounter.run_id, UsageCounter.metric, UsageCounter.used, UsageCounter.limit_value).where(
+            UsageCounter.run_id.in_(list(snapshots))
+        )
     )
-    return {metric: (float(used), None if limit is None else float(limit)) for metric, used, limit in rows.all()}
+    for run_id, metric, used, limit in rows.all():
+        snapshots[run_id][metric] = (float(used), None if limit is None else float(limit))
+    return snapshots
 
 
 # ------------------------------------------------------------------------------------------ evidence

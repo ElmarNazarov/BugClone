@@ -14,7 +14,7 @@ from bugclone_api.ports import TextRedactor
 from bugclone_api.routers._common import CursorQuery, LimitQuery
 from bugclone_api.services import access, analysis, approvals, cases, runs
 from bugclone_api.services import conflicts as conflict_service
-from bugclone_api.views import approval_out, artifact_out, case_out, etag, run_out
+from bugclone_api.views import approval_out, artifact_out, case_out, etag, run_out, runs_out
 from bugclone_domain.enums import ApprovalStatus, ApprovalType, CaseState, DataMode, Scope
 from bugclone_domain.errors import ForbiddenError, NotFoundError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.api import (
@@ -85,7 +85,8 @@ async def list_cases(
     if state is not None:
         stmt = stmt.where(Case.state == state)
     rows, next_cursor = await paginate(ctx.session, stmt, Case.id, limit=limit, cursor=cursor)
-    items = [case_out(c, await cases.artifact_count(ctx.session, c.id)) for c in rows]
+    counts = await cases.artifact_counts(ctx.session, [c.id for c in rows])
+    items = [case_out(c, counts[c.id]) for c in rows]
     return Page[CaseOut](items=items, next_cursor=next_cursor)
 
 
@@ -336,7 +337,7 @@ async def list_case_runs(
     case, _ = await access.require_case(ctx.session, ctx.principal, case_id, Scope.RUN_READ)
     stmt = select(Run).where(Run.case_id == case.id)
     rows, next_cursor = await paginate(ctx.session, stmt, Run.id, limit=limit, cursor=cursor)
-    return Page[RunOut](items=[await run_out(ctx.session, r) for r in rows], next_cursor=next_cursor)
+    return Page[RunOut](items=await runs_out(ctx.session, rows), next_cursor=next_cursor)
 
 
 @router.get("/cases/{case_id}/approvals", response_model=Page[ApprovalOut])

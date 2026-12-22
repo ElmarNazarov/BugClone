@@ -1,0 +1,262 @@
+{
+  "schema_version": "bugclone.nfr-report.v1",
+  "requirement": "FP-27",
+  "title": "Operational target (Master §19.7): metadata and queue read API p95 <= 500 ms at 50 concurrent clients",
+  "run_label": "ops-api-latency",
+  "started_at": "2026-12-22T10:01:16.770230Z",
+  "finished_at": "2026-12-22T10:04:32.527506Z",
+  "executed_by": "automated agent (bugclone_bench nfr); not a maintainer review",
+  "command": "python -m bugclone_bench nfr ops-latency --api-url http://127.0.0.1:32768 --token-file /tmp/bco-d9mhgjy0/token --out build/ops-targets --label ops-api-latency",
+  "host": {
+    "os": "Linux 7.0.0-1024-azure (build #25-Ubuntu SMP PREEMPT Wed Dec  2 14:21:04 UTC 2026)",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "machine": "x86_64",
+    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "logical_cpus": 4,
+    "memory_bytes": 16759398400,
+    "python": "3.12.13",
+    "docker_server": "29.4.2",
+    "git_commit": "0904d6e908f575a8c4aefdf16b899e04d15a59d0",
+    "git_dirty": false,
+    "tool_version": "0.9.0",
+    "bench_version": "0.9.0"
+  },
+  "method": [
+    "Target system: external stack (--api-url).",
+    "Seeded through the REST API: 1 project, 100 cases with one reproduce run each, one service principal per client (50), random slug/idempotency prefix.",
+    "Mix: 7 read endpoints (metadata and queue reads, artifact downloads excluded), rotated per request with seeded ids.",
+    "Profiles: interactive = 2.0 req/s per client; saturation = closed loop, no think time. Each client: 20 warm-up + 200 measured GETs per profile, keep-alive; clients split over 4 load process(es).",
+    "Latency = send to full body read (time.perf_counter); percentiles linearly interpolated; any non-2xx answer or transport error is an error.",
+    "Target (Master §19.7): p95 <= 500 ms overall and per endpoint, no errors, in every profile."
+  ],
+  "parameters": {
+    "clients": 50,
+    "cases": 100,
+    "requests_per_client": 200,
+    "warmup_per_client": 20,
+    "interactive_rate": 2.0,
+    "profiles": [
+      "interactive",
+      "saturation"
+    ],
+    "load_processes": 4,
+    "seed": 20261,
+    "endpoints": [
+      "GET /runs/{id} (run status)",
+      "GET /cases/{id} (case metadata)",
+      "GET /projects/{id}/cases (list)",
+      "GET /cases/{id}/runs (list)",
+      "GET /projects/{id} (project metadata)",
+      "GET /projects/{id}/runs?status=QUEUED (queue)",
+      "GET /projects/{id}/runs (run list)"
+    ],
+    "target_p95_ms": 500.0
+  },
+  "results": {
+    "target": "external stack (--api-url)",
+    "seed_s": 7.357,
+    "population": {
+      "projects": 1,
+      "cases": 100,
+      "runs": 100,
+      "client_principals": 50
+    },
+    "profiles": [
+      {
+        "profile": "interactive",
+        "rate_per_client": 2.0,
+        "status": "PASS",
+        "reason": "overall p95 75.318 ms, worst endpoint p95 81.252 ms <= 500 ms",
+        "error_rate": 0.0,
+        "overall": {
+          "count": 10000,
+          "errors": 0,
+          "min_ms": 6.123,
+          "p50_ms": 15.269,
+          "p95_ms": 75.318,
+          "p99_ms": 285.042,
+          "max_ms": 562.987,
+          "mean_ms": 26.675
+        },
+        "endpoints": {
+          "GET /cases/{id} (case metadata)": {
+            "count": 1429,
+            "errors": 0,
+            "min_ms": 7.345,
+            "p50_ms": 14.85,
+            "p95_ms": 77.427,
+            "p99_ms": 309.342,
+            "max_ms": 460.041,
+            "mean_ms": 26.845
+          },
+          "GET /cases/{id}/runs (list)": {
+            "count": 1428,
+            "errors": 0,
+            "min_ms": 8.291,
+            "p50_ms": 15.967,
+            "p95_ms": 81.252,
+            "p99_ms": 272.437,
+            "max_ms": 529.749,
+            "mean_ms": 27.988
+          },
+          "GET /projects/{id} (project metadata)": {
+            "count": 1428,
+            "errors": 0,
+            "min_ms": 6.123,
+            "p50_ms": 12.344,
+            "p95_ms": 68.612,
+            "p99_ms": 260.419,
+            "max_ms": 415.429,
+            "mean_ms": 23.173
+          },
+          "GET /projects/{id}/cases (list)": {
+            "count": 1429,
+            "errors": 0,
+            "min_ms": 8.681,
+            "p50_ms": 16.541,
+            "p95_ms": 71.52,
+            "p99_ms": 282.657,
+            "max_ms": 533.265,
+            "mean_ms": 27.836
+          },
+          "GET /projects/{id}/runs (run list)": {
+            "count": 1429,
+            "errors": 0,
+            "min_ms": 9.405,
+            "p50_ms": 17.221,
+            "p95_ms": 77.034,
+            "p99_ms": 301.064,
+            "max_ms": 562.987,
+            "mean_ms": 29.473
+          },
+          "GET /projects/{id}/runs?status=QUEUED (queue)": {
+            "count": 1428,
+            "errors": 0,
+            "min_ms": 6.952,
+            "p50_ms": 13.996,
+            "p95_ms": 71.261,
+            "p99_ms": 250.723,
+            "max_ms": 433.361,
+            "mean_ms": 25.025
+          },
+          "GET /runs/{id} (run status)": {
+            "count": 1429,
+            "errors": 0,
+            "min_ms": 7.538,
+            "p50_ms": 14.741,
+            "p95_ms": 69.505,
+            "p99_ms": 302.401,
+            "max_ms": 471.449,
+            "mean_ms": 26.382
+          }
+        },
+        "status_codes": {
+          "200": 10000
+        },
+        "wall_s": 110.204,
+        "throughput_rps": 90.74
+      },
+      {
+        "profile": "saturation",
+        "rate_per_client": 0.0,
+        "status": "FAIL",
+        "reason": "overall p95 749.692 ms, worst endpoint p95 804.669 ms > 500 ms",
+        "error_rate": 0.0,
+        "overall": {
+          "count": 10000,
+          "errors": 0,
+          "min_ms": 13.092,
+          "p50_ms": 245.315,
+          "p95_ms": 749.692,
+          "p99_ms": 1144.701,
+          "max_ms": 2037.828,
+          "mean_ms": 331.582
+        },
+        "endpoints": {
+          "GET /cases/{id} (case metadata)": {
+            "count": 1429,
+            "errors": 0,
+            "min_ms": 14.964,
+            "p50_ms": 246.208,
+            "p95_ms": 732.028,
+            "p99_ms": 1126.134,
+            "max_ms": 1837.721,
+            "mean_ms": 328.469
+          },
+          "GET /cases/{id}/runs (list)": {
+            "count": 1428,
+            "errors": 0,
+            "min_ms": 15.59,
+            "p50_ms": 255.169,
+            "p95_ms": 734.686,
+            "p99_ms": 1157.188,
+            "max_ms": 1764.45,
+            "mean_ms": 341.394
+          },
+          "GET /projects/{id} (project metadata)": {
+            "count": 1428,
+            "errors": 0,
+            "min_ms": 13.092,
+            "p50_ms": 208.35,
+            "p95_ms": 664.43,
+            "p99_ms": 1012.964,
+            "max_ms": 2022.77,
+            "mean_ms": 284.389
+          },
+          "GET /projects/{id}/cases (list)": {
+            "count": 1429,
+            "errors": 0,
+            "min_ms": 16.746,
+            "p50_ms": 242.931,
+            "p95_ms": 745.964,
+            "p99_ms": 1046.325,
+            "max_ms": 1884.508,
+            "mean_ms": 329.543
+          },
+          "GET /projects/{id}/runs (run list)": {
+            "count": 1429,
+            "errors": 0,
+            "min_ms": 17.235,
+            "p50_ms": 272.834,
+            "p95_ms": 804.669,
+            "p99_ms": 1177.959,
+            "max_ms": 1686.57,
+            "mean_ms": 357.506
+          },
+          "GET /projects/{id}/runs?status=QUEUED (queue)": {
+            "count": 1428,
+            "errors": 0,
+            "min_ms": 14.066,
+            "p50_ms": 251.943,
+            "p95_ms": 790.245,
+            "p99_ms": 1098.643,
+            "max_ms": 2037.828,
+            "mean_ms": 342.526
+          },
+          "GET /runs/{id} (run status)": {
+            "count": 1429,
+            "errors": 0,
+            "min_ms": 15.664,
+            "p50_ms": 251.504,
+            "p95_ms": 746.253,
+            "p99_ms": 1182.612,
+            "max_ms": 1906.989,
+            "mean_ms": 337.226
+          }
+        },
+        "status_codes": {
+          "200": 10000
+        },
+        "wall_s": 75.201,
+        "throughput_rps": 132.98
+      }
+    ]
+  },
+  "verdict": "FAIL",
+  "verdict_reason": "target missed in profile(s): saturation",
+  "notes": [
+    "The load generator runs on the same host as the API and the database, so the numbers include contention with the client; a separate client host would only lower them.",
+    "The API's per-principal rate limit (default 20 req/s, burst 120) stays enabled.",
+    "Against the Compose stack the worker keeps claiming the seeded runs while the load runs, so the metadata database also serves the worker's writes."
+  ]
+}
