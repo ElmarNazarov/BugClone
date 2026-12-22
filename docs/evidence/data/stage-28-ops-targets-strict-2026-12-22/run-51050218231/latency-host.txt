@@ -1,0 +1,10 @@
+date_utc: 2026-12-22T11:51:31Z
+image: ubuntu26 20261214.36.1
+commit: 9384d42edac69cd3cba919dad77c54c99ca48e96
+4
+CPU(s):                                  4
+Model name:                              AMD EPYC 9V45 96-Core Processor
+               total        used        free      shared  buff/cache   available
+Mem:     16759398400  1692459008 12500127744    49135616  2967937024 15066939392
+Swap:     3221221376           0  3221221376
+4 16759398400 29.4.2
