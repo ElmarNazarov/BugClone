@@ -1,0 +1,65 @@
+{
+  "schema_version": "bugclone.oracle.v1",
+  "oracle_id": "native-ship-quantity",
+  "description": "Shipping 3 items must report 'Shipped: 3' (synthetic native defect, stage 22 gate)",
+  "actions": [
+    {
+      "kind": "ui",
+      "steps": [
+        {
+          "action": "goto",
+          "url": "/"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "testid": "qty"
+          },
+          "value": "3"
+        },
+        {
+          "action": "click",
+          "target": {
+            "testid": "ship"
+          }
+        }
+      ]
+    }
+  ],
+  "observe": [
+    {
+      "kind": "ui",
+      "steps": [
+        {
+          "action": "wait_for",
+          "target": {
+            "testid": "status"
+          }
+        }
+      ]
+    }
+  ],
+  "expected": [
+    {
+      "id": "rule-1",
+      "kind": "ui_text",
+      "target": {
+        "testid": "status"
+      },
+      "equals": "Shipped: 3",
+      "description": "the status reports the shipped quantity"
+    }
+  ],
+  "reference_failure": {
+    "category": "ui_state",
+    "predicate": "the status reports a different quantity than was shipped",
+    "failed_check_ids": [
+      "rule-1"
+    ]
+  },
+  "negative_control": {
+    "fixture_ref": "build:fixed",
+    "description": "the fixed build of the same app"
+  },
+  "repetitions": 3
+}

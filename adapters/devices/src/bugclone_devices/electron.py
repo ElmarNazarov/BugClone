@@ -466,7 +466,10 @@ class ElectronAdapter(DeviceAdapter):
                     err = None if ok else ("element_not_found" if not found else "text_mismatch")
                     return self.outcome(action, index, ok, error=err, text=(text or "")[:500], visible=visible)
                 ok = found and visible
-                return self.outcome(action, index, ok, error=None if ok else "element_not_found", visible=visible)
+                text = str(q.get("text"))[:500] if found and q.get("text") is not None else None
+                return self.outcome(
+                    action, index, ok, error=None if ok else "element_not_found", text=text, visible=visible
+                )
             if kind == "screenshot":
                 path = self.screenshot_path(session, action, index)
                 await client.call("screenshot", path=str(path), timeout_s=timeout_s)
