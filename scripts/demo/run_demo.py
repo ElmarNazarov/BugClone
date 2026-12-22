@@ -652,7 +652,11 @@ def oracle_result_lines(results: Sequence[Any]) -> list[str]:
             if failed
             else f"all {len(assertions)} checks passed"
         )
-        lines.append(f"oracle {label} {getattr(result, 'run_index', '?')}: {outcome}; {detail}")
+        notes = [str(n)[:200] for n in (getattr(result, "notes", None) or [])[:3]]
+        lines.append(
+            f"oracle {label} {getattr(result, 'run_index', '?')}: {outcome}; {detail}"
+            + "".join(f"; note: {n}" for n in notes)
+        )
     return lines
 
 
