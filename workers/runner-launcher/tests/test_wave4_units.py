@@ -749,9 +749,7 @@ async def test_two_concurrent_attaches_to_one_service_start_a_single_proxy(tmp_p
 
 
 @pytest.mark.req("FP-14", "FT-09", "T-19")
-async def test_fault_attempts_restart_every_placed_proxy_and_survive_a_launcher_restart(
-    tmp_path: Path, h: Any
-) -> None:
+async def test_fault_attempts_restart_every_placed_proxy_and_survive_a_launcher_restart(tmp_path: Path, h: Any) -> None:
     from bugclone_runner.routing import RUNTIME_METHODS
 
     engine = ProxyEngine()
@@ -774,5 +772,10 @@ async def test_fault_attempts_restart_every_placed_proxy_and_survive_a_launcher_
     logs = await restarted.fault_event_logs(RUNTIME_ID)
     assert list(logs) == ["api"] and logs["api"].profile_fingerprint == profile.fingerprint()
     assert [(e.action, e.attempt) for e in logs["api"].events] == [("delayed", 1)]
+    # a call limited to other services leaves these proxies alone
+    calls = len(docker.calls)
+    assert await restarted.begin_fault_attempt(RUNTIME_ID, ["db"]) == {"attempt": None, "services": []}
+    assert len(docker.calls) == calls and read_record(runner.home, RUNTIME_ID).fault_attempt == 2
+    assert await restarted.begin_fault_attempt(RUNTIME_ID, ["api"]) == {"attempt": 3, "services": ["api"]}
     # the profile router keeps both calls on the backend that owns the sandbox
     assert {"begin_fault_attempt", "fault_event_logs"} <= RUNTIME_METHODS
