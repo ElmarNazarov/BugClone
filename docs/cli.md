@@ -99,7 +99,9 @@ bugclone verify-fix ./bugclone-demo.bcz --source <approved-source-id> [--expect 
 * `capsule inspect` validates the schema version, checksums, sizes, path safety and signature and
   prints a JSON summary without executing anything.
 * `replay` asks for confirmation, prepares a clean sandbox and runs the capsule's tests and oracle;
-  it needs no model provider and no reference data.
+  it needs no model provider and no reference data. A local `--source DIR` that is not the revision the
+  capsule was built from is refused before any command with `SOURCE_MISMATCH` and exit code 14
+  ([capsule format](capsule-format.md#inspect-replay-and-verify-a-fix)).
 * `verify-fix` returns 0 only when the original failure no longer occurs on the approved revision,
   the negative control passes and no regression check fails.
 
