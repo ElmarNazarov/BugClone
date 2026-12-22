@@ -48,6 +48,10 @@ _PASSTHROUGH_ENV = frozenset(
         "DOCKER_CERT_PATH",
         "DOCKER_TLS_VERIFY",
         "KUBECONFIG",
+        # In-cluster configuration of kubectl (the Helm worker's projected service account token).
+        "KUBERNETES_SERVICE_HOST",
+        "KUBERNETES_SERVICE_PORT",
+        "KUBECACHEDIR",
     }
 )
 

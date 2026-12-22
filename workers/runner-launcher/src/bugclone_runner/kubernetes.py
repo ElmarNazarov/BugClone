@@ -80,6 +80,8 @@ _LABEL_VALUE = re.compile(r"[^A-Za-z0-9_.-]")
 APP_LABEL = "app.kubernetes.io/name"
 EXECUTOR_CPU = "1"
 EXECUTOR_MEMORY_MIB = 512
+SANDBOX_ROLEBINDING = "bugclone-sandbox-worker"
+_DNS_LABEL = re.compile(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?")
 
 
 def label_value(value: str) -> str:
@@ -443,6 +445,31 @@ def render_executor_job(
     ]
 
 
+def parse_service_account(value: str) -> tuple[str, str]:
+    """``namespace:name`` of a Kubernetes service account; raises ``ValueError`` otherwise."""
+    parts = value.split(":")
+    if len(parts) != 2 or not all(_DNS_LABEL.fullmatch(p) for p in parts):
+        raise ValueError("service account must be given as <namespace>:<name>")
+    return parts[0], parts[1]
+
+
+def render_sandbox_rolebinding(
+    *, namespace: str, role: str, service_account: str, labels: Mapping[str, str]
+) -> dict[str, Any]:
+    """RoleBinding of the sandbox ClusterRole to the worker's service account inside one sandbox
+    namespace. The worker holds no rights inside namespaces it has not bound this way."""
+    sa_namespace, sa_name = parse_service_account(service_account)
+    if not _DNS_LABEL.fullmatch(role.replace(".", "-")):
+        raise ValueError("sandbox role must be a valid ClusterRole name")
+    return {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "RoleBinding",
+        "metadata": {"name": SANDBOX_ROLEBINDING, "namespace": namespace, "labels": dict(labels)},
+        "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": role},
+        "subjects": [{"kind": "ServiceAccount", "name": sa_name, "namespace": sa_namespace}],
+    }
+
+
 def to_yaml_stream(docs: list[dict[str, Any]]) -> str:
     return yaml.safe_dump_all(docs, sort_keys=False)
 
@@ -470,8 +497,13 @@ class KubernetesRunner(SandboxRunnerBase):
         runner_image: str | None = None,
         browser_image: str | None = None,
         runtime_class: str | None = None,
+        hardened_runtime_class: str | None = None,
         node_selector: Mapping[str, str] | None = None,
         tolerations: Sequence[Mapping[str, Any]] | None = None,
+        sandbox_role: str | None = None,
+        service_account: str | None = None,
+        rbac_wait_s: float = 60.0,
+        kubeconfig: str | None = None,
         env_values: EnvValueSource | None = None,
         actor_credentials: ActorCredentialSource | None = None,
         rollout_timeout_s: float = 600.0,
@@ -487,18 +519,43 @@ class KubernetesRunner(SandboxRunnerBase):
         )
         self.kubectl = kubectl or shutil.which("kubectl") or "kubectl"
         self.context = context
+        self.kubeconfig = kubeconfig or None
         self.runner_image = runner_image or default_runner_image()
         self.browser_image = browser_image or default_browser_image()
-        self.runtime_class = runtime_class
+        self.runtime_class = runtime_class or None
+        self.hardened_runtime_class = hardened_runtime_class or None
         self.node_selector, self.tolerations = validate_placement(node_selector, tolerations)
+        if bool(sandbox_role) != bool(service_account):
+            raise ValueError("sandbox_role and service_account are configured together")
+        if service_account:
+            parse_service_account(service_account)
+        self.sandbox_role = sandbox_role or None
+        self.service_account = service_account or None
+        self.rbac_wait_s = rbac_wait_s
         self.rollout_timeout_s = rollout_timeout_s
         self.request_timeout_s = request_timeout_s
+
+    def runtime_class_for(self, profile: RunProfile) -> str | None:
+        """RuntimeClass of a sandbox: the cluster profile uses ``runtime_class`` (None = the node
+        default), the hardened profile requires the gVisor class and never falls back to runc."""
+        if profile is RunProfile.CLUSTER:
+            return self.runtime_class
+        if profile is RunProfile.HARDENED:
+            if not self.hardened_runtime_class:
+                raise UnsupportedError(
+                    "the hardened profile requires a gVisor RuntimeClass on the execution cluster; no runc fallback",
+                    details={"remediation": "set worker.runner.kubernetes.hardenedRuntimeClassName to a gVisor class"},
+                )
+            return self.hardened_runtime_class
+        raise UnsupportedError("KubernetesRunner only executes cluster-profile or hardened-profile manifests")
 
     # ------------------------------------------------------------------ kubectl
     async def _kubectl(
         self, args: list[str], *, input_bytes: bytes | None = None, timeout_s: float = 60.0, max_output: int = 8 << 20
     ) -> ProcResult:
         base = [self.kubectl, f"--request-timeout={int(self.request_timeout_s)}s"]
+        if self.kubeconfig:
+            base.append(f"--kubeconfig={self.kubeconfig}")
         if self.context:
             base.append(f"--context={self.context}")
         try:
@@ -526,11 +583,12 @@ class KubernetesRunner(SandboxRunnerBase):
         except (ValueError, AttributeError):
             server = None
         if not server:
+            reason = version.err_text(300) or ("timed out" if version.timed_out else f"exit {version.returncode}")
             return [
                 CapabilityReport(
                     component="kubernetes-cluster",
                     level=SupportLevel.BLOCKED,
-                    detail="no reachable Kubernetes cluster for the configured kubeconfig/context",
+                    detail=f"no reachable Kubernetes cluster for the configured kubeconfig/context ({reason})",
                     remediation="Point KUBECONFIG/--context at a dedicated execution cluster (never production)",
                 )
             ]
@@ -560,13 +618,18 @@ class KubernetesRunner(SandboxRunnerBase):
                 remediation="Use a CNI with NetworkPolicy support (Calico, Cilium) and verify with the egress test",
             )
         )
-        if self.runtime_class:
-            rc = await self._kubectl(["get", "runtimeclass", self.runtime_class, "-o", "name"], timeout_s=30)
+        for component, runtime_class in (
+            ("kubernetes-runtimeclass", self.runtime_class),
+            ("kubernetes-hardened-runtimeclass", self.hardened_runtime_class),
+        ):
+            if not runtime_class:
+                continue
+            rc = await self._kubectl(["get", "runtimeclass", runtime_class, "-o", "name"], timeout_s=30)
             reports.append(
                 CapabilityReport(
-                    component="kubernetes-runtimeclass",
+                    component=component,
                     level=SupportLevel.SUPPORTED if rc.ok else SupportLevel.BLOCKED,
-                    detail=f"runtimeClass {self.runtime_class} {'present' if rc.ok else 'missing'}",
+                    detail=f"runtimeClass {runtime_class} {'present' if rc.ok else 'missing'}",
                     remediation=None if rc.ok else "Install the gVisor RuntimeClass on dedicated execution nodes",
                 )
             )
@@ -591,8 +654,7 @@ class KubernetesRunner(SandboxRunnerBase):
                 "launch manifest violates the sandbox policy",
                 details={"violations": [v.model_dump() for v in decision.violations]},
             )
-        if m.runtime.profile is not RunProfile.CLUSTER:
-            raise UnsupportedError("KubernetesRunner only executes cluster-profile manifests")
+        runtime_class = self.runtime_class_for(m.runtime.profile)
         if m.runtime.allow_egress:
             raise PolicyDeniedError("execution egress allowlists are not supported by the cluster profile")
         if any(s.build_context_ref for s in m.services) or any(not s.image for s in m.services):
@@ -604,7 +666,8 @@ class KubernetesRunner(SandboxRunnerBase):
         blocked = [r for r in reports if r.level is SupportLevel.BLOCKED]
         if blocked:
             raise BackendUnavailableError(
-                "Kubernetes cluster is not usable for sandboxes",
+                "Kubernetes cluster is not usable for sandboxes: "
+                + "; ".join(f"{r.component}: {r.detail}" for r in blocked),
                 details={"blocked": [r.model_dump() for r in blocked]},
             )
         runtime_id = new_id()
@@ -633,10 +696,12 @@ class KubernetesRunner(SandboxRunnerBase):
                 expires_at=expires_at,
                 env=self.env,
                 lease_id=lease.lease_id,
-                runtime_class=self.runtime_class,
+                runtime_class=runtime_class,
                 node_selector=self.node_selector,
                 tolerations=self.tolerations,
             )
+            if self.sandbox_role and self.service_account:
+                docs = await self._bind_sandbox_role(docs)
             applied = await self._kubectl(
                 ["apply", "-f", "-"], input_bytes=to_yaml_stream(docs).encode("utf-8"), timeout_s=120
             )
@@ -686,6 +751,38 @@ class KubernetesRunner(SandboxRunnerBase):
             },
             executor_id=self.executor_id,
         )
+
+    async def _bind_sandbox_role(self, docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Create the Namespace with the RoleBinding of the sandbox role to the worker, wait until the
+        binding is effective and return the remaining documents (applied with that binding)."""
+        assert self.sandbox_role and self.service_account
+        namespace = docs[0]
+        ns = namespace["metadata"]["name"]
+        binding = render_sandbox_rolebinding(
+            namespace=ns,
+            role=self.sandbox_role,
+            service_account=self.service_account,
+            labels=namespace["metadata"]["labels"],
+        )
+        created = await self._kubectl(
+            ["create", "-f", "-"], input_bytes=to_yaml_stream([namespace, binding]).encode("utf-8"), timeout_s=120
+        )
+        if not created.ok:
+            raise BackendUnavailableError(
+                "could not create the sandbox namespace and its role binding",
+                details={"stderr_tail": created.err_text(500)},
+            )
+        deadline = time.monotonic() + self.rbac_wait_s
+        while True:
+            can = await self._kubectl(["auth", "can-i", "create", "deployments.apps", "-n", ns], timeout_s=30)
+            if can.text().strip().lower() == "yes":
+                return docs[1:]
+            if time.monotonic() >= deadline:
+                raise BackendUnavailableError(
+                    "the sandbox role binding did not take effect",
+                    details={"namespace": ns, "role": self.sandbox_role, "waited_s": self.rbac_wait_s},
+                )
+            await asyncio.sleep(min(0.5, max(0.05, deadline - time.monotonic())))
 
     # ------------------------------------------------------------------ primitives
     async def _exec_service(
@@ -762,7 +859,7 @@ class KubernetesRunner(SandboxRunnerBase):
             labels=base,
             secret_name=name,
             deadline_s=int(remaining_s) + 10,
-            runtime_class=self.runtime_class,
+            runtime_class=self.runtime_class_for(record.manifest.runtime.profile),
             node_selector=self.node_selector,
             tolerations=self.tolerations,
         )
