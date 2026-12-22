@@ -1,0 +1,88 @@
+{
+  "archive_sha256": "71dca293bdbd18ba6a3a658708b51afbe761bedd3e02d9babf4a885956896800",
+  "capsule_id": "01a29fac-c4b1-7137-ae79-dab49fc3a550",
+  "case_id": "01a29faa-2a51-71b4-bc5c-da8a8903b4a7",
+  "created_at": "2026-12-22T21:31:00.730992+00:00",
+  "entry_count": 18,
+  "entrypoints": {
+    "inspect": "bugclone capsule inspect <capsule>",
+    "replay": "bugclone replay <capsule>"
+  },
+  "executable_files": [
+    "app/launch-template.yaml",
+    "fixtures/schema.sql",
+    "fixtures/synthetic-data.sql",
+    "tests/negative-control/synthetic-data.sql",
+    "tests/test_api.py"
+  ],
+  "format": "bcz",
+  "issues": [
+    {
+      "code": "IMAGE_NOT_DIGEST_PINNED",
+      "message": "image is not digest-pinned: postgres:17.5-alpine",
+      "path": null,
+      "severity": "warning"
+    },
+    {
+      "code": "IMAGE_NOT_DIGEST_PINNED",
+      "message": "image is not digest-pinned: rabbitmq:4.4.2-alpine",
+      "path": null,
+      "severity": "warning"
+    }
+  ],
+  "limitations": [
+    "Requires an authorized checkout or approved snapshot of the exact source revision c7deb5c79a0bf82a423eb0a04a988de25d2ad934; the capsule does not contain application source code.",
+    "Test data is synthetic or sanitized; a passing privacy gate does not prove formal anonymity of the data.",
+    "synthesis did not reproduce; reproduced on the manifest reference dataset (not synthetic-only)"
+  ],
+  "manifest_hash": "sha256:68a3caef4ade239cc0f3d5b4e1b5d21745f8c5a055b3a21dc30899c77cebc290",
+  "path": "/home/runner/work/_temp/capsule/demo-events.bcz",
+  "payload_bytes": 118025,
+  "privacy": {
+    "findings_count": 0,
+    "gate": "PASSED",
+    "scope": "listed-export-files"
+  },
+  "requirements": [
+    "Authorized checkout or approved snapshot of source revision c7deb5c79a0bf82a423eb0a04a988de25d2ad934 (workspace_snapshot)",
+    "Support profiles: fastapi-postgres@1.0.0/postgresql/local_trusted",
+    "Adapters: app:fastapi-postgres@1.0.0, datastore:postgresql@0.9.0",
+    "Local Docker runner with Compose v2",
+    "Pinned images: postgres:17.5-alpine, rabbitmq:4.4.2-alpine"
+  ],
+  "run_id": "01a29faa-30fc-7034-a31c-ed2b7549aeb6",
+  "runtime": {
+    "adapter": "fastapi-postgres",
+    "adapter_version": "1.0.0",
+    "images": [
+      "postgres:17.5-alpine",
+      "rabbitmq:4.4.2-alpine"
+    ],
+    "profile": "local_trusted",
+    "runner_image": "bugclone/runner:dev",
+    "support_profile_ids": [
+      "fastapi-postgres@1.0.0/postgresql/local_trusted"
+    ]
+  },
+  "signature_key_id": "sha256:da8e276bd0cd9673904a87d98429efbacac6c870828d4d46bd6c811e15952e88",
+  "signature_verified": true,
+  "signed": true,
+  "source": {
+    "commit": "c7deb5c79a0bf82a423eb0a04a988de25d2ad934",
+    "kind": "workspace_snapshot",
+    "repo_uri_redacted": null,
+    "requires_authorized_checkout": true,
+    "snapshot_sha256": "a53367f567962a6c54b5f26dcd81f38525d95871952eda7728f6863f33548bd8",
+    "source_included": false
+  },
+  "tool_version": "0.9.0",
+  "total_bytes": 128729,
+  "valid": true,
+  "variant": "SOURCE_REFERENCE",
+  "verdict": "VERIFIED_REPRODUCTION",
+  "verification": {
+    "matched_replays": 3,
+    "negative_control": "PASS",
+    "total_replays": 3
+  }
+}
