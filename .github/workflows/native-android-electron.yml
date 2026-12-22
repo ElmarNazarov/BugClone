@@ -50,6 +50,10 @@ jobs:
           ls -l /dev/kvm
       - name: Install the emulator and the system image
         run: |
+          # Shared libraries the emulator's QEMU binary links even when it runs headless (-no-window).
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libnss3 libxcomposite1 libxcursor1 \
+            libxdamage1 libxi6 libxtst6 libxkbfile1 libasound2t64
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses > /dev/null || true
           "$sdkmanager" --install "platform-tools" "emulator" "$ANDROID_IMAGE" > /dev/null
