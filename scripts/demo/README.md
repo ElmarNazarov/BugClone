@@ -25,6 +25,16 @@ The demo's `bugclone.app.yaml` is committed without its `patches:` list. The dem
 do not contain `patches/`, so the list would name patch files the app adapter cannot find. The
 manifests under `examples/` keep the list.
 
+## `discovery_demo.py` (`just demo-discovery`)
+
+The Master §19.8 discovery demo: a discovery campaign on the bugged `warehouse-crm` revision finds
+the unannounced allocation over-commit, the verification gate makes the finding `VERIFIED_DEFECT`,
+the same campaign on the fixed revision is the negative control, and the finding's signed capsule is
+exported and replayed offline in a fresh home. Subcommands `run`, `replay` and `all`; see
+[Autonomous discovery](../../docs/discovery.md#demo-from-discovery-to-a-replayed-capsule). It uses the
+in-process API (or `--api-url`) and reuses the benchmark runner's SDK driver and the locked
+DiscoveryBench scenario definition, so the demo and the benchmark exercise the same product path.
+
 ## `run_demo.py` (`just demo`)
 
 The full product flow against a RUNNING stack (`just build-images`, then `just up`). It uses only

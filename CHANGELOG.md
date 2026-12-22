@@ -12,6 +12,11 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- Master §19.8 discovery demo (`just demo-discovery`, `scripts/demo/discovery_demo.py`). A discovery
+  campaign finds the unannounced `warehouse-crm` allocation over-commit. The verification gate makes
+  it `VERIFIED_DEFECT`. The same campaign on the fixed revision is the negative control. The signed
+  capsule is exported and replayed offline in a fresh home, then checked against the fixed revision.
+  The `demo-discovery` workflow runs it weekly and replays on a fresh runner.
 - Stage 29 release documents: `docs/compatibility-matrix.md` (only combinations tested in CI or
   recorded in `docs/evidence`), `docs/support-policy.md` and `docs/upgrade-guide.md` (0.x to 1.0).
 - `examples/sample-capsules`: a signed `SOURCE_REFERENCE` and a signed `SOURCE_INCLUDED` capsule

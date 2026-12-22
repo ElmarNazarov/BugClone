@@ -1,0 +1,107 @@
+# Master §19.8 demo: autonomous discovery of an unknown bug ending in a verified, signed capsule that
+# replays offline on another host. The discover job runs a discovery campaign of the fictional
+# warehouse-crm app (planted defect not announced) with the in-process API, an orchestrator worker and
+# the real Docker sandbox, follows the hand-off to the verification gate, runs the same campaign on the
+# fixed revision as negative control and exports the signed capsule. The replay job, on a fresh runner,
+# replays that capsule with no API and no model and checks it against the fixed revision.
+# Either job fails unless the result is VERIFIED. Guide: docs/discovery.md#demo-from-discovery-to-a-replayed-capsule.
+name: demo-discovery
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-discovery-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  discover:
+    name: Discover, verify and export the capsule
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: uv sync --all-packages --locked
+      - name: Build images
+        run: uv run python scripts/dev/build_images.py
+      - name: Run the discovery demo
+        env:
+          BUGCLONE_ENGINE_IMAGE: bugclone/engine:dev
+          DEMO_HOME: ${{ runner.temp }}/demo-discovery
+        run: >-
+          uv run python scripts/demo/discovery_demo.py run
+          --out demo-discovery --home "$DEMO_HOME" --yes --approve-build-egress
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f demo-discovery/discovery-summary.json ]; then
+            { echo '### Discovery demo'; echo '```json'; cat demo-discovery/discovery-summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # The capsule, its signing public key, the two synthetic source snapshots, the summary and the
+      # worker log; never the BugClone home, which holds the bootstrap token file.
+      - name: Upload the demo output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-discovery
+          path: demo-discovery/
+          if-no-files-found: warn
+          retention-days: 30
+
+  replay:
+    name: Replay the capsule offline on a fresh runner
+    needs: discover
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: uv sync --all-packages --locked
+      - name: Build images
+        run: uv run python scripts/dev/build_images.py
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: demo-discovery
+          path: demo-discovery
+      - name: Replay the capsule
+        env:
+          BUGCLONE_ENGINE_IMAGE: bugclone/engine:dev
+        run: uv run python scripts/demo/discovery_demo.py replay --out demo-discovery --approve-build-egress
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f demo-discovery/replay-summary.json ]; then
+            { echo '### Offline replay'; echo '```json'; cat demo-discovery/replay-summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the replay result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-discovery-replay
+          path: demo-discovery/replay-summary.json
+          if-no-files-found: warn
+          retention-days: 30
