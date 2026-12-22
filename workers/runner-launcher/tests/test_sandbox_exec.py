@@ -5,6 +5,7 @@ import importlib.util
 import json
 import socket
 import threading
+import time
 from collections.abc import Iterator, Mapping
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -279,6 +280,92 @@ async def test_event_plan_over_http_transport(app_url: str) -> None:
     assert "event_step_unsupported:drop" in receipt.infra.errors
     assert "event_transport_unsupported:kafka" in receipt.infra.errors
     assert not receipt.infra.runner_ok
+
+
+class _ClosingServer:
+    """A keep-alive HTTP/1.1 server that, like uvicorn after an unhandled exception, sends a complete
+    500 response and closes the connection a moment later without reading the next request."""
+
+    def __init__(self) -> None:
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        self.url = f"http://127.0.0.1:{self.sock.getsockname()[1]}"
+        self.connections = 0
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self) -> None:
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            self.connections += 1
+            threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
+
+    @staticmethod
+    def _handle(conn: socket.socket) -> None:
+        with conn:
+            buffer = b""
+            while True:
+                while b"\r\n\r\n" not in buffer:
+                    chunk = conn.recv(65536)
+                    if not chunk:
+                        return
+                    buffer += chunk
+                head, _, buffer = buffer.partition(b"\r\n\r\n")
+                lines = head.decode("latin-1").split("\r\n")
+                length = next(
+                    (int(v) for k, _, v in (h.partition(":") for h in lines[1:]) if k.lower() == "content-length"), 0
+                )
+                while len(buffer) < length:
+                    buffer += conn.recv(65536)
+                buffer = buffer[length:]
+                path = lines[0].split(" ")[1]
+                if path == "/boom":
+                    body = b"Internal Server Error"
+                    conn.sendall(
+                        b"HTTP/1.1 500 Internal Server Error\r\ncontent-type: text/plain\r\n"
+                        + f"content-length: {len(body)}\r\n\r\n".encode()
+                        + body
+                    )
+                    time.sleep(0.3)  # the next request arrives on this connection and is never answered
+                    return
+                body = b'{"ok": true}'
+                conn.sendall(
+                    b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n"
+                    + f"content-length: {len(body)}\r\n\r\n".encode()
+                    + body
+                )
+
+    def close(self) -> None:
+        self.sock.close()
+
+
+@pytest.mark.req("FR-14", "FR-24", "FT-12")
+async def test_a_server_error_that_closes_the_connection_does_not_fail_the_next_request() -> None:
+    """A 500 answered by a server that then drops the connection is an observation of the target; the
+    next request must not reuse that connection and turn into an infrastructure error."""
+    server = _ClosingServer()
+    try:
+        plan = _plan(
+            requests={
+                "boom": {"method": "POST", "service": "api", "path": "/boom", "body": {"quantity": 1}},
+                "check": {"method": "GET", "service": "api", "path": "/check"},
+            },
+            actions=[{"kind": "http", "request": "boom"}],
+            observe=[{"kind": "http", "request": "check"}, {"kind": "http", "request": "check"}],
+        )
+        receipt = await execute_plan(plan, _ctx(server.url), sql_backend=FakeSql())
+    finally:
+        server.close()
+    assert [(o.phase, o.request, o.status, o.error) for o in receipt.http] == [
+        ("actions", "boom", 500, None),
+        ("observe", "check", 200, None),
+        ("observe", "check", 200, None),
+    ]
+    assert receipt.infra.errors == []
 
 
 @pytest.mark.req("FR-21")

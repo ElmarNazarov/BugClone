@@ -154,11 +154,15 @@ class PlanExecutor:
     async def run(self) -> ExecutionReceipt:
         started = utcnow()
         total = sum(len(actions) for _, actions in self.plan.phases())
+        # One connection per request: a target that closes a kept-alive connection after answering
+        # (uvicorn does so after an unhandled exception's 500) must not turn the next request into an
+        # infrastructure error on the reused, already-closed connection.
         async with httpx.AsyncClient(
             follow_redirects=False,
             trust_env=False,
             transport=self._transport,
             headers={"User-Agent": USER_AGENT},
+            limits=httpx.Limits(max_keepalive_connections=0),
         ) as client:
             self._client = client
             try:
