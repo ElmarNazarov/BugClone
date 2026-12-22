@@ -48,6 +48,8 @@ LOCALE_RE = re.compile(r"^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2}|-\d{3})?$")
 TIMEZONE_RE = re.compile(r"^[A-Za-z_]+(/[A-Za-z0-9_+\-]+){0,2}$")
 KEYCODE_RE = re.compile(r"^(KEYCODE_[A-Z0-9_]+|\d{1,3})$")
 URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://[^\s]+$")
+TRANSIENT_SERVICE_RE = re.compile(r"Failure calling service|Broken pipe|Can't find service|DeadObjectException")
+PM_RETRIES = 5
 BOUNDS_RE = re.compile(r"^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$")
 FRIENDLY_KEYS = {
     "enter": "KEYCODE_ENTER",
@@ -564,7 +566,13 @@ class AndroidEmulatorAdapter(DeviceAdapter):
             await self._adb(session, ["uninstall", pkg])
             await self._install(session, Path(apk))
         else:
+            await self._shell(session, ["am", "force-stop", pkg])
             res = await self._shell(session, ["pm", "clear", pkg])
+            attempt = 1
+            while not (res.ok and "Success" in res.text) and attempt < PM_RETRIES and _transient(res):
+                await asyncio.sleep(self.poll_interval_s * 2 * attempt)
+                res = await self._shell(session, ["pm", "clear", pkg])
+                attempt += 1
             if not res.ok or "Success" not in res.text:
                 raise ActionFailed("wipe_failed", res.excerpt(200))
 
@@ -645,6 +653,11 @@ def android_manifest() -> AdapterManifest:
         tested_versions={"emulator": "35.x", "api": "34"},
         trusted=True,
     )
+
+
+def _transient(res: CommandResult) -> bool:
+    """A binder hiccup of the package service (seen right after a run on API 34), worth another attempt."""
+    return res.timed_out or bool(TRANSIENT_SERVICE_RE.search(f"{res.err_text}\n{res.text}"))
 
 
 def _first_match(text: str, pattern: str) -> str | None:
