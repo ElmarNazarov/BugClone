@@ -119,6 +119,10 @@ down-lite:
 demo *ARGS:
     uv run python scripts/demo/run_demo.py --stack-project {{env("BUGCLONE_STACK_PROJECT", "bugclone")}} {{ARGS}}
 
+# Patch comparison demo (Master §19.8): one capsule, several candidate fixes, one VERIFY_FIX run each.
+demo-fix-compare *ARGS:
+    uv run python scripts/demo/fix_compare.py --stack-project {{env("BUGCLONE_STACK_PROJECT", "bugclone")}} {{ARGS}}
+
 # Whole-stack end-to-end tests (demo cases, observability) under throw-away bctest-* projects.
 e2e:
     uv run python -m pytest -q tests/e2e -m e2e
