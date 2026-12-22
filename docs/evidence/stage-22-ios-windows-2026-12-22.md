@@ -22,7 +22,7 @@
 | Requirements | FP-19 / FT-15 (iOS simulator adapter on an authorized macOS worker); the Master stage 22 gate (one known defect and one negative control per native platform, §19.7); FR-25 (verification gate); FR-28 / T-07 (engine structural validation) on the Windows/MSVC host profile; FR-48 / NFR-01 (doctor) |
 | Workflow | `.github/workflows/native-ios-windows.yml` (`workflow_dispatch`, weekly schedule, PRs that touch the gate). Verified from the temporary branch `verify/native-ios-windows`, which alone had a push trigger and was deleted afterwards |
 | Harness | `scripts/dev/native_gate.py` (`ios`, `windows-msvc`); synthetic SwiftUI app in `adapters/devices/testdata/ios-cart` |
-| Green runs | A: [51036040869](https://github.com/ElmarNazarov/BugClone/actions/runs/51036040869) (commit `77fce83`; iOS on `macos-15` arm64; Windows). D: [51068000320](https://github.com/ElmarNazarov/BugClone/actions/runs/51068000320) (commit `2c79d5f` on the verify branch: the code of this PR before the rebase on main; iOS on `macos-15-intel`; Windows). E: [51089303279](https://github.com/ElmarNazarov/BugClone/actions/runs/51089303279) (the `pull_request` check of PR #52, merge commit `519ad39`; iOS on `macos-15-intel`; Windows) |
+| Green runs | A: [51036040869](https://github.com/ElmarNazarov/BugClone/actions/runs/51036040869) (commit `77fce83`; iOS on `macos-15` arm64; Windows). D: [51068000320](https://github.com/ElmarNazarov/BugClone/actions/runs/51068000320) (the code of this PR before the rebase on main, commit `a55f97f`; iOS on `macos-15-intel`; Windows). E: [51089303279](https://github.com/ElmarNazarov/BugClone/actions/runs/51089303279) (the `pull_request` check of PR #52, merge commit `519ad39`; iOS on `macos-15-intel`; Windows). F: [51112446124](https://github.com/ElmarNazarov/BugClone/actions/runs/51112446124) (the `pull_request` check of the final PR commit `0f66fc6`; iOS on `macos-15-intel`, 97 min; Windows) |
 | Other runs | B: [51040025396](https://github.com/ElmarNazarov/BugClone/actions/runs/51040025396) (commit `f326f44`). Windows was green. The iOS job **never started**: no hosted macOS arm64 runner took it, twice (GitHub annotation: "not acquired by Runner", capacity constraints). C: [51051417742](https://github.com/ElmarNazarov/BugClone/actions/runs/51051417742) (commit `a5da95d`). Windows was green; iOS **failed the gate**, see below. Earlier runs 51023933252, 51024476326, 51031083484, 51032212924 and 51034624941 failed or were cancelled while the harness was being fixed (see "Defects found by the real runs") |
 | Executed by | automated agent; not a maintainer review |
 | Raw data | [data/stage-22-ios-windows-2026-12-22/](data/stage-22-ios-windows-2026-12-22/): one folder per run, holding the gate reports (`ios.json`, `windows-msvc.json`), host facts, the doctor output, the engine build and the engine-bridge JUnit |
@@ -46,7 +46,7 @@ the product's deterministic path, never from the UI test or the harness:
 5. **Infrastructure outcomes.** An attempt whose receipt reports an infrastructure error is run again,
    at most twice, and is never judged. This is the orchestrator's `infra_retries` default. If the retries
    run out, the oracle judges the infrastructure outcome, and that outcome can never verify.
-   * This rule exists since commit `2c79d5f`. Run D used it once; runs A and C did not have it.
+   * This rule exists since commit `a55f97f`. Run D used it once; runs A and C did not have it.
 
 ## iOS Simulator (FP-19)
 
@@ -232,7 +232,7 @@ Run D attempts. The other runs are identical in the raw data.
     build and no signing (`CODE_SIGNING_ALLOWED=NO`).
   * Xcode and the simulator runtimes come from the runner image. XcodeGen is installed with brew and is
     not pinned.
-* **Intel runtime:** an iOS run on `macos-15-intel` takes 70–85 minutes, so the job timeout is 180 minutes.
+* **Intel runtime:** an iOS run on `macos-15-intel` takes 70–97 minutes (97 in run F), so the job timeout is 180 minutes.
 * **Windows coverage:**
   * Covered: the native engine (MSVC), its tests, doctor and the engine-backed data gate.
   * **Sandboxed reproductions** (Docker Compose targets, the browser runner) did **not** run on Windows.
