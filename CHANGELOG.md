@@ -106,5 +106,7 @@ Release candidate of the Core product (Master §16, stage 16).
   owner-only permissions (0600).
 - Linear-time parsing replaces backtracking-prone patterns in the TypeScript SDK (URLs, PEM keys),
   the traceability scanner and the WebVTT caption builder, which now escapes cue markup.
+- A pnpm override pins parse5 to ^8.1.1 (GHSA-wp8c-jm64-5g84, NFR-26) for the dev-only
+  `addons-linter > cheerio` chain of the capture extension; nothing shipped at runtime used parse5 7.
 
 [0.9.0]: https://github.com/bugclone/bugclone/releases/tag/v0.9.0
