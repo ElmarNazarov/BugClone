@@ -1,0 +1,109 @@
+# Patch comparison demo (Master §19.8 "patch comparison", §7.7, FR-26, FP-17, FT-12).
+#
+# Builds the product images, starts the local Docker stack and runs scripts/demo/fix_compare.py: the
+# synthetic demo-order-system over-shipment defect is reproduced to VERIFIED_REPRODUCTION, its capsule
+# is exported, and four candidate fixes (scripts/demo/fix-candidates/demo-order-system) are each compared
+# with the capsule by a separate VERIFY_FIX run (POST /capsules/{id}/verify-fix). The verdicts and reasons
+# are the product's (deterministic oracle, run reports read with `bugclone report`); this workflow only
+# asserts that each candidate got the verdict recorded for it:
+#
+#   remaining-check            VERIFIED_ON_PATCH  (the demo's known-good fix)
+#   symptom-only               REGRESSION_FOUND   (API clamps the shown quantity, the database still over-ships)
+#   breaks-accepted-shipments  REGRESSION_FOUND   (bundle passes, the negative control fails on the patch)
+#   irrelevant                 REGRESSION_FOUND   (the capsule's failure still matches)
+#
+# The comparison (comparison.md/json), every run report (JSON and Markdown) and the demo summary go to
+# the job summary and the fix-compare artifact.
+name: demo-fix-compare
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-fix-compare-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  fix-compare:
+    name: Compare four candidate fixes against one capsule
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Environment
+        run: echo "BUGCLONE_HOME=$RUNNER_TEMP/bugclone-home" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Install just
+        run: sudo apt-get update -q && sudo apt-get install -y -q just && just --version
+      - run: uv sync --all-packages --locked
+      - run: just build-images
+      - run: just up
+      - name: Fix comparison demo (one command)
+        run: just demo-fix-compare --yes --work-dir build/fix-compare/work --out-dir build/fix-compare/out
+      - name: Assert the expected fix verdict of every candidate
+        if: always()
+        run: |
+          set -euo pipefail
+          doc=build/fix-compare/out/comparison.json
+          test -s "$doc"
+          verdict() { jq -r --arg id "$1" '.candidates[] | select(.id == $id) | .fix_verdict' "$doc"; }
+          kind_ok() { jq -e --arg id "$1" '.candidates[] | select(.id == $id) | .run_status == "COMPLETED"' "$doc" >/dev/null; }
+          fail=0
+          check() {
+            local id="$1" want="$2" got
+            got="$(verdict "$id")"
+            if [ "$got" = "$want" ] && kind_ok "$id"; then
+              echo "ok   $id: $got"
+            else
+              echo "FAIL $id: got '${got:-none}', expected $want"; fail=1
+            fi
+          }
+          check remaining-check VERIFIED_ON_PATCH
+          check symptom-only REGRESSION_FOUND
+          check breaks-accepted-shipments REGRESSION_FOUND
+          check irrelevant REGRESSION_FOUND
+          jq -e '.candidates | length == 4' "$doc" >/dev/null || { echo "FAIL: expected 4 candidates"; fail=1; }
+          jq -e '.complete and .all_as_expected' "$doc" >/dev/null || { echo "FAIL: reasons or verdicts differ"; fail=1; }
+          # Each candidate is a separate VERIFY_FIX run on its own source.
+          test "$(jq -r '[.candidates[].run_id] | unique | length' "$doc")" = 4 || { echo "FAIL: run ids"; fail=1; }
+          test "$(jq -r '[.candidates[].source_id] | unique | length' "$doc")" = 4 || { echo "FAIL: source ids"; fail=1; }
+          exit "$fail"
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -s build/fix-compare/out/comparison.md ]; then
+            cat build/fix-compare/out/comparison.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "no comparison was written" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Stack logs on failure
+        if: failure()
+        run: |
+          mkdir -p build/fix-compare/out
+          docker compose -p bugclone logs --no-color --tail 300 worker api > build/fix-compare/out/stack.log 2>&1 || true
+      - name: Stop the stack
+        if: always()
+        run: just down --volumes
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fix-compare
+          path: build/fix-compare/out/
+          if-no-files-found: warn
+          retention-days: 14
