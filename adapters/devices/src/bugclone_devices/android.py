@@ -50,6 +50,7 @@ KEYCODE_RE = re.compile(r"^(KEYCODE_[A-Z0-9_]+|\d{1,3})$")
 URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://[^\s]+$")
 TRANSIENT_SERVICE_RE = re.compile(r"Failure calling service|Broken pipe|Can't find service|DeadObjectException")
 PM_RETRIES = 5
+TRANSIENT_DUMP_RE = re.compile(r"null root node|could not get idle state|Killed")
 BOUNDS_RE = re.compile(r"^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$")
 FRIENDLY_KEYS = {
     "enter": "KEYCODE_ENTER",
@@ -368,6 +369,7 @@ class AndroidEmulatorAdapter(DeviceAdapter):
             argv += ["-http-proxy", self.config.lab_proxy]
         self._emulators[session.session_id] = await self.runner.start(argv, env=env)
         await self._wait_for_boot(session)
+        await self._wait_for_framework(session, profile.locale)
         for setting in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
             await self._shell(session, ["settings", "put", "global", setting, "0"])
         if app_artifact is not None:
@@ -420,6 +422,44 @@ class AndroidEmulatorAdapter(DeviceAdapter):
                 return
             await asyncio.sleep(self.poll_interval_s)
         raise ActionFailed("boot_timeout", f"emulator did not boot within {self.config.boot_timeout_s:.0f}s")
+
+    async def _wait_for_framework(self, session: DeviceSession, locale: str) -> None:
+        """Wait until the framework runs with ``locale`` and has been stable for two polls.
+
+        ``-change-locale`` makes the emulator restart the Android framework a few seconds *after*
+        ``sys.boot_completed=1`` (a new system_server, the package service briefly gone). Installing or driving
+        the app before that restart has finished fails at random, so readiness means: the requested locale is
+        applied, the package service answers and system_server kept the same pid across consecutive polls.
+        """
+        deadline = time.monotonic() + self.config.boot_timeout_s
+        emulator = self._emulators.get(session.session_id)
+        last_pid: str | None = None
+        stable = 0
+        state = "not polled"
+        while time.monotonic() < deadline:
+            if emulator is not None and emulator.returncode is not None:
+                tail = (await emulator.stderr_tail())[-300:]
+                raise ActionFailed("emulator_exited", f"emulator exited with {emulator.returncode}: {tail}")
+            applied = (await self._shell(session, ["getprop", "persist.sys.locale"], timeout_s=15)).text.strip()
+            pid_res = await self._shell(session, ["pidof", "system_server"], timeout_s=15)
+            pid = pid_res.text.strip() if pid_res.ok else ""
+            service = await self._shell(session, ["pm", "path", "android"], timeout_s=15)
+            ready = applied == locale and bool(pid) and service.ok and "package:" in service.text
+            state = f"locale {applied or 'unset'}, system_server {pid or 'down'}, package service " + (
+                "up" if service.ok and "package:" in service.text else "down"
+            )
+            if ready:
+                stable = stable + 1 if pid == last_pid else 1
+                last_pid = pid
+                if stable >= 2:
+                    return
+            else:
+                stable, last_pid = 0, None
+            await asyncio.sleep(max(self.poll_interval_s, 0.01))
+        raise ActionFailed(
+            "framework_not_ready",
+            f"the framework did not settle with locale {locale} within {self.config.boot_timeout_s:.0f}s ({state})",
+        )
 
     async def _install(self, session: DeviceSession, apk: Path) -> None:
         if apk.suffix.lower() != ".apk" or not await asyncio.to_thread(apk.is_file):
@@ -513,7 +553,15 @@ class AndroidEmulatorAdapter(DeviceAdapter):
             raise ActionFailed("unsupported_selector", "css selectors are not available on Android")
         deadline = time.monotonic() + action.timeout_ms / 1000
         while True:
-            node = find_node(await self.dump_ui(session), action.selector)
+            try:
+                node = find_node(await self.dump_ui(session), action.selector)
+            except ActionFailed as exc:
+                # The window may not be accessible yet (right after a launch): keep polling until the deadline.
+                if exc.code != "ui_dump_failed" or not TRANSIENT_DUMP_RE.search(exc.detail):
+                    raise
+                if time.monotonic() >= deadline:
+                    raise
+                node = None
             if node is not None and node.visible:
                 return node
             if time.monotonic() >= deadline:
