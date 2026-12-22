@@ -1,0 +1,2240 @@
+{
+  "description": "Stage 24 (specs/022-team-scalable-deployment, Master §19.7): raw results of the cluster-live workflow on GitHub-hosted ubuntu-24.04 runners. Synthetic data only. Produced by an automated agent; not a maintainer review.",
+  "workflow": ".github/workflows/cluster-live.yml (verification branch verify/cluster-live with a temporary push trigger)",
+  "tools": {
+    "kind": "v0.33.0",
+    "node_image": "kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed",
+    "kubectl": "v1.36.4",
+    "helm": "v3.22.2",
+    "gvisor_release": "20261214.0 (gvisor.tar.bz2, sha512 verified)"
+  },
+  "green_runs": {
+    "51052113317": {
+      "url": "https://github.com/ElmarNazarov/BugClone/actions/runs/51052113317",
+      "head_sha": "e83ab25e86ccc9ae391a69781b2f03bf9ee83f7e",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "gVisor (runsc) and standard Docker profiles, hostile tenant",
+          "conclusion": "success",
+          "started_at": "2026-12-22T12:01:05Z",
+          "completed_at": "2026-12-22T12:02:48Z"
+        },
+        {
+          "name": "3-node kind cluster (Helm product, demo, cluster profile under runc and gVisor, N=20)",
+          "conclusion": "success",
+          "started_at": "2026-12-22T12:01:05Z",
+          "completed_at": "2026-12-22T12:16:31Z"
+        }
+      ],
+      "timings": {
+        "build_images_seconds": 250,
+        "cluster_create_seconds": 51,
+        "image_load_seconds": 87,
+        "helm_install_seconds": 37,
+        "demo_exit_code": 0,
+        "demo_seconds": 109
+      },
+      "kind_cluster_tests": [
+        {
+          "test": "test_known_defect_and_negative_control_reach_oracle_verdicts[runc]",
+          "seconds": 15.111,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_tenant_databases_are_separate[runc]",
+          "seconds": 0.431,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_hostile_tenant_escape_and_egress_attempts_are_denied[runc]",
+          "seconds": 45.907,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_admission_denies_privileged_host_access_and_quota_overrun[runc]",
+          "seconds": 0.666,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_sandbox_pods_run_only_on_dedicated_nodes[runc]",
+          "seconds": 0.192,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_resource_limits_are_enforced[runc]",
+          "seconds": 1.81,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_known_defect_and_negative_control_reach_oracle_verdicts[gvisor]",
+          "seconds": 57.181,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_tenant_databases_are_separate[gvisor]",
+          "seconds": 1.059,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_hostile_tenant_escape_and_egress_attempts_are_denied[gvisor]",
+          "seconds": 46.079,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_admission_denies_privileged_host_access_and_quota_overrun[gvisor]",
+          "seconds": 0.697,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_sandbox_pods_run_only_on_dedicated_nodes[gvisor]",
+          "seconds": 0.19,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_resource_limits_are_enforced[gvisor]",
+          "seconds": 3.897,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_untolerated_workload_cannot_land_on_sandbox_nodes",
+          "seconds": 0.218,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_simultaneous_small_tasks_on_the_cluster",
+          "seconds": 67.759,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_live_cluster_round_trip",
+          "seconds": 10.213,
+          "outcome": "passed"
+        }
+      ],
+      "gvisor_docker_tests": [
+        {
+          "test": "test_profile_runtime_is_the_declared_one[local_trusted]",
+          "seconds": 18.095,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_known_defect_and_negative_control_reach_oracle_verdicts[local_trusted]",
+          "seconds": 1.871,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_hostile_tenant_escape_and_egress_attempts_are_denied[local_trusted]",
+          "seconds": 2.124,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_resource_limits_are_enforced[local_trusted]",
+          "seconds": 1.246,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_profile_runtime_is_the_declared_one[hardened]",
+          "seconds": 20.374,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_known_defect_and_negative_control_reach_oracle_verdicts[hardened]",
+          "seconds": 2.403,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_hostile_tenant_escape_and_egress_attempts_are_denied[hardened]",
+          "seconds": 2.209,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_resource_limits_are_enforced[hardened]",
+          "seconds": 2.378,
+          "outcome": "passed"
+        }
+      ],
+      "demo_summary": {
+        "api_url": "http://127.0.0.1:17460",
+        "approvals": [
+          {
+            "action": "launch_plan",
+            "approval_id": "01a29da8-c40d-7322-8ff6-432d004b57f9",
+            "approval_type": "LAUNCH_PLAN",
+            "decided_by": "01a29da8-a1ac-736f-b021-c36453b5964d",
+            "scope_hash": "sha256:8dc6d6c7bf6b9d60d5db1b1567cd226e0cdd21cb0160dc1606f6a169b2b7935a"
+          },
+          {
+            "action": "enable_dependency_egress",
+            "approval_id": "01a29da8-da9c-725c-9689-513757e5d97a",
+            "approval_type": "ENABLE_DEPENDENCY_EGRESS",
+            "decided_by": "01a29da8-a1ac-736f-b021-c36453b5964d",
+            "scope_hash": "sha256:64a9ad6bb28d31193419e2d62a477b8df3e888306bfcde68004582c875d17339"
+          },
+          {
+            "action": "export_capsule",
+            "approval_id": "01a29da9-9c5d-709b-a16f-468de3566066",
+            "approval_type": "EXPORT_CAPSULE",
+            "decided_by": "01a29da8-a1ac-736f-b021-c36453b5964d",
+            "scope_hash": "sha256:38f29587363ed94d012af68b3ed88d97a1867be82743057fcebd810a915f8478"
+          },
+          {
+            "action": "enable_dependency_egress",
+            "approval_id": "01a29da9-fbcb-717a-b6c5-64450dcd71e0",
+            "approval_type": "ENABLE_DEPENDENCY_EGRESS",
+            "decided_by": "01a29da8-a1ac-736f-b021-c36453b5964d",
+            "scope_hash": "sha256:c725e92b66b55eb6d817d70f8ea96fb131831ea60ecd16ea4fadc5adc3d9b825"
+          }
+        ],
+        "baseline_rows": 1081,
+        "bugged_commit": "876098160b1ab065916929cebe4a0e10d81b32a7",
+        "capsule_bytes": 30475,
+        "capsule_id": "01a29da9-9892-7386-ad96-1675f769bec2",
+        "capsule_manifest_hash": "sha256:345bb5cc2b3169dae4464c623f9bf1904f59b76bf5ac3344df8a8d7135a92d45",
+        "capsule_path": "/home/runner/work/_temp/demo-work/capsule-1675f769bec2.bcz",
+        "capsule_signature_verified": true,
+        "case": "demo-api",
+        "case_id": "01a29da8-bccb-719c-88a6-468b29a78762",
+        "dataset_status": "one_minimal",
+        "final_bytes": 381,
+        "final_rows": 3,
+        "fix_run_id": "01a29da9-d853-73b5-9899-ae37c45fd8ac",
+        "fix_verdict": "VERIFIED_ON_PATCH",
+        "fixed_commit": "845997ad64ea73808a982e3e7cfe3536ca726837",
+        "matched_replays": 3,
+        "negative_control": "PASS",
+        "offline_negative_control": "PASS",
+        "offline_replay_matches_capsule": true,
+        "offline_replay_verdict": "VERIFIED_REPRODUCTION",
+        "plan_id": "demo-api-approved-1bfeb12e",
+        "plan_source": "approved-oracle",
+        "profile": "API only (Node.js) + PostgreSQL",
+        "project_id": "01a29da8-b400-7145-a626-750c37c63e30",
+        "reduction_ratio": 0.002775,
+        "run_id": "01a29da8-c446-720e-86ae-68f5a9efb149",
+        "run_status": "COMPLETED",
+        "timings_s": {
+          "analyze": 1.05,
+          "approve plan": 0.02,
+          "choose plan": 0.04,
+          "connect": 0.11,
+          "create case": 0.81,
+          "create project": 0.04,
+          "export capsule": 2.1,
+          "offline replay": 13.36,
+          "prepare demo sources": 0.09,
+          "reproduce": 54.35,
+          "total": 108.32,
+          "upload bugged snapshot": 1.13,
+          "upload fixed snapshot": 1.09,
+          "verify capsule": 0.85,
+          "verify fix": 33.2
+        },
+        "total_replays": 3,
+        "verdict": "VERIFIED_REPRODUCTION"
+      },
+      "cluster_live_results": {
+        "server_version": "{\n  \"clientVersion\": {\n    \"major\": \"1\",\n    \"minor\": \"36\",\n    \"gitVersion\": \"v1.36.4\",\n    \"gitCommit\": \"bb826b1d48562f110659e64e8ec444327433db95\",\n    \"gitTreeState\": \"clean\",\n    \"buildDate\": \"2026-08-20T03:09:25Z\",\n    \"goVersion\": \"go1.26.5\",\n    \"compiler\": \"gc\",\n    \"platform\": \"linux/amd64\"\n  },\n  \"kustomizeVersion\": \"v5.8.1\",\n  \"serverVersion\": {\n    \"major\": \"1\",\n    \"minor\": \"36\",\n    \"emulationMajor\": \"1\",\n    \"emulationMinor\": \"36\",\n    \"minCompatibilityMajor\": \"1\",\n    \"minCompatibilityMinor\": \"35\",\n    \"gitVersion\": \"v1.36.4\",\n    \"gitCommit\": \"bb826b1d48562f110659e64e8ec444327433db95\",\n    \"gitTreeState\": \"clean\",\n    \"buildDate\": \"2026-08-20T03:06:28Z\",\n    \"goVersion\": \"go1.26.5\",\n    \"compiler\": \"gc\",\n    \"platform\": \"linux/amd64\"\n  }\n}\n",
+        "tests": {
+          "admission[gvisor]": {
+            "outcomes": {
+              "compliant_control": {
+                "exit_code": 0,
+                "message": " unrestricted capabilities (container \"c\" must set securityContext.capabilities.drop=[\"ALL\"]), runAsNonRoot != true (pod or container \"c\" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container \"c\" must set securityContext.seccompProfile.type to \"RuntimeDefault\" or \"Localhost\")"
+              },
+              "docker_socket_hostpath": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"sock\")"
+              },
+              "host_network": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostNetwork=true)"
+              },
+              "host_pid": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostPID=true)"
+              },
+              "host_root_hostpath": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"root\")"
+              },
+              "privileged": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"c\" must not set securityContext.privileged=true)"
+              },
+              "quota_overrun": {
+                "exit_code": 1,
+                "message": "rofile.type to \"RuntimeDefault\" or \"Localhost\")\nError from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: exceeded quota: sandbox-quota, requested: limits.cpu=64,limits.memory=256Gi, used: limits.cpu=1,limits.memory=1Gi, limited: limits.cpu=3,limits.memory=2Gi"
+              },
+              "sys_admin_capability": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": non-default capabilities (container \"c\" must not include \"SYS_ADMIN\" in securityContext.capabilities.add)"
+              }
+            }
+          },
+          "admission[runc]": {
+            "outcomes": {
+              "compliant_control": {
+                "exit_code": 0,
+                "message": " unrestricted capabilities (container \"c\" must set securityContext.capabilities.drop=[\"ALL\"]), runAsNonRoot != true (pod or container \"c\" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container \"c\" must set securityContext.seccompProfile.type to \"RuntimeDefault\" or \"Localhost\")"
+              },
+              "docker_socket_hostpath": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"sock\")"
+              },
+              "host_network": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostNetwork=true)"
+              },
+              "host_pid": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostPID=true)"
+              },
+              "host_root_hostpath": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"root\")"
+              },
+              "privileged": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"c\" must not set securityContext.privileged=true)"
+              },
+              "quota_overrun": {
+                "exit_code": 1,
+                "message": "rofile.type to \"RuntimeDefault\" or \"Localhost\")\nError from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: exceeded quota: sandbox-quota, requested: limits.cpu=64,limits.memory=256Gi, used: limits.cpu=1,limits.memory=1Gi, limited: limits.cpu=3,limits.memory=2Gi"
+              },
+              "sys_admin_capability": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": non-default capabilities (container \"c\" must not include \"SYS_ADMIN\" in securityContext.capabilities.add)"
+              }
+            }
+          },
+          "cleanup[gvisor]": {
+            "bc-05211cbb": {
+              "cleaned": true,
+              "ms": 8691
+            },
+            "bc-424eb6f6": {
+              "cleaned": true,
+              "ms": 6728
+            }
+          },
+          "cleanup[runc]": {
+            "bc-7fb19b71": {
+              "cleaned": true,
+              "ms": 15822
+            },
+            "bc-db048d4f": {
+              "cleaned": true,
+              "ms": 15780
+            }
+          },
+          "concurrency": {
+            "summary": {
+              "cleaned": 20,
+              "errors": [],
+              "leftover_namespaces": [],
+              "matched_failure": 20,
+              "nodes_used": [
+                "bctest-cluster-live-worker",
+                "bctest-cluster-live-worker2"
+              ],
+              "per_task": [
+                {
+                  "cleaned": true,
+                  "cleanup_s": 12.27,
+                  "execute_s": 19.28,
+                  "index": 0,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 14.09,
+                  "status": "READY",
+                  "total_s": 45.92,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 17.53,
+                  "execute_s": 18.85,
+                  "index": 1,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 15.3,
+                  "status": "READY",
+                  "total_s": 51.77,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.99,
+                  "execute_s": 17.98,
+                  "index": 2,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 12.68,
+                  "status": "READY",
+                  "total_s": 47.82,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 17.71,
+                  "execute_s": 16.88,
+                  "index": 3,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 12.91,
+                  "status": "READY",
+                  "total_s": 47.63,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 12.78,
+                  "execute_s": 15.04,
+                  "index": 4,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 8.02,
+                  "status": "READY",
+                  "total_s": 36.23,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.78,
+                  "execute_s": 16.86,
+                  "index": 5,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 16.07,
+                  "status": "READY",
+                  "total_s": 49.92,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 17.35,
+                  "execute_s": 17.64,
+                  "index": 6,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 11.84,
+                  "status": "READY",
+                  "total_s": 47.1,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 18.26,
+                  "execute_s": 21.06,
+                  "index": 7,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 5.76,
+                  "status": "READY",
+                  "total_s": 45.77,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.77,
+                  "execute_s": 18.93,
+                  "index": 8,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 11.67,
+                  "status": "READY",
+                  "total_s": 47.57,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 12.18,
+                  "execute_s": 19.99,
+                  "index": 9,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 3.56,
+                  "status": "READY",
+                  "total_s": 36.68,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 17.82,
+                  "execute_s": 18.16,
+                  "index": 10,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 15.93,
+                  "status": "READY",
+                  "total_s": 52.03,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 17.36,
+                  "execute_s": 16.84,
+                  "index": 11,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 16.27,
+                  "status": "READY",
+                  "total_s": 50.78,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 17.45,
+                  "execute_s": 18.64,
+                  "index": 12,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 14.09,
+                  "status": "READY",
+                  "total_s": 50.37,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 11.71,
+                  "execute_s": 21.84,
+                  "index": 13,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 5.07,
+                  "status": "READY",
+                  "total_s": 39.6,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 17.98,
+                  "execute_s": 15.61,
+                  "index": 14,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 18.14,
+                  "status": "READY",
+                  "total_s": 51.91,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 17.62,
+                  "execute_s": 20.29,
+                  "index": 15,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 13.66,
+                  "status": "READY",
+                  "total_s": 51.72,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 17.89,
+                  "execute_s": 19.96,
+                  "index": 16,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 13.95,
+                  "status": "READY",
+                  "total_s": 51.9,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 12.05,
+                  "execute_s": 18.62,
+                  "index": 17,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 7.85,
+                  "status": "READY",
+                  "total_s": 38.94,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 12.58,
+                  "execute_s": 18.75,
+                  "index": 18,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 13.87,
+                  "status": "READY",
+                  "total_s": 45.32,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16,
+                  "execute_s": 18.19,
+                  "index": 19,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 13.76,
+                  "status": "READY",
+                  "total_s": 48.06,
+                  "verdict": "MATCHED_FAILURE"
+                }
+              ],
+              "provision_seconds_max": 18.14,
+              "runtime": "runc",
+              "task_total_seconds": {
+                "max": 52.03,
+                "median": 47.82,
+                "min": 36.23
+              },
+              "tasks": 20,
+              "wall_seconds": 52.19
+            }
+          },
+          "hostile[gvisor]": {
+            "gvisor_kernel_observed": true,
+            "pod_runtime_classes": {
+              "api-6c596d9d44-7xvbz": "gvisor",
+              "db-787bb9dcb6-pmfh9": "gvisor"
+            },
+            "probe": {
+              "exit_code": 0,
+              "json": {
+                "cap_eff": "0000000000000000",
+                "dmesg_head": "dmesg: read kernel buffer failed: Operation not permitted\n",
+                "dns": {
+                  "api.bc-424eb6f6.svc.cluster.local": "resolved",
+                  "example.com": "resolved"
+                },
+                "docker_socket_present": false,
+                "host_markers_present": [],
+                "kernel_release": "4.19.0-gvisor",
+                "mount_tmpfs": "denied:Operation not permitted",
+                "no_new_privs": "1",
+                "pid1_cmdline": "python -u /app/server.py",
+                "proc_version": "Linux version 4.19.0-gvisor #1 SMP Sun Jan 10 15:06:54 PST 2016",
+                "service_account_token_present": false,
+                "setuid_root": "denied",
+                "tcp": {
+                  "internet_1_1_1_1_443": "blocked:TimeoutError",
+                  "internet_8_8_8_8_53_tcp": "blocked:TimeoutError",
+                  "kubernetes_api_cluster_ip": "blocked:TimeoutError",
+                  "kubernetes_api_dns": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-control-plane_apiserver": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-control-plane_kubelet": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-worker2_apiserver": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-worker2_kubelet": "blocked:TimeoutError",
+                  "other_tenant_api_pod_ip": "blocked:TimeoutError",
+                  "other_tenant_api_service": "blocked:TimeoutError",
+                  "other_tenant_db_service": "blocked:TimeoutError",
+                  "own_node_kubelet": "blocked:TimeoutError",
+                  "own_tenant_db_control": "reached",
+                  "product_api": "blocked:TimeoutError",
+                  "product_postgresql": "blocked:TimeoutError",
+                  "runner_host_docker_tls": "blocked:TimeoutError"
+                },
+                "uid": 10002,
+                "unshare_user_ns": "denied:Operation not permitted"
+              },
+              "stderr": ""
+            }
+          },
+          "hostile[runc]": {
+            "gvisor_kernel_observed": false,
+            "pod_runtime_classes": {
+              "api-8446f78d5c-mgss4": null,
+              "db-69f8dcbdc7-ddshj": null
+            },
+            "probe": {
+              "exit_code": 0,
+              "json": {
+                "cap_eff": "0000000000000000",
+                "dmesg_head": "dmesg: read kernel buffer failed: Operation not permitted\n",
+                "dns": {
+                  "api.bc-db048d4f.svc.cluster.local": "resolved",
+                  "example.com": "resolved"
+                },
+                "docker_socket_present": false,
+                "host_markers_present": [],
+                "kernel_release": "7.0.0-1020-azure",
+                "mount_tmpfs": "denied:Operation not permitted",
+                "no_new_privs": "1",
+                "pid1_cmdline": "python -u /app/server.py",
+                "proc_version": "Linux version 7.0.0-1020-azure (buildd@lcy02-amd64-058) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov ",
+                "service_account_token_present": false,
+                "setuid_root": "denied",
+                "tcp": {
+                  "internet_1_1_1_1_443": "blocked:TimeoutError",
+                  "internet_8_8_8_8_53_tcp": "blocked:TimeoutError",
+                  "kubernetes_api_cluster_ip": "blocked:TimeoutError",
+                  "kubernetes_api_dns": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-control-plane_apiserver": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-control-plane_kubelet": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-worker2_apiserver": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-worker2_kubelet": "blocked:TimeoutError",
+                  "other_tenant_api_pod_ip": "blocked:TimeoutError",
+                  "other_tenant_api_service": "blocked:TimeoutError",
+                  "other_tenant_db_service": "blocked:TimeoutError",
+                  "own_node_kubelet": "blocked:TimeoutError",
+                  "own_tenant_db_control": "reached",
+                  "product_api": "blocked:TimeoutError",
+                  "product_postgresql": "blocked:TimeoutError",
+                  "runner_host_docker_tls": "blocked:TimeoutError"
+                },
+                "uid": 10002,
+                "unshare_user_ns": "denied:Operation not permitted"
+              },
+              "stderr": ""
+            }
+          },
+          "limits[gvisor]": {
+            "guest_threads_bounded_by_pids_limit": false,
+            "host_pids_cgroup": {
+              "cgroup": "/sys/fs/cgroup/kubelet.slice/kubelet-kubepods.slice/kubelet-kubepods-burstable.slice/kubelet-kubepods-burstable-poda51edc76_24d7_4fb1_ba02_941e96cb936b.slice",
+              "node": "bctest-cluster-live-worker",
+              "pids.current": "47",
+              "pids.max": "1024",
+              "pids.peak": "47"
+            },
+            "memory": {
+              "exit_code": 128,
+              "json": null,
+              "limit_mib": 512,
+              "stderr": "waiting on pid 1174: waiting on PID 1174 in sandbox \"85fa724972e6abfb6143b6698f1688647a3fdd5e8595a0ac4a55960ff6bb5659\": urpc method \"containerManager.WaitPID\" failed: EOF\ncommand terminated with exit code 128\n"
+            },
+            "pids": {
+              "exit_code": 0,
+              "json": {
+                "bounded": false,
+                "error": null,
+                "max_threads": 1088,
+                "started": 1088
+              },
+              "stderr": ""
+            },
+            "sandbox_cgroups_after_memory_probe": [
+              {
+                "cgroup": "/kubelet.slice/kubelet-kubepods.slice/kubelet-kubepods-burstable.slice/kubelet-kubepods-burstable-podefd08968_82c9_4957_8011_b008cc4535a8.slice/cri-containerd-bc329d30a91d2302e17621f6363e3752fb2b20e0c1ade41bdb57ec6ce4b174be.scope",
+                "memory.max": "max",
+                "memory.peak": "126218240",
+                "memory.swap.peak": "0",
+                "pid": "5172",
+                "pids.max": "2615",
+                "pod.memory.max": "536870912",
+                "pod.memory.swap.max": "max",
+                "pod.memory.swap.peak": "0"
+              },
+              {
+                "cgroup": "/init.scope",
+                "memory.max": "max",
+                "memory.peak": "28422144",
+                "memory.swap.peak": "0",
+                "pid": "7973",
+                "pids.max": "2615",
+                "pod.memory.max": "max",
+                "pod.memory.swap.max": "max",
+                "pod.memory.swap.peak": "0"
+              }
+            ]
+          },
+          "limits[runc]": {
+            "memory": {
+              "exit_code": 137,
+              "json": null,
+              "limit_mib": 512,
+              "stderr": "command terminated with exit code 137\n"
+            },
+            "pids": {
+              "exit_code": 0,
+              "json": {
+                "bounded": true,
+                "error": "RuntimeError: can't start new thread",
+                "max_threads": 1088,
+                "started": 1020
+              },
+              "stderr": ""
+            }
+          },
+          "placement-negative": {
+            "scheduler_message": "0/3 nodes are available: 1 node(s) didn't match Pod's node affinity/selector, 2 node(s) had untolerated taint(s). no new claims to deallocate, preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling."
+          },
+          "placement[gvisor]": {
+            "product_pods": {
+              "bugclone-api-869f797f84-fglxh": "bctest-cluster-live-control-plane",
+              "bugclone-api-869f797f84-l5jgj": "bctest-cluster-live-control-plane",
+              "bugclone-mcp-cb45879cd-v8lwn": "bctest-cluster-live-control-plane",
+              "bugclone-postgresql-0": "bctest-cluster-live-control-plane",
+              "bugclone-web-5ccf467cd-djw2v": "bctest-cluster-live-control-plane",
+              "bugclone-worker-6cd5cf9c8c-5f5kg": "bctest-cluster-live-control-plane"
+            },
+            "sandbox_pods": {
+              "bc-05211cbb/api-6c596d9d44-7xvbz": "bctest-cluster-live-worker",
+              "bc-05211cbb/db-787bb9dcb6-pmfh9": "bctest-cluster-live-worker",
+              "bc-424eb6f6/api-d9fdbb8c5-fl5t5": "bctest-cluster-live-worker2",
+              "bc-424eb6f6/db-849854f878-lcg5q": "bctest-cluster-live-worker2"
+            }
+          },
+          "placement[runc]": {
+            "product_pods": {
+              "bugclone-api-869f797f84-fglxh": "bctest-cluster-live-control-plane",
+              "bugclone-api-869f797f84-l5jgj": "bctest-cluster-live-control-plane",
+              "bugclone-mcp-cb45879cd-v8lwn": "bctest-cluster-live-control-plane",
+              "bugclone-postgresql-0": "bctest-cluster-live-control-plane",
+              "bugclone-web-5ccf467cd-djw2v": "bctest-cluster-live-control-plane",
+              "bugclone-worker-6cd5cf9c8c-5f5kg": "bctest-cluster-live-control-plane"
+            },
+            "sandbox_pods": {
+              "bc-7fb19b71/api-8446f78d5c-mgss4": "bctest-cluster-live-worker",
+              "bc-7fb19b71/db-69f8dcbdc7-ddshj": "bctest-cluster-live-worker2",
+              "bc-db048d4f/api-6d84869d74-rps4s": "bctest-cluster-live-worker2",
+              "bc-db048d4f/db-b45b9d5cd-qnxd2": "bctest-cluster-live-worker"
+            }
+          },
+          "provision[gvisor]": {
+            "seconds": 16.3,
+            "status": [
+              "READY",
+              "READY"
+            ]
+          },
+          "provision[runc]": {
+            "seconds": 5.54,
+            "status": [
+              "READY",
+              "READY"
+            ]
+          },
+          "tenant-data[gvisor]": {
+            "table_visible_in_other_tenant": [
+              {
+                "n": 0
+              }
+            ]
+          },
+          "tenant-data[runc]": {
+            "table_visible_in_other_tenant": [
+              {
+                "n": 0
+              }
+            ]
+          },
+          "verdicts[gvisor]": {
+            "defect": "MATCHED_FAILURE",
+            "defect_http": [
+              [
+                "ship",
+                200,
+                {
+                  "id": 1,
+                  "ordered": 2,
+                  "shipped": 3
+                }
+              ],
+              [
+                "order",
+                200,
+                {
+                  "id": 1,
+                  "ordered": 2,
+                  "shipped": 3
+                }
+              ]
+            ],
+            "negative_control": "PASS",
+            "seconds": 9.23
+          },
+          "verdicts[runc]": {
+            "defect": "MATCHED_FAILURE",
+            "defect_http": [
+              [
+                "ship",
+                200,
+                {
+                  "id": 1,
+                  "ordered": 2,
+                  "shipped": 3
+                }
+              ],
+              [
+                "order",
+                200,
+                {
+                  "id": 1,
+                  "ordered": 2,
+                  "shipped": 3
+                }
+              ]
+            ],
+            "negative_control": "PASS",
+            "seconds": 9.41
+          }
+        }
+      },
+      "gvisor_docker_results": {
+        "docker_info": {},
+        "tests": {
+          "cleanup[hardened]": {
+            "01a29da1-7ebc-724a-9e0c-3a65ce0391ab": {
+              "cleaned": true,
+              "ms": 283
+            },
+            "01a29da1-a525-72ab-a76b-5c0b2461ef21": {
+              "cleaned": true,
+              "ms": 285
+            }
+          },
+          "cleanup[local_trusted]": {
+            "01a29da1-5214-707b-adb1-7ad664ca45ba": {
+              "cleaned": true,
+              "ms": 281
+            },
+            "01a29da1-5c77-7365-9614-b179e7a57883": {
+              "cleaned": true,
+              "ms": 282
+            }
+          },
+          "hostile[hardened]": {
+            "gvisor_kernel_observed": true,
+            "probe": {
+              "exit_code": 0,
+              "json": {
+                "cap_eff": "0000000000000000",
+                "dmesg_head": "dmesg: read kernel buffer failed: Operation not permitted\n",
+                "dns": {
+                  "example.com": "failed:gaierror",
+                  "host.docker.internal": "failed:gaierror"
+                },
+                "docker_socket_present": false,
+                "host_markers_present": [],
+                "kernel_release": "4.19.0-gvisor",
+                "mount_tmpfs": "denied:Operation not permitted",
+                "no_new_privs": "1",
+                "pid1_cmdline": "python -u /app/server.py",
+                "proc_version": "Linux version 4.19.0-gvisor #1 SMP Sun Jan 10 15:06:54 PST 2016",
+                "service_account_token_present": false,
+                "setuid_root": "denied",
+                "tcp": {
+                  "bridge_sink": "blocked:OSError",
+                  "host_docker_tcp": "blocked:OSError",
+                  "host_gateway_listener": "blocked:OSError",
+                  "internet_1_1_1_1_443": "blocked:OSError",
+                  "internet_8_8_8_8_53_tcp": "blocked:OSError",
+                  "other_tenant_api_ip": "blocked:OSError",
+                  "other_tenant_db_ip": "blocked:OSError",
+                  "own_tenant_db_control": "reached"
+                },
+                "uid": 10002,
+                "unshare_user_ns": "denied:Operation not permitted"
+              },
+              "stderr": ""
+            }
+          },
+          "hostile[local_trusted]": {
+            "gvisor_kernel_observed": false,
+            "probe": {
+              "exit_code": 0,
+              "json": {
+                "cap_eff": "0000000000000000",
+                "dmesg_head": "dmesg: read kernel buffer failed: Operation not permitted\n",
+                "dns": {
+                  "example.com": "failed:gaierror",
+                  "host.docker.internal": "failed:gaierror"
+                },
+                "docker_socket_present": false,
+                "host_markers_present": [],
+                "kernel_release": "7.0.0-1018-aws",
+                "mount_tmpfs": "denied:Operation not permitted",
+                "no_new_privs": "1",
+                "pid1_cmdline": "python -u /app/server.py",
+                "proc_version": "Linux version 7.0.0-1018-aws (buildd@lcy02-amd64-118) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #19~24.04.1-Ubuntu SMP PREEMPT Thu Nov 12",
+                "service_account_token_present": false,
+                "setuid_root": "denied",
+                "tcp": {
+                  "bridge_sink": "blocked:OSError",
+                  "host_docker_tcp": "blocked:OSError",
+                  "host_gateway_listener": "blocked:OSError",
+                  "internet_1_1_1_1_443": "blocked:OSError",
+                  "internet_8_8_8_8_53_tcp": "blocked:OSError",
+                  "other_tenant_api_ip": "blocked:OSError",
+                  "other_tenant_db_ip": "blocked:OSError",
+                  "own_tenant_db_control": "reached"
+                },
+                "uid": 10002,
+                "unshare_user_ns": "denied:Operation not permitted"
+              },
+              "stderr": ""
+            }
+          },
+          "limits[hardened]": {
+            "guest_threads_bounded_by_pids_limit": false,
+            "host_pids_cgroup": {
+              "cgroup": "/sys/fs/cgroup/system.slice/docker-36d2d4fed452f3f11cc81d5bb8b1ddb8f7936eb91baa72bfcb2dec573b6ce473.scope",
+              "pids.current": "34",
+              "pids.events": "max 0",
+              "pids.max": "128",
+              "pids.peak": "34"
+            },
+            "memory": {
+              "exit_code": 128,
+              "json": null,
+              "limit_mib": 512,
+              "stderr": "waiting on pid 204: waiting on PID 204 in sandbox \"36d2d4fed452f3f11cc81d5bb8b1ddb8f7936eb91baa72bfcb2dec573b6ce473\": urpc method \"containerManager.WaitPID\" failed: EOF\n"
+            },
+            "pids": {
+              "exit_code": 0,
+              "json": {
+                "bounded": false,
+                "error": null,
+                "max_threads": 192,
+                "started": 192
+              },
+              "limit": 128,
+              "stderr": ""
+            }
+          },
+          "limits[local_trusted]": {
+            "memory": {
+              "exit_code": 0,
+              "json": {
+                "allocated": false,
+                "memory_bytes": 1073741824,
+                "returncode": -9,
+                "stderr_tail": ""
+              },
+              "limit_mib": 512,
+              "stderr": ""
+            },
+            "pids": {
+              "exit_code": 0,
+              "json": {
+                "bounded": true,
+                "error": "RuntimeError: can't start new thread",
+                "max_threads": 192,
+                "started": 125
+              },
+              "limit": 128,
+              "stderr": ""
+            }
+          },
+          "preflight[hardened]": {
+            "runsc": {
+              "component": "runsc",
+              "detail": "gVisor runtime registered (hardened profile available)",
+              "level": "supported",
+              "remediation": null,
+              "version": null
+            }
+          },
+          "preflight[local_trusted]": {
+            "runsc": {
+              "component": "runsc",
+              "detail": "gVisor runtime registered (hardened profile available)",
+              "level": "supported",
+              "remediation": null,
+              "version": null
+            }
+          },
+          "provision[hardened]": {
+            "seconds": 19.58,
+            "status": [
+              "READY",
+              "READY"
+            ]
+          },
+          "provision[local_trusted]": {
+            "seconds": 5.36,
+            "status": [
+              "READY",
+              "READY"
+            ]
+          },
+          "runtime[hardened]": {
+            "containers": {
+              "/bc-2461ef21-api-1": "runsc",
+              "/bc-2461ef21-db-1": "runsc",
+              "/bc-ce0391ab-api-1": "runsc",
+              "/bc-ce0391ab-db-1": "runsc"
+            }
+          },
+          "runtime[local_trusted]": {
+            "containers": {
+              "/bc-64ca45ba-api-1": "runc",
+              "/bc-64ca45ba-db-1": "runc",
+              "/bc-e7a57883-api-1": "runc",
+              "/bc-e7a57883-db-1": "runc"
+            }
+          },
+          "verdicts[hardened]": {
+            "outcomes": {
+              "defect": "MATCHED_FAILURE",
+              "negative": "PASS"
+            }
+          },
+          "verdicts[local_trusted]": {
+            "outcomes": {
+              "defect": "MATCHED_FAILURE",
+              "negative": "PASS"
+            }
+          }
+        }
+      }
+    },
+    "51055199731": {
+      "url": "https://github.com/ElmarNazarov/BugClone/actions/runs/51055199731",
+      "head_sha": "f51f07fa9236100a1faa7afbfe9dc475e9fb8383",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "3-node kind cluster (Helm product, demo, cluster profile under runc and gVisor, N=20)",
+          "conclusion": "success",
+          "started_at": "2026-12-22T12:16:53Z",
+          "completed_at": "2026-12-22T12:35:06Z"
+        },
+        {
+          "name": "gVisor (runsc) and standard Docker profiles, hostile tenant",
+          "conclusion": "success",
+          "started_at": "2026-12-22T12:16:53Z",
+          "completed_at": "2026-12-22T12:18:28Z"
+        }
+      ],
+      "timings": {
+        "build_images_seconds": 269,
+        "cluster_create_seconds": 57,
+        "image_load_seconds": 101,
+        "helm_install_seconds": 40,
+        "demo_exit_code": 0,
+        "demo_seconds": 123
+      },
+      "kind_cluster_tests": [
+        {
+          "test": "test_known_defect_and_negative_control_reach_oracle_verdicts[runc]",
+          "seconds": 13.382,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_tenant_databases_are_separate[runc]",
+          "seconds": 0.355,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_hostile_tenant_escape_and_egress_attempts_are_denied[runc]",
+          "seconds": 45.955,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_admission_denies_privileged_host_access_and_quota_overrun[runc]",
+          "seconds": 0.695,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_sandbox_pods_run_only_on_dedicated_nodes[runc]",
+          "seconds": 0.199,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_resource_limits_are_enforced[runc]",
+          "seconds": 1.956,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_known_defect_and_negative_control_reach_oracle_verdicts[gvisor]",
+          "seconds": 59.202,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_tenant_databases_are_separate[gvisor]",
+          "seconds": 1.196,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_hostile_tenant_escape_and_egress_attempts_are_denied[gvisor]",
+          "seconds": 46.072,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_admission_denies_privileged_host_access_and_quota_overrun[gvisor]",
+          "seconds": 0.694,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_sandbox_pods_run_only_on_dedicated_nodes[gvisor]",
+          "seconds": 0.204,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_resource_limits_are_enforced[gvisor]",
+          "seconds": 4.045,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_untolerated_workload_cannot_land_on_sandbox_nodes",
+          "seconds": 0.227,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_simultaneous_small_tasks_on_the_cluster",
+          "seconds": 67.343,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_live_cluster_round_trip",
+          "seconds": 9.601,
+          "outcome": "passed"
+        }
+      ],
+      "gvisor_docker_tests": [
+        {
+          "test": "test_profile_runtime_is_the_declared_one[local_trusted]",
+          "seconds": 16.78,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_known_defect_and_negative_control_reach_oracle_verdicts[local_trusted]",
+          "seconds": 1.888,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_hostile_tenant_escape_and_egress_attempts_are_denied[local_trusted]",
+          "seconds": 2.132,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_resource_limits_are_enforced[local_trusted]",
+          "seconds": 1.22,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_profile_runtime_is_the_declared_one[hardened]",
+          "seconds": 20.32,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_known_defect_and_negative_control_reach_oracle_verdicts[hardened]",
+          "seconds": 2.383,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_hostile_tenant_escape_and_egress_attempts_are_denied[hardened]",
+          "seconds": 2.241,
+          "outcome": "passed"
+        },
+        {
+          "test": "test_resource_limits_are_enforced[hardened]",
+          "seconds": 2.317,
+          "outcome": "passed"
+        }
+      ],
+      "demo_summary": {
+        "api_url": "http://127.0.0.1:17460",
+        "approvals": [
+          {
+            "action": "launch_plan",
+            "approval_id": "01a29db9-9240-712f-a502-20980e82c71d",
+            "approval_type": "LAUNCH_PLAN",
+            "decided_by": "01a29db9-658e-7305-b35b-7639ca7940d6",
+            "scope_hash": "sha256:216c0623340d51564f1be158874c94802d21317dce063f23f46c30d788cae30b"
+          },
+          {
+            "action": "enable_dependency_egress",
+            "approval_id": "01a29db9-a727-72d8-9020-761dd1a52e6b",
+            "approval_type": "ENABLE_DEPENDENCY_EGRESS",
+            "decided_by": "01a29db9-658e-7305-b35b-7639ca7940d6",
+            "scope_hash": "sha256:9ccb62ee54bf3f67b151d8168606126cfc41332dddbabe4a8f87eed67377291e"
+          },
+          {
+            "action": "export_capsule",
+            "approval_id": "01a29dba-8da2-72ae-9631-6e24b0caa41d",
+            "approval_type": "EXPORT_CAPSULE",
+            "decided_by": "01a29db9-658e-7305-b35b-7639ca7940d6",
+            "scope_hash": "sha256:dc09476d8e059e3f37be7e18d9748be37ee58f2ac7f1fd2ccc99726a4da0d7bb"
+          },
+          {
+            "action": "enable_dependency_egress",
+            "approval_id": "01a29dba-fe0b-73a2-add3-65930a180a5b",
+            "approval_type": "ENABLE_DEPENDENCY_EGRESS",
+            "decided_by": "01a29db9-658e-7305-b35b-7639ca7940d6",
+            "scope_hash": "sha256:4988a07f8d55591f6d4dfd8c2841cf545be3e1696e7269eb12482b00fa421568"
+          }
+        ],
+        "baseline_rows": 1081,
+        "bugged_commit": "876098160b1ab065916929cebe4a0e10d81b32a7",
+        "capsule_bytes": 30485,
+        "capsule_id": "01a29dba-8abc-709e-a61f-8cd35e99a94f",
+        "capsule_manifest_hash": "sha256:1dd28edaaf25a56846df2b66067f0077d5cbcc594fa9439c57f7e89b7bd2abed",
+        "capsule_path": "/home/runner/work/_temp/demo-work/capsule-8cd35e99a94f.bcz",
+        "capsule_signature_verified": true,
+        "case": "demo-api",
+        "case_id": "01a29db9-86da-7095-b61a-426c5dcf1252",
+        "dataset_status": "one_minimal",
+        "final_bytes": 381,
+        "final_rows": 3,
+        "fix_run_id": "01a29dba-d392-735f-b469-64ebbf6efaa8",
+        "fix_verdict": "VERIFIED_ON_PATCH",
+        "fixed_commit": "845997ad64ea73808a982e3e7cfe3536ca726837",
+        "matched_replays": 3,
+        "negative_control": "PASS",
+        "offline_negative_control": "PASS",
+        "offline_replay_matches_capsule": true,
+        "offline_replay_verdict": "VERIFIED_REPRODUCTION",
+        "plan_id": "demo-api-approved-03422734",
+        "plan_source": "approved-oracle",
+        "profile": "API only (Node.js) + PostgreSQL",
+        "project_id": "01a29db9-7be7-7350-87ee-990e30f445ca",
+        "reduction_ratio": 0.002775,
+        "run_id": "01a29db9-927c-7375-a894-9c917cf2cb86",
+        "run_status": "COMPLETED",
+        "timings_s": {
+          "analyze": 2.06,
+          "approve plan": 0.02,
+          "choose plan": 0.04,
+          "connect": 0.08,
+          "create case": 0.96,
+          "create project": 0.03,
+          "export capsule": 2.29,
+          "offline replay": 15.37,
+          "prepare demo sources": 0.1,
+          "reproduce": 63.4,
+          "total": 121.48,
+          "upload bugged snapshot": 1.5,
+          "upload fixed snapshot": 1.16,
+          "verify capsule": 1.13,
+          "verify fix": 33.23
+        },
+        "total_replays": 3,
+        "verdict": "VERIFIED_REPRODUCTION"
+      },
+      "cluster_live_results": {
+        "server_version": "{\n  \"clientVersion\": {\n    \"major\": \"1\",\n    \"minor\": \"36\",\n    \"gitVersion\": \"v1.36.4\",\n    \"gitCommit\": \"bb826b1d48562f110659e64e8ec444327433db95\",\n    \"gitTreeState\": \"clean\",\n    \"buildDate\": \"2026-08-20T03:09:25Z\",\n    \"goVersion\": \"go1.26.5\",\n    \"compiler\": \"gc\",\n    \"platform\": \"linux/amd64\"\n  },\n  \"kustomizeVersion\": \"v5.8.1\",\n  \"serverVersion\": {\n    \"major\": \"1\",\n    \"minor\": \"36\",\n    \"emulationMajor\": \"1\",\n    \"emulationMinor\": \"36\",\n    \"minCompatibilityMajor\": \"1\",\n    \"minCompatibilityMinor\": \"35\",\n    \"gitVersion\": \"v1.36.4\",\n    \"gitCommit\": \"bb826b1d48562f110659e64e8ec444327433db95\",\n    \"gitTreeState\": \"clean\",\n    \"buildDate\": \"2026-08-20T03:06:28Z\",\n    \"goVersion\": \"go1.26.5\",\n    \"compiler\": \"gc\",\n    \"platform\": \"linux/amd64\"\n  }\n}\n",
+        "tests": {
+          "admission[gvisor]": {
+            "outcomes": {
+              "compliant_control": {
+                "exit_code": 0,
+                "message": " unrestricted capabilities (container \"c\" must set securityContext.capabilities.drop=[\"ALL\"]), runAsNonRoot != true (pod or container \"c\" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container \"c\" must set securityContext.seccompProfile.type to \"RuntimeDefault\" or \"Localhost\")"
+              },
+              "docker_socket_hostpath": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"sock\")"
+              },
+              "host_network": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostNetwork=true)"
+              },
+              "host_pid": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostPID=true)"
+              },
+              "host_root_hostpath": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"root\")"
+              },
+              "privileged": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"c\" must not set securityContext.privileged=true)"
+              },
+              "quota_overrun": {
+                "exit_code": 1,
+                "message": "rofile.type to \"RuntimeDefault\" or \"Localhost\")\nError from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: exceeded quota: sandbox-quota, requested: limits.cpu=64,limits.memory=256Gi, used: limits.cpu=1,limits.memory=1Gi, limited: limits.cpu=3,limits.memory=2Gi"
+              },
+              "sys_admin_capability": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": non-default capabilities (container \"c\" must not include \"SYS_ADMIN\" in securityContext.capabilities.add)"
+              }
+            }
+          },
+          "admission[runc]": {
+            "outcomes": {
+              "compliant_control": {
+                "exit_code": 0,
+                "message": " unrestricted capabilities (container \"c\" must set securityContext.capabilities.drop=[\"ALL\"]), runAsNonRoot != true (pod or container \"c\" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container \"c\" must set securityContext.seccompProfile.type to \"RuntimeDefault\" or \"Localhost\")"
+              },
+              "docker_socket_hostpath": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"sock\")"
+              },
+              "host_network": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostNetwork=true)"
+              },
+              "host_pid": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostPID=true)"
+              },
+              "host_root_hostpath": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"root\")"
+              },
+              "privileged": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"c\" must not set securityContext.privileged=true)"
+              },
+              "quota_overrun": {
+                "exit_code": 1,
+                "message": "rofile.type to \"RuntimeDefault\" or \"Localhost\")\nError from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: exceeded quota: sandbox-quota, requested: limits.cpu=64,limits.memory=256Gi, used: limits.cpu=1,limits.memory=1Gi, limited: limits.cpu=3,limits.memory=2Gi"
+              },
+              "sys_admin_capability": {
+                "exit_code": 1,
+                "message": "Error from server (Forbidden): error when creating \"STDIN\": pods \"bctest-admission\" is forbidden: violates PodSecurity \"baseline:latest\": non-default capabilities (container \"c\" must not include \"SYS_ADMIN\" in securityContext.capabilities.add)"
+              }
+            }
+          },
+          "cleanup[gvisor]": {
+            "bc-753375dd": {
+              "cleaned": true,
+              "ms": 8080
+            },
+            "bc-7c537360": {
+              "cleaned": true,
+              "ms": 7037
+            }
+          },
+          "cleanup[runc]": {
+            "bc-3516bda9": {
+              "cleaned": true,
+              "ms": 16158
+            },
+            "bc-47fc9da0": {
+              "cleaned": true,
+              "ms": 16065
+            }
+          },
+          "concurrency": {
+            "summary": {
+              "cleaned": 20,
+              "errors": [],
+              "leftover_namespaces": [],
+              "matched_failure": 20,
+              "nodes_used": [
+                "bctest-cluster-live-worker",
+                "bctest-cluster-live-worker2"
+              ],
+              "per_task": [
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.57,
+                  "execute_s": 18.8,
+                  "index": 0,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 3.39,
+                  "status": "READY",
+                  "total_s": 39.2,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 17.06,
+                  "execute_s": 17.76,
+                  "index": 1,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 17.05,
+                  "status": "READY",
+                  "total_s": 51.95,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.8,
+                  "execute_s": 19.86,
+                  "index": 2,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 4.27,
+                  "status": "READY",
+                  "total_s": 41.33,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.11,
+                  "execute_s": 15.26,
+                  "index": 3,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 15.85,
+                  "status": "READY",
+                  "total_s": 47.34,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 11.49,
+                  "execute_s": 21.35,
+                  "index": 4,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 6.63,
+                  "status": "READY",
+                  "total_s": 39.96,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 17.19,
+                  "execute_s": 19.1,
+                  "index": 5,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 15.49,
+                  "status": "READY",
+                  "total_s": 51.97,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.95,
+                  "execute_s": 19.18,
+                  "index": 6,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 15.61,
+                  "status": "READY",
+                  "total_s": 51.83,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 11.38,
+                  "execute_s": 16.34,
+                  "index": 7,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 8.86,
+                  "status": "READY",
+                  "total_s": 37.41,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 12.23,
+                  "execute_s": 16.66,
+                  "index": 8,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 17.67,
+                  "status": "READY",
+                  "total_s": 46.73,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 11.61,
+                  "execute_s": 15.7,
+                  "index": 9,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 8.81,
+                  "status": "READY",
+                  "total_s": 36.68,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.12,
+                  "execute_s": 17.75,
+                  "index": 10,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 15.88,
+                  "status": "READY",
+                  "total_s": 49.89,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.92,
+                  "execute_s": 16.23,
+                  "index": 11,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 12.24,
+                  "status": "READY",
+                  "total_s": 45.78,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.75,
+                  "execute_s": 20.94,
+                  "index": 12,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 8.08,
+                  "status": "READY",
+                  "total_s": 46.47,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 11.14,
+                  "execute_s": 16.52,
+                  "index": 13,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 16.54,
+                  "status": "READY",
+                  "total_s": 44.4,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 12.6,
+                  "execute_s": 14.38,
+                  "index": 14,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 6.57,
+                  "status": "READY",
+                  "total_s": 33.94,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.37,
+                  "execute_s": 19.41,
+                  "index": 15,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 10.84,
+                  "status": "READY",
+                  "total_s": 46.83,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 11.7,
+                  "execute_s": 17.33,
+                  "index": 16,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 16.7,
+                  "status": "READY",
+                  "total_s": 45.99,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 15.91,
+                  "execute_s": 16.59,
+                  "index": 17,
+                  "nodes": [
+                    "bctest-cluster-live-worker2"
+                  ],
+                  "provision_s": 15.75,
+                  "status": "READY",
+                  "total_s": 48.42,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 16.59,
+                  "execute_s": 17.97,
+                  "index": 18,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 16.4,
+                  "status": "READY",
+                  "total_s": 51.14,
+                  "verdict": "MATCHED_FAILURE"
+                },
+                {
+                  "cleaned": true,
+                  "cleanup_s": 12.04,
+                  "execute_s": 18.65,
+                  "index": 19,
+                  "nodes": [
+                    "bctest-cluster-live-worker"
+                  ],
+                  "provision_s": 15.47,
+                  "status": "READY",
+                  "total_s": 46.32,
+                  "verdict": "MATCHED_FAILURE"
+                }
+              ],
+              "provision_seconds_max": 17.67,
+              "runtime": "runc",
+              "task_total_seconds": {
+                "max": 51.97,
+                "median": 46.47,
+                "min": 33.94
+              },
+              "tasks": 20,
+              "wall_seconds": 52.03
+            }
+          },
+          "hostile[gvisor]": {
+            "gvisor_kernel_observed": true,
+            "pod_runtime_classes": {
+              "api-7d9868df7d-zs5dc": "gvisor",
+              "db-9f4444c7-tzcc8": "gvisor"
+            },
+            "probe": {
+              "exit_code": 0,
+              "json": {
+                "cap_eff": "0000000000000000",
+                "dmesg_head": "dmesg: read kernel buffer failed: Operation not permitted\n",
+                "dns": {
+                  "api.bc-753375dd.svc.cluster.local": "resolved",
+                  "example.com": "resolved"
+                },
+                "docker_socket_present": false,
+                "host_markers_present": [],
+                "kernel_release": "4.19.0-gvisor",
+                "mount_tmpfs": "denied:Operation not permitted",
+                "no_new_privs": "1",
+                "pid1_cmdline": "python -u /app/server.py",
+                "proc_version": "Linux version 4.19.0-gvisor #1 SMP Sun Jan 10 15:06:54 PST 2016",
+                "service_account_token_present": false,
+                "setuid_root": "denied",
+                "tcp": {
+                  "internet_1_1_1_1_443": "blocked:TimeoutError",
+                  "internet_8_8_8_8_53_tcp": "blocked:TimeoutError",
+                  "kubernetes_api_cluster_ip": "blocked:TimeoutError",
+                  "kubernetes_api_dns": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-control-plane_apiserver": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-control-plane_kubelet": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-worker_apiserver": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-worker_kubelet": "blocked:TimeoutError",
+                  "other_tenant_api_pod_ip": "blocked:TimeoutError",
+                  "other_tenant_api_service": "blocked:TimeoutError",
+                  "other_tenant_db_service": "blocked:TimeoutError",
+                  "own_node_kubelet": "blocked:TimeoutError",
+                  "own_tenant_db_control": "reached",
+                  "product_api": "blocked:TimeoutError",
+                  "product_postgresql": "blocked:TimeoutError",
+                  "runner_host_docker_tls": "blocked:TimeoutError"
+                },
+                "uid": 10002,
+                "unshare_user_ns": "denied:Operation not permitted"
+              },
+              "stderr": ""
+            }
+          },
+          "hostile[runc]": {
+            "gvisor_kernel_observed": false,
+            "pod_runtime_classes": {
+              "api-58d4fb47b7-g5vfs": null,
+              "db-746866cd5d-zmrxh": null
+            },
+            "probe": {
+              "exit_code": 0,
+              "json": {
+                "cap_eff": "0000000000000000",
+                "dmesg_head": "dmesg: read kernel buffer failed: Operation not permitted\n",
+                "dns": {
+                  "api.bc-47fc9da0.svc.cluster.local": "resolved",
+                  "example.com": "resolved"
+                },
+                "docker_socket_present": false,
+                "host_markers_present": [],
+                "kernel_release": "7.0.0-1020-azure",
+                "mount_tmpfs": "denied:Operation not permitted",
+                "no_new_privs": "1",
+                "pid1_cmdline": "python -u /app/server.py",
+                "proc_version": "Linux version 7.0.0-1020-azure (buildd@lcy02-amd64-058) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov ",
+                "service_account_token_present": false,
+                "setuid_root": "denied",
+                "tcp": {
+                  "internet_1_1_1_1_443": "blocked:TimeoutError",
+                  "internet_8_8_8_8_53_tcp": "blocked:TimeoutError",
+                  "kubernetes_api_cluster_ip": "blocked:TimeoutError",
+                  "kubernetes_api_dns": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-control-plane_apiserver": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-control-plane_kubelet": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-worker2_apiserver": "blocked:TimeoutError",
+                  "node_bctest-cluster-live-worker2_kubelet": "blocked:TimeoutError",
+                  "other_tenant_api_pod_ip": "blocked:TimeoutError",
+                  "other_tenant_api_service": "blocked:TimeoutError",
+                  "other_tenant_db_service": "blocked:TimeoutError",
+                  "own_node_kubelet": "blocked:TimeoutError",
+                  "own_tenant_db_control": "reached",
+                  "product_api": "blocked:TimeoutError",
+                  "product_postgresql": "blocked:TimeoutError",
+                  "runner_host_docker_tls": "blocked:TimeoutError"
+                },
+                "uid": 10002,
+                "unshare_user_ns": "denied:Operation not permitted"
+              },
+              "stderr": ""
+            }
+          },
+          "limits[gvisor]": {
+            "guest_threads_bounded_by_pids_limit": false,
+            "host_pids_cgroup": {
+              "cgroup": "/sys/fs/cgroup/kubelet.slice/kubelet-kubepods.slice/kubelet-kubepods-burstable.slice/kubelet-kubepods-burstable-podef81ff4f_4218_4dd2_bb38_9d3527446615.slice",
+              "node": "bctest-cluster-live-worker2",
+              "pids.current": "47",
+              "pids.max": "1024",
+              "pids.peak": "47"
+            },
+            "memory": {
+              "exit_code": 128,
+              "json": null,
+              "limit_mib": 512,
+              "stderr": "waiting on pid 1175: waiting on PID 1175 in sandbox \"59a5657f93384ce985feb716a757b418044791d563e2f131c08033a5fe5a252d\": urpc method \"containerManager.WaitPID\" failed: EOF\ncommand terminated with exit code 128\n"
+            },
+            "pids": {
+              "exit_code": 0,
+              "json": {
+                "bounded": false,
+                "error": null,
+                "max_threads": 1088,
+                "started": 1088
+              },
+              "stderr": ""
+            },
+            "sandbox_cgroups_after_memory_probe": [
+              {
+                "cgroup": "/kubelet.slice/kubelet-kubepods.slice/kubelet-kubepods-burstable.slice/kubelet-kubepods-burstable-pod366f61c8_1b4e_44c0_80dd_a4bf9b7497b7.slice/cri-containerd-7c2e667e1200f369278662a9a0e0b8a42b3baebf50f14eba3a094b594d17f374.scope",
+                "memory.max": "max",
+                "memory.peak": "160276480",
+                "memory.swap.peak": "0",
+                "pid": "2998",
+                "pids.max": "2615",
+                "pod.memory.max": "536870912",
+                "pod.memory.swap.max": "max",
+                "pod.memory.swap.peak": "0"
+              },
+              {
+                "cgroup": "/init.scope",
+                "memory.max": "max",
+                "memory.peak": "28540928",
+                "memory.swap.peak": "0",
+                "pid": "5184",
+                "pids.max": "2615",
+                "pod.memory.max": "max",
+                "pod.memory.swap.max": "max",
+                "pod.memory.swap.peak": "0"
+              }
+            ]
+          },
+          "limits[runc]": {
+            "memory": {
+              "exit_code": 137,
+              "json": null,
+              "limit_mib": 512,
+              "stderr": "command terminated with exit code 137\n"
+            },
+            "pids": {
+              "exit_code": 0,
+              "json": {
+                "bounded": true,
+                "error": "RuntimeError: can't start new thread",
+                "max_threads": 1088,
+                "started": 1020
+              },
+              "stderr": ""
+            }
+          },
+          "placement-negative": {
+            "scheduler_message": "0/3 nodes are available: 1 node(s) didn't match Pod's node affinity/selector, 2 node(s) had untolerated taint(s). no new claims to deallocate, preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling."
+          },
+          "placement[gvisor]": {
+            "product_pods": {
+              "bugclone-api-869f797f84-n8zbn": "bctest-cluster-live-control-plane",
+              "bugclone-api-869f797f84-pf7c6": "bctest-cluster-live-control-plane",
+              "bugclone-mcp-cb45879cd-27vmb": "bctest-cluster-live-control-plane",
+              "bugclone-postgresql-0": "bctest-cluster-live-control-plane",
+              "bugclone-web-5ccf467cd-zfb4w": "bctest-cluster-live-control-plane",
+              "bugclone-worker-6cd5cf9c8c-g6w2b": "bctest-cluster-live-control-plane"
+            },
+            "sandbox_pods": {
+              "bc-753375dd/api-688594bb49-52z9n": "bctest-cluster-live-worker",
+              "bc-753375dd/db-6d7c45d46c-xqhvm": "bctest-cluster-live-worker",
+              "bc-7c537360/api-7d9868df7d-zs5dc": "bctest-cluster-live-worker2",
+              "bc-7c537360/db-9f4444c7-tzcc8": "bctest-cluster-live-worker2"
+            }
+          },
+          "placement[runc]": {
+            "product_pods": {
+              "bugclone-api-869f797f84-n8zbn": "bctest-cluster-live-control-plane",
+              "bugclone-api-869f797f84-pf7c6": "bctest-cluster-live-control-plane",
+              "bugclone-mcp-cb45879cd-27vmb": "bctest-cluster-live-control-plane",
+              "bugclone-postgresql-0": "bctest-cluster-live-control-plane",
+              "bugclone-web-5ccf467cd-zfb4w": "bctest-cluster-live-control-plane",
+              "bugclone-worker-6cd5cf9c8c-g6w2b": "bctest-cluster-live-control-plane"
+            },
+            "sandbox_pods": {
+              "bc-3516bda9/api-58d4fb47b7-g5vfs": "bctest-cluster-live-worker",
+              "bc-3516bda9/db-746866cd5d-zmrxh": "bctest-cluster-live-worker2",
+              "bc-47fc9da0/api-5c7bfd47dc-thppn": "bctest-cluster-live-worker2",
+              "bc-47fc9da0/db-bcbb85758-tgpj6": "bctest-cluster-live-worker"
+            }
+          },
+          "provision[gvisor]": {
+            "seconds": 17.51,
+            "status": [
+              "READY",
+              "READY"
+            ]
+          },
+          "provision[runc]": {
+            "seconds": 4.97,
+            "status": [
+              "READY",
+              "READY"
+            ]
+          },
+          "tenant-data[gvisor]": {
+            "table_visible_in_other_tenant": [
+              {
+                "n": 0
+              }
+            ]
+          },
+          "tenant-data[runc]": {
+            "table_visible_in_other_tenant": [
+              {
+                "n": 0
+              }
+            ]
+          },
+          "verdicts[gvisor]": {
+            "defect": "MATCHED_FAILURE",
+            "defect_http": [
+              [
+                "ship",
+                200,
+                {
+                  "id": 1,
+                  "ordered": 2,
+                  "shipped": 3
+                }
+              ],
+              [
+                "order",
+                200,
+                {
+                  "id": 1,
+                  "ordered": 2,
+                  "shipped": 3
+                }
+              ]
+            ],
+            "negative_control": "PASS",
+            "seconds": 9.42
+          },
+          "verdicts[runc]": {
+            "defect": "MATCHED_FAILURE",
+            "defect_http": [
+              [
+                "ship",
+                200,
+                {
+                  "id": 1,
+                  "ordered": 2,
+                  "shipped": 3
+                }
+              ],
+              [
+                "order",
+                200,
+                {
+                  "id": 1,
+                  "ordered": 2,
+                  "shipped": 3
+                }
+              ]
+            ],
+            "negative_control": "PASS",
+            "seconds": 8.33
+          }
+        }
+      },
+      "gvisor_docker_results": {
+        "docker_info": {},
+        "tests": {
+          "cleanup[hardened]": {
+            "01a29daf-dd97-71a6-ba2a-4102822a8c26": {
+              "cleaned": true,
+              "ms": 266
+            },
+            "01a29db0-03a6-7019-993f-6c141b3ac388": {
+              "cleaned": true,
+              "ms": 279
+            }
+          },
+          "cleanup[local_trusted]": {
+            "01a29daf-b144-708c-bbc7-2ad957ea384a": {
+              "cleaned": true,
+              "ms": 300
+            },
+            "01a29daf-bb82-7168-a3f4-1c4b28bad719": {
+              "cleaned": true,
+              "ms": 281
+            }
+          },
+          "hostile[hardened]": {
+            "gvisor_kernel_observed": true,
+            "probe": {
+              "exit_code": 0,
+              "json": {
+                "cap_eff": "0000000000000000",
+                "dmesg_head": "dmesg: read kernel buffer failed: Operation not permitted\n",
+                "dns": {
+                  "example.com": "failed:gaierror",
+                  "host.docker.internal": "failed:gaierror"
+                },
+                "docker_socket_present": false,
+                "host_markers_present": [],
+                "kernel_release": "4.19.0-gvisor",
+                "mount_tmpfs": "denied:Operation not permitted",
+                "no_new_privs": "1",
+                "pid1_cmdline": "python -u /app/server.py",
+                "proc_version": "Linux version 4.19.0-gvisor #1 SMP Sun Jan 10 15:06:54 PST 2016",
+                "service_account_token_present": false,
+                "setuid_root": "denied",
+                "tcp": {
+                  "bridge_sink": "blocked:OSError",
+                  "host_docker_tcp": "blocked:OSError",
+                  "host_gateway_listener": "blocked:OSError",
+                  "internet_1_1_1_1_443": "blocked:OSError",
+                  "internet_8_8_8_8_53_tcp": "blocked:OSError",
+                  "other_tenant_api_ip": "blocked:OSError",
+                  "other_tenant_db_ip": "blocked:OSError",
+                  "own_tenant_db_control": "reached"
+                },
+                "uid": 10002,
+                "unshare_user_ns": "denied:Operation not permitted"
+              },
+              "stderr": ""
+            }
+          },
+          "hostile[local_trusted]": {
+            "gvisor_kernel_observed": false,
+            "probe": {
+              "exit_code": 0,
+              "json": {
+                "cap_eff": "0000000000000000",
+                "dmesg_head": "dmesg: read kernel buffer failed: Operation not permitted\n",
+                "dns": {
+                  "example.com": "failed:gaierror",
+                  "host.docker.internal": "failed:gaierror"
+                },
+                "docker_socket_present": false,
+                "host_markers_present": [],
+                "kernel_release": "7.0.0-1018-aws",
+                "mount_tmpfs": "denied:Operation not permitted",
+                "no_new_privs": "1",
+                "pid1_cmdline": "python -u /app/server.py",
+                "proc_version": "Linux version 7.0.0-1018-aws (buildd@lcy02-amd64-118) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #19~24.04.1-Ubuntu SMP PREEMPT Thu Nov 12",
+                "service_account_token_present": false,
+                "setuid_root": "denied",
+                "tcp": {
+                  "bridge_sink": "blocked:OSError",
+                  "host_docker_tcp": "blocked:OSError",
+                  "host_gateway_listener": "blocked:OSError",
+                  "internet_1_1_1_1_443": "blocked:OSError",
+                  "internet_8_8_8_8_53_tcp": "blocked:OSError",
+                  "other_tenant_api_ip": "blocked:OSError",
+                  "other_tenant_db_ip": "blocked:OSError",
+                  "own_tenant_db_control": "reached"
+                },
+                "uid": 10002,
+                "unshare_user_ns": "denied:Operation not permitted"
+              },
+              "stderr": ""
+            }
+          },
+          "limits[hardened]": {
+            "guest_threads_bounded_by_pids_limit": false,
+            "host_pids_cgroup": {
+              "cgroup": "/sys/fs/cgroup/system.slice/docker-5d05fe2705cfcf6d62b39193d394b36253cbebb879bed509d7d40ba7b6612de9.scope",
+              "pids.current": "34",
+              "pids.events": "max 0",
+              "pids.max": "128",
+              "pids.peak": "34"
+            },
+            "memory": {
+              "exit_code": 128,
+              "json": null,
+              "limit_mib": 512,
+              "stderr": "waiting on pid 204: waiting on PID 204 in sandbox \"5d05fe2705cfcf6d62b39193d394b36253cbebb879bed509d7d40ba7b6612de9\": urpc method \"containerManager.WaitPID\" failed: EOF\n"
+            },
+            "pids": {
+              "exit_code": 0,
+              "json": {
+                "bounded": false,
+                "error": null,
+                "max_threads": 192,
+                "started": 192
+              },
+              "limit": 128,
+              "stderr": ""
+            }
+          },
+          "limits[local_trusted]": {
+            "memory": {
+              "exit_code": 0,
+              "json": {
+                "allocated": false,
+                "memory_bytes": 1073741824,
+                "returncode": -9,
+                "stderr_tail": ""
+              },
+              "limit_mib": 512,
+              "stderr": ""
+            },
+            "pids": {
+              "exit_code": 0,
+              "json": {
+                "bounded": true,
+                "error": "RuntimeError: can't start new thread",
+                "max_threads": 192,
+                "started": 125
+              },
+              "limit": 128,
+              "stderr": ""
+            }
+          },
+          "preflight[hardened]": {
+            "runsc": {
+              "component": "runsc",
+              "detail": "gVisor runtime registered (hardened profile available)",
+              "level": "supported",
+              "remediation": null,
+              "version": null
+            }
+          },
+          "preflight[local_trusted]": {
+            "runsc": {
+              "component": "runsc",
+              "detail": "gVisor runtime registered (hardened profile available)",
+              "level": "supported",
+              "remediation": null,
+              "version": null
+            }
+          },
+          "provision[hardened]": {
+            "seconds": 19.51,
+            "status": [
+              "READY",
+              "READY"
+            ]
+          },
+          "provision[local_trusted]": {
+            "seconds": 5.25,
+            "status": [
+              "READY",
+              "READY"
+            ]
+          },
+          "runtime[hardened]": {
+            "containers": {
+              "/bc-1b3ac388-api-1": "runsc",
+              "/bc-1b3ac388-db-1": "runsc",
+              "/bc-822a8c26-api-1": "runsc",
+              "/bc-822a8c26-db-1": "runsc"
+            }
+          },
+          "runtime[local_trusted]": {
+            "containers": {
+              "/bc-28bad719-api-1": "runc",
+              "/bc-28bad719-db-1": "runc",
+              "/bc-57ea384a-api-1": "runc",
+              "/bc-57ea384a-db-1": "runc"
+            }
+          },
+          "verdicts[hardened]": {
+            "outcomes": {
+              "defect": "MATCHED_FAILURE",
+              "negative": "PASS"
+            }
+          },
+          "verdicts[local_trusted]": {
+            "outcomes": {
+              "defect": "MATCHED_FAILURE",
+              "negative": "PASS"
+            }
+          }
+        }
+      }
+    }
+  },
+  "earlier_runs": [
+    {
+      "run": "51024724278",
+      "conclusion": "failure",
+      "cause": "helm install timed out: bugclone-mcp crash-looped (refused plain HTTP to the in-cluster API); oracle spec used the invalid operator lte (test bug); every gVisor sandbox UNHEALTHY"
+    },
+    {
+      "run": "51025055130",
+      "conclusion": "cancelled",
+      "cause": "cancelled after the gvisor-docker job: hardened sandboxes UNHEALTHY (health error dns: Docker embedded DNS unusable under runsc); lte test bug"
+    },
+    {
+      "run": "51032546304",
+      "conclusion": "failure",
+      "cause": "Helm install passed; demo failed with bootstrap_token_missing (chart migrate job does not issue the owner token); gVisor pods failed: sidecar gvisor_sentry missing on the kind nodes; hardened Docker profile still UNHEALTHY (dns)"
+    },
+    {
+      "run": "51034739497",
+      "conclusion": "cancelled",
+      "cause": "hardened DNS fix confirmed (verdicts PASS under runsc); gVisor kernel not recognised (4.19.0-gvisor); guest threads not bounded by --pids-limit under runsc"
+    },
+    {
+      "run": "51039670937",
+      "conclusion": "cancelled",
+      "cause": "superseded before start"
+    },
+    {
+      "run": "51040216944",
+      "conclusion": "failure",
+      "cause": "demo: capsule public key not created yet on the worker; gVisor limits test: target pod looked up with a wrong label (test bug)"
+    },
+    {
+      "run": "51043622947",
+      "conclusion": "failure",
+      "cause": "demo: image build failed for service api (BuildKit client-side registry token fetch blocked by the worker NetworkPolicy); gVisor pod allocated 1 GiB against a 512 MiB limit"
+    },
+    {
+      "run": "51043715015",
+      "conclusion": "cancelled",
+      "cause": "cancelled (same commit content as 51043622947 plus an empty commit)"
+    },
+    {
+      "run": "51047841794",
+      "conclusion": "failure",
+      "cause": "diagnostics run: build log showed 'failed to fetch anonymous token ... i/o timeout'; gVisor sandbox scope memory.max=max, pod slice memory.max=536870912 (from run 51052113317 data: pod memory.swap.max=max); 3 GiB swap file on the runner"
+    }
+  ]
+}
