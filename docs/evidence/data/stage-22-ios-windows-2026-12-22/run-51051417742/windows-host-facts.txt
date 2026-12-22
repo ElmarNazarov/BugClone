@@ -1,0 +1,28 @@
+date_utc: 2026-12-22T11:57:48Z
+image: win25-vs2026 20261213.340.1
+runner_name: GitHub Actions 1000004239
+commit: a5da95d9d66870a54856030bc43752bad4408e87
+--- os
+
+Microsoft Windows [Version 10.0.26100.34034]
+--- NUMBER_OF_PROCESSORS
+4
+--- where cl / link
+C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\Hostx64\x64\cl.exe
+C:\Program Files\Git\usr\bin\link.exe
+C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\Hostx64\x64\link.exe
+--- cl
+Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64
+Copyright (C) Microsoft Corporation.  All rights reserved.
+--- VCToolsVersion
+14.52.37025
+--- rustc -vV
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-pc-windows-msvc
+release: 1.100.1
+LLVM version: 23.1.5
+--- cargo -V
+cargo 1.100.1 (3acc79c0c 2026-11-05)
