@@ -77,6 +77,20 @@ async def _allow_source_export(client: BugCloneClient, project_id: str, *, yes: 
     await client.update_project(project_id, ProjectPatch(policy=policy), version=project.version)
 
 
+async def _download(client: BugCloneClient, artifact_id: str, out: Path, *, yes: bool) -> None:
+    """Download the capsule; the server asks for the EXPORT_CAPSULE approval of a capsule at download time
+    when its build needed none, so a named approval is reviewed (only with ``--yes``) and the download retried."""
+    for _ in range(3):
+        try:
+            await client.download_artifact_to(artifact_id, out, overwrite=True)
+            return
+        except ApprovalRequired as exc:
+            if not exc.approval_id:
+                raise ExportError("the download needs an approval the server did not name", EXIT_BLOCKED) from exc
+            await _approve(client, exc.approval_id, yes=yes)
+    raise ExportError("the capsule download still needs an approval after it was decided", EXIT_BLOCKED)
+
+
 async def export(
     client: BugCloneClient, summary: dict[str, Any], variant: CapsuleVariant, out: Path, *, yes: bool, budget_s: float
 ) -> dict[str, Any]:
@@ -110,7 +124,7 @@ async def export(
             capsule = await client.get_capsule(capsule.id)
     if capsule.variant != variant:
         raise ExportError(f"the server built a {capsule.variant.value} capsule instead of {variant.value}")
-    await client.download_artifact_to(capsule.artifact_id, out, overwrite=True)
+    await _download(client, capsule.artifact_id, out, yes=yes)
     return {
         "variant": capsule.variant.value,
         "capsule_id": capsule.id,
