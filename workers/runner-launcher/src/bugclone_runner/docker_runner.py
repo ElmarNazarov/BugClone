@@ -52,7 +52,13 @@ from bugclone_domain.models.platform import CapabilityReport
 from bugclone_domain.protocols import ExecutionLimits
 from bugclone_runner.browser_engines import EngineReport, parse_probe, unavailable_report
 from bugclone_runner.build_context import BuildContextError, resolve_inside, stage_build_context
-from bugclone_runner.compose_render import render_compose, runtime_labels
+from bugclone_runner.compose_render import (
+    DEFAULT_HARDENED_SUBNET_POOL,
+    hardened_subnet_candidates,
+    render_compose,
+    runtime_labels,
+    static_addresses,
+)
 from bugclone_runner.constants import (
     CONTAINER_TMP,
     CONTEXT_PATH,
@@ -99,6 +105,9 @@ from bugclone_runner.segments import Segment, ui_plan_document
 from bugclone_runner.settings import default_browser_image, default_fault_proxy_image, default_runner_image
 from bugclone_runner.tario import ArchiveError, build_tar, extract_regular_files, read_single_file
 
+#: Environment override of the hardened profile's subnet pool (an IPv4 network of /23 or larger).
+ENV_HARDENED_SUBNET_POOL = "BUGCLONE_HARDENED_SUBNET_POOL"
+HARDENED_SUBNET_ATTEMPTS = 8
 _RUNNING_STATES = {"running"}
 _DEAD_STATES = {"exited", "dead", "removing"}
 _PRESERVED_ON_CLEANUP = {"logs", TOMBSTONE_FILE}
@@ -381,17 +390,11 @@ class DockerRunner(SandboxRunnerBase):
                 record.built_images = await self._build_images(record, snapshot_dir)
                 write_record(self.home, record)
             build_s = time.monotonic() - started
-            compose_path = self._write_compose(record)
             held = set(m.held_services)
             # FP-06: held services (the application of a composite dataset) are created only when
             # start_services() is called, after the load barrier was released.
             first = [s.name for s in m.services if s.name not in held] if held else []
-            up = await self.docker.compose(
-                record.project_name,
-                compose_path,
-                ["up", "--detach", "--no-build", "--pull", "missing", "--remove-orphans", *first],
-                timeout_s=self.up_timeout_s,
-            )
+            up = await self._compose_up(record, first)
             if not up.ok:
                 self._write_log(record, "compose-up.log", up.stdout + up.stderr)
                 raise BackendUnavailableError(
@@ -431,6 +434,31 @@ class DockerRunner(SandboxRunnerBase):
             },
             executor_id=self.executor_id,
         )
+
+    async def _compose_up(self, record: SandboxRecord, services: list[str]) -> ProcResult:
+        """``compose up`` of a new sandbox. The hardened profile first picks a free /24 subnet (Docker
+        rejects one overlapping an existing network) and records the static service addresses."""
+        argv = ["up", "--detach", "--no-build", "--pull", "missing", "--remove-orphans", *services]
+        if record.manifest.runtime.profile is not RunProfile.HARDENED:
+            return await self.docker.compose(
+                record.project_name, self._write_compose(record), argv, timeout_s=self.up_timeout_s
+            )
+        names = [s.name for s in record.manifest.services]
+        pool = os.environ.get(ENV_HARDENED_SUBNET_POOL) or DEFAULT_HARDENED_SUBNET_POOL
+        up: ProcResult | None = None
+        for subnet in hardened_subnet_candidates(pool, count=HARDENED_SUBNET_ATTEMPTS):
+            record.subnet = subnet
+            record.static_hosts = static_addresses(subnet, names)
+            write_record(self.home, record)
+            compose_path = self._write_compose(record)
+            up = await self.docker.compose(record.project_name, compose_path, argv, timeout_s=self.up_timeout_s)
+            if up.ok or "overlap" not in (up.stdout + up.stderr).decode("utf-8", errors="replace").lower():
+                return up
+            await self.docker.compose(
+                record.project_name, compose_path, ["down", "--volumes", "--remove-orphans"], timeout_s=120
+            )
+        assert up is not None
+        return up
 
     async def _new_runtime_id(self) -> str:
         for _ in range(8):
@@ -526,6 +554,7 @@ class DockerRunner(SandboxRunnerBase):
             built_images=record.built_images,
             env_files=env_files,
             lease_id=record.lease.lease_id if record.lease else None,
+            subnet=record.subnet,
         )
         path = directory / COMPOSE_FILE
         path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8", newline="\n")
@@ -753,6 +782,8 @@ class DockerRunner(SandboxRunnerBase):
         args = ["--cap-drop", "ALL", "--security-opt", "no-new-privileges:true", "--network", record.network_name]
         if record.manifest.runtime.profile is RunProfile.HARDENED:
             args += ["--runtime", HARDENED_OCI_RUNTIME]
+        for name, address in sorted(record.static_hosts.items()):
+            args += ["--add-host", f"{name}:{address}"]
         return args
 
     async def _probe(
