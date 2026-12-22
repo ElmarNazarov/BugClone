@@ -47,6 +47,17 @@ Release candidate of the Core product (Master §16, stage 16).
   (`scripts/demo/fix_compare.py`) compares four candidate fixes for the order demo's capsule, one
   `VERIFY_FIX` run each, and writes the product's fix verdicts and reasons as a comparison table;
   the weekly `demo-fix-compare` workflow asserts each verdict.
+- Native device runs through the product (FP-18..20, Master §19.8 native demo cases): `TestPlan.device`
+  (`DeviceTarget`, added in 0.14) pins an owner-provided case build and control build on the device host by
+  relative path and `sha256:` digest; the LAUNCH_PLAN approval scope covers both digests. The worker
+  (`DeviceRunWorkflow`) refuses a missing or changed build before any device starts, runs the baseline, three
+  replays and the control build in fresh device sessions through `bugclone_devices`, lets the oracle and the
+  verification gate decide, and packages a signed `SOURCE_REFERENCE` device capsule (`app/device-target.json`,
+  device launch template, portability prerequisites; no builds inside). `python -m bugclone_orchestrator replay
+  --device-builds` replays it offline on a device host after checking the digests and the adapter preflight.
+  `scripts/demo/run_native_demo.py` (`just demo-native <android|electron|ios>`) and
+  `.github/workflows/demo-native.yml` run the Android, Electron and iOS cases end to end. New worker settings:
+  `BUGCLONE_ORCHESTRATOR_DEVICE_BUILDS_DIR` and device boot/install/XCUITest timeouts.
 - Helm `worker.runner.mode=kubernetes` (ADR 0015, proposed): cluster- and hardened-profile sandboxes
   run as namespaces on the execution cluster through `KubernetesRunner`. Hardened uses a gVisor
   RuntimeClass and is refused without one. The worker uses a namespaced service account with an
