@@ -12,7 +12,7 @@ case                   profile                        planted defect
 ``demo-api``           API only (Node.js) + PostgreSQL  ``GET /invoices/2077/total`` -> 500 TOTAL_OVERFLOW
 ``demo-data-only``     data only (PostgreSQL + tool)  revenue report double-counts split payments
 ``warehouse-crm``      API + PostgreSQL, role tokens  two-step allocation over-commits order 3015
-``demo-events``        2 services + RabbitMQ + PG     an event delivered twice is applied twice
+``demo-events``        3 services + RabbitMQ + PG     an event delivered twice is applied twice
 ``demo-screenshot``    UI + API + PostgreSQL          the order system case filed with a screenshot only
 ``demo-webkit-only``   UI (WebKit) + API + PostgreSQL the ship form submits twice in WebKit only
 =====================  =============================  ==========================================
@@ -299,22 +299,24 @@ CASES: dict[str, DemoCase] = {
             # Master §19.8: an event bug in microservices (producer -> RabbitMQ -> consumer -> PostgreSQL)
             name="demo-events",
             title="Demo events (order and inventory microservices)",
-            profile="2 services + RabbitMQ + PostgreSQL, deterministic fault",
+            profile="3 services + RabbitMQ + PostgreSQL, approved fault proxy",
             case_title="An order event delivered twice reserves the stock twice",
             description=(
-                "After the order relay retried a publish whose broker confirm timed out, the inventory service "
-                "reserved order 4071 (5 units of product 17) twice: product 17 now shows reserved 14 for 10 on "
-                "hand. Events are delivered at least once and carry a stable event id; each must be applied once."
+                "The inventory service applied the order_placed event of order 4071 (5 units of product 17), but "
+                "its answer to the dispatcher was lost (HTTP 503 on the way back); the dispatcher returned the "
+                "message, RabbitMQ delivered the event again and the stock was reserved twice: product 17 now "
+                "shows reserved 14 for 10 on hand. Events are delivered at least once and carry a stable event id; "
+                "each must be applied once."
             ),
             expected="each order_placed event is applied once; reserved <= on_hand",
             observed="reserved 14 / on_hand 10 for product 17, two reservations for event evt-4071",
             category=CaseCategory.EVENT,
             evidence_name="inventory-service.log",
             evidence_log=(
-                "2026-12-01T08:00:01Z WARN  orders relay event=evt-4071 publish confirm timeout, retrying\n"
-                "2026-12-01T08:00:02Z INFO  orders relay published=6 deliveries=7\n"
-                "2026-12-01T08:00:03Z INFO  inventory consumer event=evt-4071 order=4071 reserved=5\n"
-                "2026-12-01T08:00:03Z INFO  inventory consumer event=evt-4071 order=4071 reserved=5\n"
+                "2026-12-01T08:00:02Z INFO  orders relay published=6\n"
+                "2026-12-01T08:00:03Z INFO  inventory event=evt-4071 order=4071 reserved=5\n"
+                "2026-12-01T08:00:03Z WARN  dispatcher event=evt-4071 answer=503, message returned to the queue\n"
+                "2026-12-01T08:00:03Z INFO  inventory event=evt-4071 order=4071 reserved=5\n"
                 "2026-12-01T08:00:04Z WARN  inventory product=17 reserved=14 on_hand=10\n"
             ),
             oracle="oracle.yaml",

@@ -1,9 +1,11 @@
 # Master §19.8 demo: an event bug in microservices packaged as a capsule.
 #
 # examples/demo-events is a synthetic order service (producer with a transactional outbox relay), RabbitMQ, an
-# inventory service (consumer) and PostgreSQL. A deterministic, data-declared fault (a lost publisher confirm on
-# one outbox row) makes the at-least-once relay deliver one order_placed event twice; the bugged consumer is not
-# idempotent and reserves the stock twice.
+# inventory dispatcher (consumer), an inventory service and PostgreSQL. The fault is not in the application: the
+# approved oracle declares an FP-14 fault proxy in front of the inventory service (seeded, deterministic) that
+# loses the answer to the first delivery of one event, so RabbitMQ delivers it again; the bugged inventory
+# service is not idempotent and reserves the stock twice. The product places the proxy in every sandbox of the
+# run, records its decisions and packages them in the capsule; the offline replay places it again.
 #
 # "produce" runs the case through the product on the local Docker stack (just demo): the run must end
 # VERIFIED_REPRODUCTION (3 matching replays, the dataset negative control PASS), the signed capsule must verify,
@@ -96,6 +98,11 @@ jobs:
           grep -q "BEGIN PUBLIC KEY" key.tmp
           mv key.tmp build/events/capsule/capsule-ed25519.pub.pem
           sha256sum build/events/capsule/* | tee "$OUT/capsule-sha256.txt"
+      - name: Require the fault evidence (FP-14 proxy placed, one injected failure per replay, none in the control)
+        run: |
+          set -euo pipefail
+          uv run python scripts/demo/check_fault_evidence.py build/events/capsule/demo-events.bcz \
+            --expect-failed /events/evt-4071/ | tee "$OUT/fault-evidence.json"
       - name: Run reports of the reproduction and of the fix verification (evidence only)
         run: |
           set -uo pipefail

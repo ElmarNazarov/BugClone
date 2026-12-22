@@ -12,6 +12,13 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- FP-14 fault proxies in reproduction runs: an approved oracle may declare `fault_proxies`
+  (`FaultProfile`s). The reproduction, the capsule replay, the fix verification and experiments place
+  them in the sandbox, every evaluation starts a fresh proxy attempt, the run report summarizes the proxy
+  decisions (`fault_proxies`) and the capsule carries the `bugclone.fault-events.v1` logs
+  (`evidence/fault-events-<service>.json`). A backend without fault proxies fails the run as
+  unsupported. `examples/demo-events` now gets its duplicate delivery from this proxy instead of an
+  in-app fault switch, and the `demo-events` workflow checks the capsule's fault evidence.
 - Master §19.8 discovery demo (`just demo-discovery`, `scripts/demo/discovery_demo.py`). A discovery
   campaign finds the unannounced `warehouse-crm` allocation over-commit. The verification gate makes
   it `VERIFIED_DEFECT`. The same campaign on the fixed revision is the negative control. The signed

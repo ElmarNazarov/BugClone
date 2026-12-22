@@ -56,6 +56,8 @@ RUNTIME_METHODS = frozenset(
         "stop_services",
         "services_running",
         "attach_fault_proxy",
+        "begin_fault_attempt",
+        "fault_event_logs",
     }
 )
 #: Capabilities only the Docker runner offers (image digests, browser engine probes, fault proxies).

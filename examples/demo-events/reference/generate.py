@@ -8,10 +8,11 @@ Writes, next to this script:
 * ``seed.sql``            - the same rows as INSERT statements (manual ``docker compose`` runs)
 * ``trigger.json``        - ScopedPredicate list describing the single bug trigger
 
-Exactly one row triggers the planted defect: the pending outbox event of order 4071 (5 units of product 17,
-which has 10 on hand and 4 reserved) declares the deterministic fault ``relay_fault = 'confirm_lost'``, so the
-relay publishes it twice. Five other pending events have no fault. Every published event already has its
-stock reservation, and every stock item's ``reserved`` equals the sum of its reservations.
+Exactly one row triggers the planted defect: the pending outbox event ``evt-4071`` of order 4071 (5 units of
+product 17, which has 10 on hand and 4 reserved). The approved fault profile of the oracle (``../oracle.yaml``,
+``fault_proxies``) makes BugClone's fault proxy lose the inventory service's answer to the first delivery of that
+event, so RabbitMQ delivers it again. Five other pending events are delivered once. Every published event
+already has its stock reservation, and every stock item's ``reserved`` equals the sum of its reservations.
 ``--check`` verifies the committed files are byte-identical (T-09).
 
 Standard library only; run with ``python reference/generate.py [--check]``.
@@ -28,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 SEED = 20261223
-GENERATOR_VERSION = "demo-events/1"
+GENERATOR_VERSION = "demo-events/2"
 TRIGGER_ORDER_ID = 4071
 TRIGGER_PRODUCT_ID = 17
 TRIGGER_PRODUCT_ON_HAND = 10
@@ -134,7 +135,6 @@ def dataset_schema() -> dict[str, Any]:
                     col("event_type", "text", "text"),
                     col("status", "text", "text"),
                     {**col("publish_attempts", "integer", "integer", default="literal"), "default_literal": "0"},
-                    {**col("relay_fault", "text", "text", default="literal"), "default_literal": "'none'"},
                 ],
                 "primary_key": ["id"],
                 "uniques": [{"name": "outbox_events_event_id_key", "columns": ["event_id"]}],
@@ -150,7 +150,6 @@ def dataset_schema() -> dict[str, Any]:
                         0,
                         "publish_attempts >= 0",
                     ),
-                    in_check("outbox_events_relay_fault_check", outbox, "relay_fault", ["none", "confirm_lost"]),
                 ],
             },
             {
@@ -193,12 +192,12 @@ def trigger_predicates() -> list[dict[str, Any]]:
     outbox = "public.outbox_events"
     return [
         {
-            "id": "lost-publish-confirm-trigger",
+            "id": "lost-acknowledgement-trigger",
             "scope_table": outbox,
             "quantifier": "exists",
             "description": (
-                "a pending outbox event whose first publish loses its broker confirm, so the relay publishes it "
-                "again (at-least-once delivery)"
+                "the pending order_placed event evt-4071: the approved fault profile loses the inventory service's "
+                "answer to its first delivery, so RabbitMQ delivers it again (at-least-once delivery)"
             ),
             "predicate": {
                 "kind": "and",
@@ -211,9 +210,9 @@ def trigger_predicates() -> list[dict[str, Any]]:
                     },
                     {
                         "kind": "cmp",
-                        "left": {"kind": "col", "table": outbox, "column": "relay_fault"},
+                        "left": {"kind": "col", "table": outbox, "column": "event_id"},
                         "op": "eq",
-                        "right": {"kind": "lit", "value": "confirm_lost"},
+                        "right": {"kind": "lit", "value": f"evt-{TRIGGER_ORDER_ID}"},
                     },
                 ],
             },
@@ -262,7 +261,6 @@ def generate(seed: int = SEED) -> dict[str, list[dict[str, Any]]]:
                 "event_type": "order_placed",
                 "status": "pending" if pending else "published",
                 "publish_attempts": 0 if pending else 1,
-                "relay_fault": "confirm_lost" if oid == TRIGGER_ORDER_ID else "none",
             }
         )
         if pending:

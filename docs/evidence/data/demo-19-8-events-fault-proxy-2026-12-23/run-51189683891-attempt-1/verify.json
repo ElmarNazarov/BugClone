@@ -1,0 +1,95 @@
+{
+  "archive_sha256": "cb3e6da201d4ff05232140100c2844112d0b2f1369c147d2c2826aed8f01caf4",
+  "capsule_id": "01a29ff6-e223-7285-9611-a584daa8e8d9",
+  "case_id": "01a29ff2-56b5-72bf-8404-a239582ad1a1",
+  "created_at": "2026-12-22T22:49:50.977903+00:00",
+  "entry_count": 19,
+  "entrypoints": {
+    "inspect": "bugclone capsule inspect <capsule>",
+    "replay": "bugclone replay <capsule>"
+  },
+  "executable_files": [
+    "app/launch-template.yaml",
+    "fixtures/schema.sql",
+    "fixtures/synthetic-data.sql",
+    "tests/negative-control/synthetic-data.sql",
+    "tests/test_api.py"
+  ],
+  "format": "bcz",
+  "issues": [
+    {
+      "code": "IMAGE_NOT_DIGEST_PINNED",
+      "message": "image is not digest-pinned: postgres:17.5-alpine",
+      "path": null,
+      "severity": "warning"
+    },
+    {
+      "code": "IMAGE_NOT_DIGEST_PINNED",
+      "message": "image is not digest-pinned: rabbitmq:4.4.2-alpine",
+      "path": null,
+      "severity": "warning"
+    },
+    {
+      "code": "PRIVACY_NEEDS_REVIEW",
+      "message": "privacy export gate requires human review",
+      "path": null,
+      "severity": "warning"
+    }
+  ],
+  "limitations": [
+    "Requires an authorized checkout or approved snapshot of the exact source revision e8ea40e5daef5fc6f4219805de93534e2985a4c7; the capsule does not contain application source code.",
+    "Privacy export gate: NEEDS_REVIEW; review reports/privacy-report.json.",
+    "Test data is synthetic or sanitized; a passing privacy gate does not prove formal anonymity of the data.",
+    "synthesis did not reproduce; reproduced on the manifest reference dataset (not synthetic-only)"
+  ],
+  "manifest_hash": "sha256:754a023cc7b3ef10f55b973041507463427839420fdf5d44ca34bd8e1ef6aab4",
+  "path": "/home/runner/work/_temp/capsule/demo-events.bcz",
+  "payload_bytes": 134200,
+  "privacy": {
+    "findings_count": 3,
+    "gate": "NEEDS_REVIEW",
+    "scope": "listed-export-files"
+  },
+  "requirements": [
+    "Authorized checkout or approved snapshot of source revision e8ea40e5daef5fc6f4219805de93534e2985a4c7 (workspace_snapshot)",
+    "Support profiles: fastapi-postgres@1.0.0/postgresql/local_trusted",
+    "Adapters: app:fastapi-postgres@1.0.0, datastore:postgresql@0.9.0",
+    "Local Docker runner with Compose v2",
+    "Pinned images: postgres:17.5-alpine, rabbitmq:4.4.2-alpine"
+  ],
+  "run_id": "01a29ff2-5e85-725d-be68-5af12db9d436",
+  "runtime": {
+    "adapter": "fastapi-postgres",
+    "adapter_version": "1.0.0",
+    "images": [
+      "postgres:17.5-alpine",
+      "rabbitmq:4.4.2-alpine"
+    ],
+    "profile": "local_trusted",
+    "runner_image": "bugclone/runner:dev",
+    "support_profile_ids": [
+      "fastapi-postgres@1.0.0/postgresql/local_trusted"
+    ]
+  },
+  "signature_key_id": "sha256:f5e62b24c00c4937d4de1c1f461cedc8f64f25cbf4b810d1626ed70ad4447125",
+  "signature_verified": true,
+  "signed": true,
+  "source": {
+    "commit": "e8ea40e5daef5fc6f4219805de93534e2985a4c7",
+    "kind": "workspace_snapshot",
+    "repo_uri_redacted": null,
+    "requires_authorized_checkout": true,
+    "snapshot_sha256": "b6f3eeae9ab4ceee66d23d74c8446ba50eaf2d85dd08e99afc62258d56f26865",
+    "source_included": false
+  },
+  "tool_version": "0.9.0",
+  "total_bytes": 145669,
+  "valid": true,
+  "variant": "SOURCE_REFERENCE",
+  "verdict": "VERIFIED_REPRODUCTION",
+  "verification": {
+    "matched_replays": 3,
+    "negative_control": "PASS",
+    "total_replays": 3
+  }
+}

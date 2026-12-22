@@ -409,7 +409,13 @@ async def run_bundle(
     (fresh reset + load each time), then the negative control when requested."""
     granted = await rt.grants(app)
     manifest = compile_manifest(
-        rt.ctx, app=app, project_id=project_id, run_id=rt.run_id, policy=policy, granted=granted
+        rt.ctx,
+        app=app,
+        project_id=project_id,
+        run_id=rt.run_id,
+        policy=policy,
+        granted=granted,
+        fault_proxies=bundle.oracle.fault_proxies,
     )
     approved = ApprovedLaunchManifest(manifest=manifest, approval_id=None, scope_hash=bundle.manifest_hash)
     ref = await rt.acquire(approved, app_dir)
