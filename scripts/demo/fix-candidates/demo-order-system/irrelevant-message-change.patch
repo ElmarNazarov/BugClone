@@ -1,0 +1,13 @@
+diff --git a/app/orders.py b/app/orders.py
+index 0000000..0000000 100644
+--- a/app/orders.py
++++ b/app/orders.py
+@@ -102,7 +102,7 @@ def ship_order(conn: Conn, order_id: int, quantity: int) -> int:
+     if order is None:
+         raise ApiError(404, "ORDER_NOT_FOUND", "order not found")
+     if order["status"] != "open":
+-        raise ApiError(409, "ORDER_NOT_OPEN", "only open orders can be shipped")
++        raise ApiError(409, "ORDER_NOT_OPEN", "only orders with status 'open' can be shipped")
+     # A shipment may not be larger than the order itself.
+     if quantity > order["ordered_quantity"]:
+         raise ApiError(409, "QUANTITY_EXCEEDS_ORDER", "shipment quantity exceeds the ordered quantity")
