@@ -23,6 +23,38 @@ form{display:flex;gap:.5rem;align-items:center}input{width:6rem;padding:.3rem}bu
 """
 
 
+# Progressive enhancement of the ship form: the shipment is sent to the JSON API and the page then
+# reloads with the result. The form also works without JavaScript (POST /ui/orders/{id}/ship).
+_SHIP_SCRIPT = """<script>
+(function () {
+  var form = document.querySelector('[data-testid="ship-form"]');
+  if (!form || !window.fetch) return;
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var quantity = Number(form.elements.quantity.value);
+    var page = form.getAttribute("data-page");
+    // Older Safari releases did not reload the page after fetch(), so on WebKit the form is submitted
+    // natively once the JSON request is done and the server renders the result page.
+    var webkitFallback = (navigator.vendor || "").indexOf("Apple") === 0;
+    fetch(form.getAttribute("data-api"), {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({quantity: quantity})
+    }).then(function (resp) {
+      return resp.json().then(function (body) { return {ok: resp.ok, body: body}; });
+    }).then(function (res) {
+      if (webkitFallback) {
+        form.submit();
+        return;
+      }
+      var code = res.ok ? null : ((res.body && res.body.error && res.body.error.code) || "SHIP_FAILED");
+      window.location.assign(page + (code ? "?error=" + encodeURIComponent(code) : "?shipped=1"));
+    });
+  });
+})();
+</script>"""
+
+
 def _page(title: str, body: str) -> str:
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
@@ -50,11 +82,13 @@ def order_page(order: dict[str, Any], *, error: str | None = None, shipped_ok: b
     form = ""
     if order["status"] == "open":
         form = (
-            f'<form method="post" action="/ui/orders/{oid}/ship" data-testid="ship-form">'
+            f'<form method="post" action="/ui/orders/{oid}/ship" data-testid="ship-form" '
+            f'data-api="/orders/{oid}/ship" data-page="/ui/orders/{oid}">'
             '<label for="quantity">Ship quantity</label>'
             '<input id="quantity" name="quantity" type="number" min="1" max="1000" required '
             'data-testid="ship-quantity">'
             '<button type="submit" data-testid="ship-submit">Ship</button></form>'
+            f"{_SHIP_SCRIPT}"
         )
     body = (
         '<p><a href="/ui/orders" data-testid="back-to-orders">All orders</a></p>'

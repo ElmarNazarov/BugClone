@@ -1,0 +1,87 @@
+# Browser-specific variant (Master §19.8, FP-07): shipping from the order page in WebKit records the
+# shipment twice. The page's WebKit-only fallback submits the form natively after its JSON request, and
+# the API accepts the second shipment because it checks only the new quantity against the order (the
+# planted over-shipment defect). Chromium and Firefox submit once.
+# Requires the browser runner (Playwright WebKit); the cross-browser lab runs the same steps on every engine.
+schema_version: bugclone.oracle.v1
+oracle_id: webkit-double-submit
+description: >-
+  Open /ui/orders/1042 in WebKit, ship 2 units with the ship form, then read the order through the API,
+  the database and the page again. Order 1042 is ordered 15 with 12 shipped: one submission leaves
+  14 shipped, a duplicated one 16.
+requests:
+  get_order:
+    method: GET
+    service: api
+    path: /orders/{order_id}
+    operation_id: get_order
+sql_observations:
+  order_totals:
+    service: db
+    sql: >-
+      SELECT o.id, o.ordered_quantity AS ordered, COALESCE(SUM(s.quantity), 0)::int AS shipped
+      FROM orders o LEFT JOIN shipments s ON s.order_id = o.id
+      WHERE o.id = 1042 GROUP BY o.id, o.ordered_quantity
+variables:
+  order_id: 1042
+preconditions:
+  - id: order-is-open
+    kind: json_field
+    request: get_order
+    path: $.status
+    equals: open
+actions:
+  - kind: ui
+    service: api
+    browser: webkit
+    steps:
+      - action: goto
+        url: /ui/orders/1042
+      - action: fill
+        target:
+          testid: ship-quantity
+        value: "2"
+      - action: click
+        target:
+          testid: ship-submit
+      - action: expect_visible
+        target:
+          testid: ship-ok
+observe:
+  - kind: ui
+    service: api
+    browser: webkit
+    steps:
+      - action: goto
+        url: /ui/orders/1042
+      - action: expect_visible
+        target:
+          testid: shipment-summary
+      - action: screenshot
+expected:
+  - id: api-shipped-within-ordered
+    kind: compare
+    description: API shows shipped <= ordered
+    left: response.get_order.shipped
+    operator: le
+    right: response.get_order.ordered
+  - id: db-shipped-within-ordered
+    kind: compare
+    description: database shipments sum <= ordered quantity
+    left: sql.order_totals.$[0].shipped
+    operator: le
+    right: sql.order_totals.$[0].ordered
+  - id: ui-summary-within-ordered
+    kind: ui_text
+    description: the order page never shows more shipped than ordered
+    target:
+      testid: shipment-summary
+    regex: "^Shipped ([0-9]|1[0-5]) / Ordered 15$"
+reference_failure:
+  # the failed checks mix comparisons and a page text check, which the oracle signs as a UI state failure
+  category: ui_state
+  predicate: shipped > ordered after one ship-form submission in WebKit (Shipped 16 / Ordered 15)
+  failed_check_ids: [api-shipped-within-ordered, db-shipped-within-ordered, ui-summary-within-ordered]
+negative_control:
+  fixture_ref: generated:negative
+repetitions: 3

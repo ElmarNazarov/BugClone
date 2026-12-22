@@ -13,7 +13,17 @@ case                   profile                        planted defect
 ``demo-data-only``     data only (PostgreSQL + tool)  revenue report double-counts split payments
 ``warehouse-crm``      API + PostgreSQL, role tokens  two-step allocation over-commits order 3015
 ``demo-events``        2 services + RabbitMQ + PG     an event delivered twice is applied twice
+``demo-screenshot``    UI + API + PostgreSQL          the order system case filed with a screenshot only
+``demo-webkit-only``   UI (WebKit) + API + PostgreSQL the ship form submits twice in WebKit only
 =====================  =============================  ==========================================
+
+The last two are Master §19.8 demos on the Demo Order System. ``demo-screenshot`` files the case with a
+synthetic screenshot of the broken order page as its only evidence (no observed text): the worker reads it
+with OCR and the analysis must turn it into a plan that drives the page in a browser, calls the API and
+checks the database (``--plan analysis``; the demo fails when the plan lacks one of the three).
+``demo-webkit-only`` reproduces a defect of the WebKit engine with the approved oracle
+``oracles/webkit-double-submit.yaml`` and then runs the cross-browser lab (a ``cross_browser`` experiment on
+Chromium, Firefox and WebKit): WebKit must verify and the other two must not reproduce.
 
 ``demo-source-included`` is the data-only case with a source tree free of secret-like literals, so its
 verified run can be exported as a SOURCE_INCLUDED capsule.
@@ -85,7 +95,8 @@ from bugclone_domain.enums import (
 from bugclone_domain.ids import new_id
 from bugclone_domain.models.api import AnalysisOut, ApprovalOut, RunOut, SourceCreate, VerifyFixRequest
 from bugclone_domain.models.approvals import ApprovalDecision
-from bugclone_domain.models.oracle import TestPlan
+from bugclone_domain.models.oracle import TestPlan, UiAction
+from bugclone_domain.models.platform import ExperimentResult
 from bugclone_domain.state import is_run_terminal
 from bugclone_sdk import BugCloneAPIError, BugCloneClient
 
@@ -143,10 +154,20 @@ class DemoCase:
     default_plan: str  # "auto" (analysis plan when proposed) or "approved-oracle"
     needs_actor_tokens: bool = False
     trigger_ids: tuple[str, ...] = ()  # the declared triggers this oracle needs; empty = all
+    app: str = ""  # the example app under examples/ when it differs from the case name
+    evidence_role: str = "log"  # "log": evidence_log as a text file; "screenshot": screenshot_lines as a PNG
+    screenshot_lines: tuple[str, ...] = ()
+    plan_profile: tuple[str, ...] = ()  # what the chosen plan must span: "ui", "api", "db"
+    cross_browser: tuple[str, ...] = ()  # engines of the cross-browser lab run after the reproduction
+    affected_browser: str = ""  # the only engine on which the defect must reproduce
+
+    @property
+    def app_name(self) -> str:
+        return self.app or self.name
 
     @property
     def directory(self) -> Path:
-        return EXAMPLES / self.name
+        return EXAMPLES / self.app_name
 
     @property
     def oracle_path(self) -> Path:
@@ -299,9 +320,71 @@ CASES: dict[str, DemoCase] = {
             oracle="oracle.yaml",
             default_plan="approved-oracle",
         ),
+        DemoCase(
+            # Master §19.8: a screenshot turned into a UI + API + DB reproduction. The report has no observed
+            # text; what the page showed comes from the worker's OCR of the synthetic screenshot.
+            name="demo-screenshot",
+            app="demo-order-system",
+            title="Demo Order System from a screenshot",
+            profile="UI + API + PostgreSQL, screenshot evidence",
+            case_title="Order page shows more shipped than ordered after shipping",
+            description=(
+                "Support attached a screenshot of the order page of order 1042, taken right after "
+                "POST /orders/1042/ship with quantity: 6 succeeded."
+            ),
+            expected="shipped <= ordered",
+            observed="",
+            category=CaseCategory.UI_API_DATA,
+            evidence_name="order-1042-page.png",
+            evidence_log="",
+            oracle="oracles/overshipment-ui.yaml",
+            default_plan="analysis",
+            evidence_role="screenshot",
+            screenshot_lines=(
+                "Demo Order System",
+                "Order #1042",
+                "Status open",
+                "Ordered 15",
+                "Shipped 18",
+                "Shipped 18 / Ordered 15",
+            ),
+            plan_profile=("ui", "api", "db"),
+        ),
+        DemoCase(
+            # Master §19.8: a defect of one browser engine, reproduced in WebKit and checked by the
+            # cross-browser lab on Chromium, Firefox and WebKit.
+            name="demo-webkit-only",
+            app="demo-order-system",
+            title="Demo Order System in WebKit",
+            profile="UI (WebKit) + API + PostgreSQL, cross-browser lab",
+            case_title="Shipping from the order page in Safari ships the quantity twice",
+            description=(
+                "Shipping 2 units of order 1042 from the order page in Safari recorded two shipments of 2 and "
+                "the page now shows Shipped 16 / Ordered 15. The same steps in Chrome and Firefox record one."
+            ),
+            expected="shipped <= ordered",
+            observed="Shipped 16 / Ordered 15 after one submission of the ship form in Safari",
+            category=CaseCategory.UI_API_DATA,
+            evidence_name="order-service.log",
+            evidence_log=(
+                "2026-02-11T14:20:07Z INFO order-service request POST /orders/1042/ship quantity=2 status=201 "
+                "ua=webkit\n"
+                "2026-02-11T14:20:07Z INFO order-service request POST /ui/orders/1042/ship quantity=2 status=303 "
+                "ua=webkit\n"
+                "2026-02-11T14:20:08Z WARN order-service order 1042 shipped quantity exceeds ordered quantity\n"
+            ),
+            oracle="oracles/webkit-double-submit.yaml",
+            default_plan="approved-oracle",
+            trigger_ids=("overshipment-trigger",),
+            plan_profile=("ui", "api", "db"),
+            cross_browser=("chromium", "firefox", "webkit"),
+            affected_browser="webkit",
+        ),
     )
 }
 DEFAULT_CASE = "demo-order-system"
+#: Attempts of the cross-browser experiment: three strict attempts per engine (the verification minimum).
+CROSS_BROWSER_ATTEMPTS = 9
 
 
 class DemoError(Exception):
@@ -379,6 +462,16 @@ class DemoSummary:
     fix_run_id: str = ""
     fix_verdict: str = ""
     fixed_source_id: str = ""
+    evidence_artifact_id: str = ""
+    evidence_role: str = ""
+    plan_profile: list[str] = field(default_factory=list)
+    experiment_id: str = ""
+    experiment_status: str = ""
+    experiment_verdict: str = ""
+    arm_verdicts: dict[str, str] = field(default_factory=dict)
+    reproduces_on: list[str] = field(default_factory=list)
+    does_not_reproduce_on: list[str] = field(default_factory=list)
+    engine_specific: bool | None = None
     approvals: list[ApprovalRecord] = field(default_factory=list)
     timings_s: dict[str, float] = field(default_factory=dict)
 
@@ -546,6 +639,74 @@ def actor_tokens_missing(text: str) -> bool:
     return any(marker in text for marker in ACTOR_TOKEN_MARKERS)
 
 
+def oracle_result_lines(results: Sequence[Any]) -> list[str]:
+    """One line per oracle result: outcome and the checks that failed, with their bounded actual values."""
+    lines = []
+    for result in results:
+        assertions = list(getattr(result, "assertions", None) or [])
+        failed = [a for a in assertions if not a.passed]
+        label = "negative control" if getattr(result, "is_negative_control", False) else "attempt"
+        outcome = getattr(result.outcome, "value", result.outcome)
+        detail = (
+            ", ".join(f"{a.phase} {a.id} failed (actual {json.dumps(a.actual, default=str)[:120]})" for a in failed[:4])
+            if failed
+            else f"all {len(assertions)} checks passed"
+        )
+        notes = [str(n)[:200] for n in (getattr(result, "notes", None) or [])[:3]]
+        lines.append(
+            f"oracle {label} {getattr(result, 'run_index', '?')}: {outcome}; {detail}"
+            + "".join(f"; note: {n}" for n in notes)
+        )
+    return lines
+
+
+def render_screenshot(lines: Sequence[str], dest: Path) -> Path:
+    """A synthetic PNG of a page showing ``lines`` (large dark text on white, one line per row)."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.load_default(size=40)
+    height = 60 + 72 * len(lines)
+    image = Image.new("RGB", (1200, height), (255, 255, 255))
+    draw = ImageDraw.Draw(image)
+    for index, text in enumerate(lines):
+        draw.text((60, 40 + 72 * index), text, fill=(20, 24, 40), font=font)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    image.save(dest, format="PNG")
+    return dest
+
+
+def plan_profile(plan: TestPlan) -> list[str]:
+    """What a plan spans: ``ui`` (a browser action), ``api`` (HTTP requests), ``db`` (SQL observations)."""
+    oracle = plan.oracle
+    found = []
+    if any(isinstance(a, UiAction) for a in [*oracle.setup, *oracle.actions, *oracle.observe]):
+        found.append("ui")
+    if oracle.requests:
+        found.append("api")
+    if oracle.sql_observations:
+        found.append("db")
+    return found
+
+
+def judge_cross_browser(result: ExperimentResult | None, affected: str, browsers: Sequence[str]) -> list[str]:
+    """Reasons the cross-browser result is not "verified on ``affected`` only"; empty when it is."""
+    if result is None:
+        return ["the experiment has no result"]
+    verdicts = {str(k): str(v) for k, v in (result.parameters.get("arm_verdicts") or {}).items()}
+    problems = []
+    for browser in browsers:
+        verdict = verdicts.get(browser, "missing")
+        want = Verdict.VERIFIED_REPRODUCTION.value if browser == affected else Verdict.NO_REPRODUCTION.value
+        if verdict != want:
+            problems.append(f"{browser}: {verdict} (expected {want})")
+    if result.parameters.get("engine_specific") is not True:
+        problems.append("the experiment does not report the defect as engine-specific")
+    for variant in result.variants:
+        if variant.name == affected and variant.negative_control != "PASS":
+            problems.append(f"{affected}: negative control {variant.negative_control}")
+    return problems
+
+
 # ------------------------------------------------------------------------------------- demo
 class Demo:
     def __init__(self, client: BugCloneClient, options: DemoOptions, summary: DemoSummary, out: Printer) -> None:
@@ -690,6 +851,7 @@ class Demo:
             failed = [result for result in page.items if not result.infrastructure_ok]
             notes = sorted({note[:160] for result in failed for note in result.notes})
             parts.extend(f"infrastructure: {note}" for note in notes[:5])
+            parts.extend(oracle_result_lines(page.items)[:6])
         except BugCloneAPIError:
             pass
         if run.status != RunStatus.COMPLETED:
@@ -718,9 +880,10 @@ class Demo:
 
     def prepare_sources(self, work: Path, home: Path) -> tuple[Path, Path]:
         out = _run_tool(
-            [sys.executable, str(SETUP_SCRIPT), "--home", str(home), "--demo", self.case.name], step="demo repository"
+            [sys.executable, str(SETUP_SCRIPT), "--home", str(home), "--demo", self.case.app_name],
+            step="demo repository",
         )
-        info = json.loads(out)[self.case.name]
+        info = json.loads(out)[self.case.app_name]
         repo = Path(info["path"])
         self.repo_path = repo
         self.s.bugged_commit, self.s.fixed_commit = info["bugged_sha"], info["fixed_sha"]
@@ -751,20 +914,29 @@ class Demo:
             project_id,
             self.case.case_title,
             self.case.expected,
-            self.case.observed,
+            self.case.observed or None,
             source_id,
             description=self.case.description,
             category=self.case.category,
         )
-        log = work / self.case.evidence_name
-        log.write_text(self.case.evidence_log, encoding="utf-8", newline="\n")
-        evidence = await self.c.upload_artifact(project_id, log, role="log", media_type="text/plain")
+        role = self.case.evidence_role
+        path = work / self.case.evidence_name
+        if role == "screenshot":
+            render_screenshot(self.case.screenshot_lines, path)
+            media_type = "image/png"
+        else:
+            path.write_text(self.case.evidence_log, encoding="utf-8", newline="\n")
+            media_type = "text/plain"
+        evidence = await self.c.upload_artifact(project_id, path, role=role, media_type=media_type)
         while evidence.status == ArtifactStatus.QUARANTINED:
             self.remaining("case")
             await asyncio.sleep(1)
             evidence = await self.c.get_artifact(evidence.id)
-        await self.c.attach_artifact(case.id, evidence.id, "log")
-        self.out(f"    case {case.id} with evidence {evidence.id} ({evidence.status.value})")
+        if evidence.status not in (ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED):
+            raise DemoError("case", f"the {role} evidence {path.name} was {evidence.status.value}")
+        await self.c.attach_artifact(case.id, evidence.id, role)
+        self.s.evidence_artifact_id, self.s.evidence_role = evidence.id, role
+        self.out(f"    case {case.id} with {role} evidence {evidence.id} ({evidence.status.value})")
         return str(case.id)
 
     async def analyze(self, case_id: str) -> AnalysisOut:
@@ -807,12 +979,14 @@ class Demo:
             assert analysis.plan is not None
             self.s.plan_source = "analysis"
             self._describe_plan(analysis.plan)
+            self.require_profile(analysis.plan)
             return analysis.plan.plan_id, analysis.plan_approval_id
         if mode == "analysis":
             raise DemoError("plan", "the analysis proposed no runnable plan (see the missing inputs above)", 2)
         plan = approved_oracle_plan(self.case, case_id)
         self.out(f"    using the approved demo oracle {self.case.oracle_path.relative_to(REPO_ROOT).as_posix()}")
         self._describe_plan(plan)
+        self.require_profile(plan)
         key = f"demo-plan-{new_id()}"
         submitted = await self.retry_conflict(
             "plan submission", lambda: self.c.submit_plan(case_id, plan, idempotency_key=key)
@@ -821,6 +995,64 @@ class Demo:
             raise DemoError("plan", "the API did not register the submitted plan for approval")
         self.s.plan_source = "approved-oracle"
         return submitted.plan.plan_id, submitted.plan_approval_id
+
+    def require_profile(self, plan: TestPlan) -> None:
+        """The plan spans what the case demonstrates (for example UI + API + DB), else the demo fails."""
+        spans = plan_profile(plan)
+        self.s.plan_profile = spans
+        self.out(f"    plan spans: {' + '.join(s.upper() for s in spans) or 'nothing'}")
+        missing = [p for p in self.case.plan_profile if p not in spans]
+        if missing:
+            raise DemoError(
+                "plan", f"the plan does not span {', '.join(m.upper() for m in missing)} (it spans {spans})"
+            )
+
+    async def cross_browser(self, case_id: str) -> None:
+        """Run the verified plan on every engine of the case (cross-browser lab) and judge the arms."""
+        browsers = list(self.case.cross_browser)
+        experiment = await self.c.create_experiment(
+            case_id,
+            kind="cross_browser",
+            browsers=browsers,
+            attempts=CROSS_BROWSER_ATTEMPTS,
+            idempotency_key=f"demo-xb-{new_id()}",
+        )
+        self.s.experiment_id = experiment.id
+        self.out(
+            f"    experiment {experiment.id}: cross_browser on {', '.join(browsers)}, {CROSS_BROWSER_ATTEMPTS} attempts"
+        )
+        try:
+            experiment = await self.c.wait_for_experiment(experiment.id, timeout=self.remaining("cross-browser"))
+        except TimeoutError:
+            raise DemoError(
+                "cross-browser", f"experiment {experiment.id} did not finish in time", EXIT_TIMEOUT
+            ) from None
+        result = experiment.result
+        self.s.experiment_status = experiment.status.value
+        if result is not None:
+            self.s.experiment_verdict = result.strict_verdict
+            self.s.arm_verdicts = {str(k): str(v) for k, v in (result.parameters.get("arm_verdicts") or {}).items()}
+            self.s.reproduces_on = [str(b) for b in result.parameters.get("reproduces_on") or []]
+            self.s.does_not_reproduce_on = [str(b) for b in result.parameters.get("does_not_reproduce_on") or []]
+            engine_specific = result.parameters.get("engine_specific")
+            self.s.engine_specific = engine_specific if isinstance(engine_specific, bool) else None
+            for variant in result.variants:
+                version = (result.parameters.get("engine_profiles") or {}).get(variant.name, {}) or {}
+                self.out(
+                    f"    {variant.name:9} {variant.strict_verdict:22} {variant.match_count}/{variant.sample_count} "
+                    f"matched, negative control {variant.negative_control}, "
+                    f"engine {version.get('browser_version') or 'unknown'}"
+                )
+                for reason in variant.blocked_reasons[:3]:
+                    self.out(f"              {reason}")
+            for reason in result.blocked_reasons[:5]:
+                self.out(f"    note: {reason}")
+        problems = judge_cross_browser(result, self.case.affected_browser, browsers)
+        if experiment.status != RunStatus.COMPLETED:
+            problems.insert(0, f"experiment status {experiment.status.value}")
+        if problems:
+            raise DemoError("cross-browser", "; ".join(problems))
+        self.out(f"    {result.parameters.get('engine_specificity')}" if result else "")
 
     async def retry_conflict(self, what: str, call: Callable[[], Awaitable[T]]) -> T:
         """Run ``call`` (one idempotency key for all attempts); retry a rolled-back ``409`` conflict."""
@@ -1026,6 +1258,8 @@ async def run_demo(
                         "offline replay",
                         asyncio.to_thread(demo.offline_replay, bcz, bugged_dir, work / "replay-home", public_key),
                     )
+                if case.cross_browser:
+                    await demo.timed("cross-browser lab", demo.cross_browser(summary.case_id))
                 if options.verify_fix:
                     await demo.timed("verify fix", demo.verify_fix(summary.capsule_id, fixed_id))
                 if after_capsule is not None:
@@ -1060,6 +1294,25 @@ def format_summary(summary: DemoSummary) -> str:
         f"  offline replay         {summary.offline_replay_verdict or 'skipped'} "
         f"(negative control {summary.offline_negative_control or '-'})",
         f"  fix verification       {summary.fix_verdict or 'skipped'} on {summary.fixed_commit[:12]}",
+        *(
+            [f"  evidence               {summary.evidence_role} {summary.evidence_artifact_id}"]
+            if summary.evidence_role
+            else []
+        ),
+        *(
+            [f"  plan spans             {' + '.join(p.upper() for p in summary.plan_profile)}"]
+            if summary.plan_profile
+            else []
+        ),
+        *(
+            [
+                f"  cross-browser lab      {summary.experiment_status} "
+                + ", ".join(f"{b} {v}" for b, v in summary.arm_verdicts.items())
+                + f" (engine-specific: {summary.engine_specific})"
+            ]
+            if summary.experiment_id
+            else []
+        ),
         "  approvals              " + (", ".join(f"{a.approval_type}" for a in summary.approvals) or "none"),
         "  timings (s)            " + ", ".join(f"{name} {seconds:.1f}" for name, seconds in summary.timings_s.items()),
     ]
