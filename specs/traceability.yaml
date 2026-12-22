@@ -820,8 +820,8 @@ trace:
     acceptance: [FT-20, FT-21, FT-27]
   FP-27:
     features: [022-team-scalable-deployment]
-    code_paths: [infrastructure, docs, apps/api]
-    test_selectors: [tests/contract, tests/e2e]
+    code_paths: [infrastructure, docs, apps/api, benchmarks/runner, scripts/dev, workers/orchestrator]
+    test_selectors: [tests/contract, tests/e2e, apps/api/tests, benchmarks/runner/tests, workers/orchestrator/tests]
     acceptance: [FT-21, FT-22]
   FP-28:
     features: [020-native-adapters, 026-benchmark-final-release]
