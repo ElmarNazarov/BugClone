@@ -113,3 +113,4 @@ script now reviews an approval named by the download (only with `--yes`) and ret
 | `scripts/spec/validate.py` | OK (warning: Master revision not approved) |
 | `scripts/dev/docs_check.py` | OK |
 | `scripts/spec/license_audit.py --registry-metadata` | exit 0 |
+| `scripts/spec/analyze.py --write` (saved results plus `s17f-unit.xml` and `s17f-setup.xml` of these tests) | RUNTIME-08, CAPSULE-05 and CAPSULE-06 derived `done`; `analyze.md` of features 004 and 007 rewritten; saved results in [data/section-17-followup-results-2026-12-22.json](data/section-17-followup-results-2026-12-22.json). `s17f-unit.xml` holds one failure, `adapters/apps/tests/test_setup_demo_repos.py::test_creates_bugged_and_fixed_commits` (its demo list lacked the new example); fixed and passing in `s17f-setup.xml` |
