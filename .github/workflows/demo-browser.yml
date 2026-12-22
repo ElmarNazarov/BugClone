@@ -1,0 +1,100 @@
+# Master §19.8 browser demos on the Compose reference stack (GitHub-hosted Linux runners):
+#
+# * demo-screenshot: the Demo Order System case filed with a synthetic screenshot of the broken order
+#   page as its only evidence. The worker reads it with OCR, the analysis must turn it into a plan that
+#   drives the page in a browser, calls the API and checks the database, and the run must verify with a
+#   signed capsule, an offline replay, a passing negative control and a verified fix.
+# * demo-webkit-only: a defect of the WebKit engine (the order page's ship form submits twice) verified
+#   in WebKit, then the cross-browser lab (a cross_browser experiment on Chromium, Firefox and WebKit):
+#   WebKit must verify and Chromium and Firefox must not reproduce.
+#
+# Both run scripts/demo/run_demo.py against the stack (approvals given with --yes, as the operator) and
+# scripts/demo/check_demo_summary.py fails the job unless every expectation is met. Images are built
+# on the runner and never pushed. No secrets are used; all data is synthetic.
+name: demo-browser
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 * * 2" # weekly, Tuesday 05:23 UTC
+  pull_request:
+    paths:
+      - .github/workflows/demo-browser.yml
+      - scripts/demo/run_demo.py
+      - scripts/demo/check_demo_summary.py
+      - packages/analysis/src/bugclone_analysis/screenshot.py
+      - packages/analysis/src/bugclone_analysis/planner.py
+      - examples/demo-order-system/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-browser-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  demo:
+    name: "§19.8 ${{ matrix.case }} on the Compose stack"
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [demo-screenshot, demo-webkit-only]
+    env:
+      STACK: bctest-demo-browser
+      OUT: build/demo-browser/${{ matrix.case }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: uv sync --all-packages --locked
+      - name: Host facts
+        run: |
+          mkdir -p "$OUT"
+          { echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo "image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"; \
+            echo "commit: ${GITHUB_SHA}"; nproc; free -b; df -h / | tail -1; \
+            docker info --format '{{.NCPU}} {{.MemTotal}} {{.ServerVersion}}'; } | tee "$OUT/host.txt"
+      - name: Build the stack, engine and browser runner images
+        run: |
+          uv run python scripts/dev/build_images.py --only engine --only runner --only browser-runner \
+            --only api --only worker --only web --only mcp
+      - name: Start the stack
+        run: |
+          uv run python scripts/dev/stack.py up --project-name "$STACK" --ephemeral-ports \
+            --home "$RUNNER_TEMP/bchome" --timeout 600 --json | tee "$OUT/stack-up.json"
+      - name: Run the demo
+        run: |
+          uv run python scripts/demo/run_demo.py --case "${{ matrix.case }}" --stack-project "$STACK" \
+            --home "$RUNNER_TEMP/bchome" --yes --timeout 5400 --work-dir "$RUNNER_TEMP/work" \
+            --summary-json "$OUT/summary.json" 2>&1 | tee "$OUT/demo.log"
+          exit "${PIPESTATUS[0]}"
+      - name: Check the demo results
+        run: uv run python scripts/demo/check_demo_summary.py "$OUT/summary.json" | tee "$OUT/check.txt"; exit "${PIPESTATUS[0]}"
+      - name: Worker log on failure
+        if: failure()
+        run: |
+          docker compose --project-name "$STACK" -f infrastructure/compose/compose.local.yaml logs --no-color --tail 400 worker \
+            > "$OUT/worker.log" 2>&1 || true
+      - name: Stop the stack and remove its volumes and sandboxes
+        if: always()
+        run: uv run python scripts/dev/stack.py down --project-name "$STACK" --volumes || true
+      - name: Upload the demo record
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-browser-${{ matrix.case }}
+          path: build/demo-browser/
+          if-no-files-found: warn
+          retention-days: 30
