@@ -148,6 +148,18 @@ async def _stop_and_check(adapter: DeviceAdapter, session: DeviceSession) -> dic
     }
 
 
+def unmatched_attempts(verification: DeviceVerification, *, limit: int = 3) -> list[str]:
+    """One line per judged attempt that neither matched the reference nor passed, with its failed UI actions."""
+    lines: list[str] = []
+    for attempt in verification.attempts:
+        if not attempt.get("judged", True) or attempt.get("outcome") in ("MATCHED_FAILURE", "PASS"):
+            continue
+        errors = [f"{e.get('action')}: {e.get('error')}" for e in attempt.get("action_errors") or []]
+        detail = "; ".join([*errors, *attempt.get("infra_errors", []), *attempt.get("notes", [])[:2]])
+        lines.append(f"{attempt.get('kind')} {attempt.get('run_index')} was {attempt.get('outcome')}: {detail}"[:400])
+    return lines[:limit]
+
+
 async def verify_on_device(
     adapter: DeviceAdapter,
     target: DeviceTarget,
@@ -303,5 +315,6 @@ __all__ = [
     "DeviceSessionFailed",
     "DeviceVerification",
     "default_adapter_factory",
+    "unmatched_attempts",
     "verify_on_device",
 ]
