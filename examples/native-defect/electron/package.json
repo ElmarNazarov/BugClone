@@ -1,0 +1,11 @@
+{
+  "name": "bugclone-native-defect-electron",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Synthetic Electron app with a known off-by-one defect (BugClone stage 22 gate)",
+  "license": "Apache-2.0",
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
+}

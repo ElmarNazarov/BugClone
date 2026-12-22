@@ -123,6 +123,28 @@ async def test_preflight_reports_each_prerequisite(tmp_path: Path) -> None:
     assert bad["android-app"].level == SupportLevel.UNSUPPORTED
 
 
+@pytest.mark.req("FP-18", "FT-14")
+async def test_preflight_names_the_tool_that_failed_to_run(tmp_path: Path) -> None:
+    """A blocked SDK report must say which tool failed and how, so the worker can be fixed (no opaque BLOCKED)."""
+    sdk, runner = fake_sdk(tmp_path)
+    runner.on("emulator", "-version", fail("PANIC: Missing emulator engine program for 'x86_64' CPU.", rc=1))
+    adapter = AndroidEmulatorAdapter(DeviceConfig(work_dir=tmp_path / "w"), runner, env={"ANDROID_HOME": str(sdk)})
+    reports = {r.component: r for r in await adapter.preflight(profile())}
+    detail = reports["android-sdk"].detail
+    assert reports["android-sdk"].level == SupportLevel.BLOCKED
+    assert "emulator -version exited 1" in detail and "Missing emulator engine program" in detail
+    assert "adb" not in detail.split(":")[0]
+
+    def slow(call: Call) -> object:
+        from bugclone_devices.commands import CommandResult
+
+        return CommandResult(argv=(), returncode=None, timed_out=True)
+
+    runner.on("adb", "version", slow)  # type: ignore[arg-type]
+    reports = {r.component: r for r in await adapter.preflight(profile())}
+    assert "adb version timed out" in reports["android-sdk"].detail
+
+
 def scripted_device(runner: FakeRunner) -> dict[str, int]:
     state = {"boot_polls": 0, "dumps": 0, "cleared": 0}
 
@@ -138,6 +160,9 @@ def scripted_device(runner: FakeRunner) -> dict[str, int]:
     runner.on("avdmanager", "delete avd", ok("AVD deleted\n"))
     runner.on("adb", "devices", ok("List of devices attached\nemulator-5554\tdevice\n"))
     runner.on("adb", "getprop sys.boot_completed", boot)  # type: ignore[arg-type]
+    runner.on("adb", "getprop persist.sys.locale", ok("de-DE\n"))
+    runner.on("adb", "pidof system_server", ok("2435\n"))
+    runner.on("adb", "pm path android", ok("package:/system/framework/framework-res.apk\n"))
     runner.on("adb", "settings put global", ok())
     runner.on("adb", "install -r -g", ok("Performing Streamed Install\nSuccess\n"))
     runner.on(
@@ -166,7 +191,9 @@ async def test_clean_avd_lifecycle_actions_logs_reset_and_cleanup(tmp_path: Path
     apk = tmp_path / "shop-debug.apk"
     apk.write_bytes(b"PK\x03\x04 fictional apk")
     config = DeviceConfig(work_dir=tmp_path / "work", lab_proxy="http://lab-proxy:3128")
-    adapter = AndroidEmulatorAdapter(config, runner, env={"ANDROID_HOME": str(sdk)}, poll_interval_s=0.01)
+    adapter = AndroidEmulatorAdapter(
+        config, runner, env={"ANDROID_HOME": str(sdk)}, poll_interval_s=0.01, framework_settle_s=0
+    )
     session = await adapter.start(profile(), apk)
 
     create = runner.find("create avd")[0]
@@ -228,7 +255,11 @@ async def test_failed_assertion_stops_the_run_and_reports_typed_error(tmp_path: 
     sdk, runner = fake_sdk(tmp_path)
     scripted_device(runner)
     adapter = AndroidEmulatorAdapter(
-        DeviceConfig(work_dir=tmp_path / "w"), runner, env={"ANDROID_HOME": str(sdk)}, poll_interval_s=0.01
+        DeviceConfig(work_dir=tmp_path / "w"),
+        runner,
+        env={"ANDROID_HOME": str(sdk)},
+        poll_interval_s=0.01,
+        framework_settle_s=0,
     )
     session = await adapter.start(profile(reset_policy="reinstall"))
     obs = await adapter.run_actions(
@@ -249,6 +280,161 @@ async def test_failed_assertion_stops_the_run_and_reports_typed_error(tmp_path: 
         await adapter.reset(session)
     assert exc.value.code == "reinstall_unavailable"
     await adapter.stop(session)
+
+
+@pytest.mark.req("FP-18", "FT-14")
+async def test_observations_keep_plan_coordinates_and_report_element_text(tmp_path: Path) -> None:
+    """The oracle maps a UI observation to its plan step by (phase, action_index, step_index) and reads the
+    element text of wait/visibility steps; the adapter must report both as planned."""
+    sdk, runner = fake_sdk(tmp_path)
+    scripted_device(runner)
+    adapter = AndroidEmulatorAdapter(
+        DeviceConfig(work_dir=tmp_path / "w"),
+        runner,
+        env={"ANDROID_HOME": str(sdk)},
+        poll_interval_s=0.01,
+        framework_settle_s=0,
+    )
+    session = await adapter.start(profile())
+    obs = await adapter.run_actions(
+        session,
+        [
+            DeviceAction(kind="launch", phase="actions", action_index=2, step_index=0),
+            DeviceAction(
+                kind="wait_for",
+                selector=DeviceSelector(resource_id="id/status"),
+                phase="observe",
+                action_index=0,
+                step_index=3,
+            ),
+            DeviceAction(kind="assert_visible", selector=DeviceSelector(text="Confirm shipment")),
+        ],
+    )
+    assert [(o.phase, o.action_index, o.step_index) for o in obs] == [
+        ("actions", 2, 0),
+        ("observe", 0, 3),
+        ("actions", 2, 0),
+    ]
+    assert obs[1].text == "Shipped: 1" and obs[1].visible
+    assert obs[2].text == "Confirm shipment"
+    await adapter.stop(session)
+
+
+@pytest.mark.req("FP-18", "FT-14")
+async def test_wipe_data_reset_stops_the_app_and_retries_transient_package_service_failures(tmp_path: Path) -> None:
+    """Seen on a real API 34 emulator: `pm clear` right after a run failed once with a binder 'Broken pipe'."""
+    sdk, runner = fake_sdk(tmp_path)
+    state = scripted_device(runner)
+    adapter = AndroidEmulatorAdapter(
+        DeviceConfig(work_dir=tmp_path / "w"),
+        runner,
+        env={"ANDROID_HOME": str(sdk)},
+        poll_interval_s=0.01,
+        framework_settle_s=0,
+    )
+    session = await adapter.start(profile())
+    runner.on("adb", "am force-stop com.example.shop", ok())
+    transient = fail("cmd: Failure calling service package: Broken pipe (32)")
+    runner.on("adb", "pm clear com.example.shop", ok(transient.stderr.decode()), times=2)
+    await adapter.reset(session)
+    calls = [c.argv[-1] for c in runner.calls if "force-stop" in c.argv[-1] or "pm clear" in c.argv[-1]]
+    assert calls[0] == "am force-stop com.example.shop" and calls.count("pm clear com.example.shop") == 3
+    assert state["cleared"] == 1
+
+    runner.on("adb", "pm clear com.example.shop", transient)
+    with pytest.raises(ActionFailed) as exc:
+        await adapter.reset(session)
+    assert exc.value.code == "wipe_failed" and "Broken pipe" in exc.value.detail
+    await adapter.stop(session)
+
+
+@pytest.mark.req("FP-18", "FT-14")
+async def test_element_waits_ride_out_transient_ui_dump_failures(tmp_path: Path) -> None:
+    """Seen on a real emulator right after launch: 'null root node returned by UiTestAutomationBridge'."""
+    sdk, runner = fake_sdk(tmp_path)
+    scripted_device(runner)
+    adapter = AndroidEmulatorAdapter(
+        DeviceConfig(work_dir=tmp_path / "w"),
+        runner,
+        env={"ANDROID_HOME": str(sdk)},
+        poll_interval_s=0.01,
+        framework_settle_s=0,
+    )
+    session = await adapter.start(profile())
+    runner.on("adb", "uiautomator dump", fail("ERROR: null root node returned by UiTestAutomationBridge."), times=2)
+    obs = await adapter.run_actions(
+        session, [DeviceAction(kind="wait_for", selector=DeviceSelector(resource_id="id/status"))]
+    )
+    assert obs[0].ok and obs[0].text == "Shipped: 1"
+
+    runner.on("adb", "uiautomator dump", fail("ERROR: null root node returned by UiTestAutomationBridge."))
+    obs = await adapter.run_actions(
+        session, [DeviceAction(kind="tap", selector=DeviceSelector(text="Confirm shipment"), timeout_ms=50)]
+    )
+    assert obs[0].error is not None and obs[0].error.startswith("ui_dump_failed: ERROR: null root node")
+    await adapter.stop(session)
+
+
+@pytest.mark.req("FP-18")
+def test_command_excerpt_keeps_the_first_line_of_a_long_error() -> None:
+    from bugclone_devices.commands import CommandResult
+
+    trace = "java.lang.SecurityException: synthetic message\n" + "\n".join(
+        f"\tat frame{i}(X.java:{i})" for i in range(40)
+    )
+    excerpt = CommandResult(argv=(), returncode=1, stderr=trace.encode()).excerpt(200)
+    assert excerpt.startswith("java.lang.SecurityException: synthetic message") and excerpt.endswith("(X.java:39)")
+    assert len(excerpt) <= 200
+    assert CommandResult(argv=(), returncode=1, stderr=b"short").excerpt() == "short"
+
+
+@pytest.mark.req("FP-18", "FT-14")
+async def test_start_waits_for_the_locale_restart_before_installing(tmp_path: Path) -> None:
+    """Seen on a real API 34 emulator: `-change-locale` restarts the framework a few seconds after
+    sys.boot_completed=1 (system_server pid changed, package service gone). Nothing may be installed or driven
+    before the framework is back with the requested locale."""
+    sdk, runner = fake_sdk(tmp_path)
+    scripted_device(runner)
+    # the locale property is set while the old system_server (506) still answers, then the restart begins
+    pids = iter(["506\n", "506\n", "506\n", "\n", "2435\n"])
+    locales = iter(["\n", "de-DE\n", "de-DE\n", "de-DE\n", "de-DE\n"])
+    up = ok("package:/system/framework/framework-res.apk\n")
+    services = iter([up, up, up, fail("cmd: Can't find service: package")])
+    runner.on("adb", "pidof system_server", lambda call: ok(next(pids, "2435\n")))  # type: ignore[arg-type]
+    runner.on("adb", "getprop persist.sys.locale", lambda call: ok(next(locales, "de-DE\n")))  # type: ignore[arg-type]
+    runner.on(
+        "adb",
+        "pm path android",
+        lambda call: next(services, ok("package:/system/framework/framework-res.apk\n")),  # type: ignore[arg-type]
+    )
+    apk = tmp_path / "shop.apk"
+    apk.write_bytes(b"PK synthetic")
+    adapter = AndroidEmulatorAdapter(
+        DeviceConfig(work_dir=tmp_path / "w"),
+        runner,
+        env={"ANDROID_HOME": str(sdk)},
+        poll_interval_s=0.01,
+        framework_settle_s=0.05,
+    )
+    session = await adapter.start(profile(), apk)
+    args = [c.argv[-1] for c in runner.calls]
+    install = next(i for i, a in enumerate(args) if a == str(apk))
+    last_pid = max(i for i, a in enumerate(args) if a == "pidof system_server")
+    assert last_pid < install
+    assert sum(1 for a in args if a == "pidof system_server") >= 6  # waited through the restart
+    await adapter.stop(session)
+
+    stuck = AndroidEmulatorAdapter(
+        DeviceConfig(work_dir=tmp_path / "w2", boot_timeout_s=5),
+        runner,
+        env={"ANDROID_HOME": str(sdk)},
+        poll_interval_s=0.01,
+        framework_settle_s=0,
+    )
+    runner.on("adb", "getprop persist.sys.locale", ok("en-US\n"))
+    with pytest.raises(ActionFailed) as exc:
+        await stuck.start(profile())
+    assert exc.value.code == "framework_not_ready" and "de-DE" in exc.value.detail
 
 
 @pytest.mark.req("FP-18", "TH-06")

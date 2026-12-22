@@ -51,6 +51,13 @@ class CommandResult:
     def excerpt(self, limit: int = 400) -> str:
         """A short diagnostic excerpt (stderr first). Callers must not pass it user payloads."""
         raw = (self.err_text or self.text).strip()
+        if len(raw) <= limit:
+            return raw
+        # Keep the first line (an exception message, say) as well as the end of a long output.
+        first = raw.splitlines()[0].strip()
+        if len(first) <= limit // 2:
+            tail = limit - len(first) - 5
+            return f"{first} ... {raw[-tail:]}"
         return raw[-limit:]
 
 
