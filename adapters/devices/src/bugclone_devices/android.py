@@ -216,6 +216,7 @@ class AndroidEmulatorAdapter(DeviceAdapter):
         env: Mapping[str, str] | None = None,
         hardware_profile: str = "pixel_6",
         poll_interval_s: float = 1.0,
+        framework_settle_s: float = 10.0,
     ) -> None:
         super().__init__(config, runner, host=host)
         if not re.fullmatch(r"[A-Za-z0-9_]{1,40}", hardware_profile):
@@ -223,6 +224,7 @@ class AndroidEmulatorAdapter(DeviceAdapter):
         self.env = env
         self.hardware_profile = hardware_profile
         self.poll_interval_s = poll_interval_s
+        self.framework_settle_s = framework_settle_s
         self.sdk = AndroidSdk.discover(self.runner, env)
         self._emulators: dict[str, ProcessHandle] = {}
 
@@ -429,12 +431,14 @@ class AndroidEmulatorAdapter(DeviceAdapter):
         ``-change-locale`` makes the emulator restart the Android framework a few seconds *after*
         ``sys.boot_completed=1`` (a new system_server, the package service briefly gone). Installing or driving
         the app before that restart has finished fails at random, so readiness means: the requested locale is
-        applied, the package service answers and system_server kept the same pid across consecutive polls.
+        applied, the package service answers and system_server kept the same pid for ``framework_settle_s``
+        (the locale property can be set just before the old system_server goes down).
         """
         deadline = time.monotonic() + self.config.boot_timeout_s
         emulator = self._emulators.get(session.session_id)
         last_pid: str | None = None
         stable = 0
+        ready_since = 0.0
         state = "not polled"
         while time.monotonic() < deadline:
             if emulator is not None and emulator.returncode is not None:
@@ -449,9 +453,10 @@ class AndroidEmulatorAdapter(DeviceAdapter):
                 "up" if service.ok and "package:" in service.text else "down"
             )
             if ready:
-                stable = stable + 1 if pid == last_pid else 1
-                last_pid = pid
-                if stable >= 2:
+                if pid != last_pid:
+                    stable, last_pid, ready_since = 0, pid, time.monotonic()
+                stable += 1
+                if stable >= 2 and time.monotonic() - ready_since >= self.framework_settle_s:
                     return
             else:
                 stable, last_pid = 0, None
@@ -531,7 +536,8 @@ class AndroidEmulatorAdapter(DeviceAdapter):
         resolved = await self._shell(session, ["cmd", "package", "resolve-activity", "--brief", pkg])
         component = resolved.text.strip().splitlines()[-1].strip() if resolved.ok and resolved.text.strip() else ""
         if not ANDROID_COMPONENT_RE.match(component):
-            raise ActionFailed("launch_failed", "no launcher activity found for the app package")
+            seen = " ".join(resolved.excerpt(160).split())
+            raise ActionFailed("launch_failed", f"no launcher activity found for the app package (resolver: {seen})")
         res = await self._shell(session, ["am", "start", "-W", "-n", component])
         if not res.ok or "Error" in res.text:
             raise ActionFailed("launch_failed", res.excerpt(200))
