@@ -1,0 +1,14 @@
+{
+  "case": "demo-order-system",
+  "run_id": "01a29da3-24fe-7137-904e-faae4760e2c2",
+  "verdict": "VERIFIED_REPRODUCTION",
+  "matched_replays": 3,
+  "total_replays": 3,
+  "negative_control": "PASS",
+  "bugged_commit": "eaf569c129ff30dc17fa7a8fe054d2a98eea1db1",
+  "fixed_commit": "6347c6ec845b4783cab701927950b612d59b0f7e",
+  "capsule_id": "01a29da3-b27b-72c1-b10c-d4ac77262bc9",
+  "capsule_manifest_hash": "sha256:355519457bb210da3e8f3538c13ab754264873ffaf6ebb15e93ad873d2351104",
+  "final_rows": 4,
+  "baseline_rows": 1054
+}

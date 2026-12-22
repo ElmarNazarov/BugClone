@@ -1,0 +1,9 @@
+{
+  "bytes": 73849,
+  "capsule_id": "01a29d99-bc96-7051-84b9-febe9e8a0ad5",
+  "key_id": "sha256:741c0ae6dd6719415ca8a76583a8b34525ff55be8046d0359ec8cdcb59ccec5f",
+  "manifest_hash": "sha256:c5de14808d4b5d3667d03ba90b859ed01e6dcb9108d581c4d3bd03612bec28c7",
+  "path": "build/included/capsules/source-included.bcz",
+  "public_key": "build/included/capsules/capsule-ed25519.pub.pem",
+  "variant": "SOURCE_INCLUDED"
+}

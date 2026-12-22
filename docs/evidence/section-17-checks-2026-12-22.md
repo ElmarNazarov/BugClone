@@ -139,7 +139,8 @@ recorded here for the maintainer's review.
 
 ### Finding from the new tests
 
-* **`extra_hosts` mapping keys are not checked** by the launch policy
+* **`extra_hosts` mapping keys are not checked** (fixed in the
+  [follow-up](section-17-followup-2026-12-22.md#2-extra_hosts-in-mapping-form)) by the launch policy
   (`workers/runner-launcher/src/bugclone_runner/policy.py`): `{"host.docker.internal": "10.0.0.1"}`
   is accepted while the list form `host.docker.internal:10.0.0.1` is denied as `host_gateway`. The
   `host-gateway` value itself is denied in both forms, so no route to the Docker host opens. Not
@@ -197,12 +198,15 @@ was not.
    on the bundled examples, for `demo-api`, `demo-data-only` and `warehouse-crm` (the latter 24
    findings). These are false positives on code that reads a secret from the environment, but
    narrowing a detector is a privacy-rule change (Master §20.7), so it is not done here. Until it is
-   decided, the `SOURCE_INCLUDED` replay on a fresh host is **not performed**.
+   decided, the `SOURCE_INCLUDED` replay of the bundled demos on a fresh host is **not performed**.
+   Follow-up: a dedicated synthetic example without such literals was exported `SOURCE_INCLUDED` and
+   replayed on a fresh runner ([follow-up](section-17-followup-2026-12-22.md#3-source_included-capsule-replayed-on-a-fresh-runner)).
 3. **Wrong revision is not refused before commands (open).** With `--source DIR` the source is
    checked by its lockfiles only (`source_verified: false`, limitation "snapshot hash was not
    verified"); the fixed revision has the same lockfiles, so the replay ran instead of refusing.
-   Master §17 asks for a refusal before any command. Recorded in
-   [known limitations](../known-limitations.md).
+   Master §17 asks for a refusal before any command. Fixed in the
+   [follow-up](section-17-followup-2026-12-22.md#1-wrong-source-revision-is-refused-before-any-command):
+   a wrong revision is now refused with `SOURCE_MISMATCH`, exit 14.
 4. **`SOURCE_INCLUDED` carries no dependency cache.** The capsule embeds source and hash-locked pins,
    not packages, so a replay on a fresh host needs `--allow-dependency-egress` or a pre-populated
    cache; the workflow passes the flag explicitly. Recorded in known limitations.
