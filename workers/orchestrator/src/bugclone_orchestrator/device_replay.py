@@ -36,6 +36,7 @@ from bugclone_orchestrator.device import (
     DeviceBlocked,
     DeviceSessionFailed,
     default_adapter_factory,
+    unmatched_attempts,
     verify_on_device,
 )
 from bugclone_orchestrator.models import PrerequisiteCheck, ReplayResult
@@ -209,6 +210,7 @@ async def replay_device_capsule(
             **base,
         )
     summary = verification.summary
+    limitations.extend(unmatched_attempts(verification))
     if not verification.cleanup_ok:
         limitations.append(
             "a device session left per-session resources behind: " + json.dumps(verification.cleanup)[:300]
