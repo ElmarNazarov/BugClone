@@ -34,7 +34,7 @@ from bugclone_domain.models.oracle import OracleSpec
 from bugclone_domain.protocols import ExecutionLimits
 from bugclone_oracle.compiler import compile_oracle
 from bugclone_oracle.evaluator import DefaultOracleEvaluator
-from bugclone_runner.constants import LABEL_EXECUTOR_ID, LABEL_RUNTIME_ID
+from bugclone_runner.constants import LABEL_EXECUTOR_ID, LABEL_RUNTIME_ID, LABEL_SERVICE
 from bugclone_runner.docker_runner import DockerRunner
 
 pytestmark = [
@@ -124,7 +124,7 @@ def shipping_oracle(quantity: int) -> OracleSpec:
                     "id": "shipped-lte-ordered",
                     "kind": "compare",
                     "left": "response.order.$.shipped",
-                    "operator": "lte",
+                    "operator": "le",
                     "right": "response.order.$.ordered",
                 },
             ],
@@ -219,6 +219,29 @@ def run_probe(p: Pair, config: dict[str, Any], command_id: str = "probe") -> dic
     )  # fmt: skip
     obs = receipt.commands[0]
     return {"exit_code": obs.exit_code, "json": obs.json_body, "stderr": obs.stderr_excerpt[-400:]}
+
+
+def is_gvisor_kernel(result: dict[str, Any]) -> bool:
+    """gVisor's Sentry reports its own kernel identity (4.4.0 in older releases, ``4.19.0-gvisor`` in
+    20261214.0); the runner hosts run 6.x/7.x kernels."""
+    release = str(result.get("kernel_release", ""))
+    return release == "4.4.0" or "gvisor" in release.lower() or "gVisor" in str(result.get("dmesg_head", ""))
+
+
+def host_pids_cgroup(container_id: str) -> dict[str, Any]:
+    """pids controller of a container's cgroup on the Docker host (cgroup v2), read from outside."""
+    found = sorted(
+        (p.parent for p in Path("/sys/fs/cgroup").rglob("pids.max") if container_id in p.parent.name),
+        key=lambda d: len(d.parts),
+    )
+    if not found:
+        return {"cgroup": None}
+    base = found[0]
+    out: dict[str, Any] = {"cgroup": str(base)}
+    for name in ("pids.max", "pids.peak", "pids.current", "pids.events"):
+        target = base / name
+        out[name] = target.read_text(encoding="utf-8").strip() if target.is_file() else None
+    return out
 
 
 def free_port() -> int:
@@ -329,7 +352,7 @@ def test_hostile_tenant_escape_and_egress_attempts_are_denied(pair: Pair, runner
     assert result["setuid_root"] == "denied"
     assert result["mount_tmpfs"].startswith("denied")
     assert "server.py" in result["pid1_cmdline"]
-    gvisor = "gVisor" in result["dmesg_head"]
+    gvisor = is_gvisor_kernel(result)
     record(f"hostile[{pair.profile}]", "gvisor_kernel_observed", gvisor)
     if pair.profile == "hardened":
         assert gvisor, "the hardened profile must run on the gVisor Sentry"
@@ -343,10 +366,27 @@ def test_resource_limits_are_enforced(pair: Pair) -> None:
     per_service_pids = PIDS // 2
     threads = run_probe(pair, {"mode": "pids", "max_threads": per_service_pids + 64}, command_id="pids")
     record(f"limits[{pair.profile}]", "pids", {**threads, "limit": per_service_pids})
+    host: dict[str, Any] = {}
+    if pair.profile == "hardened":
+        # Read before the memory probe, which may get the whole runsc sandbox OOM-killed.
+        api = next(info for info in containers(pair.a) if info["Config"]["Labels"].get(LABEL_SERVICE) == "api")
+        host = host_pids_cgroup(api["Id"])
+        record(f"limits[{pair.profile}]", "host_pids_cgroup", host)
     memory_limit_mib = MEMORY_MIB // 2
     memory = run_probe(
         pair, {"mode": "memory", "memory_bytes": 2 * memory_limit_mib * 1024 * 1024}, command_id="memory"
     )
     record(f"limits[{pair.profile}]", "memory", {**memory, "limit_mib": memory_limit_mib})
-    assert threads["json"] and threads["json"]["bounded"] is True, threads
     assert not (memory["json"] or {}).get("allocated"), memory
+    if pair.profile != "hardened":
+        assert threads["json"] and threads["json"]["bounded"] is True, threads
+        return
+    # Under runsc the guest's threads are tasks of the Sentry, not host tasks: --pids-limit bounds the
+    # sandbox's host tasks (Sentry, gofer), so a guest cannot exhaust host PIDs, while the guest task
+    # count itself is bounded only by the memory limit. Assert the host side, record the guest side.
+    guest_bounded = bool((threads["json"] or {}).get("bounded"))
+    record(f"limits[{pair.profile}]", "guest_threads_bounded_by_pids_limit", guest_bounded)
+    assert host["cgroup"] is not None, "the runsc sandbox must run in the container's cgroup"
+    assert host["pids.max"] == str(per_service_pids), host
+    if host["pids.peak"] is not None:
+        assert int(host["pids.peak"]) <= per_service_pids, host
