@@ -176,3 +176,44 @@ in two steps can make `allocated_quantity` exceed `order_quantity`, and a re-sen
 `confirm_shipment` event is processed twice. Both violate approved invariants
 (`allocated_quantity <= order_quantity`, idempotent shipment confirmation), are verified in fresh
 sandboxes and end up as replayable capsules.
+
+## Demo: from discovery to a replayed capsule
+
+The Master §19.8 demo "autonomous discovery of an unknown bug -> verified capsule" runs with one
+command (Docker and the images of `just build-images` are needed; no stack has to be running, the API
+runs in-process):
+
+```sh
+just demo-discovery --yes --approve-build-egress
+# = uv run python scripts/demo/discovery_demo.py all --yes --approve-build-egress
+```
+
+1. The two-commit repository of `examples/warehouse-crm` is built; the bugged commit carries no fix
+   patch. Both revisions are registered as sources.
+2. The approved rules `allocation-lte-order-v1` and `shipped-lte-order-v1` are registered and a
+   campaign of the locked DiscoveryBench scenario `wh-allocation--model-based-s1` (deterministic
+   `model_based` strategy, seed 1, REST contract and store observation) explores the bugged revision.
+   The campaign is not told which defect is planted or how to trigger it.
+3. The campaign hands its strict candidate off to a `DISCOVERY_VERIFY` run. Only the oracle and the
+   verification gate (fresh replays plus a negative control) make the finding `VERIFIED_DEFECT`; the
+   finding then names the capsule that run packaged.
+4. Negative control: the same campaign (spec, seed, rules) on the fixed revision must report no
+   `VERIFIED_DEFECT`.
+5. The capsule export is approved, the `.bcz` is downloaded and `bugclone capsule verify` checks its
+   Ed25519 signature against the deployment key and the manifest hash the API recorded.
+6. In a fresh home, `python -m bugclone_orchestrator replay` (no API, no model) replays the capsule on
+   the bugged snapshot, which must give `VERIFIED_REPRODUCTION` with a passing negative control, and
+   `verify-fix` on the fixed snapshot must give `VERIFIED_ON_PATCH` while the bugged baseline still
+   fails.
+
+The demo passes (exit 0) only when every check holds; it exits 1 with the reasons when one does not
+and 2 when it is blocked (no Docker, an approval not given). Ground truth is read only after the
+campaign, to report which planted defect the verified finding matches. The output directory
+(`build/demo-discovery` by default) holds `discovery-summary.json`, `replay-summary.json`, the
+capsule, its public signing key and the two synthetic source snapshots. `run` and `replay` can also
+run separately, for example `replay` on another host with only that directory. The application
+image is built from the snapshot during the replay, so `--approve-build-egress` allows network access
+for that build step only.
+
+The `demo-discovery` workflow (`.github/workflows/demo-discovery.yml`, manual and weekly) runs `run`
+on one GitHub runner and `replay` on a fresh one, and fails unless both report `VERIFIED`.
