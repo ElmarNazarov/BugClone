@@ -28,7 +28,9 @@ from bugclone_media import (
     timeline_observations,
     tool_info,
 )
+from bugclone_media.errors import MediaRejectedError
 from bugclone_media.tools import ToolTimeoutError, clear_tool_cache, run_tool
+from bugclone_media.video import FFMPEG_FORMAT_WHITELIST, FFMPEG_PROTOCOL_WHITELIST
 
 pytestmark = [pytest.mark.docker, pytest.mark.slow]
 
@@ -188,6 +190,40 @@ def test_container_has_no_network_and_a_read_only_root(media_container: str, tmp
     langs = run_tool(tool_info("tesseract"), ["--list-langs"], timeout_s=60)
     listed = (langs.stdout + langs.stderr).decode("utf-8", "replace").split()
     assert langs.returncode == 0 and "eng" in listed and "rus" in listed
+
+
+_SYNTHETIC_MPD = (
+    b'<?xml version="1.0" encoding="UTF-8"?>\n<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" '
+    b'mediaPresentationDuration="PT1S"><Period><AdaptationSet mimeType="video/mp4"><Representation id="v" '
+    b'bandwidth="1"><BaseURL>seg.mp4</BaseURL></Representation></AdaptationSet></Period></MPD>\n'
+)
+
+
+@pytest.mark.req("TH-04", "NFR-26")
+def test_shipped_ffmpeg_refuses_xml_demuxers_and_rist_under_the_input_policy(
+    media_container: str, tmp_path: Path
+) -> None:
+    """Defence in depth with the real FFmpeg of the image: even if the byte check were bypassed, the input
+    policy keeps the DASH/IMF (libxml2) demuxers and the rist protocol (librist, mbedtls) unreachable."""
+    manifest = tmp_path / "manifest.mpd"
+    manifest.write_bytes(_SYNTHETIC_MPD)
+    policy = ["-protocol_whitelist", FFMPEG_PROTOCOL_WHITELIST, "-format_whitelist", FFMPEG_FORMAT_WHITELIST]
+    ffmpeg = tool_info("ffmpeg")
+    for demuxer in ("dash", "imf"):
+        run = run_tool(
+            ffmpeg,
+            ["-hide_banner", "-nostdin", *policy, "-f", demuxer, "-i", "file:{in}", "-f", "null", "-"],
+            input_path=manifest,
+            timeout_s=60,
+        )
+        assert run.returncode != 0
+        assert "not on whitelist" in run.stderr.decode("utf-8", "replace").lower(), demuxer
+    rist = run_tool(tool_info("ffprobe"), ["-v", "error", *policy, "rist://127.0.0.1:5000"], timeout_s=60)
+    assert rist.returncode != 0
+    assert "protocol 'rist' not on whitelist" in rist.stderr.decode("utf-8", "replace").lower()
+    with pytest.raises(MediaRejectedError) as rejected:
+        extract_keyframes(manifest, tmp_path / "frames")
+    assert rejected.value.reason_code == "unsupported_video_format"
 
 
 @pytest.mark.req("TH-09", "TH-14", "T-22")
