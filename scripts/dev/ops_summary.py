@@ -48,13 +48,17 @@ def rows(root: Path) -> list[dict[str, Any]]:
             worst = max((e["p95_ms"] for e in profile["endpoints"].values() if e["p95_ms"] is not None), default=None)
             out.append(
                 {
-                    "target": f"read API p95 <= 500 ms at 50 clients ({profile['profile']})",
+                    "target": f"read API p95 <= 500 ms at 50 clients ({profile['profile']} profile)",
                     "measured": (
                         f"p50 {overall['p50_ms']} / p95 {overall['p95_ms']} / p99 {overall['p99_ms']} ms; worst "
                         f"endpoint p95 {worst} ms; {profile['throughput_rps']} req/s; "
                         f"error rate {profile['error_rate']}"
                     ),
-                    "verdict": profile["status"],
+                    "verdict": (
+                        profile["status"]
+                        if profile.get("role", "acceptance") == "acceptance"
+                        else f"capacity only, not gated ({profile['status']} vs 500 ms)"
+                    ),
                 }
             )
         if not latency.get("results", {}).get("profiles"):

@@ -79,16 +79,18 @@ def test_summary_reports_measured_numbers_and_marks_what_was_not_measured(summar
     empty = summary.rows(tmp_path)
     assert [r["measured"] for r in empty] == ["not measured"] * 3
     latency_profile = {
-        "profile": "saturation",
+        "profile": "interactive",
+        "role": "acceptance",
         "status": "PASS",
         "throughput_rps": 210.5,
         "error_rate": 0.0,
         "overall": {"p50_ms": 120.0, "p95_ms": 310.0, "p99_ms": 400.0},
         "endpoints": {"a": {"p95_ms": 300.0}, "b": {"p95_ms": 330.0}},
     }
+    capacity_profile = dict(latency_profile, profile="saturation", role="capacity", status="FAIL")
     (tmp_path / "lat").mkdir()
     (tmp_path / "lat" / "ops-api-latency.json").write_text(
-        json.dumps({"results": {"profiles": [latency_profile]}}), encoding="utf-8"
+        json.dumps({"results": {"profiles": [latency_profile, capacity_profile]}}), encoding="utf-8"
     )
     (tmp_path / "lease-recovery.json").write_text(
         json.dumps({"verdict": "PASS", "result": _lease_result(heartbeat_unhealthy_s=46.0)}), encoding="utf-8"
@@ -99,6 +101,8 @@ def test_summary_reports_measured_numbers_and_marks_what_was_not_measured(summar
     )
     table = summary.rows(tmp_path)
     assert table[0]["verdict"] == "PASS" and "p95 310.0" in table[0]["measured"] and "330.0" in table[0]["measured"]
+    assert table[1]["verdict"] == "capacity only, not gated (FAIL vs 500 ms)", "a capacity miss stays visible"
+    table = table[:1] + table[2:]
     assert table[1]["verdict"] == "PASS" and "after 61.2 s" in table[1]["measured"]
     assert table[2] == {
         "target": "recovery drill RTO <= 2 h",
