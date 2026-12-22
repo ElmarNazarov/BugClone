@@ -1,0 +1,2 @@
+build_defect_seconds=30
+build_fixed_seconds=24

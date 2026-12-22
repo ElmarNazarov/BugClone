@@ -1,0 +1,7 @@
+{
+  "status": "OK",
+  "mode": "native",
+  "binary": "D:\\a\\BugClone\\BugClone\\packages\\engine-rs\\target\\release\\bugclone-engine.exe",
+  "version": "bugclone-engine 0.9.0",
+  "hint": "optional: BUGCLONE_ENGINE_BIN=D:\\a\\BugClone\\BugClone\\packages\\engine-rs\\target\\release\\bugclone-engine.exe"
+}

@@ -55,8 +55,18 @@ redistributed).
   `-AppleLanguages/-AppleLocale` and `SIMCTL_CHILD_TZ`; `openurl`; `io screenshot`; unified log via
   `simctl spawn log show` filtered by the app executable.
 * UI interaction runs through a prebuilt XCUITest bundle: `run_xcuitest(session, path.xctestrun,
-  only_testing=[...])` (`xcodebuild test-without-building`), returning passed/failed test names. Direct
-  tap/type actions return a typed `requires_xcuitest` failure instead of pretending.
+  only_testing=[...])` (`xcodebuild test-without-building`), returning passed/failed test names and the
+  values the UI test reported as `BUGCLONE_OBSERVATION key=value` lines (`XcuitestResult.observations`,
+  at most 32 keys, values over 200 characters dropped). `succeeded` accepts both `** TEST SUCCEEDED **`
+  and the `** TEST EXECUTE SUCCEEDED **` banner of `test-without-building`. When xcodebuild fails before
+  any test reports a result (the test runner never reported back), `infra_error` is set: the run says
+  nothing about the app and is retried as an infrastructure outcome, never judged.
+  `XcuitestResult.to_command_observation(command)` hands a run to the oracle as a `CommandObservation`
+  with structured JSON only (no raw simulator output). Direct tap/type actions return a typed
+  `requires_xcuitest` failure instead of pretending.
+* Stage 22 gate: `scripts/dev/native_gate.py ios` drives the synthetic app in `testdata/ios-cart`
+  (defect and fixed build) on a GitHub macOS runner (`.github/workflows/native-ios-windows.yml`); the
+  oracle and `aggregate_verification` decide the verdicts.
 * Reset: `fresh_snapshot` / `wipe_data` erase the device (simulators have no snapshots) and reinstall;
   `reinstall` uninstalls and installs. `stop()` shuts down and deletes the simulator.
 

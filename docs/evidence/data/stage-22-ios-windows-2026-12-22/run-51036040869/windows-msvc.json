@@ -1,0 +1,379 @@
+{
+  "gate": "windows-msvc",
+  "host": {
+    "date_utc": "2026-12-22T10:55:00+00:00",
+    "platform": "win32",
+    "machine": "AMD64",
+    "os": "Windows-2025Server-10.0.26100-SP0",
+    "python": "3.12.10"
+  },
+  "oracle": {
+    "schema_version": "bugclone.oracle.v1",
+    "oracle_id": "windows-engine-order-delete",
+    "description": "Synthetic shop dataset after deleting an order: no item may reference a missing order",
+    "requests": {},
+    "sql_observations": {},
+    "commands": {
+      "engine-validate": {
+        "command_id": "engine-validate",
+        "argv": [
+          "bugclone-engine",
+          "serve"
+        ],
+        "service": "engine",
+        "cwd_relative": ".",
+        "timeout_ms": 120000,
+        "expects_json": true
+      }
+    },
+    "variables": {},
+    "setup": [],
+    "preconditions": [],
+    "actions": [
+      {
+        "kind": "command",
+        "command": "engine-validate"
+      }
+    ],
+    "observe": [],
+    "expected": [
+      {
+        "id": "rule-dataset-valid",
+        "description": "graph.validate reports a structurally valid dataset",
+        "kind": "command_json",
+        "command": "engine-validate",
+        "path": "$.valid",
+        "operator": "eq",
+        "value": true
+      }
+    ],
+    "reference_failure": {
+      "category": "invariant_violation",
+      "predicate": "order_items keep a reference to a deleted order",
+      "stable_markers": [
+        "items_order_fk"
+      ],
+      "operation_id": "command:engine-validate",
+      "http_status": null,
+      "error_code": null,
+      "failed_check_ids": [
+        "rule-dataset-valid"
+      ]
+    },
+    "match": {
+      "require_preconditions": true,
+      "require_same_predicate": true,
+      "require_no_infra_failure": true,
+      "require_same_operation": true,
+      "require_stable_markers": true
+    },
+    "negative_control": {
+      "fixture_ref": "generated:negative",
+      "expected_outcome": "pass",
+      "description": "dataset of the fixed delete"
+    },
+    "repetitions": 3,
+    "normalization": {
+      "dynamic_fields": [],
+      "patterns": []
+    },
+    "symptom_only": false
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.1\nLLVM version: 23.1.5",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "cl": "usage: cl [ option... ] filename... [ /link linkoption... ]\nMicrosoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64\nCopyright (C) Microsoft Corporation.  All rights reserved."
+  },
+  "engine_binary": {
+    "name": "bugclone-engine.exe",
+    "sha256": "sha256:f0d99efaf88ac68ebfc8116c775f9bb197f74c3c776557f6baea313f3786d516"
+  },
+  "engine_info": {
+    "engine_version": "0.9.0",
+    "protocol_version": "bugclone.engine.v1",
+    "operations": [
+      "engine.info",
+      "graph.validate",
+      "graph.scc",
+      "graph.closure",
+      "reduce.next_candidate",
+      "candidate.generate",
+      "candidate.score"
+    ],
+    "generator_version": "bugclone-synth/1"
+  },
+  "attempts": [
+    {
+      "attempt": "defect#0",
+      "duration_s": 0.0,
+      "started_at": "2026-12-22T10:55:00.939472+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "engine-validate",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "valid": false,
+          "violations": [
+            {
+              "kind": "fk_orphan",
+              "table": "public.order_items",
+              "constraint": "items_order_fk"
+            }
+          ]
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "agrees_with_python_reference": true,
+      "engine_pid": 7776
+    },
+    {
+      "attempt": "defect#1",
+      "duration_s": 0.015,
+      "started_at": "2026-12-22T10:55:00.949303+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "engine-validate",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "valid": false,
+          "violations": [
+            {
+              "kind": "fk_orphan",
+              "table": "public.order_items",
+              "constraint": "items_order_fk"
+            }
+          ]
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "agrees_with_python_reference": true,
+      "engine_pid": 2992
+    },
+    {
+      "attempt": "defect#2",
+      "duration_s": 0.016,
+      "started_at": "2026-12-22T10:55:00.958059+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "engine-validate",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "valid": false,
+          "violations": [
+            {
+              "kind": "fk_orphan",
+              "table": "public.order_items",
+              "constraint": "items_order_fk"
+            }
+          ]
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "agrees_with_python_reference": true,
+      "engine_pid": 7384
+    },
+    {
+      "attempt": "defect#3",
+      "duration_s": 0.0,
+      "started_at": "2026-12-22T10:55:00.965442+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "engine-validate",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "valid": false,
+          "violations": [
+            {
+              "kind": "fk_orphan",
+              "table": "public.order_items",
+              "constraint": "items_order_fk"
+            }
+          ]
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "agrees_with_python_reference": true,
+      "engine_pid": 5128
+    },
+    {
+      "attempt": "fixed#0",
+      "duration_s": 0.016,
+      "started_at": "2026-12-22T10:55:00.975546+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "engine-validate",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "valid": true,
+          "violations": []
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "agrees_with_python_reference": true,
+      "engine_pid": 6156
+    },
+    {
+      "attempt": "fixed#1",
+      "duration_s": 0.0,
+      "started_at": "2026-12-22T10:55:00.983063+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "engine-validate",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "valid": true,
+          "violations": []
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "agrees_with_python_reference": true,
+      "engine_pid": 2888
+    },
+    {
+      "attempt": "fixed#2",
+      "duration_s": 0.015,
+      "started_at": "2026-12-22T10:55:00.993146+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "engine-validate",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "valid": true,
+          "violations": []
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "agrees_with_python_reference": true,
+      "engine_pid": 4832
+    },
+    {
+      "attempt": "fixed#3",
+      "duration_s": 0.0,
+      "started_at": "2026-12-22T10:55:01.000956+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "engine-validate",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "valid": true,
+          "violations": []
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "agrees_with_python_reference": true,
+      "engine_pid": 2456
+    }
+  ],
+  "cases": {
+    "known-defect": {
+      "baseline": {
+        "attempt": "defect#0",
+        "outcome": "MATCHED_FAILURE",
+        "notes": [
+          "failure signature matches the declared reference failure"
+        ]
+      },
+      "reference_signature_id": "sha256:c6caa0042c74976ea8509712c0bc203c7953df3c0fa7c625c52cc526d8819dae",
+      "replays": [
+        {
+          "attempt": "defect#1",
+          "outcome": "MATCHED_FAILURE",
+          "notes": [
+            "failure signature matches the reference signature"
+          ]
+        },
+        {
+          "attempt": "defect#2",
+          "outcome": "MATCHED_FAILURE",
+          "notes": [
+            "failure signature matches the reference signature"
+          ]
+        },
+        {
+          "attempt": "defect#3",
+          "outcome": "MATCHED_FAILURE",
+          "notes": [
+            "failure signature matches the reference signature"
+          ]
+        }
+      ],
+      "negative_control": {
+        "attempt": "fixed#0",
+        "outcome": "PASS",
+        "notes": []
+      },
+      "verdict": "VERIFIED_REPRODUCTION",
+      "matched_replays": 3,
+      "total_replays": 3,
+      "negative_control_status": "PASS",
+      "reasons": [
+        "3/3 independent replays matched the reference signature and the negative control passed"
+      ],
+      "expected": "VERIFIED_REPRODUCTION",
+      "met": true
+    },
+    "negative-control": {
+      "baseline": {
+        "attempt": "fixed#0",
+        "outcome": "PASS",
+        "notes": []
+      },
+      "reference_signature_id": null,
+      "replays": [
+        {
+          "attempt": "fixed#1",
+          "outcome": "PASS",
+          "notes": []
+        },
+        {
+          "attempt": "fixed#2",
+          "outcome": "PASS",
+          "notes": []
+        },
+        {
+          "attempt": "fixed#3",
+          "outcome": "PASS",
+          "notes": []
+        }
+      ],
+      "negative_control": null,
+      "verdict": "NO_REPRODUCTION",
+      "matched_replays": 0,
+      "total_replays": 3,
+      "negative_control_status": "NOT_RUN",
+      "reasons": [
+        "negative control was not run",
+        "the reported failure was not reproduced in the evaluated scenarios"
+      ],
+      "expected": "NO_REPRODUCTION",
+      "met": true
+    }
+  },
+  "reference_agreement": true,
+  "duration_s": 0.2,
+  "status": "PASS"
+}
