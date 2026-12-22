@@ -4,6 +4,8 @@
 Usage::
 
     uv run python scripts/dev/build_images.py [--only NAME ...] [--tag dev] [--dry-run] [--root PATH]
+                                              [--oci-dir DIR] [--label KEY=VALUE ...]
+    uv run python scripts/dev/build_images.py --list-json
 
 Images (build context = repository root unless noted; per-Dockerfile ``*.dockerignore`` files apply):
 
@@ -29,14 +31,19 @@ reported with a ``NOTE``. The engine image runs the Rust engine on hosts without
 (``BUGCLONE_ENGINE_IMAGE``); the media-tools image runs ffmpeg/tesseract where they are not
 installed (``BUGCLONE_MEDIA_IMAGE``); the fault-proxy image is the FP-14 proxy the runner places in
 a sandbox network for an approved fault profile (``BUGCLONE_FAULT_PROXY_IMAGE``).
-The script never pushes images.
+The script never pushes images. ``--oci-dir`` builds with ``docker buildx`` into an OCI archive
+``DIR/<name>.oci.tar`` (single linux/amd64 manifest, no BuildKit attestations: the release workflow writes
+the SBOM and the provenance itself and signs them) instead of loading the image into the Docker engine;
+``--list-json`` prints the images whose Dockerfile exists, the release workflow's build matrix.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -77,10 +84,17 @@ IMAGES: tuple[ImageSpec, ...] = (
 _TAG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
 
 
-def build_command(docker: str, spec: ImageSpec, root: Path, tag: str) -> list[str]:
-    argv = [
-        docker,
-        "build",
+def build_command(
+    docker: str,
+    spec: ImageSpec,
+    root: Path,
+    tag: str,
+    *,
+    oci_dir: Path | None = None,
+    labels: Sequence[str] = (),
+) -> list[str]:
+    argv = [docker, "buildx", "build"] if oci_dir is not None else [docker, "build"]
+    argv += [
         "--file",
         str(root / spec.dockerfile),
         "--tag",
@@ -88,6 +102,17 @@ def build_command(docker: str, spec: ImageSpec, root: Path, tag: str) -> list[st
         "--label",
         "org.opencontainers.image.source=bugclone",
     ]
+    for label in labels:
+        argv += ["--label", label]
+    if oci_dir is not None:
+        argv += [
+            "--platform",
+            "linux/amd64",
+            "--provenance=false",
+            "--sbom=false",
+            "--output",
+            f"type=oci,dest={oci_dir / f'{spec.name}.oci.tar'}",
+        ]
     if spec.target:
         argv += ["--target", spec.target]
     argv.append(str(root / spec.context) if spec.context != "." else str(root))
@@ -101,8 +126,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", action="append", choices=[i.name for i in IMAGES], help="build only these images")
     parser.add_argument("--tag", default="dev", help="image tag (default: dev); 'latest' is refused")
     parser.add_argument("--dry-run", action="store_true", help="print the docker commands without running them")
+    parser.add_argument("--oci-dir", type=Path, help="write OCI archives DIR/<name>.oci.tar with docker buildx")
+    parser.add_argument("--label", action="append", default=[], help="extra image label KEY=VALUE")
+    parser.add_argument("--list-json", action="store_true", help="print the buildable images as JSON and exit")
     args = parser.parse_args(argv)
     root: Path = args.root.resolve()
+    if args.list_json:
+        listed = [
+            {"name": i.name, "repository": i.repository, "dockerfile": i.dockerfile}
+            for i in IMAGES
+            if (root / i.dockerfile).is_file()
+        ]
+        print(json.dumps(listed))
+        return devlib.EXIT_OK
+    if any(not re.fullmatch(r"[a-z0-9.-]+=[^\s]*", label) for label in args.label):
+        print("ERROR: --label must be KEY=VALUE without spaces", file=sys.stderr)
+        return devlib.EXIT_FAILED
     if args.tag == "latest" or not _TAG_RE.match(args.tag):
         print("ERROR: --tag must be a valid, explicit tag other than 'latest'", file=sys.stderr)
         return devlib.EXIT_FAILED
@@ -126,7 +165,9 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 skipped.append(f"{spec.name} ({spec.dockerfile} not present)")
             continue
-        argv_ = build_command(docker_cmd, spec, root, args.tag)
+        if args.oci_dir is not None:
+            args.oci_dir.mkdir(parents=True, exist_ok=True)
+        argv_ = build_command(docker_cmd, spec, root, args.tag, oci_dir=args.oci_dir, labels=args.label)
         if args.dry_run:
             print("DRY-RUN $ " + " ".join(argv_))
             built.append(f"{spec.repository}:{args.tag}")

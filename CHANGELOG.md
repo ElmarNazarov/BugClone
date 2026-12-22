@@ -84,6 +84,14 @@ Release candidate of the Core product (Master §16, stage 16).
 - GitHub workflows for CI, Docker integration suites, release dry run, CodeQL, dependency review,
   dependency audit and the spec guard; Dependabot, issue forms and CODEOWNERS.
 - User and operator documentation, Russian quick start, contribution guide and security policy.
+- GA release pipeline (Master stage 29, FP-30, NFR-26): `release.yml` builds the Python wheels and
+  sdists, the npm SDK and capture extension, the Rust engine for Linux x86_64, macOS arm64 and Windows
+  x86_64, every product image (linux/amd64 OCI) and the Helm chart, each with an SBOM, plus
+  `SHA256SUMS` and `release-manifest.json`. On a signed annotated tag that GitHub verified (or a
+  rehearsal with `sign=true`) it signs and attests keylessly with cosign (SPDX, CycloneDX and SLSA v1
+  provenance), verifies everything in a job without an OIDC token with the shipped
+  `verify-release.py`, and publishes to GHCR and a draft GitHub release only after the maintainer
+  approves the `release` environment. Procedure and checklist: `docs/operations/release.md`.
 
 ### Fixed
 
@@ -158,6 +166,8 @@ Release candidate of the Core product (Master §16, stage 16).
   of the very failure ended `DIFFERENT_FAILURE` and the candidate never reached `VERIFIED_DEFECT`.
 - A discovery campaign reports `COMPLETED` only after the verification run of every hand-off is
   enqueued; before, a client could see a handed-off candidate without its reproduction run.
+- The `bugclone-api` sdist now carries the Alembic migrations, so a wheel built from it (as a release
+  and PyPI build it) bundles them; before, building a wheel from the sdist failed.
 
 ### Security
 

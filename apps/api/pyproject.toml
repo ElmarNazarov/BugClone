@@ -49,7 +49,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/bugclone_api"]
 
-[tool.hatch.build.targets.wheel.force-include]
 # Alembic environment lives at the repository root (migrations/); ship it inside the wheel so that
-# `python -m bugclone_api bootstrap` can migrate an installed (non-editable) deployment.
-"../../migrations" = "bugclone_api/_migrations"
+# `python -m bugclone_api bootstrap` can migrate an installed (non-editable) deployment. The sdist carries
+# a copy so that a wheel built from the sdist has it too; hatch_build.py picks whichever exists.
+[tool.hatch.build.targets.wheel.hooks.custom]
+
+[tool.hatch.build.targets.sdist.force-include]
+"../../migrations" = "migrations"
