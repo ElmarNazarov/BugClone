@@ -312,7 +312,12 @@ def run_scenario(
         raise ScenarioConfigError(f"set {api_base_env} to the base URL of the API under test")
     dsn = os.environ.get(ENV_DB_DSN, "").strip()
     observations = LiveObservations(variables=dict(oracle.get("variables") or {}), sql_enabled=bool(dsn))
-    with httpx.Client(base_url=base.rstrip("/"), follow_redirects=False) as client:
+    # One connection per request: a target that closes a kept-alive connection after answering (uvicorn
+    # does so after an unhandled exception's 500) must not turn the next request into an infrastructure
+    # error on the reused, already-closed connection. Nothing is retried, so no request is sent twice.
+    with httpx.Client(
+        base_url=base.rstrip("/"), follow_redirects=False, limits=httpx.Limits(max_keepalive_connections=0)
+    ) as client:
         for phase in ("setup", "actions", "observe"):
             for action in oracle["phases"][phase]:
                 kind = action["kind"]
