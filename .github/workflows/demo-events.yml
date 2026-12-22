@@ -96,6 +96,15 @@ jobs:
           grep -q "BEGIN PUBLIC KEY" key.tmp
           mv key.tmp build/events/capsule/capsule-ed25519.pub.pem
           sha256sum build/events/capsule/* | tee "$OUT/capsule-sha256.txt"
+      - name: Run reports of the reproduction and of the fix verification (evidence only)
+        run: |
+          set -uo pipefail
+          for key in run_id fix_run_id; do
+            id="$(jq -r ".$key" "$OUT/summary.json")"
+            uv run bugclone report "$id" --format json > "$OUT/report-$key.json" 2> "$OUT/report-$key.err" \
+              || echo "report of $key not available (exit $?)"
+          done
+          ls -l "$OUT"/report-* || true
       - name: Inspect the capsule (no source, no secrets)
         run: |
           set -euo pipefail
