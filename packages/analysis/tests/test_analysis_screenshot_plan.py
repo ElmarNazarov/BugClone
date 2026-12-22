@@ -24,6 +24,7 @@ from bugclone_domain.models.case import CaseSpec
 from bugclone_domain.models.common import Locator
 from bugclone_domain.models.evidence import Observation
 from bugclone_domain.models.oracle import CompareCheck, SqlValueCheck, UiAction
+from bugclone_oracle.compiler import compile_oracle
 
 from .conftest import ORDER_MAIN_PY, ORDER_OPENAPI, _app_spec, _write
 
@@ -140,9 +141,10 @@ async def test_screenshot_turns_the_api_plan_into_a_ui_api_and_database_plan(
     (db_pre,) = [c for c in oracle.preconditions if isinstance(c, SqlValueCheck)]
     sql = oracle.sql_observations[db_pre.observation]
     assert sql.service == "db" and sql.params == {"record_id": 1042}
-    assert '"public"."orders"' in sql.sql and '"id" = :record_id' in sql.sql
+    assert '"public"."orders"' in sql.sql and '"id" = %(record_id)s' in sql.sql
     assert db_pre.path == "$[0].rows" and db_pre.operator == "eq" and db_pre.value == 1
     compile_executable_plan(oracle)
+    compile_oracle(oracle)  # the oracle compiler the run evaluates with also accepts the SQL observation
     # the screenshot lines are cited as evidence of the hypothesis that names the page
     cited = {ref for h in result.hypotheses for ref in h.evidence_refs}
     assert {"ocr-1", "ocr-2"} <= cited
