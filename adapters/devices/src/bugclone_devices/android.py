@@ -455,7 +455,8 @@ class AndroidEmulatorAdapter(DeviceAdapter):
                 err = None if ok else ("element_not_found" if node is None else "text_mismatch")
                 return self.outcome(action, index, ok, error=err, text=(actual or "")[:500], visible=node is not None)
             ok = node is not None
-            return self.outcome(action, index, ok, error=None if ok else "element_not_found", visible=ok)
+            text = node.text[:500] if node is not None else None
+            return self.outcome(action, index, ok, error=None if ok else "element_not_found", text=text, visible=ok)
         if kind == "screenshot":
             path = self.screenshot_path(session, action, index)
             await self.screenshot(session, path)

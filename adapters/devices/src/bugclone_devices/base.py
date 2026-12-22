@@ -107,7 +107,7 @@ class DeviceAdapter(ABC):
                 outcome = await self.perform(session, action, i)
             except ActionFailed as exc:
                 outcome = ActionOutcome(
-                    action_index=i,
+                    action_index=plan_action_index(action, i),
                     step_index=action.step_index,
                     phase=action.phase,
                     action=action.kind,
@@ -116,7 +116,7 @@ class DeviceAdapter(ABC):
                 )
             except (OSError, TimeoutError) as exc:
                 outcome = ActionOutcome(
-                    action_index=i,
+                    action_index=plan_action_index(action, i),
                     step_index=action.step_index,
                     phase=action.phase,
                     action=action.kind,
@@ -153,7 +153,7 @@ class DeviceAdapter(ABC):
     # ------------------------------------------------------------------------------------ helpers
     def outcome(self, action: DeviceAction, index: int, ok: bool, **kw: object) -> ActionOutcome:
         return ActionOutcome(
-            action_index=index,
+            action_index=plan_action_index(action, index),
             step_index=action.step_index,
             phase=action.phase,
             action=action.kind,
@@ -168,6 +168,11 @@ class DeviceAdapter(ABC):
     @staticmethod
     def relative_ref(session: DeviceSession, path: Path) -> str:
         return path.relative_to(session.artifacts_dir).as_posix()
+
+
+def plan_action_index(action: DeviceAction, position: int) -> int:
+    """The plan coordinate of an action: its planned ``action_index``, else its position in the list."""
+    return action.action_index if action.action_index is not None else position
 
 
 async def write_bytes(path: Path, data: bytes) -> None:
