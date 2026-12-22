@@ -1,0 +1,25 @@
+diff --git a/app/ui.py b/app/ui.py
+index 3bab08e..83cb07c 100644
+--- a/app/ui.py
++++ b/app/ui.py
+@@ -32,10 +32,8 @@ _SHIP_SCRIPT = """<script>
+   form.addEventListener("submit", function (event) {
+     var quantity = Number(form.elements.quantity.value);
+     var page = form.getAttribute("data-page");
+-    // Older Safari releases cancelled fetch() when the page navigated away, so on WebKit the native
+-    // form submission goes ahead and the JSON request is sent with keepalive as well.
+-    var webkitFallback = (navigator.vendor || "").indexOf("Apple") === 0;
+-    if (!webkitFallback) event.preventDefault();
++    // One submission only: the JSON request (keepalive survives the reload) replaces the native one.
++    event.preventDefault();
+     fetch(form.getAttribute("data-api"), {
+       method: "POST",
+       keepalive: true,
+@@ -44,7 +42,6 @@ _SHIP_SCRIPT = """<script>
+     }).then(function (resp) {
+       return resp.json().then(function (body) { return {ok: resp.ok, body: body}; });
+     }).then(function (res) {
+-      if (webkitFallback) return;
+       var code = res.ok ? null : ((res.body && res.body.error && res.body.error.code) || "SHIP_FAILED");
+       window.location.assign(page + (code ? "?error=" + encodeURIComponent(code) : "?shipped=1"));
+     });
