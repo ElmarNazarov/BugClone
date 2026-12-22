@@ -5,9 +5,10 @@
 # Kubernetes "restricted" Pod Security Standard. Label the namespace accordingly:
 #   kubectl label namespace bugclone pod-security.kubernetes.io/enforce=restricted
 #
-# Sandboxes are NOT run inside the cluster. The worker drives a dedicated Docker runner host through
-# DOCKER_HOST with TLS client certificates (worker.runner). A Kubernetes-native sandbox executor is
-# not implemented; see docs/operator-guide.md and docs/adr/0004-docker-internal-network-sandbox.md.
+# Sandboxes run either on a dedicated Docker runner host (worker.runner.mode=remoteDocker, the
+# default: DOCKER_HOST with TLS client certificates) or, with worker.runner.mode=kubernetes, as one
+# namespace per sandbox on a dedicated node pool of a cluster (KubernetesRunner, the cluster and
+# hardened profiles; see docs/operator-guide.md and docs/adr/0015-kubernetes-sandbox-worker.md).
 
 global:
   # Registry prefix prepended to every BugClone image repository (e.g. "registry.example.com/").
@@ -83,11 +84,31 @@ worker:
   # Number of runs a worker executes concurrently (NFR-05 default: 2).
   concurrency: 2
   runner:
-    # Only "remoteDocker" is supported: sandboxes run on a dedicated Docker host outside the cluster.
+    # remoteDocker: every sandbox runs on a dedicated Docker host outside the cluster.
+    # kubernetes:   cluster- and hardened-profile sandboxes run as namespaces on this cluster
+    #               (KubernetesRunner); local_trusted runs still need dockerHost (else refused).
     mode: remoteDocker
-    dockerHost: ""                # tcp://runner-host.example.internal:2376 (required for runs)
+    dockerHost: ""                # tcp://runner-host.example.internal:2376
     # Secret with ca.pem, cert.pem and key.pem for Docker TLS client authentication.
     tlsSecret: ""
+    kubernetes:
+      # RuntimeClass of cluster-profile sandboxes ("" = the node default runtime).
+      runtimeClassName: ""
+      # RuntimeClass of hardened-profile sandboxes: a gVisor (runsc) class. Empty = hardened runs
+      # are refused (never a runc fallback).
+      hardenedRuntimeClassName: ""
+      # Dedicated sandbox node pool (keep sandboxes away from the control plane), e.g.
+      #   nodeSelector: {bugclone.dev/pool: sandbox}
+      #   tolerations: [{key: bugclone.dev/sandbox, operator: Equal, value: "true", effect: NoSchedule}]
+      nodeSelector: {}
+      tolerations: []
+      # Kubernetes API endpoints the worker may reach (NetworkPolicy egress), e.g. the addresses of
+      # "kubectl get endpoints kubernetes -n default" with port 6443 (and the service IP with 443).
+      apiServerEgress: []
+      # ValidatingAdmissionPolicy confining the worker identity to its own bc-* sandbox namespaces
+      # (Kubernetes >= 1.30). Disable only on clusters without admission policies.
+      admissionPolicy: true
+      tokenExpirationSeconds: 3600
   resources:
     requests: {cpu: 500m, memory: 1Gi}
     limits: {cpu: "4", memory: 8Gi}
@@ -123,6 +144,14 @@ mcp:
   nodeSelector: {}
   tolerations: []
   affinity: {}
+
+# First operator credential (without OIDC): a random token in the Secret <release>-operator-token,
+# registered by the migration job as a revocable personal token of the local owner.
+bootstrap:
+  operatorToken:
+    enabled: true
+    name: helm-initial-operator
+    days: 30
 
 migrations:
   enabled: true

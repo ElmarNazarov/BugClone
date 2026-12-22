@@ -12,6 +12,14 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- Helm `worker.runner.mode=kubernetes` (ADR 0015, proposed): cluster- and hardened-profile sandboxes
+  run as namespaces on the execution cluster through `KubernetesRunner`. Hardened uses a gVisor
+  RuntimeClass and is refused without one. The worker uses a namespaced service account with an
+  expiring projected token and a ValidatingAdmissionPolicy. `bootstrap.operatorToken` generates the
+  first operator token into a kept Secret, and the migration job registers its digest
+  (`python -m bugclone_api operator-token --from-env`). The `cluster-live` workflow submits 20
+  concurrent reproduction runs and one hardened run through the API on a 3-node kind cluster
+  (`scripts/demo/cluster_api_runs.py`).
 - `examples/demo-source-included` (`just demo --case demo-source-included`): the data-only demo with a
   source tree free of secret-like literals, so its verified run exports as a `SOURCE_INCLUDED` capsule;
   the `capsule-replay` workflow replays that capsule on a fresh runner to `VERIFIED_REPRODUCTION`

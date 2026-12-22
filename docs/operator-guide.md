@@ -170,28 +170,72 @@ Key values (all documented in `values.yaml` and validated by `values.schema.json
 | `config.oidc.*` | Issuer, audience and JWKS URL for team authentication. |
 | `secrets.existingSecret` | Secret with `BUGCLONE_DATABASE_URL` and optional S3 keys. |
 | `artifacts.backend` | `fs` (needs a ReadWriteMany volume across nodes) or `s3`. |
-| `worker.runner.dockerHost`, `worker.runner.tlsSecret` | Dedicated runner host. Without it the worker reports runs as blocked. |
+| `worker.runner.mode` | `remoteDocker` (default) or `kubernetes` (cluster and hardened sandboxes inside the cluster, see below). |
+| `worker.runner.dockerHost`, `worker.runner.tlsSecret` | Dedicated runner host. Without it every run in `remoteDocker` mode, and every `local_trusted` run in `kubernetes` mode, is reported as blocked. |
+| `bootstrap.operatorToken.*` | First operator token generated into a Secret and registered by the migration job (default on). |
 | `worker.concurrency` | Concurrent runs per worker (default 2). |
 | `networkPolicy.externalEgress` | CIDRs and ports the pods may reach outside the cluster (database, S3, OIDC, Temporal, runner host, model provider). |
 | `postgresql.enabled` | Evaluation database inside the cluster; use a managed PostgreSQL with point-in-time recovery in production. |
 
-The migration job only migrates the schema; it does not issue the local owner token. Without OIDC,
-issue the first credential inside one API pod: `python -m bugclone_api bootstrap` writes the owner
-token into that pod's home (it prints ids and paths, never the token), and
-`python /usr/local/lib/bugclone/operator_token.py --name <name> --days <n>` run in the same pod
-(`kubectl -n bugclone exec pod/<api-pod> -- ...`) prints a revocable personal token as JSON. The
-API accepts the owner token only from loopback, so it never leaves the pod. The cluster-live
-workflow uses exactly these two steps.
+**First operator token.** With `bootstrap.operatorToken.enabled` (the default), the chart creates
+the Secret `<release>-operator-token` with a random `bct_` token. Helm keeps the Secret on
+uninstall and reuses it on upgrade. After the schema migration (an init container), the migration
+job runs `python -m bugclone_api operator-token --from-env BUGCLONE_INITIAL_OPERATOR_TOKEN`. It
+registers only the token's SHA-256 digest, as a revocable personal token of the local owner
+(`bootstrap.operatorToken.days`, default 30). It prints ids, never the token. Read the token once
+from the Secret, then rotate or revoke it:
 
-The chart does not run sandboxes inside Kubernetes: mounting a node's Docker socket or running
-privileged pods would break the restricted baseline, and a Kubernetes-native sandbox executor is
-not part of this release.
+```sh
+kubectl -n bugclone get secret bugclone-operator-token -o jsonpath='{.data.token}' | base64 -d
+```
+
+The job never revives a revoked or expired token. To issue a new one, delete the Secret (or set a
+new `token` value in it) and run `helm upgrade`. If you set `bootstrap.operatorToken.enabled=false`,
+issue the first credential manually inside one API pod. `python -m bugclone_api bootstrap` writes
+the owner token into that pod's home (it prints ids and paths, never the token). Then
+`python /usr/local/lib/bugclone/operator_token.py --name <name> --days <n>`, run in the same pod,
+prints a revocable personal token as JSON. The API accepts the owner token only from loopback, so
+that token never leaves the pod.
+
+### Kubernetes sandbox mode (`worker.runner.mode=kubernetes`)
+
+By default the chart does not run sandboxes inside Kubernetes. With `worker.runner.mode=kubernetes`
+(ADR 0015, proposed, DEC-015), the worker runs cluster- and hardened-profile sandboxes through
+`KubernetesRunner` (one `bc-<runtime8>` namespace per sandbox). It uses no privileged pods and no
+node socket. `local_trusted` runs still need `worker.runner.dockerHost`; without it they are refused.
+
+* **Identity.** The worker gets its own ServiceAccount (`<release>-worker`) with a projected token
+  that expires (`worker.runner.kubernetes.tokenExpirationSeconds`, default 3600). No other pod has
+  an API token.
+* **Cluster-wide rights.** Namespaces, RuntimeClass get, RoleBinding create, and `bind` on the
+  sandbox ClusterRole `<namespace>-<release>-sandbox` only.
+* **Rights inside a sandbox namespace.** Everything else comes from a RoleBinding of that role,
+  which the worker creates together with the namespace.
+* **Admission policy.** With `worker.runner.kubernetes.admissionPolicy` (default on, Kubernetes
+  ≥ 1.30), a ValidatingAdmissionPolicy limits the identity further:
+  * only `bc-*` namespaces labelled `io.bugclone.managed=true` and
+    `org.bugclone.executor_id=<release>-worker`;
+  * Pod Security `baseline` or `restricted`;
+  * no adopting existing namespaces;
+  * RoleBindings only of the sandbox role to itself.
+
+  Keep it on: without it the identity could bind the sandbox role in any namespace.
+* **Node pool.** Put sandboxes on a dedicated, tainted pool with
+  `worker.runner.kubernetes.nodeSelector` and `worker.runner.kubernetes.tolerations`.
+* **gVisor.** `worker.runner.kubernetes.hardenedRuntimeClassName` names the gVisor RuntimeClass of
+  the hardened profile. If it is empty, hardened runs are refused (no runc fallback).
+  `runtimeClassName` applies to cluster-profile sandboxes.
+* **Network.** Allow the API server in `worker.runner.kubernetes.apiServerEgress`: the endpoints from
+  `kubectl get endpoints kubernetes -n default`, port 6443, plus the service IP on 443.
+* **Cleanup.** The executor id of sandbox namespaces is stable per release, so any worker replica
+  reaps the expired namespaces of a crashed one.
+* **Concurrency.** Raise `worker.replicaCount` × `worker.concurrency` and the project's
+  `max_concurrent_runs` policy (default 2) together.
 
 ### Cluster sandbox profile (KubernetesRunner)
 
-The runner library's cluster profile (`bugclone_runner.KubernetesRunner`, one namespace per
-sandbox) is not wired into the chart's worker. When it is used directly against a dedicated
-execution cluster:
+The same runner can also be used directly against a dedicated execution cluster
+(`bugclone_runner.KubernetesRunner`, one namespace per sandbox). In either case:
 
 * Pin sandboxes to a dedicated node pool and keep them away from the control plane:
   `KubernetesRunner(..., node_selector={"bugclone.dev/pool": "sandbox"}, tolerations=[{"key":

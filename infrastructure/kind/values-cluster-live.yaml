@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Helm values of the cluster-live workflow: the repository chart on the disposable kind cluster.
 # Images are the locally built bugclone/*:dev images loaded into the control-plane node. The worker
-# drives the GitHub runner's Docker daemon as the dedicated remote runner host (TLS client
-# certificates generated per run; runsc registered there for the hardened profile), exactly the
-# documented remoteDocker mode. All data is synthetic.
+# runs in Kubernetes mode: cluster- and hardened-profile sandboxes are namespaces on the two tainted
+# sandbox nodes (hardened = the gvisor RuntimeClass); local_trusted runs (the demo) use the GitHub
+# runner's Docker daemon as the dedicated remote runner host (TLS client certificates generated per
+# run). All data is synthetic.
 image:
   tag: dev
   pullPolicy: Never
@@ -42,12 +43,29 @@ api:
     bugclone.dev/pool: control
 
 worker:
-  replicaCount: 1
-  concurrency: 2
+  # 2 workers x 10 concurrent runs: the §19.7 reference of 20 concurrent tasks on 3 nodes.
+  replicaCount: 2
+  concurrency: 10
   runner:
-    mode: remoteDocker
+    mode: kubernetes
     dockerHost: "tcp://172.30.0.1:2376"
     tlsSecret: bctest-docker-tls
+    kubernetes:
+      runtimeClassName: ""
+      hardenedRuntimeClassName: gvisor
+      nodeSelector:
+        bugclone.dev/pool: sandbox
+      tolerations:
+        - key: bugclone.dev/sandbox
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      # The API server: the kind nodes' network (port 6443) and the kubernetes service IP.
+      apiServerEgress:
+        - cidr: 172.30.0.0/16
+          ports: [6443]
+        - cidr: 10.96.0.1/32
+          ports: [443]
   resources:
     requests: {cpu: 250m, memory: 512Mi}
     limits: {cpu: "2", memory: 4Gi}

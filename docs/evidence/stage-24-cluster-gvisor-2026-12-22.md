@@ -123,6 +123,8 @@ through the product API (section 6).
 4. **First operator credential on a Helm install** (run 51032546304): the chart's migrate job only
    migrates, so there is no owner token. Documented in `docs/operator-guide.md` (`bootstrap` and
    `operator_token.py` inside one API pod) and used by the workflow; the chart itself is unchanged.
+   (Follow-up, section 7: the chart now generates the first token into a Secret, and the migration
+   job registers it.)
 
 Workflow and test fixes on the way: the gVisor sidecars (`gvisor_sentry`) were missing on the kind
 nodes; the worker's capsule key is created on first use, so the workflow creates it (same code
@@ -148,15 +150,120 @@ the raw data (`earlier_runs`).
 
 ## 6. Not covered / remaining limits
 
-* The chart's worker uses the remote Docker runner host; Kubernetes-native sandboxes
-  (KubernetesRunner) are a library profile driven directly by the tests, not wired into the worker.
-  The 20 concurrent tasks are KubernetesRunner jobs, not 20 runs queued through the product API.
-* The product demo ran with the `local_trusted` profile on the runner host; a product run under
-  the `hardened` profile through the API was not executed (the hardened profile was exercised with
-  the DockerRunner directly).
+* ~~The chart's worker does not use KubernetesRunner; the 20 tasks are not product API runs; no
+  hardened product run through the API.~~ Addressed in section 7. The chart's Kubernetes mode is
+  opt-in, and ADR 0015 / DEC-015 await maintainer confirmation; `remoteDocker` stays the default.
+* Section 7 measured the 20 runs on one 4-vCPU VM. Run time is dominated by the worker-side dataset
+  search under CPU contention. Per-project fairness and runs from several projects at once were not
+  measured.
+* The ValidatingAdmissionPolicy needs Kubernetes ≥ 1.30. Without it, the worker identity could bind
+  the sandbox role in any namespace (documented; the chart enables the policy by default).
+* The Kubernetes-mode worker image ships a linux/amd64 kubectl only.
 * kind's storage is node-local (`ReadWriteOnce`); the shared artifact volume works only because all
   product pods are on one node. Multi-node product placement needs RWX storage or S3.
 * §19.7 targets other than the 20-task cluster run (p95 ≤ 500 ms at 50 clients, lease recovery,
   RTO/RPO) were not measured here. Per-project fairness under load was not measured.
 * The runner is a single VM: the "3 nodes" are containers sharing one kernel; kindnet enforced the
   NetworkPolicies in this setup, other CNIs must be verified with the same hostile probe.
+
+## 7. Follow-up: 20 concurrent runs through the product API on the Kubernetes worker
+
+The chart now has an opt-in Kubernetes sandbox mode (`worker.runner.mode=kubernetes`, ADR 0015 and
+DEC-015, **proposed**: recorded by an automated agent, a maintainer confirms or reverts it). The
+kind install of `cluster-live.yml` uses it:
+
+* 2 workers × 10 concurrent runs.
+* Sandboxes go to the two tainted `pool=sandbox` nodes. Hardened runs use the `gvisor` RuntimeClass.
+* `local_trusted` (the demo) still uses the runner's Docker daemon over mutual TLS.
+* The first operator token comes from the chart's generated Secret. The migration job registered its
+  digest; the workflow masks it.
+
+The runs used the temporary branch `verify/cluster-api` with a `push` trigger. That branch was
+deleted afterwards, and the trigger is not part of the change. Raw data:
+[data/stage-24-cluster-api-runs-2026-12-22.json](data/stage-24-cluster-api-runs-2026-12-22.json).
+
+### 7.1 Green runs
+
+| Run | Head (verify branch) | gVisor/Docker job | kind job | Result |
+|---|---|---|---|---|
+| [51079614227](https://github.com/ElmarNazarov/BugClone/actions/runs/51079614227) | `eff70d1` (on `bd3e615`) | success, 2.2 min | demo + identity probes + 20 API runs + hardened API run + 15 live tests, 22.1 min | success |
+| [51084905290](https://github.com/ElmarNazarov/BugClone/actions/runs/51084905290) | `500b39a` (on `ca15d0c`) | success, 2.2 min | same, 22.4 min | success |
+
+`500b39a` is the change rebased onto the newer main (PR #49), with the fixups squashed. The feature
+branch carries the same tree minus the temporary trigger, plus this report.
+
+### 7.2 Twenty concurrent reproduction runs (cluster profile, through the API)
+
+`scripts/demo/cluster_api_runs.py` prepares one fictional project and case (`examples/demo-api`, bugged
+revision, synthetic data). The API service uses a prebuilt image, because the cluster profile runs
+prebuilt pinned images only. The project policy raises `max_concurrent_runs` to 20. All 20 runs of
+the approved plan are submitted at once, each with `profile=cluster`.
+
+| Run | Runs | VERIFIED_REPRODUCTION | Replays matched / negative control | Wall | Run time min / median / p95 / max | Queue max | Sandbox pods per node | Namespaces left |
+|---|---|---|---|---|---|---|---|---|
+| 51079614227 | 20 | **20** | 3/3 / PASS each | 402.97 s | 392.33 / 399.03 / 400.1 / 400.39 s | 0.87 s | worker 208, worker2 192 | 0 (after 9.3 s) |
+| 51084905290 | 20 | **20** | 3/3 / PASS each | 406.05 s | 380.76 / 391.23 / 401.97 / 402.17 s | 0.9 s | worker 206, worker2 194 | 0 (after 6.1 s) |
+
+* Every run had its own sandbox namespace, and its pods ran on both sandbox nodes. No sandbox pod
+  ran on the control node.
+* The RuntimeClass was the node default (runc).
+* The pod counts are distinct pods seen by sampling every 2 s: service pods plus executor jobs.
+
+Where the time goes (worker log, seconds, min / median / max over the 20 runs):
+
+| Phase | 51079614227 | 51084905290 | Hardened run alone (51084905290) |
+|---|---|---|---|
+| PROVISIONING (namespace, role binding, deployments ready) | 13.8 / 25.6 / 30.4 | 10.5 / 26.3 / 34.9 | 7.5 |
+| BASELINE | 17.2 / 22.1 / 25.1 | 16.7 / 22.9 / 27.6 | 4.5 |
+| SEARCHING (candidate datasets) | 260.3 / 267.8 / 277.7 | 256.6 / 263.5 / 279.8 | 63.2 |
+| VERIFYING (3 replays + negative control) | 75.3 / 82.9 / 90.3 | 61.1 / 77.1 / 82.9 | 15.7 |
+
+Run times bunch at about 400 s. A single run takes about 90 s, and the dataset search dominates
+under load. So in this setup the limit is the CPU of the 4-vCPU runner VM shared by all three nodes
+and the two worker pods, not sandbox provisioning (about 26 s median). This is a §19.7 reference
+point for this VM, not a capacity statement for real clusters.
+
+### 7.3 Hardened (gVisor RuntimeClass) run through the API
+
+One run of the same plan with `profile=hardened`. Its verdict was **VERIFIED_REPRODUCTION** (3/3
+replays matched, negative control PASS) in both runs (94.36 s and
+91.23 s). Every sandbox pod of the run had RuntimeClass `gvisor`; the workflow
+fails otherwise. The pods ran on both sandbox nodes, and the namespace was removed afterwards.
+
+### 7.4 Worker identity (server-side dry runs as `system:serviceaccount:bugclone:bugclone-worker`)
+
+Both runs matched every expectation (`worker-identity.txt`):
+
+* **Allowed:** creating namespaces, and creating a compliant sandbox namespace (`bc-*`, labelled
+  with the worker's executor id, PSA `baseline`).
+* **Denied by RBAC:**
+  * secrets in the product namespace and in a foreign namespace (`get` was refused with
+    Forbidden);
+  * `pods/exec` in `kube-system`, nodes and ClusterRoleBindings;
+  * binding `cluster-admin` in a namespace.
+* **Denied by the ValidatingAdmissionPolicy:**
+  * deleting a foreign namespace;
+  * creating an unlabelled `bc-` namespace;
+  * creating a sandbox namespace with PSA `privileged`;
+  * binding the sandbox role in a foreign namespace.
+* `kube-system` deletion was refused by the API server itself.
+
+The product pods kept the restricted baseline; only the worker has an API token (projected, 1 h).
+
+### 7.5 Product defects found by these runs and fixed (test first)
+
+1. **The worker could not reach the API server** (runs 51069669242, 51073223086, 51076325483). kubectl
+   uses its in-cluster configuration only when no flag changes the client defaults. The runner always
+   passes `--request-timeout`, so kubectl tried `localhost:8080`. Interactive `kubectl exec … kubectl
+   version` in the same pod worked. Now the worker writes an in-cluster kubeconfig that references the
+   projected token and CA **by path** (never the token) and passes `--kubeconfig`
+   (`test_in_cluster_kubeconfig_points_at_the_projected_token_by_path`).
+2. **The failure reason hid the cause.** Runs failed with "Kubernetes cluster is not usable for
+   sandboxes" and nothing more. The reason now names each blocked preflight check and its detail,
+   including kubectl's error (`test_an_unusable_cluster_names_the_blocked_checks_in_the_run_failure`).
+
+One driver bug: in run 51066378761 the driver started runs without a profile, so they used the
+case's default `local_trusted`. The policy then denied them as an isolation downgrade from the
+project's `cluster` default (`POLICY_DENIED`, as designed). The driver now requests the profile per
+run. Note for operators: a case's `run_profile` defaults to `local_trusted`, not to the project's
+default profile.

@@ -227,3 +227,43 @@ async def test_worker_runner_stores_screenshots_as_project_artifacts(short_tmp: 
         assert ctx.runner() is runner, "the runner is memoized per worker"
     finally:
         await ctx.database.dispose()
+
+
+@pytest.mark.req("FP-26", "FR-12")
+async def test_kubernetes_mode_routes_cluster_and_hardened_sandboxes_to_the_cluster(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Helm worker in Kubernetes mode (worker.runner.mode=kubernetes): cluster and hardened sandboxes
+    run through KubernetesRunner; local_trusted keeps the remote Docker runner host when one is set."""
+    from bugclone_domain.enums import RunProfile
+    from bugclone_runner.docker_runner import DockerRunner
+    from bugclone_runner.kubernetes import KubernetesRunner
+    from bugclone_runner.routing import ProfileRouter
+
+    monkeypatch.setenv("BUGCLONE_RUNNER_MODE", "kubernetes")
+    monkeypatch.setenv("BUGCLONE_K8S_EXECUTOR_ID", "bc-wiring-worker")
+    monkeypatch.setenv("BUGCLONE_K8S_HARDENED_RUNTIME_CLASS", "gvisor")
+    monkeypatch.setenv("BUGCLONE_K8S_SANDBOX_ROLE", "bc-sandbox")
+    monkeypatch.setenv("BUGCLONE_K8S_SERVICE_ACCOUNT", "bugclone:bc-worker")
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    settings = Settings(home=short_tmp / "home")
+    ctx = build_context(settings, executor_id="worker-wiring")
+    try:
+        runner = ctx.runner()
+        assert isinstance(runner, ProfileRouter) and runner.docker is None
+        assert isinstance(runner.kubernetes, KubernetesRunner)
+        assert runner.kubernetes.executor_id == "bc-wiring-worker"
+        assert runner.kubernetes.hardened_runtime_class == "gvisor"
+        assert runner.backend_for(RunProfile.HARDENED) is runner.kubernetes
+        assert ctx.runner() is runner, "the runner is memoized per worker"
+    finally:
+        await ctx.database.dispose()
+    monkeypatch.setenv("DOCKER_HOST", "tcp://runner.test.internal:2376")
+    ctx = build_context(settings, executor_id="worker-wiring")
+    try:
+        runner = ctx.runner()
+        assert isinstance(runner.docker, DockerRunner) and runner.docker.executor_id == "worker-wiring"
+        assert runner.backend_for(RunProfile.LOCAL_TRUSTED) is runner.docker
+        assert runner.backend_for(RunProfile.CLUSTER) is runner.kubernetes
+    finally:
+        await ctx.database.dispose()
