@@ -44,6 +44,18 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Fixed
 
+- BugCloneBench reproduction (FP-29):
+  - synthesis runs after a reference match and is pinned to the rows the oracle names; it only
+    replaces a reference that reproduced;
+  - a counted witness gets its child rows;
+  - a synthesized dataset is checked only with checks that do not read the actions;
+  - concurrent identical uploads share one artifact;
+  - a dataset already evaluated is not evaluated or recorded again (flaky oracles);
+  - the in-process bench worker runs as many cases as the runner drives;
+  - benchmark shards keep the worker log.
+
+  Run 50925848670: `core.synthetic_share` 0.357 -> 0.771, `core.vrr` 0.792 -> 0.906, holdout
+  0.739 -> 0.913, zero false VERIFIED.
 - Discovery recall (BD-22): walk strategies explore sibling-first orderings and transition the
   newest resource not yet transitioned, a rejected step is retried once with its next value, a
   data-caused hand-off is decided by the dataset negative control of the approved trigger, the full
