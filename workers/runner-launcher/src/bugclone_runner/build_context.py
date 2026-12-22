@@ -9,6 +9,7 @@ resolve outside the context are skipped) and the total size is bounded.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +31,36 @@ class StagedContext:
     bytes: int = 0
     excluded: list[str] = field(default_factory=list)
     skipped_links: list[str] = field(default_factory=list)
+
+
+_FROM = re.compile(r"^\s*FROM\s+(.+)$", re.IGNORECASE)
+_BASE_IMAGE_REF = re.compile(r"^[a-z0-9][A-Za-z0-9._/:@\-]{0,254}$")
+
+
+def dockerfile_base_images(text: str) -> list[str]:
+    """Registry images named by the ``FROM`` lines of a Dockerfile, in order and without duplicates.
+
+    Earlier build stages, ``scratch``, references that depend on ``ARG`` values and anything that is
+    not a plain image reference are left out (BuildKit resolves or rejects those itself)."""
+    joined = re.sub(r"\\\r?\n", " ", text)
+    stages: set[str] = set()
+    images: list[str] = []
+    for line in joined.splitlines():
+        match = _FROM.match(line)
+        if match is None:
+            continue
+        tokens = [t for t in match.group(1).split() if not t.startswith("--")]
+        if not tokens:
+            continue
+        image = tokens[0]
+        earlier_stage = image.lower() in stages
+        if len(tokens) >= 3 and tokens[1].lower() == "as":
+            stages.add(tokens[2].lower())
+        if earlier_stage or image.lower() == "scratch" or "$" in image or image in images:
+            continue
+        if _BASE_IMAGE_REF.fullmatch(image):
+            images.append(image)
+    return images
 
 
 def is_excluded(name: str) -> bool:

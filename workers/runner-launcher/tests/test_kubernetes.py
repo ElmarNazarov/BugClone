@@ -158,6 +158,48 @@ def test_executor_job_is_restricted() -> None:
     assert job["metadata"]["labels"]["org.bugclone.role"] == "executor"
 
 
+SANDBOX_POOL = {"bugclone.dev/pool": "sandbox"}
+SANDBOX_TOLERATIONS = [{"key": "bugclone.dev/sandbox", "operator": "Equal", "value": "true", "effect": "NoSchedule"}]
+
+
+@pytest.mark.req("FP-26", "FT-20")
+def test_sandbox_pods_carry_dedicated_node_placement(h: Any) -> None:
+    """Stage 24: sandboxes go to dedicated runner nodes, never next to the control plane."""
+    _, docs, _ = _render(h, node_selector=SANDBOX_POOL, tolerations=SANDBOX_TOLERATIONS)
+    deployments = _by_kind(docs, "Deployment")
+    assert deployments
+    for doc in deployments:
+        pod = doc["spec"]["template"]["spec"]
+        assert pod["nodeSelector"] == SANDBOX_POOL
+        assert pod["tolerations"] == SANDBOX_TOLERATIONS
+    job = render_executor_job(
+        namespace="bc-ns", name="bc-exec-1", image="bugclone/runner:dev", labels={}, secret_name="bc-exec-1",
+        deadline_s=30, node_selector=SANDBOX_POOL, tolerations=SANDBOX_TOLERATIONS,
+    )[0]  # fmt: skip
+    pod = job["spec"]["template"]["spec"]
+    assert pod["nodeSelector"] == SANDBOX_POOL and pod["tolerations"] == SANDBOX_TOLERATIONS
+    # The caller's objects are copied, not shared between documents.
+    pod["nodeSelector"]["x"] = "y"
+    assert SANDBOX_POOL == {"bugclone.dev/pool": "sandbox"}
+    # Without placement the scheduler decides (no empty selector or toleration keys are emitted).
+    _, plain, _ = _render(h)
+    for doc in _by_kind(plain, "Deployment"):
+        assert "nodeSelector" not in doc["spec"]["template"]["spec"]
+        assert "tolerations" not in doc["spec"]["template"]["spec"]
+
+
+@pytest.mark.req("FP-26")
+def test_runner_rejects_invalid_node_placement(tmp_path: Path) -> None:
+    with pytest.raises(ValueError):
+        KubernetesRunner(home=tmp_path, kubectl="kubectl-test-double", node_selector={"": "sandbox"})
+    with pytest.raises(ValueError):
+        KubernetesRunner(home=tmp_path, kubectl="kubectl-test-double", tolerations=[{"effect": "Evict"}])
+    runner = KubernetesRunner(
+        home=tmp_path, kubectl="kubectl-test-double", node_selector=SANDBOX_POOL, tolerations=SANDBOX_TOLERATIONS
+    )
+    assert runner.node_selector == SANDBOX_POOL and runner.tolerations == SANDBOX_TOLERATIONS
+
+
 @pytest.mark.req("FR-24")
 def test_stdout_receipt_parsing_and_labels() -> None:
     text = f'noise\n{RECEIPT_STDOUT_BEGIN}\n{{"a": 1}}\n{RECEIPT_STDOUT_END}\n'

@@ -5,6 +5,7 @@
 | `compose.local.yaml` | Single-user stack: `metadata-db` (PostgreSQL 16), `migrate` (one-shot bootstrap), `api` (7460), `worker`, `web` (7461), `mcp` (7462). All ports bind to **127.0.0.1**. |
 | `compose.team.yaml` | Overlay: Temporal (`temporal`, `temporal-db`, `temporal-ui` on 127.0.0.1:8233), Caddy TLS reverse proxy on 80/443, OIDC settings, required secrets. |
 | `compose.observability.yaml` | Overlay: OpenTelemetry Collector, Prometheus (127.0.0.1:9090) scraping the worker's GAP-03 metrics (`worker:9464`) and the API's `/metrics` with a dedicated token, Grafana (127.0.0.1:3000) with provisioned dashboards. |
+| `compose.backup.yaml` | Overlay: the production-grade backup profile (Master §19.7 RPO ≤ 15 min). A `backup` service in the stack's own `postgres:16.16-alpine` image writes a `pg_dump` snapshot and a tar of the home volume at start and every `BUGCLONE_BACKUP_INTERVAL_SECONDS` (default 300) to the `bugclone-backups` volume; a one-off `restore` service (profile `restore`). See [docs/operations/backup-restore.md](../../docs/operations/backup-restore.md#production-grade-backup-profile). |
 | `compose.small.yaml` | Overlay for the NFR-01 small host profile: every service on four CPU threads (`BUGCLONE_SMALL_CPUSET`, default `0-3`), memory limits that add up to 5.25 GiB, one job at a time. `just up --small`. |
 | `otel-collector.yaml` | Collector pipeline with attribute redaction and local-only exporters. |
 | `.env.example`, `team.env.example` | Documented variables; copies with real values must stay out of Git. |
@@ -19,6 +20,10 @@ just up --small                   # four CPU threads and memory limits (just sma
 docker compose --env-file /etc/bugclone/team.env \
   -f infrastructure/compose/compose.local.yaml -f infrastructure/compose/compose.team.yaml up -d --wait
 ```
+
+The API container runs two uvicorn worker processes (`BUGCLONE_API_WORKERS`, default 2) that share
+their rate-limit buckets through the metadata database (`BUGCLONE_RATE_LIMIT_BACKEND=database`);
+`BUGCLONE_API_WORKERS=1` gives one process.
 
 `up --wait` returns once every long-running service is healthy:
 

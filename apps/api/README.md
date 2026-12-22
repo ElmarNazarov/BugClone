@@ -507,7 +507,7 @@ Open for other packages:
 
 ## Known limitations
 
-- Rate limiting (per-principal and per-IP token buckets) is held in process memory. Multiple API replicas each enforce their own budget. Put a shared limiter (gateway or Redis) in front for multi-replica deployments.
+- Rate limiting (per-principal and per-IP token buckets) is held in process memory by default (`BUGCLONE_RATE_LIMIT_BACKEND=memory`). With several API worker processes (`BUGCLONE_API_WORKERS` > 1, required to be paired with the shared backend) or several replicas, set `BUGCLONE_RATE_LIMIT_BACKEND=database`: the buckets then live in an `UNLOGGED` PostgreSQL table (`rate_limit_buckets`, keys stored as SHA-256 digests) and every process draws from them, one statement per request. The Compose stack runs two workers with the shared backend. SQLite installations keep the in-process backend.
 - `bugclone_artifacts`, `bugclone_media` and `bugclone_privacy` are dependencies but are imported lazily. If one is broken or missing in a deployment:
   - uploads return 503 (no store), or stay `QUARANTINED` with an `artifact.validate` job (no validator)
   - unscanned artifacts are flagged `blocked_external`

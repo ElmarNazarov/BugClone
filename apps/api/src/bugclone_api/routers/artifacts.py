@@ -240,8 +240,7 @@ async def download_artifact(
 ) -> StreamingResponse:
     """Authenticated by the signed link only; access is re-checked at use time (revocation, membership)."""
     host = client_host(request)
-    assert state.auth_failures is not None
-    wait = state.auth_failures.blocked_for(host)
+    wait = await state.limits.auth_blocked_for(host)
     if wait > 0:
         raise QuotaExceededError("too many failed download attempts", retry_after_seconds=wait)
     assert state.signing_key is not None
@@ -250,7 +249,7 @@ async def download_artifact(
         if claims.artifact_id != artifact_id:
             raise ForbiddenError("invalid download token")
     except ForbiddenError:
-        state.auth_failures.consume(host)
+        await state.limits.auth_failed(host)
         raise
     store = artifacts.require_store(state.ports)
     async with state.db.session() as session:

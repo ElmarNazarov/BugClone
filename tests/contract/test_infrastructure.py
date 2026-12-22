@@ -160,6 +160,17 @@ def test_bugclone_services_are_hardened(load_yaml: LoadYaml) -> None:
     assert worker_groups == ["${BUGCLONE_DOCKER_GID:-0}"]
 
 
+@pytest.mark.req("FP-27", "NFR-25")
+def test_compose_api_workers_share_one_rate_limit_budget(load_yaml: LoadYaml) -> None:
+    api = _compose(load_yaml, "compose.local.yaml")["services"]["api"]
+    command = [str(part) for part in api["command"]]
+    workers = command[command.index("--workers") + 1]
+    assert workers == api["environment"]["BUGCLONE_API_WORKERS"] == "${BUGCLONE_API_WORKERS:-2}"
+    assert api["environment"]["BUGCLONE_RATE_LIMIT_BACKEND"] == "database", (
+        "several worker processes must draw from the shared rate-limit buckets"
+    )
+
+
 @pytest.mark.req("TH-13", "FR-44")
 def test_internal_networks_isolate_state_and_telemetry(load_yaml: LoadYaml) -> None:
     local = _compose(load_yaml, "compose.local.yaml")
@@ -611,6 +622,30 @@ def test_helm_manifests_meet_restricted_pod_security(
     env = {item["name"]: item.get("value") for item in worker["spec"]["template"]["spec"]["containers"][0]["env"]}
     assert env["DOCKER_HOST"] == "tcp://runner.test.internal:2376"
     assert env.get("DOCKER_TLS_VERIFY") == "1"
+
+
+@pytest.mark.docker
+@pytest.mark.req("FP-26", "FT-27")
+def test_helm_mcp_server_accepts_its_rendered_environment(
+    docker: Any, docker_image: Callable[[str], str], tool_images: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Found by the live kind install (stage 24): the MCP server refused the chart's in-cluster
+    plain-HTTP API URL at start-up and crash-looped. The rendered environment must pass the same
+    transport check the server runs (bugclone_sdk.config.check_transport_security)."""
+    from bugclone_mcp.config import ServerConfig
+    from bugclone_sdk.config import check_transport_security
+
+    monkeypatch.delenv("BUGCLONE_ALLOW_INSECURE_HTTP", raising=False)
+    manifests = _render(docker, docker_image, tool_images["helm"], [f"secrets.databaseUrl={TEST_DSN}"])
+    mcp = next(doc for doc in manifests if doc["kind"] == "Deployment" and doc["metadata"]["name"].endswith("-mcp"))
+    env = {
+        item["name"]: item["value"]
+        for item in mcp["spec"]["template"]["spec"]["containers"][0]["env"]
+        if "value" in item
+    }
+    config = ServerConfig.from_env(env, home="/tmp/bugclone-home")
+    assert config.api_url.startswith("http://") and config.api_url.endswith("-api:7460")
+    check_transport_security(config.api_url, allow_insecure_http=config.allow_insecure_http)
 
 
 @pytest.mark.docker

@@ -27,8 +27,10 @@ python -m bugclone_api backup --home "$BUGCLONE_HOME" --out /backups/bugclone-20
 * With the S3 artifact backend the backup contains metadata and keys only; bucket versioning or
   replication is the backup of the objects.
 
-There is no built-in schedule. Run `backup` from cron, a systemd timer or your scheduler; **the RPO
-of a deployment is the interval between backups**. Store backups like the home itself: they contain
+The `backup` command has no built-in schedule. Run it from cron, a systemd timer or your scheduler;
+**the RPO of a deployment is the interval between backups**. The Compose stack has a scheduled
+profile (`compose.backup.yaml`, a backup every 5 minutes by default, for the Master §19.7 target RPO
+≤ 15 min): see [the Compose backup profile](operations/backup-restore.md#production-grade-backup-profile). Store backups like the home itself: they contain
 restricted material and private keys (written with mode 0600 on POSIX).
 
 ## Restore
