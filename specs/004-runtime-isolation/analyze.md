@@ -1,8 +1,8 @@
 ---
 feature: 004-runtime-isolation
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 0ccd8efddc840ad654a14f38c2398f06206a7d6bb6c3faf7cd4b23f08b248120
-result: findings
+inputs_sha256: 449f4196f2a52fb500563efec110135b990db3a3217c5943be9638d0729d239f
+result: consistent
 ---
 
 # Analyze: App runtime, launch policy and sandbox isolation
@@ -22,7 +22,7 @@ Test results used: `junit-disc.xml` (2026-12-21T23:05:51.813118+04:00: 500 tests
 | declared requirements stated in spec ## Requirements | ok | consistent |
 | acceptance groups referenced in the spec body | ok | consistent |
 | every declared ID covered by a task | ok | consistent |
-| task IDs declared by the spec | warning | tasks reference TH-03, which the spec does not declare |
+| task IDs declared by the spec | ok | consistent |
 | task dependencies resolve | ok | consistent |
 | task files exist | ok | consistent |
 | plan test selectors = traceability selectors | ok | consistent |
@@ -42,7 +42,7 @@ Test results used: `junit-disc.xml` (2026-12-21T23:05:51.813118+04:00: 500 tests
 | RUNTIME-05 HTTP mocks for external dependencies | done | done | FR-15, T-06 | - |
 | RUNTIME-06 Limits, cancellation, cleanup and reaper | done | done | G-07, FR-16, NFR-06, NFR-13, T-21, T-22, T-25 | - |
 | RUNTIME-07 Ready snapshot pinning | done | done | FR-17, T-16, T-17, T-24, T-32 | - |
-| RUNTIME-08 extra_hosts mapping form checked like the list form | done | done | FR-11, T-05, TH-03 | - |
+| RUNTIME-08 extra_hosts mapping form checked like the list form | done | done | FR-11, T-05 | - |
 
 ## Plan checklist
 
@@ -57,4 +57,4 @@ Test results used: `junit-disc.xml` (2026-12-21T23:05:51.813118+04:00: 500 tests
 
 ## Findings
 
-* **warning** (task IDs declared by the spec): tasks reference TH-03, which the spec does not declare
+None.
