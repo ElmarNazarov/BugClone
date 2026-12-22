@@ -43,8 +43,10 @@ WORKDIR /src
 # keeps virtualenvs, node_modules, build outputs, tests, examples and secrets out of the context.
 COPY . .
 # The orchestrator plus the plug-ins it loads through the `bugclone.worker_handlers` entry points
-# (discovery; the API plug-in comes with bugclone-api, a dependency of the orchestrator).
-ARG PACKAGES="bugclone-orchestrator bugclone-discovery"
+# (discovery; the API plug-in comes with bugclone-api, a dependency of the orchestrator), and
+# bugclone-dependencies, which the runner launcher imports to compile FP-14 fault profiles for the
+# fault proxies of experiments and of oracles that declare them.
+ARG PACKAGES="bugclone-orchestrator bugclone-discovery bugclone-dependencies"
 RUN --mount=type=cache,target=/root/.cache/uv \
     set -eu; \
     args=""; \
