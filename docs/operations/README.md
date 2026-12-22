@@ -9,6 +9,7 @@ type, in order, and how to check that it worked.
 | [Backup and restore](backup-restore.md) | Before every upgrade, on a schedule (NFR-19: at least every 24 h), and to move or recover an installation |
 | [Upgrade and rollback](upgrade-rollback.md) | Moving to a new BugClone version, or back after a failed upgrade |
 | [Incident cleanup](incident-cleanup.md) | Stuck runs, leftover sandboxes, a worker that died, a leaked token, a full disk |
+| [Release procedure](release.md) | Maintainers: rehearsing and cutting a signed release; users: verifying downloads, images and the chart |
 
 Conventions used in every runbook:
 
