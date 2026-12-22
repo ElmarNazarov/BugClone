@@ -55,6 +55,9 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_BLOCKED = 2
 REPLAYS = 3
+# An attempt that ends in an infrastructure outcome is run again, never judged: the same number of
+# retries as the orchestrator's default (``OrchestratorConfig.infra_retries``).
+INFRA_RETRIES = 2
 ATTEMPTS_PER_VARIANT = REPLAYS + 1  # defect: baseline + replays; fixed: negative control + replays
 
 IOS_COMMAND = "xcuitest"
@@ -98,6 +101,23 @@ def command_receipt(
         reached_actions=1,
         total_actions=1,
     )
+
+
+async def with_infra_retries(
+    run_once: Callable[[int], Awaitable[Attempt]], retries: int = INFRA_RETRIES
+) -> tuple[Attempt, list[Attempt]]:
+    """One logical attempt; infrastructure outcomes are retried up to ``retries`` times.
+
+    Returns the attempt that is judged (the first clean one, or the last infrastructure one when the
+    retries are exhausted, which the oracle then classifies as ``INFRA_ERROR``) and the discarded ones.
+    """
+    discarded: list[Attempt] = []
+    for retry in range(retries + 1):
+        attempt = await run_once(retry)
+        if attempt.receipt.infra.runner_ok and not attempt.receipt.infra.errors:
+            return attempt, discarded
+        discarded.append(attempt)
+    return discarded.pop(), discarded
 
 
 def _attempt_ref(attempt: Attempt) -> str:
@@ -353,33 +373,58 @@ async def run_ios(args: argparse.Namespace) -> int:
         return blocked(report, out, bad)
     variants = {"defect": (args.defect_app, args.defect_xctestrun), "fixed": (args.fixed_app, args.fixed_xctestrun)}
     attempts: dict[str, list[Attempt]] = {}
+    infra_attempts: list[Attempt] = []
     for variant, (app, xctestrun) in variants.items():
         candidate = content_hash(app)
         session = await adapter.start(profile, app)
         rows: list[Attempt] = []
         try:
             for index in range(ATTEMPTS_PER_VARIANT):
-                t0 = time.monotonic()
-                if index:
-                    await adapter.reset(session)  # erase the simulator and reinstall: independent attempts
-                began = datetime.now(UTC)
-                result = await adapter.run_xcuitest(session, xctestrun, timeout_s=args.test_timeout)
-                finished = datetime.now(UTC)
-                receipt = command_receipt(
-                    result.to_command_observation(IOS_COMMAND),
-                    candidate_hash=candidate,
-                    runtime_id=session.device_id,
-                    started_at=began,
-                    finished_at=finished,
-                )
-                details = {
-                    "xcuitest_seconds": round((finished - began).total_seconds(), 3),
-                    "xcodebuild_exit_code": result.exit_code,
-                    "xcuitest_succeeded": result.succeeded,
-                    "simulator_udid": session.device_id,
-                }
-                rows.append(Attempt(variant, index, receipt, time.monotonic() - t0, details))
-                print(f"ios {variant}#{index}: observations {result.observations} exit {result.exit_code}", flush=True)
+
+                async def once(
+                    retry: int,
+                    variant: str = variant,
+                    index: int = index,
+                    session: Any = session,
+                    xctestrun: Path = xctestrun,
+                    candidate: str = candidate,
+                ) -> Attempt:
+                    t0 = time.monotonic()
+                    if index or retry:
+                        await adapter.reset(session)  # erase the simulator and reinstall: independent attempts
+                    began = datetime.now(UTC)
+                    result = await adapter.run_xcuitest(session, xctestrun, timeout_s=args.test_timeout)
+                    finished = datetime.now(UTC)
+                    receipt = command_receipt(
+                        result.to_command_observation(IOS_COMMAND),
+                        candidate_hash=candidate,
+                        runtime_id=session.device_id,
+                        started_at=began,
+                        finished_at=finished,
+                        errors=[result.infra_error] if result.infra_error else (),
+                    )
+                    details: dict[str, Any] = {
+                        "infra_retry": retry,
+                        "xcuitest_seconds": round((finished - began).total_seconds(), 3),
+                        "xcodebuild_exit_code": result.exit_code,
+                        "xcuitest_succeeded": result.succeeded,
+                        "simulator_udid": session.device_id,
+                    }
+                    log = session.artifacts_dir / "xcodebuild.log"
+                    if result.infra_error and log.is_file():
+                        details["xcodebuild_log_tail"] = log.read_text(encoding="utf-8", errors="replace").splitlines()[
+                            -15:
+                        ]
+                    print(
+                        f"ios {variant}#{index} (try {retry + 1}): observations {result.observations} "
+                        f"exit {result.exit_code}{' infra: ' + result.infra_error if result.infra_error else ''}",
+                        flush=True,
+                    )
+                    return Attempt(variant, index, receipt, time.monotonic() - t0, details)
+
+                judged, discarded = await with_infra_retries(once)
+                rows.append(judged)
+                infra_attempts.extend(discarded)
         finally:
             log = session.artifacts_dir / "xcodebuild.log"
             if log.is_file():
@@ -390,6 +435,7 @@ async def run_ios(args: argparse.Namespace) -> int:
         report.setdefault("candidates", {})[variant] = candidate
     report["tool_versions"] = dict(adapter.tool_versions)
     report["attempts"] = attempt_rows([*attempts["defect"], *attempts["fixed"]])
+    report["infra_attempts"] = attempt_rows(infra_attempts)  # retried, never judged
     report["cases"] = gate_cases(ios_oracle(), attempts["defect"], attempts["fixed"])
     report["duration_s"] = round(time.monotonic() - started, 1)
     return finish(report, out)
