@@ -1,7 +1,7 @@
 # Browser-specific variant (Master §19.8, FP-07): shipping from the order page in WebKit records the
-# shipment twice. The page's WebKit-only fallback lets the native form submission go ahead next to the
-# JSON request, and the API accepts the second shipment because it checks only the new quantity
-# against the order (the planted over-shipment defect). Chromium and Firefox submit once.
+# shipment twice. The page's WebKit-only fallback submits the form natively after its JSON request, and
+# the API accepts the second shipment because it checks only the new quantity against the order (the
+# planted over-shipment defect). Chromium and Firefox submit once.
 # Requires the browser runner (Playwright WebKit); the cross-browser lab runs the same steps on every engine.
 schema_version: bugclone.oracle.v1
 oracle_id: webkit-double-submit
@@ -47,9 +47,6 @@ actions:
       - action: expect_visible
         target:
           testid: ship-ok
-  # the WebKit fallback sends its JSON request with keepalive; give it time to reach the API
-  - kind: wait
-    ms: 1500
 observe:
   - kind: ui
     service: api
