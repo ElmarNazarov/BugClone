@@ -10,7 +10,12 @@ from pathlib import Path
 import pytest
 
 from bugclone_devices.base import ActionFailed
-from bugclone_devices.ios import IosSimulatorAdapter, parse_xcodebuild_output
+from bugclone_devices.ios import (
+    IosSimulatorAdapter,
+    XcuitestResult,
+    parse_xcodebuild_output,
+    parse_xcuitest_observations,
+)
 from bugclone_devices.models import DeviceAction, DeviceConfig, DeviceSelector, DeviceUnavailable
 from bugclone_domain.enums import SupportLevel
 from bugclone_domain.models.platform import DeviceProfile
@@ -185,6 +190,78 @@ def test_xcodebuild_output_parsing_handles_swift_testing_names() -> None:
         XCODEBUILD_OUT + "Test case 'CheckoutSpec.confirmsOnce()' passed on 'iPhone 15' (0.1 seconds)\n"
     )
     assert "CheckoutSpec/confirmsOnce" in passed and failed == ["ShopUITests.CheckoutTests/testConfirmShipment"]
+
+
+XCODEBUILD_EXECUTE_OUT = """
+Test Suite 'All tests' started at 2026-12-22 10:00:00.000.
+Test Case '-[CartUITests.CartUITests testTotalAfterDiscount]' started.
+BUGCLONE_OBSERVATION cartTotal=81.00
+    t =     3.10s BUGCLONE_OBSERVATION cartTotal=81.00
+Test Case '-[CartUITests.CartUITests testTotalAfterDiscount]' passed (4.120 seconds).
+** TEST EXECUTE SUCCEEDED **
+"""
+
+
+@pytest.mark.req("FP-19", "FT-15")
+def test_xcuitest_observations_are_parsed_bounded_and_validated() -> None:
+    noisy = (
+        XCODEBUILD_EXECUTE_OUT
+        + "BUGCLONE_OBSERVATION bad key=1\n"
+        + "BUGCLONE_OBSERVATION 9lives=1\n"
+        + "BUGCLONE_OBSERVATION huge="
+        + "x" * 500
+        + "\n"
+        + "BUGCLONE_OBSERVATION subtotal=100.00  \r\n"
+    )
+    assert parse_xcuitest_observations(noisy) == {"cartTotal": "81.00", "subtotal": "100.00"}
+    many = "".join(f"BUGCLONE_OBSERVATION k{i}=v\n" for i in range(100))
+    assert len(parse_xcuitest_observations(many)) == 32  # bounded
+    assert parse_xcuitest_observations("no markers here") == {}
+
+
+@pytest.mark.req("FP-19", "FT-15")
+def test_xcuitest_result_becomes_a_command_observation_for_the_oracle() -> None:
+    result = XcuitestResult(
+        exit_code=0,
+        succeeded=True,
+        passed=["CartUITests.CartUITests/testTotalAfterDiscount"],
+        observations={"cartTotal": "81.00"},
+    )
+    obs = result.to_command_observation("xcuitest")
+    assert obs.phase == "actions" and obs.command == "xcuitest" and obs.exit_code == 0 and not obs.timed_out
+    assert obs.json_body == {
+        "succeeded": True,
+        "passed": ["CartUITests.CartUITests/testTotalAfterDiscount"],
+        "failed": [],
+        "observations": {"cartTotal": "81.00"},
+    }
+    assert obs.stdout_excerpt == "" and obs.stderr_excerpt == ""  # no raw simulator output in receipts
+    timed_out = XcuitestResult(exit_code=None, succeeded=False, timed_out=True).to_command_observation("xcuitest")
+    assert timed_out.timed_out and timed_out.exit_code is None
+
+
+@pytest.mark.req("FP-19", "FT-15")
+async def test_run_xcuitest_returns_the_observations_reported_by_the_ui_test(tmp_path: Path) -> None:
+    runner = mac_runner()
+    app = tmp_path / "Cart.app"
+    app.mkdir()
+    xctestrun = tmp_path / "Cart.xctestrun"
+    xctestrun.write_text("<plist/>", encoding="utf-8")
+    runner.on("xcrun", "simctl create bugclone-cart-ios-", ok(UDID + "\n"))
+    runner.on("xcrun", f"simctl boot {UDID}", ok())
+    runner.on("xcrun", f"simctl bootstatus {UDID} -b", ok())
+    runner.on("xcrun", f"simctl install {UDID}", ok())
+    runner.on("xcrun", f"simctl shutdown {UDID}", ok())
+    runner.on("xcrun", f"simctl delete {UDID}", ok())
+    runner.on("xcodebuild", "test-without-building", ok(XCODEBUILD_EXECUTE_OUT))
+    adapter = IosSimulatorAdapter(DeviceConfig(work_dir=tmp_path / "work"), runner, host="darwin")
+    session = await adapter.start(profile(profile_id="cart-ios", app_identifier="test.bugclone.cart"), app)
+    try:
+        result = await adapter.run_xcuitest(session, xctestrun)
+    finally:
+        await adapter.stop(session)
+    assert result.observations == {"cartTotal": "81.00"}
+    assert result.passed == ["CartUITests.CartUITests/testTotalAfterDiscount"] and result.failed == []
 
 
 @pytest.mark.e2e
