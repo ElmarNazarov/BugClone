@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: Apache-2.0
+# Helm values of the cluster-live workflow: the repository chart on the disposable kind cluster.
+# Images are the locally built bugclone/*:dev images loaded into the control-plane node. The worker
+# drives the GitHub runner's Docker daemon as the dedicated remote runner host (TLS client
+# certificates generated per run; runsc registered there for the hardened profile), exactly the
+# documented remoteDocker mode. All data is synthetic.
+image:
+  tag: dev
+  pullPolicy: Never
+
+publicUrl: "https://bugclone.cluster-live.test"
+
+config:
+  runnerImage: "bugclone/runner:dev"
+  browserImage: "bugclone/browser-runner:dev"
+
+artifacts:
+  backend: fs
+  persistence:
+    enabled: true
+    storageClass: standard
+    # kind's local-path provisioner has no ReadWriteMany; every product pod runs on the one
+    # control-plane node, so a node-local volume is shared correctly in this topology only.
+    accessModes: [ReadWriteOnce]
+    size: 5Gi
+
+postgresql:
+  enabled: true
+  persistence:
+    storageClass: standard
+    size: 2Gi
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+
+api:
+  replicaCount: 2
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  nodeSelector:
+    bugclone.dev/pool: control
+
+worker:
+  replicaCount: 1
+  concurrency: 2
+  runner:
+    mode: remoteDocker
+    dockerHost: "tcp://172.30.0.1:2376"
+    tlsSecret: bctest-docker-tls
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "2", memory: 4Gi}
+  nodeSelector:
+    bugclone.dev/pool: control
+
+web:
+  replicaCount: 1
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  nodeSelector:
+    bugclone.dev/pool: control
+
+mcp:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  nodeSelector:
+    bugclone.dev/pool: control
+
+networkPolicy:
+  enabled: true
+  # Only the remote Docker runner host (the kind network gateway, i.e. the GitHub runner) is
+  # reachable outside the cluster.
+  externalEgress:
+    - cidr: 172.30.0.1/32
+      ports: [2376]
