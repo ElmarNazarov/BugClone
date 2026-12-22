@@ -165,6 +165,7 @@ class ScenarioSummary:
     replay_matches_capsule: bool | None = None
     replay_negative_control: str | None = None
     replay_outcomes: list[str] = field(default_factory=list)
+    replay_limitations: list[str] = field(default_factory=list)
     met: bool = False
     timings_s: dict[str, float] = field(default_factory=dict)
 
@@ -386,6 +387,7 @@ class NativeDemo:
         self.project_id = ""
         self.source_id = ""
         self.local_home: Path | None = None
+        self.scenarios: list[ScenarioSummary] = []
 
     def remaining(self, step: str) -> float:
         left = self.deadline - time.monotonic()
@@ -496,6 +498,7 @@ class NativeDemo:
     async def scenario(self, name: str, target: DeviceTarget, work: Path, pub: Path | None) -> ScenarioSummary:
         expected = Verdict.VERIFIED_REPRODUCTION if name == "known-defect" else Verdict.NO_REPRODUCTION
         s = ScenarioSummary(name, expected.value, target.case_build.path, target.control_build.path)
+        self.scenarios.append(s)
         t0 = time.monotonic()
         case = await self.c.create_case(
             self.project_id,
@@ -663,6 +666,9 @@ class NativeDemo:
         s.replay_matches_capsule = result.get("matches_capsule")
         s.replay_negative_control = negative.get("outcome") if isinstance(negative, dict) else None
         s.replay_outcomes = [r.get("outcome") for r in result.get("results", [])]
+        s.replay_limitations = [str(x) for x in result.get("limitations") or []][:10]
+        for line in s.replay_limitations[1:]:
+            self.out(f"    replay note: {line}")
         self.out(
             f"    replay: {s.replay_status} {s.replay_verdict}, matches capsule {s.replay_matches_capsule}, "
             f"negative control {s.replay_negative_control}, outcomes {s.replay_outcomes}"
@@ -675,10 +681,11 @@ class NativeDemo:
             raise DemoError("replay", "the replayed verdict does not match the capsule")
 
 
-async def run(args: argparse.Namespace, out: Any) -> dict[str, Any]:
+async def run(args: argparse.Namespace, out: Any, summary: dict[str, Any]) -> dict[str, Any]:
+    """Fill ``summary`` in place, so a failed step still leaves the scenarios run so far in it."""
     work: Path = args.work_dir
     await asyncio.to_thread(work.mkdir, parents=True, exist_ok=True)
-    summary: dict[str, Any] = {"schema": "bugclone.native-demo.v1", "platform": args.platform, "scenarios": []}
+    summary.update({"schema": "bugclone.native-demo.v1", "platform": args.platform, "scenarios": []})
     target = device_target(args, args.defect, args.fixed)
     fixed_target = device_target(args, args.fixed, args.fixed)
     summary["profile"] = target.profile.model_dump(mode="json")
@@ -692,14 +699,17 @@ async def run(args: argparse.Namespace, out: Any) -> dict[str, Any]:
         async with BugCloneClient(api_url, token, timeout=120, allow_insecure_http=True) as client:
             demo = NativeDemo(client, args, out)
             demo.local_home = home
-            out("==> connect")
-            await demo.connect()
-            out("==> project and source snapshot")
-            await demo.project_and_source(work)
-            for name in scenarios:
-                out(f"==> scenario {name}")
-                chosen = target if name == "known-defect" else fixed_target
-                summary["scenarios"].append(vars(await demo.scenario(name, chosen, work, pub)))
+            try:
+                out("==> connect")
+                await demo.connect()
+                out("==> project and source snapshot")
+                await demo.project_and_source(work)
+                for name in scenarios:
+                    out(f"==> scenario {name}")
+                    chosen = target if name == "known-defect" else fixed_target
+                    await demo.scenario(name, chosen, work, pub)
+            finally:
+                summary["scenarios"] = [vars(s) for s in demo.scenarios]
 
     if args.api_url:
         token = args.token or os.environ.get("BUGCLONE_TOKEN", "")
@@ -760,7 +770,7 @@ def main(argv: list[str] | None = None) -> int:
     summary: dict[str, Any] = {"platform": args.platform}
     code = EXIT_OK
     try:
-        summary = asyncio.run(run(args, out))
+        asyncio.run(run(args, out, summary))
         summary["status"] = "PASSED"
     except DemoError as exc:
         out(f"FAILED at {exc.step}: {exc.reason}")
