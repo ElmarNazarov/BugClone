@@ -21,6 +21,10 @@ Release candidate of the Core product (Master §16, stage 16).
   of the REST API, CLI, MCP tools, JSON schemas and version identifiers;
   `scripts/spec/check_contract_freeze.py` (part of `just spec-contract-check` and the CI spec job)
   fails on a breaking change without a major version bump or a deprecation register entry (NFR-21).
+- Patch comparison demo (Master §19.8, FP-17, FT-12): `just demo-fix-compare`
+  (`scripts/demo/fix_compare.py`) compares four candidate fixes for the order demo's capsule, one
+  `VERIFY_FIX` run each, and writes the product's fix verdicts and reasons as a comparison table;
+  the weekly `demo-fix-compare` workflow asserts each verdict.
 
 - Helm `worker.runner.mode=kubernetes` (ADR 0015, proposed): cluster- and hardened-profile sandboxes
   run as namespaces on the execution cluster through `KubernetesRunner`. Hardened uses a gVisor
@@ -79,6 +83,11 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Fixed
 
+- `GET /runs/{id}/report` of a `VERIFY_FIX` run states the fix verdict and its reasons (`summary`,
+  `verification.reasons`, outcomes and negative control on the patch) instead of a generic summary.
+- The sandbox executor opens one connection per oracle request: a target that closes a kept-alive
+  connection after a 500 no longer turns the next request into an `INFRA_ERROR` (a fix that broke
+  accepted requests was reported `INCONCLUSIVE` instead of `REGRESSION_FOUND`).
 - A local `bugclone replay --source DIR` refuses a directory of another revision before any command
   (`SOURCE_MISMATCH`, exit code 14): a git working tree is checked by its `HEAD` commit and its tracked
   files, a plain directory by the `content_sha256` that capsules now record in `app/source.lock.json`
