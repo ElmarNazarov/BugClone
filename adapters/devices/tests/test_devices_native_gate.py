@@ -79,3 +79,32 @@ async def test_gate_fails_when_the_defect_does_not_reproduce(gate: ModuleType, t
     report = await gate.run_gate(adapter, same, fixed, spec)
     assert report["status"] == "FAILED"
     assert report["scenarios"][0]["verdict"] == "NO_REPRODUCTION"
+
+
+@pytest.mark.req("FP-18", "FT-14", "T-11")
+async def test_a_failed_device_reset_is_an_infrastructure_outcome_not_a_match(gate: ModuleType, tmp_path: Path) -> None:
+    from bugclone_devices.base import ActionFailed
+
+    spec = OracleSpec.model_validate_json(ORACLE.read_text(encoding="utf-8"))
+    adapter = ScreenAdapter(tmp_path)
+    original = adapter.reset
+    calls = {"n": 0}
+
+    async def flaky_reset(session: object) -> None:
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise ActionFailed("wipe_failed", "cmd: Failure calling service package: Broken pipe (32)")
+        await original(session)  # type: ignore[arg-type]
+
+    adapter.reset = flaky_reset  # type: ignore[method-assign]
+    defect, fixed = builds(gate, tmp_path)
+    report = await gate.run_gate(adapter, defect, fixed, spec)
+    known = report["scenarios"][0]
+    assert [r["outcome"] for r in known["runs"]] == [
+        "MATCHED_FAILURE",
+        "MATCHED_FAILURE",
+        "INFRA_ERROR",
+        "MATCHED_FAILURE",
+        "PASS",
+    ]
+    assert known["verdict"] == "CANDIDATE" and report["status"] == "FAILED"

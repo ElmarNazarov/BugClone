@@ -39,12 +39,13 @@ from pathlib import Path
 from typing import Any
 
 from bugclone_devices.android import AndroidEmulatorAdapter
-from bugclone_devices.base import DeviceAdapter
+from bugclone_devices.base import ActionFailed, DeviceAdapter
 from bugclone_devices.electron import ElectronAdapter
 from bugclone_devices.models import DeviceConfig, DeviceSession, DeviceUnavailable
 from bugclone_devices.oracle_plan import run_plan
 from bugclone_domain.enums import OracleOutcome, Verdict
-from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature
+from bugclone_domain.models.common import utcnow
+from bugclone_domain.models.oracle import ExecutionReceipt, InfraStatus, OracleResult, OracleSpec, ReferenceSignature
 from bugclone_domain.models.platform import DeviceProfile
 from bugclone_oracle.evaluator import DefaultOracleEvaluator
 from bugclone_oracle.signature import reference_from_result
@@ -116,10 +117,24 @@ async def run_scenario(
         prepare: Callable[[], Awaitable[None]] | None = None,
     ) -> OracleResult:
         started = clock()
-        if prepare is not None:
-            await prepare()
         run_id = f"{name}-{kind}-{index}"
-        receipt = await run_plan(adapter, session, spec, run_id=run_id, candidate_hash=build.candidate_hash)
+        try:
+            if prepare is not None:
+                await prepare()
+        except ActionFailed as exc:
+            # The device could not be reset: an infrastructure outcome for the oracle, never a match.
+            now = utcnow()
+            receipt = ExecutionReceipt(
+                receipt_id=f"receipt-{run_id}",
+                run_id=run_id,
+                runtime_id=f"{adapter.platform}:{session.session_id}",
+                candidate_hash=build.candidate_hash,
+                started_at=now,
+                finished_at=now,
+                infra=InfraStatus(runner_ok=False, errors=[f"reset failed: {exc.code}: {exc.detail[:200]}"]),
+            )
+        else:
+            receipt = await run_plan(adapter, session, spec, run_id=run_id, candidate_hash=build.candidate_hash)
         result = evaluator.evaluate_sync(
             spec, receipt, reference, run_index=index, is_negative_control=kind == "negative_control"
         )
@@ -210,6 +225,11 @@ async def run_gate(
         report["blocked"] = [r.model_dump(mode="json") for r in exc.reports]
         report["tool_versions"] = dict(adapter.tool_versions)
         return report
+    except ActionFailed as exc:
+        report["status"] = "ERROR"
+        report["error"] = {"code": exc.code, "detail": exc.detail[:500]}
+        report["tool_versions"] = dict(adapter.tool_versions)
+        return report
     report["tool_versions"] = dict(adapter.tool_versions)
     ok = len(report["scenarios"]) == 2 and all(s["as_expected"] and s["cleanup_ok"] for s in report["scenarios"])
     report["status"] = "PASSED" if ok else "FAILED"
@@ -284,6 +304,8 @@ def main(argv: list[str] | None = None) -> int:
             f"control={scenario['negative_control']} cleanup_ok={scenario['cleanup_ok']} "
             f"duration={scenario['duration_s']}s"
         )
+    if "error" in report:
+        print(f"error: {report['error']['code']}: {report['error']['detail']}")
     for blocked in report.get("blocked", []):
         print(f"blocked: {blocked['component']}: {blocked['detail']}")
     print(f"status={report['status']}")
