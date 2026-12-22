@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 from bugclone_api.db.models import Capsule
 from bugclone_api.services import artifacts as artifact_service
 from bugclone_api.services import capsules as capsule_service
-from bugclone_capsule import CapsuleInputs, PackagedExperiment, build_capsule, write_bcz
+from bugclone_capsule import CapsuleInputs, ExtraFile, PackagedExperiment, build_capsule, write_bcz
 from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import (
     ArtifactRole,
@@ -142,6 +142,7 @@ def capsule_inputs(
         "reference_origin": data.reference_origin,
         "negative_control": negative.outcome.value if negative is not None else "NOT_RUN",
         "negative_control_kind": "sequence" if wf.negative_oracle is not None else "dataset",
+        **({"fault_proxies": wf.report_extra["fault_proxies"]} if "fault_proxies" in wf.report_extra else {}),
     }
     return CapsuleInputs(
         capsule_id=capsule_id,
@@ -210,6 +211,11 @@ def capsule_inputs(
         privacy_report={"gate": "NOT_RUN", "scope": "provisional"},
         limitations=limitations,
         license_note=inputs.source.license_note,
+        extra_files=[
+            # FP-14: the decisions of the oracle's fault proxies (bugclone.fault-events.v1)
+            ExtraFile(directory="evidence", name=name, content=content, role="evidence")
+            for name, content in sorted(wf.fault_event_files.items())
+        ],
         portability=capsule_portability(
             app=pc.app,
             app_dir=pc.checkout.app_dir,
