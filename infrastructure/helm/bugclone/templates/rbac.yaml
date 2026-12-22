@@ -1,0 +1,156 @@
+{{- if include "bugclone.kubernetesMode" . }}
+{{- if not .Values.serviceAccount.create }}
+{{- fail "worker.runner.mode=kubernetes needs serviceAccount.create=true (the worker gets its own service account)" }}
+{{- end }}
+{{- $sa := include "bugclone.workerServiceAccountName" . }}
+{{- $workerRole := include "bugclone.clusterName" (dict "ctx" . "suffix" "worker") }}
+{{- $sandboxRole := include "bugclone.clusterName" (dict "ctx" . "suffix" "sandbox") }}
+{{- $executor := include "bugclone.sandboxExecutorId" . }}
+# Kubernetes sandbox mode (FP-26): the worker runs every cluster/hardened sandbox in its own bc-*
+# namespace through KubernetesRunner. Its cluster-wide rights end at creating and deleting those
+# namespaces and binding the sandbox role inside them; everything else it does happens inside a
+# sandbox namespace through a per-namespace RoleBinding. The admission policy below keeps it out
+# of every namespace it does not own (Kubernetes RBAC cannot scope cluster-wide verbs by name).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $workerRole }}
+  labels:
+    {{- include "bugclone.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list, watch, create, patch, update, delete]
+  - apiGroups: [node.k8s.io]
+    resources: [runtimeclasses]
+    verbs: [get]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [rolebindings]
+    verbs: [create]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles]
+    verbs: [bind]
+    resourceNames: [{{ $sandboxRole | quote }}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $workerRole }}
+  labels:
+    {{- include "bugclone.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $workerRole }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ .Release.Namespace }}
+---
+# Rights inside ONE sandbox namespace. Never bound cluster-wide: the worker binds it in each bc-*
+# namespace it creates (RoleBinding "bugclone-sandbox-worker"), and the namespace goes with the sandbox.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $sandboxRole }}
+  labels:
+    {{- include "bugclone.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets, services, resourcequotas, limitranges]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [get, create]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+{{- if .Values.worker.runner.kubernetes.admissionPolicy }}
+---
+# Confines the worker identity to the sandbox namespaces it owns: only bc-* namespaces labelled with
+# its executor id, always enforcing the baseline or restricted Pod Security Standard, and only
+# RoleBindings of the sandbox role to itself.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "bugclone.clusterName" (dict "ctx" . "suffix" "sandbox-scope") }}
+  labels:
+    {{- include "bugclone.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [namespaces]
+      - apiGroups: [rbac.authorization.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [rolebindings]
+  matchConditions:
+    - name: sandbox-worker
+      expression: 'request.userInfo.username == "system:serviceaccount:{{ .Release.Namespace }}:{{ $sa }}"'
+  variables:
+    - name: obj
+      expression: 'request.operation == "DELETE" ? oldObject : object'
+    - name: nsName
+      expression: 'request.resource.resource == "namespaces" ? variables.obj.metadata.name : request.namespace'
+  validations:
+    - expression: 'variables.nsName.startsWith("bc-")'
+      message: the sandbox worker may only manage bc-* sandbox namespaces
+    - expression: >-
+        request.resource.resource != "namespaces" ||
+        (has(variables.obj.metadata.labels) &&
+        variables.obj.metadata.labels.exists_one(k, k == "io.bugclone.managed" && variables.obj.metadata.labels[k] == "true") &&
+        variables.obj.metadata.labels.exists_one(k, k == "org.bugclone.executor_id" && variables.obj.metadata.labels[k] == "{{ $executor }}"))
+      message: the namespace is not a sandbox namespace of this worker
+    - expression: >-
+        request.operation != "UPDATE" || request.resource.resource != "namespaces" ||
+        (has(oldObject.metadata.labels) &&
+        oldObject.metadata.labels.exists_one(k, k == "org.bugclone.executor_id" && oldObject.metadata.labels[k] == "{{ $executor }}"))
+      message: the sandbox worker may not adopt namespaces it did not create
+    - expression: >-
+        request.resource.resource != "namespaces" || request.operation == "DELETE" ||
+        (has(variables.obj.metadata.labels) &&
+        variables.obj.metadata.labels.exists_one(k, k == "pod-security.kubernetes.io/enforce" &&
+        variables.obj.metadata.labels[k] in ["baseline", "restricted"]))
+      message: sandbox namespaces must enforce the baseline or restricted Pod Security Standard
+    - expression: >-
+        request.resource.resource != "rolebindings" ||
+        (namespaceObject != null && has(namespaceObject.metadata.labels) &&
+        namespaceObject.metadata.labels.exists_one(k, k == "org.bugclone.executor_id" && namespaceObject.metadata.labels[k] == "{{ $executor }}"))
+      message: role bindings only inside this worker's sandbox namespaces
+    - expression: >-
+        request.resource.resource != "rolebindings" || request.operation == "DELETE" ||
+        (variables.obj.roleRef.kind == "ClusterRole" && variables.obj.roleRef.name == "{{ $sandboxRole }}" &&
+        size(variables.obj.subjects) == 1 && variables.obj.subjects[0].kind == "ServiceAccount" &&
+        variables.obj.subjects[0].name == "{{ $sa }}" && variables.obj.subjects[0].namespace == "{{ .Release.Namespace }}")
+      message: the sandbox worker may only bind the sandbox role to itself
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "bugclone.clusterName" (dict "ctx" . "suffix" "sandbox-scope") }}
+  labels:
+    {{- include "bugclone.labels" . | nindent 4 }}
+spec:
+  policyName: {{ include "bugclone.clusterName" (dict "ctx" . "suffix" "sandbox-scope") }}
+  validationActions: [Deny]
+{{- end }}
+{{- end }}

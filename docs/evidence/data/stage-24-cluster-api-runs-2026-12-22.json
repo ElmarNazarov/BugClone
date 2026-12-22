@@ -1,0 +1,1252 @@
+{
+  "report": "stage-24 cluster API runs (KubernetesRunner worker), 2026-12-22",
+  "note": "Restated from the cluster-live artifacts of the listed runs; synthetic data only; not a maintainer review.",
+  "green_runs": [
+    {
+      "run": 51079614227,
+      "url": "https://github.com/ElmarNazarov/BugClone/actions/runs/51079614227",
+      "head": "eff70d1",
+      "base": "bd3e615 (main before PR #49 merged)",
+      "api_runs_cluster": {
+        "all_runs_reached_a_verdict": true,
+        "app_image": "bctest/demo-api:dev",
+        "case_id": "01a29e24-75c9-72a3-84c9-5eb73f45a41f",
+        "cleanup": {
+          "left": [],
+          "namespaces_left": 0,
+          "waited_s": 9.3
+        },
+        "completed_with_expected_verdict": 20,
+        "expected_verdict": "VERIFIED_REPRODUCTION",
+        "plan_id": "demo-api-approved-5f84cb80",
+        "pod_sample_errors": 0,
+        "pod_samples": 170,
+        "profile": "cluster",
+        "project_id": "01a29e24-7235-708b-a28b-d0f8dd7ddb0c",
+        "queue_s": {
+          "max": 0.87,
+          "median": 0.7,
+          "min": 0.54,
+          "p95": 0.86
+        },
+        "run_duration_s": {
+          "max": 400.39,
+          "median": 399.03,
+          "min": 392.33,
+          "p95": 400.1
+        },
+        "runs": 20,
+        "runs_with_sandboxes_seen": 20,
+        "runtime_classes": [
+          "default"
+        ],
+        "sandbox_pods_per_node": {
+          "bctest-cluster-live-worker": 208,
+          "bctest-cluster-live-worker2": 192
+        },
+        "sandbox_pods_seen": 400,
+        "setup_timings_s": {
+          "analyze": 1.03,
+          "approve plan": 0.02,
+          "choose plan": 0.02,
+          "connect": 0.02,
+          "create case": 0.62,
+          "create project": 0.01,
+          "prepare demo sources": 0.06,
+          "upload snapshot": 0.89
+        },
+        "verdicts": {
+          "VERIFIED_REPRODUCTION": 20
+        },
+        "wall_s": 402.97,
+        "details": [
+          {
+            "duration_s": 398.03,
+            "id": "01a29e24-7c88-72ae-aa3e-c18abfa5d3fa",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.63,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 398.66,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 392.33,
+            "id": "01a29e24-7d04-70eb-a2c6-0fab5f6a27e6",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.56,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 392.89,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 399.01,
+            "id": "01a29e24-7d23-70f2-82fe-66f123c2b77f",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.67,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 399.67,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 399.37,
+            "id": "01a29e24-7d37-71b0-a1a6-1091b119f340",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.69,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 400.07,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 396.91,
+            "id": "01a29e24-7d61-70dc-843a-803714d88647",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.76,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 397.67,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 398.04,
+            "id": "01a29e24-7d30-7185-8913-cceee764299c",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.71,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 398.75,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 400.05,
+            "id": "01a29e24-7d6c-7258-bbb0-326f96981326",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.8,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 400.85,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 397.19,
+            "id": "01a29e24-7d22-723d-92be-c3c9cc5ab11b",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.69,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 397.88,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 399.73,
+            "id": "01a29e24-7d42-7001-a680-ced6b82c132c",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.74,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 400.47,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 400.1,
+            "id": "01a29e24-7d29-71d4-994b-e85e58072a2c",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.7,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 400.8,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 396.34,
+            "id": "01a29e24-7d64-7139-b727-5d9a1c517a5f",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.71,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 397.04,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 399.05,
+            "id": "01a29e24-7cf5-728c-9efe-0fbccfb684ac",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.54,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 399.59,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 398.4,
+            "id": "01a29e24-7d33-720d-b028-a82b9e9d358d",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.58,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 398.98,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 396.77,
+            "id": "01a29e24-7d16-72c0-938e-f1381a642cce",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.67,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 397.44,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 399.61,
+            "id": "01a29e24-7d6d-7260-8851-902c3d12dcb8",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.86,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 400.47,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 399.59,
+            "id": "01a29e24-7d62-72c3-a54b-c6a6ac04d469",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.82,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 400.41,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 397.12,
+            "id": "01a29e24-7d34-71df-8c01-fe464e13c7fe",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.6,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 397.72,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 399.3,
+            "id": "01a29e24-7d6a-730c-94cc-7d692c832c2f",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.74,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 400.04,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 399.89,
+            "id": "01a29e24-7d6e-72a7-a0a3-2f1f65d83e09",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.87,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 400.76,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 400.39,
+            "id": "01a29e24-7d7f-7044-83a7-d8ee28d56413",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.83,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 401.23,
+            "verdict": "VERIFIED_REPRODUCTION"
+          }
+        ]
+      },
+      "api_run_hardened": {
+        "all_runs_reached_a_verdict": true,
+        "app_image": "bctest/demo-api:dev",
+        "case_id": "01a29e2a-cd5f-714a-b96b-ae8b815acaa0",
+        "cleanup": {
+          "left": [],
+          "namespaces_left": 0,
+          "waited_s": 6.1
+        },
+        "completed_with_expected_verdict": 1,
+        "expected_verdict": "VERIFIED_REPRODUCTION",
+        "plan_id": "demo-api-approved-1897ab89",
+        "pod_sample_errors": 0,
+        "pod_samples": 48,
+        "profile": "hardened",
+        "project_id": "01a29e2a-c997-723f-9917-6c4a8106994b",
+        "queue_s": {
+          "max": 0.21,
+          "median": 0.21,
+          "min": 0.21,
+          "p95": 0.21
+        },
+        "run_duration_s": {
+          "max": 94.36,
+          "median": 94.36,
+          "min": 94.36,
+          "p95": 94.36
+        },
+        "runs": 1,
+        "runs_with_sandboxes_seen": 1,
+        "runtime_classes": [
+          "gvisor"
+        ],
+        "sandbox_pods_per_node": {
+          "bctest-cluster-live-worker": 16,
+          "bctest-cluster-live-worker2": 4
+        },
+        "sandbox_pods_seen": 20,
+        "setup_timings_s": {
+          "analyze": 1.05,
+          "approve plan": 0.02,
+          "choose plan": 0.03,
+          "connect": 0.04,
+          "create case": 0.75,
+          "create project": 0.02,
+          "prepare demo sources": 0.07,
+          "upload snapshot": 0.93
+        },
+        "verdicts": {
+          "VERIFIED_REPRODUCTION": 1
+        },
+        "wall_s": 96.45,
+        "details": [
+          {
+            "duration_s": 94.36,
+            "id": "01a29e2a-d49c-736d-a255-686afc8f71cb",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.21,
+            "runtime_classes": [
+              "gvisor"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 94.57,
+            "verdict": "VERIFIED_REPRODUCTION"
+          }
+        ]
+      },
+      "phases_cluster_s": {
+        "INGESTING": {
+          "n": 20,
+          "min": 0.192,
+          "med": 0.247,
+          "max": 0.302
+        },
+        "PLANNING": {
+          "n": 20,
+          "min": 0.199,
+          "med": 0.272,
+          "max": 0.435
+        },
+        "PROVISIONING": {
+          "n": 20,
+          "min": 13.782,
+          "med": 25.558,
+          "max": 30.358
+        },
+        "BASELINE": {
+          "n": 20,
+          "min": 17.197,
+          "med": 22.11,
+          "max": 25.127
+        },
+        "SEARCHING": {
+          "n": 20,
+          "min": 260.347,
+          "med": 267.773,
+          "max": 277.745
+        },
+        "VERIFYING": {
+          "n": 20,
+          "min": 75.291,
+          "med": 82.928,
+          "max": 90.286
+        },
+        "PACKAGING": {
+          "n": 20,
+          "min": 0.468,
+          "med": 3.379,
+          "max": 11.125
+        }
+      },
+      "phases_hardened_s": {
+        "INGESTING": {
+          "n": 1,
+          "min": 0.021,
+          "med": 0.021,
+          "max": 0.021
+        },
+        "PLANNING": {
+          "n": 1,
+          "min": 0.033,
+          "med": 0.033,
+          "max": 0.033
+        },
+        "PROVISIONING": {
+          "n": 1,
+          "min": 7.847,
+          "med": 7.847,
+          "max": 7.847
+        },
+        "BASELINE": {
+          "n": 1,
+          "min": 4.764,
+          "med": 4.764,
+          "max": 4.764
+        },
+        "SEARCHING": {
+          "n": 1,
+          "min": 59.511,
+          "med": 59.511,
+          "max": 59.511
+        },
+        "VERIFYING": {
+          "n": 1,
+          "min": 21.874,
+          "med": 21.874,
+          "max": 21.874
+        },
+        "PACKAGING": {
+          "n": 1,
+          "min": 0.31,
+          "med": 0.31,
+          "max": 0.31
+        }
+      },
+      "timings": "build_images_seconds=188\ncluster_create_seconds=42\nimage_load_seconds=72\nhelm_install_seconds=39\ndemo_exit_code=0 demo_seconds=76\n"
+    },
+    {
+      "run": 51084905290,
+      "url": "https://github.com/ElmarNazarov/BugClone/actions/runs/51084905290",
+      "head": "500b39a",
+      "base": "ca15d0c (main after PR #49)",
+      "api_runs_cluster": {
+        "all_runs_reached_a_verdict": true,
+        "app_image": "bctest/demo-api:dev",
+        "case_id": "01a29e3a-892b-735c-8609-e2995ba88431",
+        "cleanup": {
+          "left": [],
+          "namespaces_left": 0,
+          "waited_s": 6.1
+        },
+        "completed_with_expected_verdict": 20,
+        "expected_verdict": "VERIFIED_REPRODUCTION",
+        "plan_id": "demo-api-approved-bf339109",
+        "pod_sample_errors": 0,
+        "pod_samples": 171,
+        "profile": "cluster",
+        "project_id": "01a29e3a-859a-728d-a20d-74fc7f213fe5",
+        "queue_s": {
+          "max": 0.9,
+          "median": 0.73,
+          "min": 0.64,
+          "p95": 0.88
+        },
+        "run_duration_s": {
+          "max": 402.17,
+          "median": 391.23,
+          "min": 380.76,
+          "p95": 401.97
+        },
+        "runs": 20,
+        "runs_with_sandboxes_seen": 20,
+        "runtime_classes": [
+          "default"
+        ],
+        "sandbox_pods_per_node": {
+          "bctest-cluster-live-worker": 206,
+          "bctest-cluster-live-worker2": 194
+        },
+        "sandbox_pods_seen": 400,
+        "setup_timings_s": {
+          "analyze": 1.03,
+          "approve plan": 0.02,
+          "choose plan": 0.03,
+          "connect": 0.02,
+          "create case": 0.64,
+          "create project": 0.01,
+          "prepare demo sources": 0.07,
+          "upload snapshot": 0.89
+        },
+        "verdicts": {
+          "VERIFIED_REPRODUCTION": 20
+        },
+        "wall_s": 406.05,
+        "details": [
+          {
+            "duration_s": 387.32,
+            "id": "01a29e3a-8fe9-7340-8e76-d81d5e05129c",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.75,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 388.07,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 390.7,
+            "id": "01a29e3a-909c-7085-b74d-fcd9636a96bd",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.68,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 391.38,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 387.1,
+            "id": "01a29e3a-90a3-7381-b90e-0bd4e1401592",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.66,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 387.76,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 389.33,
+            "id": "01a29e3a-90b7-7073-8eaf-fb50c97d9b83",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.72,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 390.04,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 391.35,
+            "id": "01a29e3a-90af-7250-a67d-969ac5e168b0",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.7,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 392.04,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 399.98,
+            "id": "01a29e3a-90be-73f5-8ee7-2afc2900f08a",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.79,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 400.76,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 387.68,
+            "id": "01a29e3a-90bd-72d5-92e7-49e996a8b6cb",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.71,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 388.39,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 399.12,
+            "id": "01a29e3a-90aa-73f7-ad47-e874559f99d6",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.64,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 399.76,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 398.53,
+            "id": "01a29e3a-90b2-70de-a5a7-bec0345fffdf",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.69,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 399.22,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 389.33,
+            "id": "01a29e3a-9068-709b-ab23-62024b7f7720",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.64,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 389.97,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 391.42,
+            "id": "01a29e3a-90c3-71bc-ab23-964885196577",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.79,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 392.21,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 402.17,
+            "id": "01a29e3a-90d1-7311-88b9-931a14a29908",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.81,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 402.98,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 401.97,
+            "id": "01a29e3a-90d1-7312-a818-1624224eccf3",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.83,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 402.8,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 393.15,
+            "id": "01a29e3a-90f7-7094-9c87-eb8fce265010",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.88,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 394.03,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 390.17,
+            "id": "01a29e3a-90c0-734f-b5d6-1a9e4bde5cb7",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.8,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 390.97,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 389.99,
+            "id": "01a29e3a-90f6-709e-a844-7100540711bc",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.83,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 390.82,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 392.32,
+            "id": "01a29e3a-90fb-73c3-badf-5bb817e56edd",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.9,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 393.22,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 380.76,
+            "id": "01a29e3a-90bb-70be-a977-999fe56b1426",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.72,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 381.49,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 391.1,
+            "id": "01a29e3a-9069-72d0-9202-562711da79c0",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.68,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 391.77,
+            "verdict": "VERIFIED_REPRODUCTION"
+          },
+          {
+            "duration_s": 392.36,
+            "id": "01a29e3a-90ee-71b4-bafb-0d0ef07a24e1",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.81,
+            "runtime_classes": [
+              "default"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 393.17,
+            "verdict": "VERIFIED_REPRODUCTION"
+          }
+        ]
+      },
+      "api_run_hardened": {
+        "all_runs_reached_a_verdict": true,
+        "app_image": "bctest/demo-api:dev",
+        "case_id": "01a29e40-e020-70c8-9d67-00accf4060c4",
+        "cleanup": {
+          "left": [],
+          "namespaces_left": 0,
+          "waited_s": 6.1
+        },
+        "completed_with_expected_verdict": 1,
+        "expected_verdict": "VERIFIED_REPRODUCTION",
+        "plan_id": "demo-api-approved-79aa4d7a",
+        "pod_sample_errors": 0,
+        "pod_samples": 46,
+        "profile": "hardened",
+        "project_id": "01a29e40-dc7c-7080-8673-d9e1aa890df4",
+        "queue_s": {
+          "max": 0.32,
+          "median": 0.32,
+          "min": 0.32,
+          "p95": 0.32
+        },
+        "run_duration_s": {
+          "max": 91.23,
+          "median": 91.23,
+          "min": 91.23,
+          "p95": 91.23
+        },
+        "runs": 1,
+        "runs_with_sandboxes_seen": 1,
+        "runtime_classes": [
+          "gvisor"
+        ],
+        "sandbox_pods_per_node": {
+          "bctest-cluster-live-worker": 18,
+          "bctest-cluster-live-worker2": 2
+        },
+        "sandbox_pods_seen": 20,
+        "setup_timings_s": {
+          "analyze": 1.04,
+          "approve plan": 0.02,
+          "choose plan": 0.03,
+          "connect": 0.02,
+          "create case": 0.62,
+          "create project": 0.02,
+          "prepare demo sources": 0.07,
+          "upload snapshot": 0.9
+        },
+        "verdicts": {
+          "VERIFIED_REPRODUCTION": 1
+        },
+        "wall_s": 93.44,
+        "details": [
+          {
+            "duration_s": 91.23,
+            "id": "01a29e40-e6d3-7089-98c8-398035ac407b",
+            "matched_replays": 3,
+            "negative_control": "PASS",
+            "nodes": [
+              "bctest-cluster-live-worker",
+              "bctest-cluster-live-worker2"
+            ],
+            "queue_s": 0.32,
+            "runtime_classes": [
+              "gvisor"
+            ],
+            "sandbox_namespaces": 1,
+            "status": "COMPLETED",
+            "total_replays": 3,
+            "total_s": 91.55,
+            "verdict": "VERIFIED_REPRODUCTION"
+          }
+        ]
+      },
+      "phases_cluster_s": {
+        "INGESTING": {
+          "n": 20,
+          "min": 0.116,
+          "med": 0.207,
+          "max": 0.332
+        },
+        "PLANNING": {
+          "n": 20,
+          "min": 0.194,
+          "med": 0.29,
+          "max": 0.613
+        },
+        "PROVISIONING": {
+          "n": 20,
+          "min": 10.547,
+          "med": 26.342,
+          "max": 34.899
+        },
+        "BASELINE": {
+          "n": 20,
+          "min": 16.698,
+          "med": 22.882,
+          "max": 27.64
+        },
+        "SEARCHING": {
+          "n": 20,
+          "min": 256.592,
+          "med": 263.518,
+          "max": 279.787
+        },
+        "VERIFYING": {
+          "n": 20,
+          "min": 61.129,
+          "med": 77.094,
+          "max": 82.912
+        },
+        "PACKAGING": {
+          "n": 20,
+          "min": 0.516,
+          "med": 3.819,
+          "max": 10.826
+        }
+      },
+      "phases_hardened_s": {
+        "INGESTING": {
+          "n": 1,
+          "min": 0.019,
+          "med": 0.019,
+          "max": 0.019
+        },
+        "PLANNING": {
+          "n": 1,
+          "min": 0.034,
+          "med": 0.034,
+          "max": 0.034
+        },
+        "PROVISIONING": {
+          "n": 1,
+          "min": 7.53,
+          "med": 7.53,
+          "max": 7.53
+        },
+        "BASELINE": {
+          "n": 1,
+          "min": 4.45,
+          "med": 4.45,
+          "max": 4.45
+        },
+        "SEARCHING": {
+          "n": 1,
+          "min": 63.22,
+          "med": 63.22,
+          "max": 63.22
+        },
+        "VERIFYING": {
+          "n": 1,
+          "min": 15.65,
+          "med": 15.65,
+          "max": 15.65
+        },
+        "PACKAGING": {
+          "n": 1,
+          "min": 0.335,
+          "med": 0.335,
+          "max": 0.335
+        }
+      },
+      "timings": "build_images_seconds=189\ncluster_create_seconds=47\nimage_load_seconds=68\nhelm_install_seconds=39\ndemo_exit_code=0 demo_seconds=79\n"
+    }
+  ],
+  "earlier_runs": [
+    {
+      "run": 51066378761,
+      "result": "failure",
+      "cause": "driver: runs started without a profile used the case default local_trusted; the policy denied it as an isolation downgrade (POLICY_DENIED). The driver now requests the profile per run."
+    },
+    {
+      "run": 51069669242,
+      "result": "failure",
+      "cause": "product: every Kubernetes sandbox failed with 'Kubernetes cluster is not usable for sandboxes' (the reason did not name the blocked check)."
+    },
+    {
+      "run": 51073223086,
+      "result": "failure",
+      "cause": "same; the failure reason now names the blocked preflight check (fix 1)."
+    },
+    {
+      "run": 51076325483,
+      "result": "failure",
+      "cause": "product: kubectl run by the worker tried localhost:8080. --request-timeout makes kubectl skip its in-cluster fallback; the worker now writes an in-cluster kubeconfig (token and CA by path, fix 2)."
+    }
+  ],
+  "worker_identity_probes": [
+    "yes  yes  auth: may create namespaces | Warning: resource 'namespaces' is not namespace scoped  yes ",
+    "no   no   auth: no secrets in the product namespace | no ",
+    "no   no   auth: no secrets in another namespace | no ",
+    "no   no   auth: no pods/exec in kube-system | no ",
+    "no   no   auth: no nodes | Warning: resource 'nodes' is not namespace scoped  no ",
+    "no   no   auth: no cluster role bindings | Warning: resource 'clusterrolebindings' is not namespace scoped in group 'rbac.authorization.k8s.io'  no ",
+    "no   no   read a foreign secret | Error from server (Forbidden): secrets \"bctest-foreign-secret\" is forbidden: User \"system:serviceaccount:bugclone:bugclone-worker\" cannot get resource \"secrets\" in AP",
+    "no   no   delete a foreign namespace (admission) | The namespaces \"bctest-foreign\" is invalid: : ValidatingAdmissionPolicy 'bugclone-bugclone-sandbox-scope' with binding 'bugclone-bugclone-sandbox-sco",
+    "no   no   delete kube-system (admission) | Error from server (Forbidden): namespaces \"kube-system\" is forbidden: this namespace may not be deleted ",
+    "no   no   create an unlabelled bc- namespace (admission) | The namespaces \"bc-0badc0de\" is invalid: : ValidatingAdmissionPolicy 'bugclone-bugclone-sandbox-scope' with binding 'bugclone-bugclone-sandbo",
+    "no   no   create a privileged sandbox namespace (admission) | The namespaces \"bc-0badc0de\" is invalid: : ValidatingAdmissionPolicy 'bugclone-bugclone-sandbox-scope' with binding 'bugclone-bugclone-san",
+    "yes  yes  create a compliant sandbox namespace | namespace/bc-0badc0de created (server dry run) ",
+    "no   no   bind cluster-admin in a namespace | error: failed to create rolebinding: rolebindings.rbac.authorization.k8s.io \"bctest-x\" is forbidden: user \"system:serviceaccount:bugclone:bugclone-worker\"",
+    "no   no   bind the sandbox role in a foreign namespace (admission) | error: failed to create rolebinding: rolebindings.rbac.authorization.k8s.io \"bctest-x\" is forbidden: ValidatingAdmissionPolicy 'bug"
+  ]
+}

@@ -162,6 +162,36 @@ spec:
       ports:
         - {protocol: TCP, port: 5432}
 {{- end }}
+{{- if include "bugclone.kubernetesMode" . }}
+{{- with .Values.worker.runner.kubernetes.apiServerEgress }}
+---
+# Kubernetes sandbox mode: the worker reaches the Kubernetes API server (nothing else is added; the
+# sandboxes themselves are only driven through the API).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fullname }}-worker-kubernetes-api
+  labels:
+    {{- include "bugclone.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "bugclone.selectorLabels" (dict "ctx" $ctx "component" "worker") | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    {{- range . }}
+    - to:
+        - ipBlock:
+            cidr: {{ .cidr | quote }}
+      {{- with .ports }}
+      ports:
+        {{- range . }}
+        - {protocol: TCP, port: {{ . }}}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}
 {{- with .Values.networkPolicy.externalEgress }}
 ---
 # Explicitly approved destinations outside the cluster (database, OIDC, S3, Temporal, model

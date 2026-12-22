@@ -69,9 +69,9 @@ for non-test verification methods, by evidence recorded in `specs/requirements.y
 
 ## Non-goals
 
-- No privileged pods in the cluster; sandboxes run on dedicated remote Docker runner hosts until a native executor is approved.
+- No privileged pods in the cluster. Sandboxes run on dedicated remote Docker runner hosts (default), or as namespaces on a dedicated node pool in the opt-in Kubernetes mode (DEC-015 and ADR 0015, proposed and awaiting maintainer confirmation).
 
 ## Clarifications
 
 - **Q:** Kubernetes-native sandboxes?
-  **A:** Not supported yet; the chart's worker targets a dedicated runner host via DOCKER_HOST (documented in docs/operator-guide.md).
+  **A:** By default the chart's worker targets a dedicated runner host via DOCKER_HOST. `worker.runner.mode=kubernetes` runs cluster- and hardened-profile sandboxes through KubernetesRunner under a namespaced identity (DEC-015, ADR 0015, proposed; docs/operator-guide.md).

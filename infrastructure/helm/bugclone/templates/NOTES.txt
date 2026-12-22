@@ -17,13 +17,23 @@ Pod security: label the namespace for the restricted Pod Security Standard:
   kubectl label namespace {{ .Release.Namespace }} pod-security.kubernetes.io/enforce=restricted
 
 {{- if .Values.worker.enabled }}
-{{- if not .Values.worker.runner.dockerHost }}
+{{- if eq .Values.worker.runner.mode "kubernetes" }}
+
+Sandboxes: Kubernetes mode. Cluster and hardened runs create bc-* namespaces through the worker
+service account {{ include "bugclone.workerServiceAccountName" . }}{{ if .Values.worker.runner.kubernetes.hardenedRuntimeClassName }} (hardened: RuntimeClass {{ .Values.worker.runner.kubernetes.hardenedRuntimeClassName }}){{ else }}; hardened runs are refused (no gVisor RuntimeClass){{ end }}.
+{{- if not .Values.worker.runner.dockerHost }} local_trusted runs are refused (no Docker runner host).{{ end }}
+{{- else if not .Values.worker.runner.dockerHost }}
 
 WARNING: worker.runner.dockerHost is empty. The worker cannot create sandboxes and every run will
 report BLOCKED (no Docker runner host). Configure a dedicated runner host with TLS:
   --set worker.runner.dockerHost=tcp://runner-host:2376 --set worker.runner.tlsSecret=<secret>
-and allow it in networkPolicy.externalEgress. Kubernetes-native sandboxes are not supported.
+and allow it in networkPolicy.externalEgress, or use worker.runner.mode=kubernetes.
 {{- end }}
+{{- end }}
+{{- if .Values.bootstrap.operatorToken.enabled }}
+
+First operator token (registered by the migration job; read once, then rotate):
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "bugclone.fullname" . }}-operator-token -o jsonpath='{.data.token}' | base64 -d
 {{- end }}
 
 {{- if and (eq .Values.artifacts.backend "fs") .Values.artifacts.persistence.enabled }}
