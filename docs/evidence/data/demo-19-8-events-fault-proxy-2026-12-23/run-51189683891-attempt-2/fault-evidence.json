@@ -1,0 +1,27 @@
+{
+  "capsule": "demo-events.bcz",
+  "ok": true,
+  "problems": [],
+  "proxies": [
+    {
+      "actions": {
+        "failed": 34,
+        "passed": 34
+      },
+      "dropped": 0,
+      "events": 68,
+      "injected_per_negative_control": [
+        0
+      ],
+      "injected_per_verification": [
+        1,
+        1,
+        1
+      ],
+      "negative_control_attempts": 1,
+      "profile_fingerprint": "sha256:3f1671d4a85ffb4a70b73cbee1409fdbe0e81029eea2d6c43a6e461585905b79",
+      "target_service": "inventory",
+      "verification_attempts": 3
+    }
+  ]
+}

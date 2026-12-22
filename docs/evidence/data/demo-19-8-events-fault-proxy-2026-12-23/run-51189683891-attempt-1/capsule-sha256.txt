@@ -1,0 +1,3 @@
+4f25b52b87d11a2c7cd5a34c1991ae36bc876ed5410f69c6e740b53aab2b339e  build/events/capsule/capsule-ed25519.pub.pem
+cb3e6da201d4ff05232140100c2844112d0b2f1369c147d2c2826aed8f01caf4  build/events/capsule/demo-events.bcz
+c8ee8a44468f5fdd029a4823305468dcce72c9b57fadf182bd19e03d67b95e27  build/events/capsule/run.json
