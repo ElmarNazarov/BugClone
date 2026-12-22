@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from bugclone_api.services import runs
 from bugclone_domain.compile import ExecutablePlan
 from bugclone_domain.enums import OracleOutcome
-from bugclone_domain.errors import BugCloneError, PolicyDeniedError, ValidationFailedError
+from bugclone_domain.errors import BugCloneError, PolicyDeniedError, UnsupportedError, ValidationFailedError
 from bugclone_domain.models.dataset import DatasetSchema, Fixture
 from bugclone_domain.models.oracle import (
     CommandAction,
@@ -57,6 +57,7 @@ class EvaluationRecord(BaseModel):
     row_counts: dict[str, int] = Field(default_factory=dict)
     result: OracleResult | None = None
     composite_barrier: CompositeBarrierReport | None = None  # FP-06: the restore before this evaluation
+    fault_attempt: int | None = None  # FP-14: the fault-proxy attempt this evaluation ran in
 
     @property
     def classification(self) -> Verdict4:
@@ -98,6 +99,8 @@ class EvaluationTarget:
     event_plans: Mapping[str, Any] | None = None  # EventPlanBinding by plan id (capsule event scripts)
     # FP-06: restores a composite dataset behind the load barrier and starts the held services
     restore_state: Callable[[], Awaitable[CompositeBarrierReport]] | None = None
+    # FP-14: services behind the oracle's approved fault proxies (OracleSpec.fault_proxies)
+    fault_targets: tuple[str, ...] = ()
 
 
 NEGATIVE_ORACLE_FILE = "oracle.json"  # tests/negative-control/oracle.json of a capsule
@@ -186,6 +189,7 @@ class Evaluator:
         target: EvaluationTarget,
         checkpoint: Callable[[], Awaitable[None]] | None = None,
         record: bool = True,
+        fault_attempts: dict[str, int] | None = None,
     ) -> None:
         self.ctx = ctx
         self.run_id = run_id
@@ -194,6 +198,8 @@ class Evaluator:
         self.checkpoint = checkpoint
         self.record = record
         self.evaluations = 0
+        # FP-14: logical evaluation key -> fault-proxy attempt (shared with sibling evaluators)
+        self.fault_attempts: dict[str, int] = fault_attempts if fault_attempts is not None else {}
 
     def with_oracle(self, spec: OracleSpec, executable: ExecutablePlan) -> Evaluator:
         """A sibling evaluator in the same sandbox for another compiled oracle (negative controls)."""
@@ -204,6 +210,7 @@ class Evaluator:
             target=replace(self.target, spec=spec, executable=executable),
             checkpoint=self.checkpoint,
             record=self.record,
+            fault_attempts=self.fault_attempts,
         )
 
     async def prepare_database(
@@ -254,6 +261,35 @@ class Evaluator:
             return f"auth:refused:{code}" if isinstance(exc, ValidationFailedError) else f"auth:{code}"
         return None
 
+    async def begin_fault_attempt(self) -> int | None:
+        """FP-14: start a fresh attempt on the oracle's fault proxies (their per-attempt counters and seeded
+        draws restart), so every evaluation sees the same declared faults. ``None`` when the oracle declares
+        none. A backend without fault proxies, or a sandbox in which a declared proxy is not in place, is a
+        typed UNSUPPORTED failure: the oracle is never evaluated without its approved faults."""
+        targets = list(self.target.fault_targets)
+        if not targets:
+            return None
+        begin = getattr(self.runner, "begin_fault_attempt", None)
+        if begin is None:
+            raise UnsupportedError(
+                f"the oracle places FP-14 fault proxies, but the {type(self.runner).__name__} backend has none",
+                details={
+                    "services": targets,
+                    "remediation": "run the case on the local Docker runner with the fault-proxy image "
+                    "(just build-images)",
+                },
+            )
+        answer = await begin(self.target.runtime_id, services=targets)
+        placed = set((answer or {}).get("services") or [])
+        missing = sorted(set(targets) - placed)
+        attempt = (answer or {}).get("attempt")
+        if missing or attempt is None:
+            raise UnsupportedError(
+                "the oracle's fault proxies are not in place in the sandbox",
+                details={"missing": missing, "remediation": "check the fault-proxy image and the sandbox profile"},
+            )
+        return int(attempt)
+
     async def _execute(
         self,
         *,
@@ -285,6 +321,7 @@ class Evaluator:
                 candidate_hash=candidate_hash, loaded=True, load_error=auth_error, row_counts=counts
             )
         extra: dict[str, Any] = {"event_plans": dict(self.target.event_plans)} if self.target.event_plans else {}
+        fault_attempt = await self.begin_fault_attempt()
         receipt = await self.runner.execute_plan(
             self.target.runtime_id,
             self.target.executable,
@@ -297,7 +334,12 @@ class Evaluator:
             self.target.spec, receipt, reference, run_index=run_index, is_negative_control=negative
         )
         return EvaluationRecord(
-            candidate_hash=candidate_hash, loaded=True, row_counts=counts, result=result, composite_barrier=barrier
+            candidate_hash=candidate_hash,
+            loaded=True,
+            row_counts=counts,
+            result=result,
+            composite_barrier=barrier,
+            fault_attempt=fault_attempt,
         )
 
     async def evaluate(
@@ -345,6 +387,8 @@ class Evaluator:
                     await self.checkpoint()
                 continue
             self.evaluations += 1
+            if done.fault_attempt is not None:
+                self.fault_attempts[key] = done.fault_attempt
             await self._account(done, key[:300])
             return done
         assert record is not None
