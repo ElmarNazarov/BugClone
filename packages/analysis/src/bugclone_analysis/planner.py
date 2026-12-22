@@ -960,7 +960,7 @@ class DeterministicPlanner:
             # identifiers come from the parsed schema and are validated and quoted; the value is a parameter
             sql = (
                 f"SELECT COUNT(*) AS rows FROM {quote_ident(table.name)} "  # noqa: S608
-                f"WHERE {quote_ident(table.primary_key[0])} = :record_id"
+                f"WHERE {quote_ident(table.primary_key[0])} = %(record_id)s"
             )
         except UnsafeIdentifierError:
             return
