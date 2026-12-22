@@ -1,13 +1,19 @@
 # Stage 28 operational targets (Master §19.7 "Operational targets at reference deployment", FP-27),
 # measured on GitHub-hosted runners (public repositories: 4 vCPU / 16 GiB Linux runners).
 #
-# * api-latency: the Compose reference stack (API container, PostgreSQL metadata-db, worker) and
-#   `bugclone_bench nfr ops-latency` against it: metadata and queue read API p95 <= 500 ms at 50
-#   concurrent clients, artifact download excluded (scripts/dev/ops_targets.py latency).
+# * api-latency: the Compose reference stack (API container with two uvicorn workers sharing their
+#   rate-limit buckets in PostgreSQL, PostgreSQL metadata-db, worker) and `bugclone_bench nfr
+#   ops-latency` against it: metadata and queue read API p95 <= 500 ms at 50 concurrent clients,
+#   artifact download excluded (scripts/dev/ops_targets.py latency). The strict closed-loop profile
+#   (50 requests in flight at every moment) decides the verdict; the paced profile is reported.
 # * lease-recovery: the same stack with a second worker; the worker holding a demo run's lease is
 #   killed with SIGKILL mid-run and the time until the other worker owns the lease is measured
-#   (target <= 5 min), with the run's verdict and duplicate checks (scripts/dev/ops_targets.py
-#   lease-recovery).
+#   (target <= 5 min), with the run's verdict and duplicate checks, and the killed worker's sandboxes
+#   must be removed by the survivor (scripts/dev/ops_targets.py lease-recovery).
+# * backup-drill: the stack with the production-grade backup profile (compose.backup.yaml, a backup
+#   every 300 s); synthetic writes every 2 s, a crash shortly before the next scheduled backup that
+#   loses the database and home volumes, a restore of the newest backup: measured RPO (data-loss
+#   window) and RTO (scripts/dev/ops_targets.py backup-drill).
 # * drill-backup / drill-restore: the existing NFR-19 PostgreSQL backup/restore drill
 #   (apps/api/tests/test_backup_restore_drill_postgres.py, also run by host-profiles.yml) on two
 #   separate runners: RTO (target <= 2 h) and the write-to-snapshot gap.
@@ -25,7 +31,14 @@ on:
     paths:
       - .github/workflows/ops-targets.yml
       - scripts/dev/ops_targets.py
+      - scripts/dev/ops_summary.py
       - benchmarks/runner/src/bugclone_bench/nfr/ops_latency.py
+      - apps/api/src/bugclone_api/ratelimit.py
+      - infrastructure/compose/compose.local.yaml
+      - infrastructure/compose/compose.backup.yaml
+      - infrastructure/compose/backup/**
+      - workers/orchestrator/src/bugclone_orchestrator/sandbox.py
+      - workers/orchestrator/src/bugclone_orchestrator/executor.py
 
 permissions:
   contents: read
@@ -110,6 +123,41 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  backup-drill:
+    name: "§19.7 RPO/RTO of the production-grade backup profile (Compose stack)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: uv sync --all-packages --locked
+      - name: Host facts
+        run: |
+          mkdir -p build/ops-targets
+          { echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo "image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"; \
+            echo "commit: ${GITHUB_SHA}"; nproc; free -b; docker info --format '{{.NCPU}} {{.MemTotal}} {{.ServerVersion}}'; } \
+            | tee build/ops-targets/backup-host.txt
+      - name: Build the stack images
+        run: uv run python scripts/dev/build_images.py --only runner --only api --only worker --only web --only mcp
+      - name: Write, crash before the next backup, restore, measure
+        run: |
+          uv run python scripts/dev/ops_targets.py backup-drill --out build/ops-targets/backup-drill.json > /dev/null
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ops-backup-drill
+          path: build/ops-targets/
+          if-no-files-found: warn
+          retention-days: 30
+
   drill-backup:
     name: NFR-19 drill, backup half (PostgreSQL)
     runs-on: ubuntu-latest
@@ -187,7 +235,7 @@ jobs:
 
   summary:
     name: Summary of the measured numbers
-    needs: [api-latency, lease-recovery, drill-backup, drill-restore]
+    needs: [api-latency, lease-recovery, backup-drill, drill-backup, drill-restore]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -208,6 +256,11 @@ jobs:
         with:
           name: ops-lease-recovery
           path: build/ops-reports/ops-lease-recovery
+        continue-on-error: true
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ops-backup-drill
+          path: build/ops-reports/ops-backup-drill
         continue-on-error: true
       - name: Write the job summary
         run: python3 scripts/dev/ops_summary.py build/ops-reports >> "$GITHUB_STEP_SUMMARY"
