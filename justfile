@@ -114,7 +114,7 @@ down-lite:
 
 # --yes approves the printed approval scopes as the operator; without it each one is asked.
 # A demo app from report to verified fix against the running stack; --case picks it
-# (demo-order-system by default, demo-api, demo-data-only, warehouse-crm; --list-cases).
+# (demo-order-system by default, demo-api, demo-data-only, warehouse-crm, demo-source-included; --list-cases).
 demo *ARGS:
     uv run python scripts/demo/run_demo.py --stack-project {{env("BUGCLONE_STACK_PROJECT", "bugclone")}} {{ARGS}}
 

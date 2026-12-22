@@ -1,0 +1,7 @@
+# Only the report package, its tests (the oracle) and the lock file enter the build context.
+*
+!revenue_report/
+!tests/
+!pytest.ini
+!requirements.txt
+**/__pycache__
