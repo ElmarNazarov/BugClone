@@ -6,13 +6,14 @@
 > `native-ios-windows` workflow artifacts. Nothing here accepts FP-19, the stage 22 gate or the Windows profile.
 > Results:
 >
-> * **iOS Simulator: two green runs** (run A on macOS arm64, run D on macOS Intel). The synthetic known
+> * **iOS Simulator: three green runs** (run A on macOS arm64; runs D and E on macOS Intel, E being the
+>   PR #52 check on the final code). The synthetic known
 >   defect is `VERIFIED_REPRODUCTION`; the fixed build (negative control) is `NO_REPRODUCTION`.
 > * **One iOS run failed the gate** (run C, macOS Intel). Two of its eight xcodebuild runs ended before
 >   any test reported a result. Back then they counted as ordinary inconclusive runs, so the gate
 >   correctly refused to verify. The product fix and the infrastructure retry came out of that run (see
 >   below).
-> * **Windows/MSVC profile: four green runs.**
+> * **Windows/MSVC profile: five green runs.**
 > * Not covered: Android and Electron (another workflow), physical devices, and sandboxed (Docker) runs
 >   on Windows. See "Not run / limits".
 
@@ -21,7 +22,7 @@
 | Requirements | FP-19 / FT-15 (iOS simulator adapter on an authorized macOS worker); the Master stage 22 gate (one known defect and one negative control per native platform, §19.7); FR-25 (verification gate); FR-28 / T-07 (engine structural validation) on the Windows/MSVC host profile; FR-48 / NFR-01 (doctor) |
 | Workflow | `.github/workflows/native-ios-windows.yml` (`workflow_dispatch`, weekly schedule, PRs that touch the gate). Verified from the temporary branch `verify/native-ios-windows`, which alone had a push trigger and was deleted afterwards |
 | Harness | `scripts/dev/native_gate.py` (`ios`, `windows-msvc`); synthetic SwiftUI app in `adapters/devices/testdata/ios-cart` |
-| Green runs | A: [51036040869](https://github.com/ElmarNazarov/BugClone/actions/runs/51036040869) (commit `77fce83`; iOS on `macos-15` arm64; Windows). D: [51068000320](https://github.com/ElmarNazarov/BugClone/actions/runs/51068000320) (commit `2c79d5f` on the verify branch: the code of this PR before the rebase on main; iOS on `macos-15-intel`; Windows) |
+| Green runs | A: [51036040869](https://github.com/ElmarNazarov/BugClone/actions/runs/51036040869) (commit `77fce83`; iOS on `macos-15` arm64; Windows). D: [51068000320](https://github.com/ElmarNazarov/BugClone/actions/runs/51068000320) (commit `2c79d5f` on the verify branch: the code of this PR before the rebase on main; iOS on `macos-15-intel`; Windows). E: [51089303279](https://github.com/ElmarNazarov/BugClone/actions/runs/51089303279) (the `pull_request` check of PR #52, merge commit `519ad39`; iOS on `macos-15-intel`; Windows) |
 | Other runs | B: [51040025396](https://github.com/ElmarNazarov/BugClone/actions/runs/51040025396) (commit `f326f44`). Windows was green. The iOS job **never started**: no hosted macOS arm64 runner took it, twice (GitHub annotation: "not acquired by Runner", capacity constraints). C: [51051417742](https://github.com/ElmarNazarov/BugClone/actions/runs/51051417742) (commit `a5da95d`). Windows was green; iOS **failed the gate**, see below. Earlier runs 51023933252, 51024476326, 51031083484, 51032212924 and 51034624941 failed or were cancelled while the harness was being fixed (see "Defects found by the real runs") |
 | Executed by | automated agent; not a maintainer review |
 | Raw data | [data/stage-22-ios-windows-2026-12-22/](data/stage-22-ios-windows-2026-12-22/): one folder per run, holding the gate reports (`ios.json`, `windows-msvc.json`), host facts, the doctor output, the engine build and the engine-bridge JUnit |
@@ -70,6 +71,7 @@ The XCUITest only drives the UI and prints `BUGCLONE_OBSERVATION cartTotal=…`.
 | A | macos-15 arm64, 3 CPU, 7.0 GiB, macOS 15.8.3 | 16.4 | iOS 26.2, iPhone 16 | 35 s / 34 s | 1859.6 s | PASS |
 | C | macos-15-intel x86_64, 4 CPU, 14.0 GiB, macOS 15.8.3 | 16.4 | iOS 26.2, iPhone 16 | 26 s / 24 s | 4265.8 s | FAIL (gate refused to verify) |
 | D | macos-15-intel x86_64, 4 CPU, 14.0 GiB, macOS 15.8.3 | 16.4 | iOS 26.2, iPhone 16 | 30 s / 24 s | 4904.7 s | PASS |
+| E | macos-15-intel x86_64, 4 CPU, 14.0 GiB, macOS 15.8.3 | 16.4 | iOS 26.2, iPhone 16 | 40 s / 33 s | 5060.5 s | PASS |
 
 | Run | Case | Baseline | Replays | Negative control | Verdict | |
 |---|---|---|---|---|---|---|
@@ -79,6 +81,8 @@ The XCUITest only drives the UI and prints `BUGCLONE_OBSERVATION cartTotal=…`.
 | C | negative-control | PASS | PASS, INCONCLUSIVE, PASS | NOT_RUN | **INCONCLUSIVE** | NOT met |
 | D | known-defect | MATCHED_FAILURE | MATCHED_FAILURE, MATCHED_FAILURE, MATCHED_FAILURE | PASS | **VERIFIED_REPRODUCTION** | met |
 | D | negative-control | PASS | PASS, PASS, PASS | NOT_RUN | **NO_REPRODUCTION** | met |
+| E | known-defect | MATCHED_FAILURE | MATCHED_FAILURE, MATCHED_FAILURE, MATCHED_FAILURE | PASS | **VERIFIED_REPRODUCTION** | met |
+| E | negative-control | PASS | PASS, PASS, PASS | NOT_RUN | **NO_REPRODUCTION** | met |
 
 Judged attempts. The columns are:
 
@@ -113,6 +117,14 @@ Judged attempts. The columns are:
 | D | fixed#1 | 0 | 90.00 | 0 | 234.382 | 548.899 |
 | D | fixed#2 | 1 | 90.00 | 0 | 106.888 | 462.784 |
 | D | fixed#3 | 0 | 90.00 | 0 | 202.03 | 533.846 |
+| E | defect#0 | 0 | 81.00 | 0 | 212.045 | 212.051 |
+| E | defect#1 | 0 | 81.00 | 0 | 195.612 | 822.11 |
+| E | defect#2 | 0 | 81.00 | 0 | 221.739 | 793.803 |
+| E | defect#3 | 0 | 81.00 | 0 | 177.839 | 589.24 |
+| E | fixed#0 | 0 | 90.00 | 0 | 207.823 | 207.835 |
+| E | fixed#1 | 0 | 90.00 | 0 | 95.497 | 522.688 |
+| E | fixed#2 | 0 | 90.00 | 0 | 234.169 | 480.719 |
+| E | fixed#3 | 0 | 90.00 | 0 | 152.422 | 483.978 |
 
 **Run C.** `defect#3` and `fixed#2` printed `Testing started`, then xcodebuild exited 65 with no test case
 result.
@@ -125,7 +137,7 @@ result.
   (`xcodebuild exited 65 before any test reported a result`). That attempt was recorded under
   `infra_attempts`, retried on a freshly erased simulator, and the retry passed.
 
-The two Intel runs took 71 and 82 minutes of gate time. The arm64 run took 31.
+The three Intel runs took 71, 82 and 84 minutes of gate time. The arm64 run took 31.
 
 ## Windows/MSVC profile
 
@@ -159,6 +171,7 @@ never row values.
 | B | win25-vs2026 20261213.340.1 | 19.52.37032 | 1.100.1 | 69 s / 98 s | 69 tests, 0 failures, 0 errors, 1 skipped | blocked (doctor_exit_code=13) | PASS: VERIFIED_REPRODUCTION / NO_REPRODUCTION | true |
 | C | win25-vs2026 20261213.340.1 | 19.52.37032 | 1.100.1 | 72 s / 112 s | 69 tests, 0 failures, 0 errors, 1 skipped | blocked (doctor_exit_code=13) | PASS: VERIFIED_REPRODUCTION / NO_REPRODUCTION | true |
 | D | win25-vs2026 20261213.340.1 | 19.52.37032 | 1.100.1 | 87 s / 127 s | 69 tests, 0 failures, 0 errors, 1 skipped | blocked (doctor_exit_code=13) | PASS: VERIFIED_REPRODUCTION / NO_REPRODUCTION | true |
+| E | win25-vs2026 20261213.340.1 | 19.52.37032 | 1.100.1 | 67 s / 111 s | 69 tests, 0 failures, 0 errors, 1 skipped | blocked (doctor_exit_code=13) | PASS: VERIFIED_REPRODUCTION / NO_REPRODUCTION | true |
 
 Run D attempts. The other runs are identical in the raw data.
 
@@ -175,7 +188,8 @@ Run D attempts. The other runs are identical in the raw data.
 
 * **Skipped test.** The single skipped engine-bridge test is `test_engine_runs_in_locked_down_container`.
   The engine image needs a Linux Docker engine, and this one runs only Windows containers.
-* **Binary hashes differ between runs:** A `f0d99efaf88a…`, B `d90e5fe14124…`, C `a2579c3a0efb…`, D `2709362a242b…`.
+* **Binary hashes differ between runs:** A `f0d99efaf88a…`, B `d90e5fe14124…`, C `a2579c3a0efb…`, D `2709362a242b…`,
+  E `b18f1cde3fd1…`.
   MSVC release builds of this workspace are not bit-for-bit reproducible across runners. Each run's gate
   used the binary that run built.
 
@@ -212,7 +226,7 @@ Run D attempts. The other runs are identical in the raw data.
 
 * **Android and Electron** are covered by another workflow, not by this record.
 * **iOS coverage:**
-  * One green run per architecture (A on arm64, D on Intel), plus one honest failure (C).
+  * Green runs: one on arm64 (A) and two on Intel (D, E), plus one honest failure (C).
   * The infrastructure retry is exercised in run D only.
   * There is one synthetic UI defect, on the simulator only. There is no physical device, no App Store
     build and no signing (`CODE_SIGNING_ALLOWED=NO`).
