@@ -68,3 +68,12 @@ feature: 004-runtime-isolation
 - **Verify:** `uv run python -m pytest workers/runner-launcher -q`
 - **Status:** done
 - **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `workers/runner-launcher/tests/test_compile_manifest.py::test_manifest_id_is_deterministic`; details in [analyze.md](analyze.md)
+
+### RUNTIME-08 extra_hosts mapping form checked like the list form
+
+- **Requirements:** FR-11, T-05, TH-03
+- **Depends on:** RUNTIME-03
+- **Files:** workers/runner-launcher/
+- **Verify:** `uv run python -m pytest workers/runner-launcher -q`
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/section-17-followup-2026-12-22.md), e.g. `workers/runner-launcher/tests/test_policy_deny_branches.py::test_extra_hosts_dict_key_host_docker_internal_matches_list_form`; details in [analyze.md](analyze.md)
