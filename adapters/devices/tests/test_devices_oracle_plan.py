@@ -179,7 +179,7 @@ async def test_run_plan_returns_a_receipt_the_oracle_can_map_back_to_plan_steps(
     assert receipt.infra.runner_ok and receipt.infra.errors == []
 
 
-@pytest.mark.req("FP-18", "FT-14", "T-11")
+@pytest.mark.req("FP-18", "FT-14")
 async def test_device_infrastructure_failures_are_reported_as_infrastructure(tmp_path: Path) -> None:
     adapter = ScreenAdapter(tmp_path, crash_on="tap")
     receipt = await run_plan(adapter, session(tmp_path), ship_spec(), run_id="run-b")

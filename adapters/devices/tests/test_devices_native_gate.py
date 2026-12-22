@@ -50,7 +50,7 @@ def builds(gate: ModuleType, tmp_path: Path) -> tuple[object, object]:
     return out[0], out[1]
 
 
-@pytest.mark.req("FP-18", "FT-14", "FR-25")
+@pytest.mark.req("FP-18", "FT-14")
 async def test_gate_verifies_the_known_defect_and_rejects_the_fixed_build(gate: ModuleType, tmp_path: Path) -> None:
     spec = OracleSpec.model_validate_json(ORACLE.read_text(encoding="utf-8"))
     adapter = ScreenAdapter(tmp_path)
@@ -69,7 +69,7 @@ async def test_gate_verifies_the_known_defect_and_rejects_the_fixed_build(gate: 
     assert adapter.sessions == 4 and adapter.resets == 6  # a fresh session per build, reset before each replay
 
 
-@pytest.mark.req("FP-18", "FT-14", "FR-25")
+@pytest.mark.req("FP-18", "FT-14")
 async def test_gate_fails_when_the_defect_does_not_reproduce(gate: ModuleType, tmp_path: Path) -> None:
     """If the 'defect' build behaves correctly the gate must not report a reproduction (no simulated success)."""
     spec = OracleSpec.model_validate_json(ORACLE.read_text(encoding="utf-8"))
@@ -81,7 +81,7 @@ async def test_gate_fails_when_the_defect_does_not_reproduce(gate: ModuleType, t
     assert report["scenarios"][0]["verdict"] == "NO_REPRODUCTION"
 
 
-@pytest.mark.req("FP-18", "FT-14", "T-11")
+@pytest.mark.req("FP-18", "FT-14")
 async def test_a_failed_device_reset_is_an_infrastructure_outcome_not_a_match(gate: ModuleType, tmp_path: Path) -> None:
     from bugclone_devices.base import ActionFailed
 
