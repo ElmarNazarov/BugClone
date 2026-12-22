@@ -1,7 +1,7 @@
 ---
 feature: 026-benchmark-final-release
 generated_by: scripts/spec/analyze.py
-inputs_sha256: c0826624daf4cbf6f5affce57f3dc16e94830be98739fe7b3cebf74563b3337d
+inputs_sha256: 0f31e961bafbc363314f2921018acdd16d7830ab527624ada609540147b76b27
 result: consistent
 ---
 
@@ -12,7 +12,7 @@ Automated cross-artifact consistency check (Master §20.3 analyze step) of `spec
 output, not a maintainer review. It was produced after implementation had started, so it does
 not show that the analyze step preceded production code (SDD-03).
 
-Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); recorded in docs/evidence/sdd-10-convergence-review-2026-12-21.md
+Test results used: `apps/web:web-vitest.xml` (2026-12-21T19:16:44.019Z: 186 tests, 186 passed, 0 failed, 0 errors, 0 skipped); `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00: 3135 tests, 3132 passed, 0 failed, 0 errors, 3 skipped); `ga03-junit.xml` (2026-12-21T23:17:04.166114+04:00: 441 tests, 441 passed, 0 failed, 0 errors, 0 skipped); recorded in docs/evidence/fp29-bugclone-bench-2026-12-22.md
 
 ## Checks
 
@@ -37,8 +37,8 @@ Test results used: `sdd-junit-2026-12-21.xml` (2026-12-21T15:14:34.739624+04:00:
 |---|---|---|---|---|
 | GA-01 Portable multi-runtime capsule acceptance | done | done | FP-28, FT-24 | - |
 | GA-02 Locked benchmark and methodology | done | done | FP-29, FT-25 | - |
-| GA-03 Final release and independent installs | in_progress | in_progress | - | G-08, T-30, FP-30, FT-27 |
-| GA-04 Accessibility, localisation and governance evidence | in_progress | in_progress | FP-32, FT-23 | FP-31 (4 traced, none passing), FT-26 (5 traced, none passing) |
+| GA-03 Final release and independent installs | in_progress | in_progress | G-08, T-30, FT-27 | FP-30 |
+| GA-04 Accessibility, localisation and governance evidence | done | done | FP-31, FP-32, FT-23, FT-26 | - |
 
 ## Plan checklist
 
