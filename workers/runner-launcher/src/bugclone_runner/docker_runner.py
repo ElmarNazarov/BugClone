@@ -89,7 +89,12 @@ from bugclone_runner.context import SandboxContext
 from bugclone_runner.docker_cli import DockerCLI
 from bugclone_runner.envs import ActorCredentialSource, EnvValueSource, is_postgres
 from bugclone_runner.evidence import ArtifactSink
-from bugclone_runner.fault_proxies import FaultProxyHandle, attach_fault_proxy
+from bugclone_runner.fault_proxies import (
+    FaultProxyHandle,
+    attach_fault_proxy,
+    begin_fault_attempt,
+    fault_event_logs,
+)
 from bugclone_runner.naming import built_image_tag, epoch_seconds, from_epoch_seconds, network_name, project_name
 from bugclone_runner.policy import validate_launch_manifest
 from bugclone_runner.proc import ProcResult
@@ -981,6 +986,14 @@ class DockerRunner(SandboxRunnerBase):
     def fault_proxies(self, runtime_id: str) -> list[FaultProxyHandle]:
         record = self._record(runtime_id)
         return [FaultProxyHandle(self, runtime_id, state) for _, state in sorted(record.fault_proxies.items())]
+
+    async def begin_fault_attempt(self, runtime_id: str) -> dict[str, Any]:
+        """Start the next attempt on every placed fault proxy (``fault_proxies.begin_fault_attempt``)."""
+        return await begin_fault_attempt(self, runtime_id)
+
+    async def fault_event_logs(self, runtime_id: str) -> dict[str, Any]:
+        """The fault-event log of every placed fault proxy, by target service."""
+        return await fault_event_logs(self, runtime_id)
 
     async def _container_workdir(self, record: SandboxRecord, service: str) -> str:
         ps = await self.docker.compose(
