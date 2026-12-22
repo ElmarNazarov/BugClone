@@ -37,6 +37,12 @@ spec:
           env:
             - name: BUGCLONE_API_URL
               value: {{ printf "http://%s-api:%v" (include "bugclone.fullname" .) .Values.api.port | quote }}
+            # The API is reached over its ClusterIP Service inside the namespace (the
+            # api-from-clients NetworkPolicy admits only web and mcp) and every MCP client presents
+            # its own bearer token; without this flag the server refuses plain HTTP to a
+            # non-loopback host and exits at start-up (found by the cluster-live install).
+            - name: BUGCLONE_ALLOW_INSECURE_HTTP
+              value: "1"
             - name: BUGCLONE_PUBLIC_URL
               value: {{ .Values.publicUrl | quote }}
             - name: BUGCLONE_MCP_ALLOWED_ORIGINS
