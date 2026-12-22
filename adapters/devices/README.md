@@ -58,7 +58,9 @@ redistributed).
   only_testing=[...])` (`xcodebuild test-without-building`), returning passed/failed test names and the
   values the UI test reported as `BUGCLONE_OBSERVATION key=value` lines (`XcuitestResult.observations`,
   at most 32 keys, values over 200 characters dropped). `succeeded` accepts both `** TEST SUCCEEDED **`
-  and the `** TEST EXECUTE SUCCEEDED **` banner of `test-without-building`.
+  and the `** TEST EXECUTE SUCCEEDED **` banner of `test-without-building`. When xcodebuild fails before
+  any test reports a result (the test runner never reported back), `infra_error` is set: the run says
+  nothing about the app and is retried as an infrastructure outcome, never judged.
   `XcuitestResult.to_command_observation(command)` hands a run to the oracle as a `CommandObservation`
   with structured JSON only (no raw simulator output). Direct tap/type actions return a typed
   `requires_xcuitest` failure instead of pretending.
