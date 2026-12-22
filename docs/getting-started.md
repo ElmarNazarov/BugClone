@@ -133,6 +133,7 @@ just down --volumes
 | `just demo --yes --case demo-api` | An API-only Node.js service: `GET /invoices/2077/total` answers 500 `TOTAL_OVERFLOW`. |
 | `just demo --yes --case demo-data-only` | A data-only report tool: revenue counts split payments twice. |
 | `just demo --yes --case warehouse-crm` | An API with synthetic role accounts: a second reservation over-allocates an order. |
+| `just demo-fix-compare --yes` | Patch comparison: one capsule of the order demo, four candidate fixes, one `VERIFY_FIX` run each; writes `build/fix-compare/comparison.md` with each fix verdict and its reasons ([scripts/demo/README.md](../scripts/demo/README.md#fix_comparepy-just-demo-fix-compare)). |
 | `just up --observability` | Adds the OpenTelemetry Collector, Prometheus (127.0.0.1:9090) and Grafana (127.0.0.1:3000); set `GF_ADMIN_PASSWORD` first. |
 | `just up --small` | The small host profile: four CPU threads, memory limits, one run at a time. |
 | `just stack-status` | Service states, endpoints and readiness. |
