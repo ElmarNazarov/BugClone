@@ -17,8 +17,14 @@ remediation text, never a fake success.
 | `bugclone_devices.electron` | `ElectronAdapter`, `ElectronDriverClient`, `driver_selector`; Node helper `electron_driver/driver.mjs` |
 | `bugclone_devices.models` | `DeviceConfig`, `DeviceSession`, `DeviceAction`, `DeviceSelector`, `UiNode`, `ActionOutcome`, `DeviceRunManifest`, `DeviceUnavailable` |
 | `bugclone_devices.commands` | `CommandRunner` / `ProcessHandle` protocols, `SubprocessRunner` (argv lists only), `CommandResult` |
+| `bugclone_devices.oracle_plan` | `compile_device_actions(spec, platform)`, `run_plan(adapter, session, spec, run_id=...)` -> `ExecutionReceipt`, `device_selector`, `UnsupportedPlan` |
 
-`run_actions()` returns domain `UiObservation`s (`browser` = platform) ready for an execution receipt;
+`run_actions()` returns domain `UiObservation`s (`browser` = platform) ready for an execution receipt; a
+`DeviceAction.action_index` keeps the plan coordinate `(phase, action_index, step_index)` so the oracle can map
+each observation back to its plan step. `oracle_plan.run_plan()` compiles the UI and wait actions of an approved
+oracle into device actions (`goto "/"` -> launch, `click` -> tap, `fill` -> type_text, `wait_for` reports the
+element text, `testid` -> Android resource id / Electron element id; `role` selectors, deep links, `select`,
+`check` and HTTP/SQL/command actions raise `UnsupportedPlan`) and returns the receipt; it never decides a verdict.
 `run_manifest()` exports the exact profile, tool versions, prerequisites and capability reports (no SDK is
 redistributed).
 
@@ -30,13 +36,15 @@ redistributed).
   `emulator -accel-check`, driver (`uiautomator2`), package name, locale and timezone.
 * A clean AVD per session in the session's own `ANDROID_AVD_HOME`, started with `-no-window -no-audio
   -wipe-data -no-snapshot-load -no-snapshot-save -change-locale -timezone` (+ `-http-proxy` for the lab proxy);
-  animations disabled; APK installed with `install -r -g`.
+  animations disabled; APK installed with `install -r -g`. `-change-locale` restarts the Android framework a few
+  seconds after `sys.boot_completed=1`, so `start()` waits until the locale is applied, the package service
+  answers and `system_server` kept its pid for `framework_settle_s` (default 10 s) before installing anything.
 * Actions: launch (resolved launcher activity), terminate, tap / type / key / swipe / back / home, waits and
   assertions on the `uiautomator dump` hierarchy (parsed with defusedxml), screenshots (`screencap -p`),
   `open_url`. Every device-shell argument is quoted; typed text is limited to printable ASCII.
 * `logcat -d` bounded to `max_log_bytes`, filtered by the app's pid when it runs.
 * Reset policies: `fresh_snapshot` (snapshot saved after install, reloaded), `reinstall`, `wipe_data`
-  (`pm clear`). `stop()` kills the emulator, deletes the AVD and its directory.
+  (`am force-stop` + `pm clear`, retried only on transient package-service binder failures). `stop()` kills the emulator, deletes the AVD and its directory.
 
 ### iOS Simulator (FP-19)
 
@@ -78,6 +86,9 @@ redistributed).
 * Host verification on the development host (Windows, no Android SDK / Xcode / Electron app): the real
   emulator, simulator and Electron tests are marked `e2e`/`slow` and skip with the preflight reason; the CDP
   driver path is verified against a local headless Chromium-family browser.
+* Real runs: `.github/workflows/native-android-electron.yml` runs `scripts/native/stage22_gate.py` with the
+  synthetic defect of `examples/native-defect` on a KVM Android emulator (API 34) and on Electron under Xvfb
+  (record: `docs/evidence/stage-22-android-electron-2026-12-22.md`). iOS and Windows are not covered there.
 
 ## Contract gaps
 
