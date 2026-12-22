@@ -3,9 +3,11 @@ schema_version: bugclone.app-manifest.v1
 name: demo-events
 description: >-
   Fictional order and inventory microservices (Master §19.8 demo): the order service writes order_placed
-  events to a transactional outbox and its relay publishes them to RabbitMQ at least once; the inventory
-  service consumes them and reserves stock in PostgreSQL. A deterministic, data-declared fault (a lost
-  publisher confirm) makes the relay deliver one event twice. All data is synthetic.
+  events to a transactional outbox and its relay publishes them to RabbitMQ; the inventory dispatcher
+  consumes the queue and posts each event to the inventory service, which reserves stock in PostgreSQL.
+  Delivery is at least once. The fault that makes RabbitMQ deliver one event twice is declared by the
+  approved oracle and injected by BugClone's FP-14 fault proxy, not by the application. All data is
+  synthetic.
 adapter: fastapi-postgres
 services:
   - name: db
@@ -49,12 +51,11 @@ services:
       BROKER_HOST: broker
       BROKER_PORT: "5672"
       BROKER_USER: events
-      APP_FAULT_INJECTION: "1"
     env_keys: [POSTGRES_PASSWORD, RABBITMQ_DEFAULT_PASS]
     depends_on: [db, broker]
   - name: inventory
-    role: worker
-    description: inventory service (consumer) that reserves stock for order_placed events
+    role: backend
+    description: inventory service that applies order_placed events (POST /events/{id}/apply) and serves the stock
     build:
       context: .
       dockerfile: Dockerfile
@@ -69,11 +70,28 @@ services:
       DB_PORT: "5432"
       DB_NAME: events
       DB_USER: events
+    env_keys: [POSTGRES_PASSWORD]
+    depends_on: [db]
+  - name: dispatcher
+    role: worker
+    description: inventory dispatcher (consumer) that delivers the queued events to the inventory service
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: [uvicorn, "app.dispatcher:app", --host, 0.0.0.0, --port, "8000", --no-server-header]
+    internal_port: 8000
+    health:
+      kind: http_ready
+      path: /healthz
+      timeout_s: 240
+    env:
       BROKER_HOST: broker
       BROKER_PORT: "5672"
       BROKER_USER: events
-    env_keys: [POSTGRES_PASSWORD, RABBITMQ_DEFAULT_PASS]
-    depends_on: [db, broker]
+      INVENTORY_HOST: inventory
+      INVENTORY_PORT: "8000"
+    env_keys: [RABBITMQ_DEFAULT_PASS]
+    depends_on: [broker, inventory]
 database:
   service: db
   engine: postgresql

@@ -23,8 +23,7 @@ CREATE TABLE public.orders (
     CONSTRAINT orders_status_check CHECK (status IN ('placed', 'cancelled'))
 );
 
--- Transactional outbox. relay_fault is the sandbox's deterministic fault declaration: 'confirm_lost' means the
--- broker confirm of the row's first publish is lost (honoured only with APP_FAULT_INJECTION=1).
+-- Transactional outbox of the order service: one row per order_placed event, published at least once.
 CREATE TABLE public.outbox_events (
     id integer NOT NULL,
     event_id text NOT NULL,
@@ -32,14 +31,12 @@ CREATE TABLE public.outbox_events (
     event_type text NOT NULL,
     status text NOT NULL,
     publish_attempts integer NOT NULL DEFAULT 0,
-    relay_fault text NOT NULL DEFAULT 'none',
     CONSTRAINT outbox_events_pkey PRIMARY KEY (id),
     CONSTRAINT outbox_events_event_id_key UNIQUE (event_id),
     CONSTRAINT outbox_events_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.orders (id),
     CONSTRAINT outbox_events_event_type_check CHECK (event_type IN ('order_placed')),
     CONSTRAINT outbox_events_status_check CHECK (status IN ('pending', 'published')),
-    CONSTRAINT outbox_events_publish_attempts_check CHECK (publish_attempts >= 0),
-    CONSTRAINT outbox_events_relay_fault_check CHECK (relay_fault IN ('none', 'confirm_lost'))
+    CONSTRAINT outbox_events_publish_attempts_check CHECK (publish_attempts >= 0)
 );
 
 -- inventory service --------------------------------------------------------------------------------

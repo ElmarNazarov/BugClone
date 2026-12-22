@@ -1,11 +1,14 @@
 # Approved oracle of the planted event defect (BugClone OracleSpec v1).
-# The relay of the order service publishes the pending outbox (at least once), then the inventory consumer
-# drains its queue. Order 4071 (5 units of product 17: 10 on hand, 4 reserved) must be reserved exactly once.
+# The relay of the order service publishes the pending outbox, then the inventory dispatcher drains the queue
+# into the inventory service. Order 4071 (5 units of product 17: 10 on hand, 4 reserved) must be reserved exactly
+# once. The fault is part of the approved recipe (fault_proxies, FP-14): BugClone's fault proxy in front of the
+# inventory service answers the first delivery of evt-4071 with HTTP 503 after the service applied it (a lost
+# acknowledgement), so the dispatcher returns the message and RabbitMQ delivers the event again.
 schema_version: bugclone.oracle.v1
 oracle_id: order-event-applied-once
 description: >-
-  Invariant: an order_placed event delivered more than once (at-least-once relay after a lost publisher
-  confirm) is applied once by the inventory consumer, and reserved stock never exceeds the stock on hand.
+  Invariant: an order_placed event delivered more than once (at-least-once delivery after a lost
+  acknowledgement) is applied once by the inventory service, and reserved stock never exceeds the stock on hand.
 requests:
   get_order:
     method: GET
@@ -24,7 +27,7 @@ requests:
     operation_id: relay_run
   consumer_drain:
     method: POST
-    service: inventory
+    service: dispatcher
     path: /consumer/drain
     operation_id: consumer_drain
   get_stock:
@@ -91,5 +94,17 @@ reference_failure:
   failed_check_ids: [reservation-applied-once, api-reserved-within-on-hand, db-reserved-within-on-hand]
 negative_control:
   fixture_ref: generated:negative
-  description: same data without an outbox event whose publisher confirm is lost (each event delivered once)
+  description: >-
+    same faults, data in which event evt-4071 is not pending: the other pending events are delivered once each
+    and applied once
 repetitions: 3
+fault_proxies:
+  - target_service: inventory
+    direction: outbound
+    seed: 20261223
+    scenarios:
+      - kind: retry
+        fail_first_n: 1
+        mode: http_503
+        methods: [POST]
+        path_prefix: /events/evt-4071/

@@ -3,18 +3,13 @@
 
 Orders and their ``order_placed`` events are written in one transaction (``outbox_events``). The relay
 (``POST /relay/run``, called by the scheduler in production and by the oracle in the sandbox) publishes every
-pending outbox row with publisher confirms and marks it published. Delivery is at least once: when the
-broker's confirm for a publish is lost, the relay publishes the same event again after its confirm timeout.
-
-Deterministic fault injection (``APP_FAULT_INJECTION=1``, sandbox only): an outbox row whose ``relay_fault``
-is ``confirm_lost`` behaves as if the confirm of its first publish was lost, so the relay publishes it twice.
-The fault is declared by the data, so the same dataset always produces the same deliveries.
+pending outbox row with publisher confirms and marks it published. Events carry a stable ``event_id`` and are
+delivered at least once.
 """
 
 from __future__ import annotations
 
 import json
-import os
 from typing import Any
 
 import pika
@@ -30,10 +25,6 @@ app = FastAPI(title="Demo events - order service", version="1.0.0")
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
-
-
-def _fault_injection() -> bool:
-    return os.environ.get("APP_FAULT_INJECTION") == "1"
 
 
 @app.get("/healthz")
@@ -68,11 +59,11 @@ def relay_purge() -> Any:
 @app.post("/relay/run")
 def relay_run() -> Any:
     """Publish every pending outbox event (oldest first) and mark it published."""
-    published = deliveries = 0
+    published = 0
     with connect(APP_NAME) as conn, broker.channel() as ch:
         ch.confirm_delivery()
         rows = conn.execute(
-            "SELECT e.id, e.event_id, e.order_id, e.relay_fault, o.product_id, o.quantity"
+            "SELECT e.id, e.event_id, e.order_id, o.product_id, o.quantity"
             " FROM outbox_events e JOIN orders o ON o.id = e.order_id"
             " WHERE e.status = 'pending' AND e.event_type = 'order_placed'"
             " ORDER BY e.id FOR UPDATE OF e"
@@ -91,20 +82,17 @@ def relay_run() -> Any:
             props = pika.BasicProperties(
                 content_type="application/json", delivery_mode=2, message_id=row["event_id"], type="order_placed"
             )
-            copies = 2 if _fault_injection() and row["relay_fault"] == "confirm_lost" else 1
-            for _ in range(copies):
-                # an unroutable or nacked publish raises: the row stays pending and the request fails
-                ch.basic_publish(
-                    exchange=broker.EXCHANGE,
-                    routing_key=broker.ROUTING_KEY,
-                    body=body,
-                    properties=props,
-                    mandatory=True,
-                )
-                deliveries += 1
+            # an unroutable or nacked publish raises: the row stays pending and the request fails
+            ch.basic_publish(
+                exchange=broker.EXCHANGE,
+                routing_key=broker.ROUTING_KEY,
+                body=body,
+                properties=props,
+                mandatory=True,
+            )
             conn.execute(
-                "UPDATE outbox_events SET status = 'published', publish_attempts = publish_attempts + %s WHERE id = %s",
-                (copies, row["id"]),
+                "UPDATE outbox_events SET status = 'published', publish_attempts = publish_attempts + 1 WHERE id = %s",
+                (row["id"],),
             )
             published += 1
-    return {"published": published, "deliveries": deliveries}
+    return {"published": published}

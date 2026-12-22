@@ -4,9 +4,13 @@
 #   export DEMO_BROKER_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(16))')"
 #   docker compose up --build -d
 #   curl -s -X POST http://127.0.0.1:18090/relay/run          # order service: publish the pending outbox
-#   curl -s -X POST http://127.0.0.1:18091/consumer/drain     # inventory service: consume the queue
-#   curl -s http://127.0.0.1:18091/stock/17                    # reserved 14 > on_hand 10 on the bugged code
+#   curl -s -X POST http://127.0.0.1:18092/consumer/drain     # dispatcher: deliver the queue to the inventory service
+#   curl -s http://127.0.0.1:18091/stock/17                    # reserved 9 <= on_hand 10: every event delivered once
 #   docker compose down -v
+#
+# This manual run has no fault: every event is delivered once and the stock stays consistent. The lost
+# acknowledgement that makes RabbitMQ deliver evt-4071 twice is declared by the approved oracle (oracle.yaml,
+# fault_proxies) and injected only by BugClone's FP-14 fault proxy inside the sandbox.
 #
 # BugClone itself never runs this file: it launches the services described in bugclone.app.yaml
 # on an isolated sandbox network without published ports or host mounts.
@@ -54,7 +58,6 @@ services:
     build: .
     environment:
       <<: *app-env
-      APP_FAULT_INJECTION: "1"
     depends_on:
       db:
         condition: service_healthy
@@ -78,10 +81,30 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      broker:
-        condition: service_healthy
     ports:
       - "127.0.0.1:18091:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  dispatcher:
+    build: .
+    command: ["uvicorn", "app.dispatcher:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]
+    environment:
+      <<: *app-env
+      INVENTORY_HOST: inventory
+      INVENTORY_PORT: "8000"
+    depends_on:
+      broker:
+        condition: service_healthy
+      inventory:
+        condition: service_started
+    ports:
+      - "127.0.0.1:18092:8000"
     read_only: true
     tmpfs:
       - /tmp
