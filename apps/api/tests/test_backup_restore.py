@@ -491,14 +491,17 @@ def _columns(conn: Any, table: str) -> list[str]:
 
 
 async def rehearse(db: Database) -> None:
-    """Upgrade head -> downgrade to the previous revision (and to 0002, before activity scopes) -> upgrade
-    head, with data in place."""
+    """Upgrade head -> downgrade to the previous revision, to 0003 (before the wave-4 columns) and to 0002
+    (before activity scopes) -> upgrade head, with data in place."""
     await init_db(db.engine)
     run_id, _case_id = await _seed_scoped_activities(db)
     head = head_revision()
     await downgrade(db.engine, "-1")
     previous = await current_revision(db.engine)
     assert previous is not None and previous != head
+    async with db.engine.connect() as conn:
+        assert "rate_limit_buckets" not in await conn.run_sync(lambda c: inspect(c).get_table_names())
+    await downgrade(db.engine, "0003")
     async with db.engine.connect() as conn:
         assert "conflicts" not in await conn.run_sync(_columns, "analyses")
         assert "llm_calls" not in await conn.run_sync(_columns, "discovery_campaigns")

@@ -13,9 +13,10 @@ deletions (``begin(scope="case:<id>")``), so those share the same durable receip
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel
@@ -84,6 +85,21 @@ async def get_receipt(
     ).scalar_one_or_none()
 
 
+def _run_lease_taken_over(
+    run_lease: tuple[str | None, datetime | None], *, holder: str, caller: str, now: datetime
+) -> bool:
+    """The caller holds the live run lease and the activity's holder does not (Master §7.5, §19.7).
+
+    A run's activities execute only under its run lease. The run lease (60 s by default) is shorter
+    than an activity lease (120 s), so a killed worker's activity can outlive its run lease; once
+    another worker has claimed the run, the old holder can no longer write the run (its claim token is
+    fenced off) and its activity is superseded instead of blocking the run until it expires. A late
+    ``complete`` from the old holder is refused (the activity is no longer RUNNING).
+    """
+    owner, until = run_lease
+    return owner is not None and until is not None and until > now and owner == caller[:200] and holder != owner
+
+
 async def begin(
     session: AsyncSession,
     *,
@@ -101,10 +117,14 @@ async def begin(
     """
     key_scope, run_id = resolve_scope(run_id=run_id, scope=scope)
     status = None
+    run_lease: tuple[str | None, datetime | None] = (None, None)
     if run_id is not None:
-        status = (await session.execute(select(Run.status).where(Run.id == run_id))).scalar_one_or_none()
-        if status is None:
+        row = (
+            await session.execute(select(Run.status, Run.lease_owner, Run.lease_until).where(Run.id == run_id))
+        ).one_or_none()
+        if row is None:
             raise NotFoundError("run not found")
+        status, run_lease = row[0], (row[1], row[2])
     receipt = await get_receipt(session, None, logical_key, scope=key_scope)
     if receipt is not None:
         activity = await session.get(Activity, receipt.activity_id)
@@ -131,13 +151,22 @@ async def begin(
             latest.lease_until = now + timedelta(seconds=lease_seconds)
             await session.flush()
             return ActivityStart(latest, None, already_completed=False, resumed=True)
-        if lease_alive:
+        if lease_alive and not _run_lease_taken_over(run_lease, holder=latest.worker_id, caller=worker_id, now=now):
+            assert latest.lease_until is not None
             raise ConflictError(
                 "activity is running on another worker",
-                details={"activity_id": latest.id, "logical_key": logical_key},
+                details={
+                    "activity_id": latest.id,
+                    "logical_key": logical_key,
+                    "retry_after_seconds": max(1, math.ceil((latest.lease_until - now).total_seconds())),
+                },
             )
         latest.state = ActivityState.FAILED
-        latest.error = "lease expired (worker lost)"
+        latest.error = (
+            "superseded: the run lease was taken over by another worker"
+            if lease_alive
+            else "lease expired (worker lost)"
+        )
         latest.finished_at = now
         await session.flush()
     attempt = (latest.attempt + 1) if latest is not None else 1

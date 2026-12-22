@@ -16,12 +16,13 @@ when no cluster is reachable.
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import re
 import secrets
 import shutil
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -91,6 +92,47 @@ def _labels(base: Mapping[str, str], **extra: str) -> dict[str, str]:
     return {k: label_value(v) for k, v in {**base, **extra}.items()}
 
 
+_TOLERATION_EFFECTS = frozenset({"NoSchedule", "PreferNoSchedule", "NoExecute"})
+_TOLERATION_OPERATORS = frozenset({"Equal", "Exists"})
+
+
+def validate_placement(
+    node_selector: Mapping[str, str] | None, tolerations: Sequence[Mapping[str, Any]] | None
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Checked copies of the dedicated-node placement (stage 24: sandboxes never share the control
+    plane's nodes). Raises ``ValueError`` for an empty selector key or value, or a malformed toleration."""
+    selector: dict[str, str] = {}
+    for key, value in (node_selector or {}).items():
+        if not isinstance(key, str) or not key or not isinstance(value, str) or not value:
+            raise ValueError("node selector keys and values must be non-empty strings")
+        selector[key] = value
+    checked: list[dict[str, Any]] = []
+    for toleration in tolerations or ():
+        item = dict(toleration)
+        unknown = set(item) - {"key", "operator", "value", "effect", "tolerationSeconds"}
+        if unknown:
+            raise ValueError(f"unknown toleration fields: {sorted(unknown)}")
+        if item.get("operator", "Equal") not in _TOLERATION_OPERATORS:
+            raise ValueError("toleration operator must be Equal or Exists")
+        if "effect" in item and item["effect"] not in _TOLERATION_EFFECTS:
+            raise ValueError("toleration effect must be NoSchedule, PreferNoSchedule or NoExecute")
+        if item.get("operator", "Equal") == "Equal" and not item.get("key"):
+            raise ValueError("an Equal toleration needs a key")
+        checked.append(item)
+    return selector, checked
+
+
+def _apply_placement(
+    pod_spec: dict[str, Any],
+    node_selector: Mapping[str, str] | None,
+    tolerations: Sequence[Mapping[str, Any]] | None,
+) -> None:
+    if node_selector:
+        pod_spec["nodeSelector"] = dict(node_selector)
+    if tolerations:
+        pod_spec["tolerations"] = [copy.deepcopy(dict(t)) for t in tolerations]
+
+
 def _cpu(cores: float) -> str:
     return f"{max(1, round(cores * 1000))}m"
 
@@ -130,9 +172,12 @@ def render_kubernetes_manifests(
     env: SyntheticEnv,
     lease_id: str | None = None,
     runtime_class: str | None = None,
+    node_selector: Mapping[str, str] | None = None,
+    tolerations: Sequence[Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """All documents of one cluster sandbox (Namespace first). Injected env values are carried in a
-    Secret that is applied over stdin and never written to disk."""
+    Secret that is applied over stdin and never written to disk. ``node_selector``/``tolerations``
+    pin every sandbox pod to the dedicated runner nodes."""
     ns = namespace_name(runtime_id)
     base = runtime_labels(
         manifest, runtime_id=runtime_id, executor_id=executor_id, expires_at=expires_at, lease_id=lease_id
@@ -297,6 +342,7 @@ def render_kubernetes_manifests(
             pod_spec["volumes"] = volumes
         if runtime_class:
             pod_spec["runtimeClassName"] = runtime_class
+        _apply_placement(pod_spec, node_selector, tolerations)
         docs.append(
             {
                 "apiVersion": "apps/v1",
@@ -335,6 +381,8 @@ def render_executor_job(
     secret_name: str,
     deadline_s: int,
     runtime_class: str | None = None,
+    node_selector: Mapping[str, str] | None = None,
+    tolerations: Sequence[Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Secret-backed runner Job: restricted pod security, read-only root FS, receipt on stdout."""
     job_labels = _labels(labels, **{LABEL_ROLE: ROLE_EXECUTOR})
@@ -379,6 +427,7 @@ def render_executor_job(
     }
     if runtime_class:
         pod_spec["runtimeClassName"] = runtime_class
+    _apply_placement(pod_spec, node_selector, tolerations)
     return [
         {
             "apiVersion": "batch/v1",
@@ -421,6 +470,8 @@ class KubernetesRunner(SandboxRunnerBase):
         runner_image: str | None = None,
         browser_image: str | None = None,
         runtime_class: str | None = None,
+        node_selector: Mapping[str, str] | None = None,
+        tolerations: Sequence[Mapping[str, Any]] | None = None,
         env_values: EnvValueSource | None = None,
         actor_credentials: ActorCredentialSource | None = None,
         rollout_timeout_s: float = 600.0,
@@ -439,6 +490,7 @@ class KubernetesRunner(SandboxRunnerBase):
         self.runner_image = runner_image or default_runner_image()
         self.browser_image = browser_image or default_browser_image()
         self.runtime_class = runtime_class
+        self.node_selector, self.tolerations = validate_placement(node_selector, tolerations)
         self.rollout_timeout_s = rollout_timeout_s
         self.request_timeout_s = request_timeout_s
 
@@ -582,6 +634,8 @@ class KubernetesRunner(SandboxRunnerBase):
                 env=self.env,
                 lease_id=lease.lease_id,
                 runtime_class=self.runtime_class,
+                node_selector=self.node_selector,
+                tolerations=self.tolerations,
             )
             applied = await self._kubectl(
                 ["apply", "-f", "-"], input_bytes=to_yaml_stream(docs).encode("utf-8"), timeout_s=120
@@ -709,6 +763,8 @@ class KubernetesRunner(SandboxRunnerBase):
             secret_name=name,
             deadline_s=int(remaining_s) + 10,
             runtime_class=self.runtime_class,
+            node_selector=self.node_selector,
+            tolerations=self.tolerations,
         )
 
         def fail(error: str, *, timed_out: bool = False) -> ExecutionReceipt:

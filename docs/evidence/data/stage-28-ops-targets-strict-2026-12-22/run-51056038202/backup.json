@@ -1,0 +1,38 @@
+{
+  "archive_sha256": "c247342047eee4cf3ae51b14f8a2f3bdaef20cca038768f0723540debd85a323",
+  "backup": {
+    "archive_bytes": 5355520,
+    "dialect": "postgresql",
+    "files": 245,
+    "inner_seconds": 1.004,
+    "schema_revision": "0005",
+    "wall_seconds_cli": 1.446
+  },
+  "backup_host": {
+    "cpu_count": 4,
+    "github_job": "drill-backup",
+    "machine": "x86_64",
+    "os": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.13",
+    "runner": "GitHub Actions 1000004271"
+  },
+  "capsule_id": "01a29db3-81a4-70f1-b551-f8266bd2cf89",
+  "case_id": "01a29db3-44fd-72b1-91f1-e302e8360201",
+  "date": "2026-12-22T12:21:58.657287+00:00",
+  "host": {
+    "cpu_count": 4,
+    "github_job": "drill-backup",
+    "machine": "x86_64",
+    "os": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.13",
+    "runner": "GitHub Actions 1000004271"
+  },
+  "last_write": "2026-12-22T12:21:56.804792+00:00",
+  "late_case": "01a29db3-8771-7365-bd3e-b387acb76d98",
+  "manifest_hash": "sha256:8c2b62a14bb5bc6cc5eba6dbf034921199c7be8f5ddd244abfb5f8f8d86f1636",
+  "phase": "backup",
+  "project_id": "01a29db3-44e9-7046-8568-34c20a8f737d",
+  "run_id": "01a29db3-4518-72fb-aa7f-9e1ab79c7ef4",
+  "seed_seconds": 17.069,
+  "snapshot_started_at": "2026-12-22T12:21:57.141741+00:00"
+}

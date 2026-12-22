@@ -1,0 +1,10 @@
+date_utc: 2026-12-22T09:57:50Z
+image: ubuntu26 20261214.36.1
+commit: 0904d6e908f575a8c4aefdf16b899e04d15a59d0
+4
+CPU(s):                                  4
+Model name:                              AMD EPYC 7763 64-Core Processor
+               total        used        free      shared  buff/cache   available
+Mem:     16759398400  1629016064 12557692928    47439872  2972934144 15130382336
+Swap:     3221221376           0  3221221376
+4 16759398400 29.4.2

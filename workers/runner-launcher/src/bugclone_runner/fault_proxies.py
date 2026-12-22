@@ -214,8 +214,15 @@ async def _wait_ready(runner: DockerRunner, container: str) -> None:
 
 
 async def attach_fault_proxy(runner: DockerRunner, runtime_id: str, profile: Any) -> FaultProxyHandle:
-    declared = declared_profile(profile)
     record = runner._record(runtime_id)
+    if record.static_hosts:
+        # A proxy takes over the service name with a network alias; the hardened profile resolves
+        # names through static /etc/hosts entries, so the proxy would silently see no traffic.
+        raise UnsupportedError(
+            "fault proxies are not supported on the hardened profile (service names are static under gVisor)",
+            details={"remediation": "run fault experiments on the local_trusted profile"},
+        )
+    declared = declared_profile(profile)
     runner._require_ready(record)
     service = runner._service(record, declared.target_service)
     port = fault_proxy_port(record.manifest.services, declared)
