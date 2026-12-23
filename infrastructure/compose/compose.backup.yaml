@@ -1,0 +1,89 @@
+# BugClone production-grade backup profile for the Compose stack (Master §19.7, NFR-19, FT-22).
+#
+#   docker compose -f infrastructure/compose/compose.local.yaml \
+#     -f infrastructure/compose/compose.backup.yaml up -d --wait
+#
+# Adds a `backup` service that takes a consistent metadata backup (pg_dump --format=custom) and a tar
+# of the home volume (artifacts, capsules, signing keys; never the plaintext token) right away and
+# then every BUGCLONE_BACKUP_INTERVAL_SECONDS (default 300 s, allowed 60..86400). The recovery point
+# objective of this profile is at most one interval plus the duration of one backup, so the default
+# meets the §19.7 target "RPO <= 15 min" with room to spare; keep the interval at or below 840 s to
+# stay within it. Backups go to the `bugclone-backups` volume, the newest BUGCLONE_BACKUP_KEEP of
+# them are kept (default 288: one day at 5 minutes). Copy them off the host for disaster recovery
+# (docs/operations/backup-restore.md "Production-grade backup profile").
+#
+# The service runs in the stack's own postgres image, so pg_dump has the server's major version.
+# It reads the home volume read-only; it needs CAP_DAC_READ_SEARCH because the home's files belong
+# to the API user (uid 10001) and some are private (0600 signing keys). The health check fails
+# when the newest backup is older than two intervals plus five minutes.
+#
+# Restore into an empty database and an empty home volume with the one-off `restore` service:
+#   docker compose ... -f infrastructure/compose/compose.backup.yaml --profile restore \
+#     run --rm restore [<UTC stamp>|latest]
+
+x-backup-env: &backup-env
+  PGHOST: metadata-db
+  PGPORT: "5432"
+  PGUSER: bugclone
+  PGDATABASE: bugclone
+  PGPASSWORD: ${BUGCLONE_DB_PASSWORD:-bugclone}
+  BUGCLONE_BACKUP_DIR: /backups
+  BUGCLONE_BACKUP_HOME: /data
+  BUGCLONE_BACKUP_INTERVAL_SECONDS: ${BUGCLONE_BACKUP_INTERVAL_SECONDS:-300}
+  BUGCLONE_BACKUP_KEEP: ${BUGCLONE_BACKUP_KEEP:-288}
+
+services:
+  backup:
+    image: postgres:16.16-alpine
+    entrypoint: ["/bin/sh", "/opt/bugclone/bugclone-backup.sh"]
+    command: ["loop"]
+    environment:
+      <<: *backup-env
+    volumes:
+      - ./backup/bugclone-backup.sh:/opt/bugclone/bugclone-backup.sh:ro
+      - bugclone-home:/data:ro
+      - bugclone-backups:/backups
+    networks: [metadata]
+    depends_on:
+      metadata-db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/opt/bugclone/bugclone-backup.sh", "check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    restart: unless-stopped
+
+  restore:
+    profiles: ["restore"]
+    image: postgres:16.16-alpine
+    entrypoint: ["/bin/sh", "/opt/bugclone/bugclone-backup.sh", "restore"]
+    command: ["latest"]
+    environment:
+      <<: *backup-env
+    volumes:
+      - ./backup/bugclone-backup.sh:/opt/bugclone/bugclone-backup.sh:ro
+      - bugclone-home:/data
+      - bugclone-backups:/backups:ro
+    networks: [metadata]
+    depends_on:
+      metadata-db:
+        condition: service_healthy
+    # Extracting the home keeps the files' owners and modes (uid 10001, 0600 keys).
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    restart: "no"
+
+volumes:
+  bugclone-backups: {}

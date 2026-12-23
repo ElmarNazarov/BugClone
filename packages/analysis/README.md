@@ -54,6 +54,16 @@ read-only code index; prompt-injection quarantine; review-only fix proposals.
   "order 42" phrases, or documented examples; bodies from documented examples or `field: value` in the
   report; actors from `synthetic_accounts` ∩ `x-bugclone-roles`/`x-roles`, the role named in the report,
   or the trigger's actor. Otherwise a blocking question.
+* Screenshot grounding (`screenshot.py`, Master §19.8, FP-09) -> when a field invariant is bound to a
+  `GET` operation and the case has a non-reference screenshot whose OCR lines show both fields by name
+  with numbers that violate the invariant (`Shipped 18`, `Ordered 15`), the plan also opens the page that
+  renders the record in a browser and compares what it shows with the API (`CompareCheck` with a `ui`
+  value on the left), and adds a database precondition that the shown record exists
+  (`SELECT COUNT(*) AS rows ... WHERE <pk> = :record_id`). The page is the single `GET` route of the source
+  that serves the API path under a prefix (`/ui/orders/{order_id}` for `/orders/{order_id}`); each field
+  must have exactly one `data-testid` hook whose words contain the field name (`shipped` -> `shipped-qty`).
+  Anything ambiguous or missing leaves the plan API only, with a `screenshot:` warning; OCR text only
+  selects what the browser checks, the run decides the verdict.
 * Every plan has a generated negative control, normalization of `date-time`/`uuid` fields, a
   deterministic `plan_id` (`plan-<sha256(case_id|oracle spec hash)>`), and `fixture_strategy` with root
   tables and `forall` ScopedPredicates when columns resolve.

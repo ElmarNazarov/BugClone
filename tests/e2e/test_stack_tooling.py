@@ -243,6 +243,26 @@ def test_main_reports_the_step_and_reason_with_typed_exit_codes(
 
 
 @pytest.mark.req("FR-48")
+def test_relative_work_dir_and_summary_path_are_resolved_before_the_demo_runs(
+    scripts: tuple[ModuleType, ModuleType], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _, demo_mod = scripts
+    seen: list[Any] = []
+
+    async def fake(options: Any) -> Any:
+        seen.append(options)
+        return demo_mod.DemoSummary(api_url="http://127.0.0.1:1", verdict="VERIFIED_REPRODUCTION")
+
+    monkeypatch.setattr(demo_mod, "run_demo", fake)
+    monkeypatch.chdir(tmp_path)
+    assert demo_mod.main(["--yes", "--work-dir", "out/work", "--summary-json", "out/new/summary.json"]) == 0
+    # git archive runs in the demo repository, so a relative work directory must not reach it
+    assert seen[0].work_dir == (tmp_path / "out" / "work").resolve()
+    summary = (tmp_path / "out" / "new" / "summary.json").read_text(encoding="utf-8")
+    assert '"verdict": "VERIFIED_REPRODUCTION"' in summary
+
+
+@pytest.mark.req("FR-48")
 def test_summary_names_verdicts_dataset_capsule_and_timings(scripts: tuple[ModuleType, ModuleType]) -> None:
     _, demo_mod = scripts
     summary = demo_mod.DemoSummary(

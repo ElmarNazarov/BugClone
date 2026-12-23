@@ -1,0 +1,483 @@
+{
+  "gate": "stage-22-ios",
+  "host": {
+    "date_utc": "2026-12-22T10:53:19+00:00",
+    "platform": "darwin",
+    "machine": "arm64",
+    "os": "macOS-15.8.3-arm64-arm-64bit",
+    "python": "3.12.10"
+  },
+  "oracle": {
+    "schema_version": "bugclone.oracle.v1",
+    "oracle_id": "ios-cart-discount-total",
+    "description": "Synthetic iOS cart: the total after one 10% discount on 100.00 is 90.00",
+    "requests": {},
+    "sql_observations": {},
+    "commands": {
+      "xcuitest": {
+        "command_id": "xcuitest",
+        "argv": [
+          "xcodebuild",
+          "test-without-building"
+        ],
+        "service": "ios-simulator",
+        "cwd_relative": ".",
+        "timeout_ms": 1800000,
+        "expects_json": true
+      }
+    },
+    "variables": {},
+    "setup": [],
+    "preconditions": [],
+    "actions": [
+      {
+        "kind": "command",
+        "command": "xcuitest"
+      }
+    ],
+    "observe": [],
+    "expected": [
+      {
+        "id": "rule-total",
+        "description": "cart total shown after one 10% discount",
+        "kind": "command_json",
+        "command": "xcuitest",
+        "path": "$.observations.cartTotal",
+        "operator": "eq",
+        "value": "90.00"
+      }
+    ],
+    "reference_failure": {
+      "category": "invariant_violation",
+      "predicate": "the cart total after one 10% discount differs from 90.00",
+      "stable_markers": [],
+      "operation_id": "command:xcuitest",
+      "http_status": null,
+      "error_code": null,
+      "failed_check_ids": [
+        "rule-total"
+      ]
+    },
+    "match": {
+      "require_preconditions": true,
+      "require_same_predicate": true,
+      "require_no_infra_failure": true,
+      "require_same_operation": true,
+      "require_stable_markers": true
+    },
+    "negative_control": {
+      "fixture_ref": "generated:negative",
+      "expected_outcome": "pass",
+      "description": "the fixed build (BUGCLONE_FIXED) of the same app"
+    },
+    "repetitions": 3,
+    "normalization": {
+      "dynamic_fields": [],
+      "patterns": []
+    },
+    "symptom_only": false
+  },
+  "profile": {
+    "profile_id": "bugclone-cart-ios",
+    "platform": "ios",
+    "os_version": "26.2",
+    "image_ref": "iPhone 16",
+    "prerequisites": [],
+    "architecture": "arm64",
+    "app_identifier": "test.bugclone.cart",
+    "build_recipe": [],
+    "locale": "en-US",
+    "timezone": "UTC",
+    "viewport": null,
+    "automation_driver": "xcuitest",
+    "reset_policy": "fresh_snapshot"
+  },
+  "capability": [
+    {
+      "component": "ios-xcode",
+      "level": "supported",
+      "detail": "Xcode available",
+      "remediation": null,
+      "version": "16.4"
+    },
+    {
+      "component": "ios-runtime",
+      "level": "supported",
+      "detail": "runtime com.apple.CoreSimulator.SimRuntime.iOS-26-2",
+      "remediation": null,
+      "version": null
+    },
+    {
+      "component": "ios-device-type",
+      "level": "supported",
+      "detail": "com.apple.CoreSimulator.SimDeviceType.iPhone-16",
+      "remediation": null,
+      "version": null
+    }
+  ],
+  "xcodebuild_log_tail": {
+    "defect": [
+      "    t =    16.52s Tear Down",
+      "Test Case '-[CartUITests.CartUITests testTotalAfterDiscount]' passed (16.806 seconds).",
+      "Test Suite 'CartUITests' passed at 2026-12-22 11:11:10.623.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 16.806 (16.806) seconds",
+      "Test Suite 'CartUITests.xctest' passed at 2026-12-22 11:11:10.623.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 16.806 (16.807) seconds",
+      "Test Suite 'All tests' passed at 2026-12-22 11:11:10.624.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 16.806 (16.808) seconds",
+      "",
+      "Test session results, code coverage, and logs:",
+      "\t/Users/runner/work/_temp/ios-work/ios-2cfeb2c038bc/xcresult-1797937807.xcresult",
+      "",
+      "** TEST EXECUTE SUCCEEDED **",
+      "",
+      "Testing started"
+    ],
+    "fixed": [
+      "    t =    13.43s Tear Down",
+      "Test Case '-[CartUITests.CartUITests testTotalAfterDiscount]' passed (13.694 seconds).",
+      "Test Suite 'CartUITests' passed at 2026-12-22 11:24:11.505.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 13.694 (13.694) seconds",
+      "Test Suite 'CartUITests.xctest' passed at 2026-12-22 11:24:11.505.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 13.694 (13.695) seconds",
+      "Test Suite 'All tests' passed at 2026-12-22 11:24:11.505.",
+      "\t Executed 1 test, with 0 failures (0 unexpected) in 13.694 (13.697) seconds",
+      "",
+      "Test session results, code coverage, and logs:",
+      "\t/Users/runner/work/_temp/ios-work/ios-f046a0075be0/xcresult-1797938591.xcresult",
+      "",
+      "** TEST EXECUTE SUCCEEDED **",
+      "",
+      "Testing started"
+    ]
+  },
+  "candidates": {
+    "defect": "sha256:75def5c6067561a2b663be122df03f27f3ba1183e09b92c9d14e93876f06322a",
+    "fixed": "sha256:d72560337c715d6fa8fe4c9aaa69507a074f724a30dd4cff2c1297a949b4111b"
+  },
+  "tool_versions": {
+    "xcode": "16.4",
+    "ios_runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-2"
+  },
+  "attempts": [
+    {
+      "attempt": "defect#0",
+      "duration_s": 115.952,
+      "started_at": "2026-12-22T10:56:49.335246+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "81.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "xcuitest_seconds": 115.946,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "3C982EF4-7ED0-47E0-965B-70315BC98DEE"
+    },
+    {
+      "attempt": "defect#1",
+      "duration_s": 238.372,
+      "started_at": "2026-12-22T11:01:31.372154+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "81.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "xcuitest_seconds": 72.284,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "3C982EF4-7ED0-47E0-965B-70315BC98DEE"
+    },
+    {
+      "attempt": "defect#2",
+      "duration_s": 247.213,
+      "started_at": "2026-12-22T11:06:05.113617+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "81.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "xcuitest_seconds": 45.754,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "3C982EF4-7ED0-47E0-965B-70315BC98DEE"
+    },
+    {
+      "attempt": "defect#3",
+      "duration_s": 261.067,
+      "started_at": "2026-12-22T11:10:07.099114+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "81.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "xcuitest_seconds": 64.837,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "3C982EF4-7ED0-47E0-965B-70315BC98DEE"
+    },
+    {
+      "attempt": "fixed#0",
+      "duration_s": 63.627,
+      "started_at": "2026-12-22T11:13:30.863851+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "90.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "xcuitest_seconds": 63.622,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "C26AB8A1-56C7-4277-8693-1FDAEDCA9F33"
+    },
+    {
+      "attempt": "fixed#1",
+      "duration_s": 190.886,
+      "started_at": "2026-12-22T11:16:13.282958+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "90.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "xcuitest_seconds": 92.089,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "C26AB8A1-56C7-4277-8693-1FDAEDCA9F33"
+    },
+    {
+      "attempt": "fixed#2",
+      "duration_s": 179.853,
+      "started_at": "2026-12-22T11:19:50.319802+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "90.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "xcuitest_seconds": 54.905,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "C26AB8A1-56C7-4277-8693-1FDAEDCA9F33"
+    },
+    {
+      "attempt": "fixed#3",
+      "duration_s": 207.56,
+      "started_at": "2026-12-22T11:23:11.088874+00:00",
+      "command": {
+        "phase": "actions",
+        "command": "xcuitest",
+        "exit_code": 0,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "",
+        "json_body": {
+          "succeeded": true,
+          "passed": [
+            "CartUITests.CartUITests/testTotalAfterDiscount"
+          ],
+          "failed": [],
+          "observations": {
+            "cartSubtotal": "100.00",
+            "cartTotal": "90.00"
+          }
+        },
+        "timed_out": false
+      },
+      "infra_errors": [],
+      "xcuitest_seconds": 61.697,
+      "xcodebuild_exit_code": 0,
+      "xcuitest_succeeded": true,
+      "simulator_udid": "C26AB8A1-56C7-4277-8693-1FDAEDCA9F33"
+    }
+  ],
+  "cases": {
+    "known-defect": {
+      "baseline": {
+        "attempt": "defect#0",
+        "outcome": "MATCHED_FAILURE",
+        "notes": [
+          "failure signature matches the declared reference failure"
+        ]
+      },
+      "reference_signature_id": "sha256:0066c46364173c205e50d9c76902591c5b2d47765b13d3c5d8efb4fe9e2c7792",
+      "replays": [
+        {
+          "attempt": "defect#1",
+          "outcome": "MATCHED_FAILURE",
+          "notes": [
+            "failure signature matches the reference signature"
+          ]
+        },
+        {
+          "attempt": "defect#2",
+          "outcome": "MATCHED_FAILURE",
+          "notes": [
+            "failure signature matches the reference signature"
+          ]
+        },
+        {
+          "attempt": "defect#3",
+          "outcome": "MATCHED_FAILURE",
+          "notes": [
+            "failure signature matches the reference signature"
+          ]
+        }
+      ],
+      "negative_control": {
+        "attempt": "fixed#0",
+        "outcome": "PASS",
+        "notes": []
+      },
+      "verdict": "VERIFIED_REPRODUCTION",
+      "matched_replays": 3,
+      "total_replays": 3,
+      "negative_control_status": "PASS",
+      "reasons": [
+        "3/3 independent replays matched the reference signature and the negative control passed"
+      ],
+      "expected": "VERIFIED_REPRODUCTION",
+      "met": true
+    },
+    "negative-control": {
+      "baseline": {
+        "attempt": "fixed#0",
+        "outcome": "PASS",
+        "notes": []
+      },
+      "reference_signature_id": null,
+      "replays": [
+        {
+          "attempt": "fixed#1",
+          "outcome": "PASS",
+          "notes": []
+        },
+        {
+          "attempt": "fixed#2",
+          "outcome": "PASS",
+          "notes": []
+        },
+        {
+          "attempt": "fixed#3",
+          "outcome": "PASS",
+          "notes": []
+        }
+      ],
+      "negative_control": null,
+      "verdict": "NO_REPRODUCTION",
+      "matched_replays": 0,
+      "total_replays": 3,
+      "negative_control_status": "NOT_RUN",
+      "reasons": [
+        "negative control was not run",
+        "the reported failure was not reproduced in the evaluated scenarios"
+      ],
+      "expected": "NO_REPRODUCTION",
+      "met": true
+    }
+  },
+  "duration_s": 1859.6,
+  "status": "PASS"
+}

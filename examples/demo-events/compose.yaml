@@ -1,0 +1,114 @@
+# Manual local run of the demo events microservices (fictional data).
+#
+#   export DEMO_DB_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(16))')"
+#   export DEMO_BROKER_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(16))')"
+#   docker compose up --build -d
+#   curl -s -X POST http://127.0.0.1:18090/relay/run          # order service: publish the pending outbox
+#   curl -s -X POST http://127.0.0.1:18092/consumer/drain     # dispatcher: deliver the queue to the inventory service
+#   curl -s http://127.0.0.1:18091/stock/17                    # reserved 9 <= on_hand 10: every event delivered once
+#   docker compose down -v
+#
+# This manual run has no fault: every event is delivered once and the stock stays consistent. The lost
+# acknowledgement that makes RabbitMQ deliver evt-4071 twice is declared by the approved oracle (oracle.yaml,
+# fault_proxies) and injected only by BugClone's FP-14 fault proxy inside the sandbox.
+#
+# BugClone itself never runs this file: it launches the services described in bugclone.app.yaml
+# on an isolated sandbox network without published ports or host mounts.
+name: demo-events
+
+x-app-env: &app-env
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_NAME: events
+  DB_USER: events
+  BROKER_HOST: broker
+  BROKER_PORT: "5672"
+  BROKER_USER: events
+  POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD to a random local-only value}
+  RABBITMQ_DEFAULT_PASS: ${DEMO_BROKER_PASSWORD:?set DEMO_BROKER_PASSWORD to a random local-only value}
+
+services:
+  db:
+    image: postgres:17.5-alpine
+    environment:
+      POSTGRES_DB: events
+      POSTGRES_USER: events
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD to a random local-only value}
+    volumes:
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./reference/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "events", "-d", "events"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  broker:
+    image: rabbitmq:4.4.2-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: events
+      RABBITMQ_DEFAULT_PASS: ${DEMO_BROKER_PASSWORD:?set DEMO_BROKER_PASSWORD to a random local-only value}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  orders:
+    build: .
+    environment:
+      <<: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18090:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  inventory:
+    build: .
+    command: ["uvicorn", "app.inventory:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]
+    environment:
+      <<: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18091:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  dispatcher:
+    build: .
+    command: ["uvicorn", "app.dispatcher:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]
+    environment:
+      <<: *app-env
+      INVENTORY_HOST: inventory
+      INVENTORY_PORT: "8000"
+    depends_on:
+      broker:
+        condition: service_healthy
+      inventory:
+        condition: service_started
+    ports:
+      - "127.0.0.1:18092:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

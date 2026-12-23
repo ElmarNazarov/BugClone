@@ -1,0 +1,14 @@
+diff --git a/app/orders.py b/app/orders.py
+index 0000000..0000000 100644
+--- a/app/orders.py
++++ b/app/orders.py
+@@ -40,7 +40,8 @@ def get_order(conn: Conn, order_id: int) -> dict[str, Any]:
+         {"order_id": order_id},
+     ).fetchall()
+     ordered = int(row["ordered_quantity"])
+-    shipped = int(row["shipped"])
++    # Never report more shipped units than were ordered.
++    shipped = min(int(row["shipped"]), ordered)
+     return {
+         "id": row["id"],
+         "customer_id": row["customer_id"],

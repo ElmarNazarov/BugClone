@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+# Helm values of the cluster-live workflow: the repository chart on the disposable kind cluster.
+# Images are the locally built bugclone/*:dev images loaded into the control-plane node. The worker
+# runs in Kubernetes mode: cluster- and hardened-profile sandboxes are namespaces on the two tainted
+# sandbox nodes (hardened = the gvisor RuntimeClass); local_trusted runs (the demo) use the GitHub
+# runner's Docker daemon as the dedicated remote runner host (TLS client certificates generated per
+# run). All data is synthetic.
+image:
+  tag: dev
+  pullPolicy: Never
+
+publicUrl: "https://bugclone.cluster-live.test"
+
+config:
+  runnerImage: "bugclone/runner:dev"
+  browserImage: "bugclone/browser-runner:dev"
+
+artifacts:
+  backend: fs
+  persistence:
+    enabled: true
+    storageClass: standard
+    # kind's local-path provisioner has no ReadWriteMany; every product pod runs on the one
+    # control-plane node, so a node-local volume is shared correctly in this topology only.
+    accessModes: [ReadWriteOnce]
+    size: 5Gi
+
+postgresql:
+  enabled: true
+  persistence:
+    storageClass: standard
+    size: 2Gi
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+
+api:
+  replicaCount: 2
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  nodeSelector:
+    bugclone.dev/pool: control
+
+worker:
+  # 2 workers x 10 concurrent runs: the §19.7 reference of 20 concurrent tasks on 3 nodes.
+  replicaCount: 2
+  concurrency: 10
+  runner:
+    mode: kubernetes
+    dockerHost: "tcp://172.30.0.1:2376"
+    tlsSecret: bctest-docker-tls
+    kubernetes:
+      runtimeClassName: ""
+      hardenedRuntimeClassName: gvisor
+      nodeSelector:
+        bugclone.dev/pool: sandbox
+      tolerations:
+        - key: bugclone.dev/sandbox
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      # The API server: the kind nodes' network (port 6443) and the kubernetes service IP.
+      apiServerEgress:
+        - cidr: 172.30.0.0/16
+          ports: [6443]
+        - cidr: 10.96.0.1/32
+          ports: [443]
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "2", memory: 4Gi}
+  nodeSelector:
+    bugclone.dev/pool: control
+
+web:
+  replicaCount: 1
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  nodeSelector:
+    bugclone.dev/pool: control
+
+mcp:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  nodeSelector:
+    bugclone.dev/pool: control
+
+networkPolicy:
+  enabled: true
+  # Only the remote Docker runner host (the kind network gateway, i.e. the GitHub runner) is
+  # reachable outside the cluster.
+  externalEgress:
+    - cidr: 172.30.0.1/32
+      ports: [2376]

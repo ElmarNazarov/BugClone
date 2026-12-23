@@ -13,11 +13,13 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "demo" / "setup_demo_repos.py"
-DEMOS = ["demo-api", "demo-data-only", "demo-order-system", "warehouse-crm"]
+DEMOS = ["demo-api", "demo-data-only", "demo-events", "demo-order-system", "demo-source-included", "warehouse-crm"]
 FIX_FILES = {
     "demo-api": {"src/invoices.js", "test/invoice-total.test.js"},
     "demo-data-only": {"revenue_report/report.py"},
-    "demo-order-system": {"app/orders.py"},
+    "demo-events": {"app/reservations.py"},
+    "demo-order-system": {"app/orders.py", "app/ui.py"},
+    "demo-source-included": {"revenue_report/report.py"},
     "warehouse-crm": {"app/service.py"},
 }
 

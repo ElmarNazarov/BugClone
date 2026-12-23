@@ -56,6 +56,11 @@ class SandboxRecord(BaseModel):
     exec_seq: int = 0
     notes: list[str] = Field(default_factory=list)
     fault_proxies: dict[str, FaultProxyState] = Field(default_factory=dict)
+    #: Last attempt number sent to the sandbox's fault proxies (never reused inside one sandbox).
+    fault_attempt: int = 0
+    #: Hardened profile: the sandbox subnet and the static service addresses resolved via /etc/hosts.
+    subnet: str | None = None
+    static_hosts: dict[str, str] = Field(default_factory=dict)
 
 
 def sandboxes_root(home: Path) -> Path:

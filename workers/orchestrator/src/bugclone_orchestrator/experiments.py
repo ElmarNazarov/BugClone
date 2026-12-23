@@ -793,6 +793,14 @@ class ExperimentExecutor:
                     "remediation: target one of " + ", ".join(services),
                 ]
             )
+        declared = {p.target_service for p in prepared.bundle.oracle.fault_proxies}
+        if profile.target_service in declared:
+            raise ExperimentBlocked(
+                [
+                    f"the verified oracle already places a fault proxy in front of {profile.target_service!r}",
+                    "remediation: target another service, or change the approved oracle's fault_proxies",
+                ]
+            )
         if not callable(getattr(runner, "attach_fault_proxy", None)):
             raise ExperimentBlocked(
                 [
@@ -1208,6 +1216,7 @@ class ExperimentExecutor:
                 run_id=eval_run_id,
                 policy=prepared.policy,
                 granted=arm.granted,
+                fault_proxies=prepared.bundle.oracle.fault_proxies,
             )
             approved = ApprovedLaunchManifest(
                 manifest=manifest, approval_id=None, scope_hash=prepared.bundle.manifest_hash

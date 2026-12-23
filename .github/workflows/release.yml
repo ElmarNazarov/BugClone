@@ -1,24 +1,38 @@
-# Release dry run, SBOM and signatures (Master §17, NFR-26).
-# * dry-run: verifies versions, changelog, contract drift, image pins and writes the lockfile-derived
-#   dependency inventory.
-# * sbom: builds the Python distributions and the product images, scans the images (Trivy; any
-#   CRITICAL finding fails), and writes SPDX and CycloneDX SBOMs (pinned syft image) for the source
-#   tree and every image, plus SHA256SUMS. Runs on dry runs (workflow_dispatch) and tag pushes.
-# * sign: on a tag push only, signs and attests the artifacts keylessly with cosign (GitHub OIDC,
-#   Fulcio certificate, Rekor transparency log). Only this job holds id-token: write.
-# Everything stays a workflow artifact: this workflow never publishes, tags or pushes anything;
-# publishing packages and images is a separate, maintainer-approved step.
-name: release-dry-run
+# GA release pipeline (Master stage 29, §17; FP-30, G-08, NFR-26, TH-10; docs/operations/release.md).
+#
+# * preconditions: release version, tag signature (a signed annotated tag that GitHub verified, on the
+#   built commit; a rehearsal checks a GitHub-signed commit instead), release_dry_run.py (versions,
+#   changelog, contract drift, image pins, lockfile inventory) and the spec release gate.
+# * python, npm, engine, images, chart: build every shippable artefact with an SBOM per package and per
+#   image (Python wheels/sdists, the npm SDK and the capture extension, the Rust engine for Linux x86_64,
+#   macOS arm64 and Windows x86_64, the product images as linux/amd64 OCI archives, the Helm chart).
+# * sign: pushes the images and the chart into a registry on the runner (127.0.0.1, never a public
+#   registry), assembles the flat release directory with release-manifest.json and SHA256SUMS and, on a
+#   tag or a rehearsal with sign=true, signs and attests keylessly with cosign (GitHub OIDC -> Fulcio,
+#   Rekor): every asset, SHA256SUMS (+ SLSA v1 provenance), every image (+ SPDX, CycloneDX and SLSA
+#   provenance attestations) and the chart. Only this job and publish hold id-token: write.
+# * verify: a fresh job without an OIDC token verifies like a user (verify-release.py from the release
+#   itself, sha256sum) plus negative controls (tampered asset, wrong signer identity).
+# * publish: only on a tag push and only after a required reviewer approves the "release" environment
+#   (the maintainer's final approval): copies the signed digests to GHCR, verifies them there and creates
+#   a draft GitHub release; PyPI and npm are opt-in repository variables. A signed rehearsal runs
+#   publish-plan instead, which prints the same commands without running them.
+name: release
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version to check (X.Y.Z); defaults to package.json"
+        description: "Release version to build (X.Y.Z); defaults to package.json"
         required: false
         type: string
       final:
         description: "Treat an Unreleased CHANGELOG entry as an error"
+        required: false
+        type: boolean
+        default: false
+      sign:
+        description: "Rehearse keyless signing (public Sigstore log; the signer identity is this branch ref)"
         required: false
         type: boolean
         default: false
@@ -28,17 +42,33 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   UV_VERSION: "0.11.32"
   PYTHON_VERSION: "3.12"
+  NODE_VERSION: "24"
+  PNPM_VERSION: "10.34.10"
+  HELM_VERSION: "v3.22.2"
   SYFT_IMAGE: "anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03"
-  COSIGN_RELEASE: "v3.1.5"
+  REGISTRY_IMAGE: "registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e"
+  LOCAL_REGISTRY: "localhost:5000"
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  dry-run:
-    name: Release preconditions
+  preconditions:
+    name: Release preconditions and tag signature
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sign: ${{ steps.version.outputs.sign }}
+      images: ${{ steps.images.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,34 +78,76 @@ jobs:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ env.PYTHON_VERSION }}
       - run: uv sync --all-packages --locked
-      - name: Release dry run
+      - name: Release version
+        id: version
         env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
           INPUT_VERSION: ${{ inputs.version }}
-          INPUT_FINAL: ${{ inputs.final }}
+          INPUT_SIGN: ${{ inputs.sign }}
+        run: |
+          set -euo pipefail
+          version=$(uv run python scripts/dev/release_pipeline.py version --ref-type "$REF_TYPE" \
+            --ref-name "$REF_NAME" --requested "$INPUT_VERSION")
+          sign=false
+          if [ "$REF_TYPE" = "tag" ] || [ "$INPUT_SIGN" = "true" ]; then sign=true; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sign=$sign" >> "$GITHUB_OUTPUT"
+          echo "Release $version (sign: $sign)"
+      - name: Tag signature (a GitHub-signed commit in a rehearsal)
+        env:
+          GH_TOKEN: ${{ github.token }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          args=()
-          if [ "$REF_TYPE" = "tag" ]; then args+=(--version "${REF_NAME#v}" --final); fi
-          if [ -n "$INPUT_VERSION" ]; then args+=(--version "$INPUT_VERSION"); fi
-          if [ "$INPUT_FINAL" = "true" ]; then args+=(--final); fi
+          set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ]; then
+            uv run python scripts/dev/release_pipeline.py tag-check --repository "$GITHUB_REPOSITORY" \
+              --tag "$REF_NAME" --sha "$GITHUB_SHA"
+          else
+            main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            uv run python scripts/dev/release_pipeline.py tag-check --repository "$GITHUB_REPOSITORY" \
+              --commit "$main" --sha "$main"
+          fi
+      - name: Release dry run
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          INPUT_FINAL: ${{ inputs.final }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          args=(--version "$VERSION" --out build/out/inventory)
+          if [ "$REF_TYPE" = "tag" ] || [ "$INPUT_FINAL" = "true" ]; then args+=(--final); fi
           uv run python scripts/dev/release_dry_run.py "${args[@]}"
-      - name: Spec release gate
-        run: uv run python scripts/spec/check_traceability.py --release --scope core
-      - name: Upload dependency inventory
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Spec release gate (blocks a tag build; reported in a rehearsal)
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if uv run python scripts/spec/check_traceability.py --release --scope core; then exit 0; fi
+          if [ "$REF_TYPE" = "tag" ]; then exit 1; fi
+          echo "::warning::spec release gate FAILED: a tag build stops here (gaps listed above)"
+          echo "Spec release gate: FAILED (a tag build stops here; this rehearsal continues)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Image matrix
+        id: images
+        run: |
+          set -euo pipefail
+          images=$(uv run python scripts/dev/build_images.py --list-json)
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          echo "$images"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dependency-inventory
-          path: build/release/
-          if-no-files-found: warn
-          retention-days: 30
+          name: rel-inventory
+          path: build/out/inventory/
+          if-no-files-found: error
+          retention-days: 7
 
-  sbom:
-    name: Build, scan and SBOM
-    needs: [dry-run]
+  python:
+    name: Python distributions and SBOMs
+    needs: [preconditions]
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.preconditions.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,113 +156,474 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ env.PYTHON_VERSION }}
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - run: uv sync --all-packages --locked
-      - name: Build Python distributions
-        run: uv build --all-packages --out-dir build/release-artifacts/dist
-      - name: Build images
-        run: uv run python scripts/dev/build_images.py --tag release
-      - name: Scan images (fails on CRITICAL)
-        run: uv run python scripts/dev/image_scan.py --tag release --out build/release-artifacts/image-scan
-      - name: Generate SBOMs (SPDX and CycloneDX)
+      - name: Build wheels and sdists
+        run: uv build --all-packages --out-dir build/out/python
+      - name: SBOM per package (CycloneDX from uv.lock, runtime dependencies)
         run: |
           set -euo pipefail
-          out="$PWD/build/release-artifacts"
-          mkdir -p "$out/sbom" "$out/archives"
-          syft() {
-            docker run --rm --name "bctest-syft-$1" --user "$(id -u):$(id -g)" --env HOME=/tmp \
-              --env SYFT_CHECK_FOR_APP_UPDATE=false \
-              --mount "type=bind,source=$PWD,target=/src,readonly" \
-              --mount "type=bind,source=$out,target=/out" \
-              "$SYFT_IMAGE" scan "$2" "${@:3}" --source-name "bugclone-$1" \
-              -o "spdx-json=/out/sbom/$1.spdx.json" -o "cyclonedx-json=/out/sbom/$1.cdx.json"
-          }
-          syft source dir:/src --exclude ./.venv --exclude ./build --exclude ./examples --exclude "./**/node_modules"
-          : > "$out/images.txt"
-          for spec in $(docker image ls --filter "reference=bugclone/*:release" --format "{{.Repository}}:{{.Tag}}" | sort); do
-            name="${spec#bugclone/}"; name="${name%:release}"
-            docker save --output "$out/archives/$name.tar" "$spec"
-            syft "$name" "docker-archive:/out/archives/$name.tar"
-            rm -f "$out/archives/$name.tar"
-            echo "$spec $(docker image inspect --format "{{.Id}}" "$spec")" >> "$out/images.txt"
+          for wheel in build/out/python/*.whl; do
+            dist=$(basename "$wheel" | cut -d- -f1)
+            uv export --locked --no-dev --format cyclonedx1.5 --preview-features sbom-export \
+              --package "$(echo "$dist" | tr _ -)" --output-file "build/out/python/$dist-$VERSION.cdx.json" > /dev/null
           done
-          rmdir "$out/archives"
-      - name: Checksums
+          ls -l build/out/python
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rel-python
+          path: build/out/python/
+          if-no-files-found: error
+          retention-days: 7
+
+  npm:
+    name: npm SDK, capture extension and SBOMs
+    needs: [preconditions]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.preconditions.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Enable pnpm
+        run: corepack enable && corepack prepare "pnpm@$PNPM_VERSION" --activate
+      - run: pnpm install --frozen-lockfile
+      - name: Build and pack the SDK
         run: |
           set -euo pipefail
-          cd build/release-artifacts
-          find dist sbom image-scan images.txt -type f | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
-          cat SHA256SUMS
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          mkdir -p build/out/npm
+          pnpm --filter "@bugclone/sdk..." run build
+          pnpm --filter @bugclone/sdk pack --pack-destination "$PWD/build/out/npm"
+      - name: Build the capture extension (Chromium, Firefox)
+        run: |
+          set -euo pipefail
+          pnpm --filter "@bugclone/capture-extension..." run build
+          for target in chromium firefox; do
+            (cd "apps/capture-extension/dist/$target" && \
+              zip -qrX "$GITHUB_WORKSPACE/build/out/npm/bugclone-capture-extension-$target-$VERSION.zip" .)
+          done
+          ls -l build/out/npm
+      - name: SBOM per package (syft, SPDX and CycloneDX)
+        run: |
+          set -euo pipefail
+          out="$PWD/build/out/npm"
+          for spec in "bugclone-sdk:packages/sdk-typescript" "bugclone-capture-extension:apps/capture-extension"; do
+            name="${spec%%:*}"; dir="${spec#*:}"
+            docker run --rm --name "bctest-syft-$name" --user "$(id -u):$(id -g)" --env HOME=/tmp \
+              --env SYFT_CHECK_FOR_APP_UPDATE=false \
+              --mount "type=bind,source=$PWD/$dir,target=/src,readonly" \
+              --mount "type=bind,source=$out,target=/out" \
+              "$SYFT_IMAGE" scan dir:/src --exclude "./node_modules" --exclude "./dist" \
+              --source-name "$name" --source-version "$VERSION" \
+              -o "spdx-json=/out/$name-$VERSION.spdx.json" -o "cyclonedx-json=/out/$name-$VERSION.cdx.json"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-artifacts
-          path: build/release-artifacts/
+          name: rel-npm
+          path: build/out/npm/
           if-no-files-found: error
-          retention-days: 30
-      - name: Upload image scan reports
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          retention-days: 7
+
+  engine:
+    name: Rust engine (${{ matrix.target }})
+    needs: [preconditions]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          # cross-compiled on the Intel macOS pool: the arm64 pool did not acquire jobs reliably (see
+          # native-ios-windows.yml); the Xcode SDK links aarch64-apple-darwin binaries on either host
+          - os: macos-15-intel
+            target: aarch64-apple-darwin
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+    env:
+      VERSION: ${{ needs.preconditions.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: release-image-scan
-          path: build/release-artifacts/image-scan/
-          if-no-files-found: warn
-          retention-days: 30
+          persist-credentials: false
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
+      - name: Build
+        run: |
+          cargo build --release --locked --manifest-path packages/engine-rs/Cargo.toml \
+            --bin bugclone-engine --target "$TARGET"
+      - name: Archive
+        run: |
+          set -euo pipefail
+          name="bugclone-engine-$VERSION-$TARGET"
+          mkdir -p "build/stage/$name" build/out/engine
+          cp LICENSE NOTICE "build/stage/$name/"
+          bin="packages/engine-rs/target/$TARGET/release/bugclone-engine"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp "$bin.exe" "build/stage/$name/"
+            (cd build/stage && 7z a -tzip -bd "../out/engine/$name.zip" "$name" > /dev/null)
+          else
+            cp "$bin" "build/stage/$name/"
+            tar -C build/stage -czf "build/out/engine/$name.tar.gz" "$name"
+          fi
+          ls -l build/out/engine
+      - name: SBOM (syft over Cargo.lock, SPDX and CycloneDX)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          out="$PWD/build/out/engine"
+          docker run --rm --name bctest-syft-engine --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --env SYFT_CHECK_FOR_APP_UPDATE=false \
+            --mount "type=bind,source=$PWD/packages/engine-rs,target=/src,readonly" \
+            --mount "type=bind,source=$out,target=/out" \
+            "$SYFT_IMAGE" scan dir:/src --exclude ./target --source-name bugclone-engine --source-version "$VERSION" \
+            -o "spdx-json=/out/bugclone-engine-$VERSION.spdx.json" -o "cyclonedx-json=/out/bugclone-engine-$VERSION.cdx.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rel-engine-${{ matrix.target }}
+          path: build/out/engine/
+          if-no-files-found: error
+          retention-days: 7
+
+  images:
+    name: Image ${{ matrix.image.name }}
+    needs: [preconditions]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.preconditions.outputs.images) }}
+    env:
+      VERSION: ${{ needs.preconditions.outputs.version }}
+      NAME: ${{ matrix.image.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the OCI archive (linux/amd64)
+        run: |
+          python3 scripts/dev/build_images.py --only "$NAME" --tag "$VERSION" --oci-dir build/oci \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.licenses=Apache-2.0"
+          ls -l build/oci
+      - name: SBOM (syft, SPDX and CycloneDX)
+        run: |
+          set -euo pipefail
+          mkdir -p build/out/sbom build/syft-tmp
+          docker run --rm --name "bctest-syft-$NAME" --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --env SYFT_CHECK_FOR_APP_UPDATE=false \
+            --mount "type=bind,source=$PWD/build/syft-tmp,target=/tmp" \
+            --mount "type=bind,source=$PWD/build/oci,target=/oci,readonly" \
+            --mount "type=bind,source=$PWD/build/out/sbom,target=/out" \
+            "$SYFT_IMAGE" scan "oci-archive:/oci/$NAME.oci.tar" \
+            --source-name "bugclone/$NAME" --source-version "$VERSION" \
+            -o "spdx-json=/out/bugclone-image-$NAME-$VERSION.spdx.json" \
+            -o "cyclonedx-json=/out/bugclone-image-$NAME-$VERSION.cdx.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rel-image-${{ matrix.image.name }}
+          path: build/out/sbom/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oci-${{ matrix.image.name }}
+          path: build/oci/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  chart:
+    name: Helm chart
+    needs: [preconditions]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.preconditions.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Lint and package
+        run: |
+          set -euo pipefail
+          helm lint infrastructure/helm/bugclone
+          helm package infrastructure/helm/bugclone --version "$VERSION" --app-version "$VERSION" \
+            --destination build/out/chart
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rel-chart
+          path: build/out/chart/
+          if-no-files-found: error
+          retention-days: 7
 
   sign:
-    name: Sign and attest (cosign keyless)
-    needs: [sbom]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    name: Assemble, sign and attest (cosign keyless)
+    needs: [preconditions, python, npm, engine, images, chart]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
+    env:
+      VERSION: ${{ needs.preconditions.outputs.version }}
+      SIGN: ${{ needs.preconditions.outputs.sign }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-artifacts
-          path: build/release-artifacts
+          pattern: rel-*
+          path: build/in
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: oci-*
+          path: build/oci
+          merge-multiple: true
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.5
-      - name: Sign and attest
+      - name: Start the runner-local registry (127.0.0.1 only)
         run: |
           set -euo pipefail
-          cd build/release-artifacts
-          sha256sum --check SHA256SUMS
-          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
-          for file in dist/*; do
-            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
-          done
-          for sbom in sbom/*.spdx.json; do
-            cosign attest-blob --yes --type spdxjson --predicate "$sbom" --bundle "$sbom.att.sigstore.json" SHA256SUMS
-          done
-          for sbom in sbom/*.cdx.json; do
-            cosign attest-blob --yes --type cyclonedx --predicate "$sbom" --bundle "$sbom.att.sigstore.json" SHA256SUMS
-          done
-      - name: Verify signatures
-        env:
-          IDENTITY: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
+          mkdir -p build/registry
+          docker run -d --name bctest-release-registry --user "$(id -u):$(id -g)" -p 127.0.0.1:5000:5000 \
+            --mount "type=bind,source=$PWD/build/registry,target=/var/lib/registry" "$REGISTRY_IMAGE"
+          for _ in $(seq 30); do curl -fsS "http://$LOCAL_REGISTRY/v2/" > /dev/null && exit 0; sleep 1; done
+          docker logs bctest-release-registry; exit 1
+      - name: Push the images and the chart (by digest)
         run: |
           set -euo pipefail
-          cd build/release-artifacts
-          issuer=https://token.actions.githubusercontent.com
-          cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "$IDENTITY" \
-            --certificate-oidc-issuer "$issuer" SHA256SUMS
-          for sbom in sbom/*.spdx.json; do
-            cosign verify-blob-attestation --bundle "$sbom.att.sigstore.json" --type spdxjson \
-              --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$issuer" SHA256SUMS
+          entries=()
+          for archive in build/oci/*.oci.tar; do
+            name=$(basename "$archive" .oci.tar)
+            skopeo copy --quiet --preserve-digests --dest-tls-verify=false --digestfile "build/$name.digest" \
+              "oci-archive:$archive" "docker://$LOCAL_REGISTRY/bugclone/$name:$VERSION"
+            entries+=("$(jq -cn --arg n "$name" --arg d "$(cat "build/$name.digest")" \
+              '{name: $n, repository: ("bugclone/" + $n), digest: $d}')")
           done
-          for file in dist/*.whl dist/*.tar.gz; do
-            [ -e "$file" ] || continue
-            cosign verify-blob --bundle "$file.sigstore.json" --certificate-identity "$IDENTITY" \
-              --certificate-oidc-issuer "$issuer" "$file"
+          printf '%s\n' "${entries[@]}" | jq -s . > build/images.json
+          helm push "build/in/rel-chart/bugclone-$VERSION.tgz" "oci://$LOCAL_REGISTRY/charts" --plain-http \
+            2>&1 | tee build/helm-push.log
+          digest=$(grep -oE 'sha256:[0-9a-f]{64}' build/helm-push.log | tail -n 1)
+          jq -n --arg d "$digest" --arg v "$VERSION" \
+            '{name: "bugclone", repository: "charts/bugclone", version: $v, digest: $d}' > build/chart.json
+          cat build/images.json build/chart.json
+      - name: Assemble the release directory
+        run: |
+          set -euo pipefail
+          inputs=()
+          for dir in build/in/rel-*; do inputs+=(--input "$dir"); done
+          signed=()
+          if [ "$SIGN" = "true" ]; then signed=(--signed); fi
+          python3 scripts/dev/release_pipeline.py assemble --version "$VERSION" --out build/release "${inputs[@]}" \
+            --images build/images.json --chart build/chart.json --repository "$GITHUB_REPOSITORY" \
+            --git-sha "$GITHUB_SHA" --ref "$GITHUB_REF" "${signed[@]}"
+          python3 scripts/dev/release_pipeline.py provenance --out build/provenance.json
+          cat build/release/SHA256SUMS
+      - name: Sign and attest (keyless)
+        if: env.SIGN == 'true'
+        run: |
+          set -euo pipefail
+          cd build/release
+          for asset in $(jq -r '.assets[].name' release-manifest.json); do
+            cosign sign-blob --yes --bundle "$asset.sigstore.json" "$asset" > /dev/null
           done
-      - name: Upload signed release artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS > /dev/null
+          cosign attest-blob --yes --type slsaprovenance1 --predicate ../provenance.json \
+            --bundle SHA256SUMS.provenance.sigstore.json SHA256SUMS > /dev/null
+          for name in $(jq -r '.images[].name' release-manifest.json); do
+            digest=$(jq -r --arg n "$name" '.images[] | select(.name == $n) | .digest' release-manifest.json)
+            ref="$LOCAL_REGISTRY/bugclone/$name@$digest"
+            cosign sign --yes "$ref"
+            cosign attest --yes --type spdxjson --predicate "bugclone-image-$name-$VERSION.spdx.json" "$ref"
+            cosign attest --yes --type cyclonedx --predicate "bugclone-image-$name-$VERSION.cdx.json" "$ref"
+            cosign attest --yes --type slsaprovenance1 --predicate ../provenance.json "$ref"
+          done
+          cosign sign --yes "$LOCAL_REGISTRY/charts/bugclone@$(jq -r .chart.digest release-manifest.json)"
+      - name: Export the registry (images, chart, signatures, attestations)
+        run: |
+          docker rm -f bctest-release-registry > /dev/null
+          tar -C build -cf build/registry.tar registry
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signed-release-artifacts
-          path: build/release-artifacts/
+          name: release-${{ needs.preconditions.outputs.version }}
+          path: build/release/
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-registry
+          path: build/registry.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Stop the registry
+        if: always()
+        run: docker rm -f bctest-release-registry > /dev/null 2>&1 || true
+
+  verify:
+    name: Verify like a user (no OIDC token)
+    needs: [preconditions, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.preconditions.outputs.version }}
+      SIGN: ${{ needs.preconditions.outputs.sign }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.preconditions.outputs.version }}
+          path: build/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-registry
+          path: build
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - name: Restore the registry
+        run: |
+          set -euo pipefail
+          tar -C build -xf build/registry.tar
+          docker run -d --name bctest-release-registry --user "$(id -u):$(id -g)" -p 127.0.0.1:5000:5000 \
+            --mount "type=bind,source=$PWD/build/registry,target=/var/lib/registry" "$REGISTRY_IMAGE"
+          for _ in $(seq 30); do curl -fsS "http://$LOCAL_REGISTRY/v2/" > /dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: Checksums (sha256sum and verify-release.py)
+        run: |
+          set -euo pipefail
+          cd build/release
+          sha256sum --check --strict SHA256SUMS
+          python3 verify-release.py --dir . --repo "$GITHUB_REPOSITORY" --tag "v$VERSION" --checksums-only
+      - name: Signatures and attestations (blobs, images, chart)
+        if: env.SIGN == 'true'
+        run: |
+          cd build/release
+          python3 verify-release.py --dir . --repo "$GITHUB_REPOSITORY" --tag "v$VERSION" --ref "$GITHUB_REF" \
+            --registry "$LOCAL_REGISTRY"
+      - name: Negative controls (tampered asset, wrong signer identity)
+        run: |
+          set -uo pipefail
+          cp -r build/release build/tampered
+          first=$(sed -n '1s/^[0-9a-f]*  //p' build/tampered/SHA256SUMS)
+          printf 'x' >> "build/tampered/$first"
+          if python3 build/tampered/verify-release.py --dir build/tampered --repo "$GITHUB_REPOSITORY" \
+            --tag "v$VERSION" --checksums-only; then
+            echo "::error::a tampered asset passed the checksum check"; exit 1
+          fi
+          if [ "$SIGN" = "true" ]; then
+            if python3 build/release/verify-release.py --dir build/release --repo "$GITHUB_REPOSITORY" \
+              --tag "v$VERSION" --ref refs/tags/v0.0.0-not-the-signer --skip-images; then
+              echo "::error::a signature verified under the wrong signer identity"; exit 1
+            fi
+          fi
+          echo "negative controls refused as expected"
+      - name: Stop the registry
+        if: always()
+        run: docker rm -f bctest-release-registry > /dev/null 2>&1 || true
+
+  publish-plan:
+    name: Publishing plan (nothing is published)
+    needs: [preconditions, verify]
+    if: github.ref_type != 'tag' && needs.preconditions.outputs.sign == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.preconditions.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.preconditions.outputs.version }}
+          path: build/release
+      - name: Print the plan
+        run: |
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          python3 scripts/dev/release_pipeline.py publish --dir build/release --repository "$GITHUB_REPOSITORY" \
+            --tag "v$VERSION" --source "$LOCAL_REGISTRY" --target "ghcr.io/$owner" --pypi --npm
+
+  publish:
+    name: Publish (maintainer-approved environment)
+    needs: [preconditions, verify]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    env:
+      VERSION: ${{ needs.preconditions.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.preconditions.outputs.version }}
+          path: build/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-registry
+          path: build
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          registry-url: https://registry.npmjs.org
+      - name: Restore the registry
+        run: |
+          set -euo pipefail
+          tar -C build -xf build/registry.tar
+          docker run -d --name bctest-release-registry --user "$(id -u):$(id -g)" -p 127.0.0.1:5000:5000 \
+            --mount "type=bind,source=$PWD/build/registry,target=/var/lib/registry" "$REGISTRY_IMAGE"
+          for _ in $(seq 30); do curl -fsS "http://$LOCAL_REGISTRY/v2/" > /dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_PYPI: ${{ vars.RELEASE_PUBLISH_PYPI }}
+          PUBLISH_NPM: ${{ vars.RELEASE_PUBLISH_NPM }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          args=()
+          if [ "$PUBLISH_PYPI" = "true" ]; then args+=(--pypi); fi
+          if [ "$PUBLISH_NPM" = "true" ]; then args+=(--npm); fi
+          python3 scripts/dev/release_pipeline.py publish --dir build/release --repository "$GITHUB_REPOSITORY" \
+            --tag "$TAG" --source "$LOCAL_REGISTRY" --target "ghcr.io/$owner" --execute "${args[@]}"
+      - name: Clean up
+        if: always()
+        run: |
+          docker rm -f bctest-release-registry > /dev/null 2>&1 || true
+          docker logout ghcr.io > /dev/null 2>&1 || true

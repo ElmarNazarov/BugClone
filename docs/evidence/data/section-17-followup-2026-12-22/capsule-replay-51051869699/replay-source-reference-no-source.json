@@ -1,0 +1,32 @@
+{
+  "capsule": "/home/runner/work/_temp/capsules/source-reference.bcz",
+  "capsule_id": "01a29da3-b27b-72c1-b10c-d4ac77262bc9",
+  "exit_code": 13,
+  "expect": null,
+  "mode": "local",
+  "outcome": "infrastructure_or_config",
+  "result": {
+    "blocked": true,
+    "capsule_id": "01a29da3-b27b-72c1-b10c-d4ac77262bc9",
+    "capsule_verdict": "VERIFIED_REPRODUCTION",
+    "duration_ms": 47,
+    "error_code": "SOURCE_REQUIRED",
+    "exit_code": 13,
+    "limitations": [],
+    "manifest_hash": "sha256:355519457bb210da3e8f3538c13ab754264873ffaf6ebb15e93ad873d2351104",
+    "matches_capsule": null,
+    "message": "the capsule references its source; an authorized checkout is required",
+    "negative_control": null,
+    "prerequisites": [],
+    "reasons": [],
+    "remediation": "pass source=<checkout of the recorded commit> (CLI: --source) or replay on the BugClone host that holds the snapshot",
+    "repetitions": 0,
+    "results": [],
+    "signature_verified": true,
+    "source": "unavailable",
+    "source_verified": false,
+    "status": "FAILED",
+    "verdict": "NOT_EVALUATED",
+    "verification": null
+  }
+}

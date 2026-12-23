@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -35,7 +36,8 @@ from bugclone_analysis.predicates import (
     stems_related,
     words,
 )
-from bugclone_analysis.sqlgen import BindingProblem, bind_sql, find_table
+from bugclone_analysis.screenshot import ground_screenshot
+from bugclone_analysis.sqlgen import BindingProblem, UnsafeIdentifierError, bind_sql, find_table, quote_ident
 from bugclone_domain.canonical import content_hash
 from bugclone_domain.compile import compile_executable_plan
 from bugclone_domain.enums import ConfidenceClass, HypothesisState
@@ -58,9 +60,12 @@ from bugclone_domain.models.oracle import (
     OracleSpec,
     PlanProvenance,
     ReferenceFailure,
+    Selector,
     SqlObservation,
     SqlValueCheck,
     TestPlan,
+    UiAction,
+    UiStep,
 )
 
 GENERIC_WORDS = frozenset(
@@ -125,6 +130,7 @@ REPEAT_RE = re.compile(
 ALLOWED_REJECTION_STATUSES = (400, 409, 412, 422)
 DEFAULT_TRIGGER_STATUSES = [200, 201, 202, 204, 400, 409, 422]
 PROMPT_VERSION_DETERMINISTIC = "bugclone.analysis.deterministic.v1"
+_OP_SYMBOLS = {"lt": "<", "le": "<=", "gt": ">", "ge": ">=", "eq": "==", "ne": "!="}
 
 
 # ------------------------------------------------------------------------------------------- types
@@ -180,6 +186,7 @@ class _Builder:
     variables: dict[str, Any] = field(default_factory=dict)
     preconditions: list[Any] = field(default_factory=list)
     actions: list[Any] = field(default_factory=list)
+    observe: list[Any] = field(default_factory=list)
     expected: list[Any] = field(default_factory=list)
     failed_ids: list[str] = field(default_factory=list)
     categories: list[str] = field(default_factory=list)
@@ -192,6 +199,8 @@ class _Builder:
     root_tables: list[str] = field(default_factory=list)
     scoped_predicates: list[dict[str, Any]] = field(default_factory=list)
     ops: list[Operation] = field(default_factory=list)
+    #: invariants bound to API fields: (check id, observed operation, request name, comparison)
+    http_invariants: list[tuple[str, Operation, str, Comparison]] = field(default_factory=list)
 
 
 # ------------------------------------------------------------------------------------------- helpers
@@ -299,6 +308,7 @@ class DeterministicPlanner:
                 self._plan_fields(cmp)
         if command is not None:
             self._plan_command(command, observed_text)
+        self._plan_screenshot()
         if ctx.app_spec is None and out.has_environment:
             out.ask(
                 "app_spec",
@@ -733,6 +743,7 @@ class DeterministicPlanner:
             )
         )
         self.b.failed_ids.append(check_id)
+        self.b.http_invariants.append((check_id, observe, observe_name, cmp))
         for op, name in zip(trigger_ops, trigger_names, strict=True):
             status_id = _check_id("status", name)
             if any(getattr(c, "id", None) == status_id for c in self.b.expected):
@@ -865,6 +876,111 @@ class DeterministicPlanner:
             if not isinstance(binding, BindingProblem) and binding.scoped_predicate:
                 self.b.scoped_predicates.append(binding.scoped_predicate)
 
+    # ------------------------------------------------------------------ screenshot grounding (UI + DB)
+    def _plan_screenshot(self) -> None:
+        """Extend an API invariant to the page an intake screenshot shows (module :mod:`screenshot`)."""
+        ctx, api = self.ctx, self.ctx.api
+        ui_service = ctx.app_spec.ui_service if ctx.app_spec is not None else None
+        if api is None or not ui_service or self.out.blocking:
+            return
+        for _, observe, observe_name, cmp in self.b.http_invariants:
+            if not (isinstance(cmp.left, FieldRef) and isinstance(cmp.right, FieldRef)):
+                continue
+            right = _resolve_field(api, observe, cmp.right)
+            if right is None:
+                continue
+            values = [self.b.variables.get(p) for p in observe.path_params()]
+            grounding = ground_screenshot(
+                evidence=ctx.evidence,
+                index=ctx.code_index,
+                api_path=observe.path,
+                path_values=values,
+                fields=(cmp.left.name, cmp.right.name),
+                operator=cmp.op,
+                warnings=self.out.warnings,
+            )
+            if grounding is None:
+                return
+            left_id = grounding.hooks[cmp.left.name].testid
+            right_id = grounding.hooks[cmp.right.name].testid
+            self.b.observe.append(
+                UiAction(
+                    service=ui_service,
+                    steps=[
+                        UiStep(action="goto", url=grounding.url),
+                        UiStep(action="expect_visible", target=Selector(testid=left_id)),
+                        UiStep(action="expect_visible", target=Selector(testid=right_id)),
+                        UiStep(action="screenshot"),
+                    ],
+                )
+            )
+            check_id = _check_id("ui", cmp.slug())
+            self.b.expected.append(
+                CompareCheck.model_validate(
+                    {
+                        "id": check_id,
+                        "kind": "compare",
+                        "left": {"source": "ui", "ref": left_id},
+                        "operator": cmp.op,
+                        "right": {"source": "response", "ref": observe_name, "path": right.path},
+                        "description": f"the page {grounding.url} shows {cmp.left.name} "
+                        f"{_OP_SYMBOLS.get(cmp.op, cmp.op)} the {cmp.right.name} that {observe.label} reports",
+                    }
+                )
+            )
+            self.b.failed_ids.append(check_id)
+            self._db_record_precondition(observe, values)
+            for ref in grounding.code_refs:
+                if ref not in self.out.code_refs:
+                    self.out.code_refs.append(ref)
+            shown = ", ".join(f"{name} {value:g}" for name, value in grounding.ocr_values.items())
+            self._hypothesis(
+                f"The page {grounding.url} shows {shown} on the attached screenshot, violating '{cmp.render()}'; "
+                f"it renders the record that {observe.label} returns.",
+                f"check {check_id} fails on the page after the trigger",
+                None,
+                likely=True,
+                extra_refs=[*grounding.evidence_ids, *(f"code:{r.path}:{r.line}" for r in grounding.code_refs)],
+            )
+            return
+
+    def _db_record_precondition(self, observe: Operation, values: list[Any]) -> None:
+        """The record the page shows exists in the seeded database (one primary key column, one path value)."""
+        schema = self.ctx.schema
+        segments = observe.resource_segments()
+        if schema is None or not segments or len(values) != 1:
+            return
+        value = values[0]
+        if isinstance(value, bool) or not isinstance(value, int | str):
+            return
+        table = find_table(schema, segments[0])
+        if table is None or len(table.primary_key) != 1:
+            return
+        try:
+            # identifiers come from the parsed schema and are validated and quoted; the value is a parameter
+            sql = (
+                f"SELECT COUNT(*) AS rows FROM {quote_ident(table.name)} "  # noqa: S608
+                f"WHERE {quote_ident(table.primary_key[0])} = %(record_id)s"
+            )
+        except UnsafeIdentifierError:
+            return
+        name = safe_name(f"db_{table.short_name}_record")[:60]
+        self.b.sql[name] = SqlObservation(
+            service=self.ctx.conventions.db_service, sql=sql, params={"record_id": value}, max_rows=1
+        )
+        self.b.preconditions.append(
+            SqlValueCheck(
+                id=_check_id("pre-db", f"{table.short_name}-record"),
+                observation=name,
+                path="$[0].rows",
+                operator="eq",
+                value=1,
+                description=f"the record shown on the page exists in {table.name}",
+            )
+        )
+        if table.name not in self.b.root_tables:
+            self.b.root_tables.append(table.name)
+
     # ------------------------------------------------------------------ data predicates (SQL)
     def _plan_sql(self, cmp: Comparison) -> None:
         schema = self.ctx.schema
@@ -970,10 +1086,13 @@ class DeterministicPlanner:
         )
 
     # ------------------------------------------------------------------ hypotheses / code refs
-    def _hypothesis(self, statement: str, signal: str, op: Operation | None, *, likely: bool) -> None:
+    def _hypothesis(
+        self, statement: str, signal: str, op: Operation | None, *, likely: bool, extra_refs: Sequence[str] = ()
+    ) -> None:
         self.hyp_counter += 1
         hyp_id = f"hyp-{self.hyp_counter}"
         evidence_ids = [o.id for o in self.ctx.evidence.usable() if o.id in ("case-expected", "case-observed")]
+        evidence_ids.extend(extra_refs)
         if op is not None:
             evidence_ids.extend(m[2].observation_id for m in self.mentions if m[0] is op and m[2].observation_id)
             if self.ctx.code_index is not None:
@@ -1039,6 +1158,7 @@ class DeterministicPlanner:
                 variables=b.variables,
                 preconditions=b.preconditions,
                 actions=b.actions,
+                observe=b.observe,
                 expected=b.expected,
                 reference_failure=reference,
                 negative_control=NegativeControl(

@@ -295,6 +295,120 @@
       "title": "CompareCheck",
       "type": "object"
     },
+    "DelayScenario": {
+      "additionalProperties": false,
+      "description": "Delay matching traffic by ``delay_ms`` plus a seeded uniform jitter in ``[0, jitter_ms]``.",
+      "properties": {
+        "delay_ms": {
+          "maximum": 60000,
+          "minimum": 1,
+          "title": "Delay Ms",
+          "type": "integer"
+        },
+        "jitter_ms": {
+          "default": 0,
+          "maximum": 60000,
+          "minimum": 0,
+          "title": "Jitter Ms",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "delay",
+          "default": "delay",
+          "title": "Kind",
+          "type": "string"
+        },
+        "methods": {
+          "description": "Empty = every method (HTTP only)",
+          "items": {
+            "enum": [
+              "GET",
+              "HEAD",
+              "OPTIONS",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "type": "string"
+          },
+          "title": "Methods",
+          "type": "array"
+        },
+        "path_prefix": {
+          "anyOf": [
+            {
+              "pattern": "^/[A-Za-z0-9._~!$&'()*+,;=:@%/\\-]{0,500}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "HTTP only",
+          "title": "Path Prefix"
+        }
+      },
+      "required": [
+        "delay_ms"
+      ],
+      "title": "DelayScenario",
+      "type": "object"
+    },
+    "DuplicateScenario": {
+      "additionalProperties": false,
+      "description": "Deliver a seeded fraction ``rate`` of matching requests twice (HTTP only).\n\nOnly the listed methods are duplicated; the default is the idempotent ``GET``/``PUT``/``DELETE``.\nListing ``POST`` or ``PATCH`` is an explicit statement that the protocol allows redelivery (for\nexample an at-least-once event webhook) and is part of what the approval reviews.",
+      "properties": {
+        "kind": {
+          "const": "duplicate",
+          "default": "duplicate",
+          "title": "Kind",
+          "type": "string"
+        },
+        "only_methods": {
+          "description": "Methods that may be redelivered (at least one)",
+          "items": {
+            "enum": [
+              "GET",
+              "HEAD",
+              "OPTIONS",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "type": "string"
+          },
+          "title": "Only Methods",
+          "type": "array"
+        },
+        "path_prefix": {
+          "anyOf": [
+            {
+              "pattern": "^/[A-Za-z0-9._~!$&'()*+,;=:@%/\\-]{0,500}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Prefix"
+        },
+        "rate": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Rate",
+          "type": "number"
+        }
+      },
+      "required": [
+        "rate"
+      ],
+      "title": "DuplicateScenario",
+      "type": "object"
+    },
     "EventAction": {
       "additionalProperties": false,
       "properties": {
@@ -313,6 +427,171 @@
         "event_plan_ref"
       ],
       "title": "EventAction",
+      "type": "object"
+    },
+    "FailureScenario": {
+      "additionalProperties": false,
+      "description": "Fail a seeded fraction ``rate`` of matching requests: connection reset, HTTP 503 or a timeout\n(the proxy holds the request until the caller gives up, bounded by the sandbox TTL).",
+      "properties": {
+        "kind": {
+          "const": "failure",
+          "default": "failure",
+          "title": "Kind",
+          "type": "string"
+        },
+        "methods": {
+          "description": "Empty = every method (HTTP only)",
+          "items": {
+            "enum": [
+              "GET",
+              "HEAD",
+              "OPTIONS",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "type": "string"
+          },
+          "title": "Methods",
+          "type": "array"
+        },
+        "mode": {
+          "enum": [
+            "reset",
+            "http_503",
+            "timeout"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "path_prefix": {
+          "anyOf": [
+            {
+              "pattern": "^/[A-Za-z0-9._~!$&'()*+,;=:@%/\\-]{0,500}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "HTTP only",
+          "title": "Path Prefix"
+        },
+        "rate": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Rate",
+          "type": "number"
+        }
+      },
+      "required": [
+        "mode",
+        "rate"
+      ],
+      "title": "FailureScenario",
+      "type": "object"
+    },
+    "FaultProfile": {
+      "additionalProperties": false,
+      "description": "The approved fault scenarios for one sandbox service (FP-14). See the module docstring.",
+      "properties": {
+        "direction": {
+          "default": "outbound",
+          "enum": [
+            "inbound",
+            "outbound"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "max_events": {
+          "default": 1000,
+          "description": "Recorded FaultEvents per attempt (bound)",
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Max Events",
+          "type": "integer"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Service port; null = its internal_port",
+          "title": "Port"
+        },
+        "protocol": {
+          "default": "http",
+          "description": "tcp: only delay and failure (reset/timeout), without method/path filters",
+          "enum": [
+            "http",
+            "tcp"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "scenarios": {
+          "description": "1..16 scenarios, applied in order",
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "delay": "#/$defs/DelayScenario",
+                "duplicate": "#/$defs/DuplicateScenario",
+                "failure": "#/$defs/FailureScenario",
+                "reorder": "#/$defs/ReorderScenario",
+                "retry": "#/$defs/RetryScenario"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DelayScenario"
+              },
+              {
+                "$ref": "#/$defs/FailureScenario"
+              },
+              {
+                "$ref": "#/$defs/RetryScenario"
+              },
+              {
+                "$ref": "#/$defs/DuplicateScenario"
+              },
+              {
+                "$ref": "#/$defs/ReorderScenario"
+              }
+            ]
+          },
+          "title": "Scenarios",
+          "type": "array"
+        },
+        "seed": {
+          "default": 0,
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "target_service": {
+          "description": "Sandbox service behind the fault proxy",
+          "pattern": "^[a-z][a-z0-9-]{0,30}$",
+          "title": "Target Service",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_service",
+        "scenarios"
+      ],
+      "title": "FaultProfile",
       "type": "object"
     },
     "FixtureStrategy": {
@@ -931,6 +1210,14 @@
           "title": "Expected",
           "type": "array"
         },
+        "fault_proxies": {
+          "description": "Approved FP-14 fault proxies the runner places in front of these sandbox services for every evaluation of this oracle: reproduction attempts, negative control, offline replay and fix verification (at most 4, one per service). They are part of the approved plan; each evaluation starts a new proxy attempt, and the proxy decisions are recorded as bugclone.fault-events.v1 evidence. Omitted from the wire while empty.",
+          "items": {
+            "$ref": "#/$defs/FaultProfile"
+          },
+          "title": "Fault Proxies",
+          "type": "array"
+        },
         "match": {
           "$ref": "#/$defs/MatchPolicy"
         },
@@ -1260,6 +1547,129 @@
         "predicate"
       ],
       "title": "ReferenceFailure",
+      "type": "object"
+    },
+    "ReorderScenario": {
+      "additionalProperties": false,
+      "description": "Collect up to ``window`` concurrent matching requests (waiting at most ``hold_ms``) and forward them\nin a seeded permutation (HTTP only). Sequential traffic is never reordered.",
+      "properties": {
+        "hold_ms": {
+          "default": 250,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Hold Ms",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "reorder",
+          "default": "reorder",
+          "title": "Kind",
+          "type": "string"
+        },
+        "methods": {
+          "description": "Empty = every method",
+          "items": {
+            "enum": [
+              "GET",
+              "HEAD",
+              "OPTIONS",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "type": "string"
+          },
+          "title": "Methods",
+          "type": "array"
+        },
+        "path_prefix": {
+          "anyOf": [
+            {
+              "pattern": "^/[A-Za-z0-9._~!$&'()*+,;=:@%/\\-]{0,500}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Prefix"
+        },
+        "window": {
+          "maximum": 16,
+          "minimum": 2,
+          "title": "Window",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window"
+      ],
+      "title": "ReorderScenario",
+      "type": "object"
+    },
+    "RetryScenario": {
+      "additionalProperties": false,
+      "description": "Fail the first ``fail_first_n`` matching requests of each method + path with ``mode``, then let them\nthrough: exercises the caller's retry policy deterministically (HTTP only).",
+      "properties": {
+        "fail_first_n": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Fail First N",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "retry",
+          "default": "retry",
+          "title": "Kind",
+          "type": "string"
+        },
+        "methods": {
+          "description": "Empty = every method",
+          "items": {
+            "enum": [
+              "GET",
+              "HEAD",
+              "OPTIONS",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "type": "string"
+          },
+          "title": "Methods",
+          "type": "array"
+        },
+        "mode": {
+          "default": "http_503",
+          "enum": [
+            "reset",
+            "http_503",
+            "timeout"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "path_prefix": {
+          "anyOf": [
+            {
+              "pattern": "^/[A-Za-z0-9._~!$&'()*+,;=:@%/\\-]{0,500}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Prefix"
+        }
+      },
+      "required": [
+        "fail_first_n"
+      ],
+      "title": "RetryScenario",
       "type": "object"
     },
     "Selector": {

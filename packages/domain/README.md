@@ -173,6 +173,12 @@ route and consumer.
     asked (after the barrier is released); a service started at provision time may not depend on a held one.
     Both fields are omitted from the wire while unset, so existing app specs and launch manifests keep their
     hashes. `redis_key_glob` and `redis_key_id` map Redis keys to ids through a `$key` binding's template.
+24. **Oracle fault proxies (0.13, FP-14).** `OracleSpec.fault_proxies` lists at most 4 `FaultProfile`s, one
+    per target service, with no failure or duplicate scenario of rate 0. The field is omitted from the wire
+    while empty, so every existing oracle keeps its hash (the test pins one). It is an additive change of the
+    v1 baseline (`check_contract_freeze.py` reported it as additive; the baseline now includes it);
+    `CONTRACTS_VERSION` stays 0.13 until the 1.0.0 release commit sets it to 1.0
+    (`docs/operations/release.md`, clarification DEC-016 in `docs/specifications/decisions.md`).
 
 ## Contract gaps
 

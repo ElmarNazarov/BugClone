@@ -1,0 +1,41 @@
+[
+  {
+    "id": "split-payment-trigger",
+    "scope_table": "public.orders",
+    "quantifier": "exists",
+    "description": "a paid order settled by more than one payment",
+    "predicate": {
+      "kind": "and",
+      "args": [
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "col",
+            "table": "public.orders",
+            "column": "status"
+          },
+          "op": "eq",
+          "right": {
+            "kind": "lit",
+            "value": "paid"
+          }
+        },
+        {
+          "kind": "cmp",
+          "left": {
+            "kind": "agg",
+            "fn": "count",
+            "table": "public.payments",
+            "via_fk": "payments_order_id_fkey"
+          },
+          "op": "gt",
+          "right": {
+            "kind": "lit",
+            "value": 1
+          }
+        }
+      ]
+    },
+    "negate": false
+  }
+]

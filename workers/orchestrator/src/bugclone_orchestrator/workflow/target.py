@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -14,6 +14,7 @@ from bugclone_domain.enums import ApprovalType, SandboxState
 from bugclone_domain.errors import BackendUnavailableError, BugCloneError, PolicyDeniedError, ValidationFailedError
 from bugclone_domain.models.app import ApprovedLaunchManifest, AppSpec, LaunchManifest, RuntimeRef
 from bugclone_domain.models.dataset import DatasetSchema
+from bugclone_domain.models.faults import FaultProfile
 from bugclone_domain.models.oracle import OracleSpec
 from bugclone_domain.models.policy import ProjectPolicy
 from bugclone_domain.protocols import ExecutionLimits
@@ -40,12 +41,22 @@ def build_services(app: AppSpec) -> list[str]:
 
 
 def compile_manifest(
-    ctx: Any, *, app: AppSpec, project_id: str, run_id: str, policy: ProjectPolicy, granted: set[ApprovalType]
+    ctx: Any,
+    *,
+    app: AppSpec,
+    project_id: str,
+    run_id: str,
+    policy: ProjectPolicy,
+    granted: set[ApprovalType],
+    fault_proxies: Sequence[FaultProfile] = (),
 ) -> LaunchManifest:
+    """The policy-checked launch manifest. ``fault_proxies`` are the approved FP-14 profiles of the oracle
+    (``OracleSpec.fault_proxies``): the runner places them at provision time and they are part of the
+    manifest id, so a sandbox is never reused for an evaluation with different faults."""
     from bugclone_runner.policy import compile_launch_manifest
 
     manifest, decision = compile_launch_manifest(
-        app, project_id=project_id, run_id=run_id, policy=policy, granted=granted
+        app, project_id=project_id, run_id=run_id, policy=policy, granted=granted, fault_proxies=fault_proxies
     )
     if not decision.allowed:
         for violation in decision.violations:
@@ -241,5 +252,6 @@ def make_evaluator(
         auth=auth,
         event_plans=event_plans or None,
         restore_state=restore_state,
+        fault_targets=tuple(p.target_service for p in oracle.spec.fault_proxies),
     )
     return Evaluator(ctx=ctx, run_id=run_id, runner=runner, target=target, checkpoint=checkpoint, record=record)

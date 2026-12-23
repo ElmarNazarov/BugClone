@@ -1,0 +1,7 @@
+runner: GitHub Actions 1000005028 (ubuntu24 20261129.29.1)
+docker 28.0.4
+uv 0.11.32 (x86_64-unknown-linux-gnu)
+just 1.21.0
+git version 2.56.1
+BUGCLONE_HOME is empty
+run: https://github.com/ElmarNazarov/BugClone/actions/runs/51174143933/attempts/1

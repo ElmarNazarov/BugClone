@@ -2,6 +2,7 @@
 """Command line (also installed as ``bugclone-api``)::
 
 python -m bugclone_api serve | bootstrap
+python -m bugclone_api operator-token --from-env VAR [--name N] [--days D]   # register a Helm Secret token
 python -m bugclone_api retention [--project ID] [--dry-run]        # retention job (cron-able)
 python -m bugclone_api verify-audit-export FILE                    # offline audit export check
 python -m bugclone_api backup --home H --out FILE [--exclude-restricted]   # consistent home backup
@@ -29,6 +30,26 @@ def _cmd_bootstrap(args: argparse.Namespace) -> int:
     from bugclone_api.bootstrap import bootstrap
 
     result = asyncio.run(bootstrap(_settings(args.home)))
+    sys.stdout.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
+    return 0
+
+
+def _cmd_operator_token(args: argparse.Namespace) -> int:
+    import os
+
+    from bugclone_api.bootstrap import register_operator_token
+    from bugclone_domain.errors import BugCloneError
+
+    value = os.environ.get(args.from_env, "")
+    if not value.strip():
+        sys.stdout.write(json.dumps({"status": "skipped", "reason": f"{args.from_env} is not set"}) + "\n")
+        return 0
+    try:
+        result = asyncio.run(register_operator_token(_settings(args.home), value, name=args.name, ttl_days=args.days))
+    except BugCloneError as exc:
+        # The message never contains the value.
+        sys.stderr.write(f"operator token not registered: {exc.message}\n")
+        return 2
     sys.stdout.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
     return 0
 
@@ -149,6 +170,14 @@ def build_parser() -> argparse.ArgumentParser:
     boot = sub.add_parser("bootstrap", help="create the home layout, migrate the DB and write the owner token")
     boot.add_argument("--home", default=None, help="BugClone home directory (default BUGCLONE_HOME)")
     boot.set_defaults(func=_cmd_bootstrap)
+    optok = sub.add_parser(
+        "operator-token", help="register an operator token supplied through an environment variable (Helm Secret)"
+    )
+    optok.add_argument("--home", default=None, help="BugClone home directory (default BUGCLONE_HOME)")
+    optok.add_argument("--from-env", required=True, help="name of the environment variable holding the token")
+    optok.add_argument("--name", default="initial-operator", help="token name shown in GET /tokens")
+    optok.add_argument("--days", type=int, default=30, help="lifetime in days (1..365)")
+    optok.set_defaults(func=_cmd_operator_token)
     keep = sub.add_parser("retention", help="apply the retention policy of every active project (or one)")
     keep.add_argument("--home", default=None, help="BugClone home directory (default BUGCLONE_HOME)")
     keep.add_argument("--project", default=None, help="only this project id")

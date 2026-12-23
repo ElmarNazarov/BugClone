@@ -386,7 +386,9 @@ class _ComposeChecker:
                 )
         if isinstance(svc.get("extra_hosts"), dict):
             for key, value in svc["extra_hosts"].items():
-                if "host-gateway" in str(value).lower():
+                # same check as a list entry "name:address": the host alias may be the key
+                entry = f"{key}:{value}".lower()
+                if "host-gateway" in entry or "host.docker.internal" in entry:
                     self.deny(
                         PolicyRule.HOST_GATEWAY,
                         f"{field}.extra_hosts.{key}",

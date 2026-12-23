@@ -21,6 +21,21 @@ order page shows **"Shipped 18 / Ordered 15"**.
 Known-good revision: `patches/fix-overshipment.patch` (checks the remaining quantity and returns
 `409 QUANTITY_EXCEEDS_REMAINING`). Apply it with `git apply patches/fix-overshipment.patch`.
 
+## Second planted defect: WebKit only (Master §19.8 cross-browser demo)
+
+The ship form on `/ui/orders/{id}` is enhanced by a small script (`app/ui.py`, `_SHIP_SCRIPT`): it sends the
+shipment to `POST /orders/{id}/ship` with `fetch` and reloads the page. A fallback for WebKit, selected by
+`navigator.vendor` ("Apple Computer, Inc." in WebKit, "Google Inc." in Chromium, empty in Firefox),
+submits the form natively after the JSON request instead of reloading. In WebKit one
+submission of 2 units therefore records two shipments of 2; because the API checks only the new quantity
+(the defect above), order 1042 ends at **"Shipped 16 / Ordered 15"**. Chromium and Firefox submit once
+(14 / 15). The defect is planted on purpose and is deterministic per engine; it is not a claim about any
+real Safari release.
+
+Known-good revision: `patches/fix-webkit-double-submit.patch` (one submission in every engine). The demo's
+fixed commit applies both patches. Approved oracle: `oracles/webkit-double-submit.yaml` (ship form in
+WebKit, then API, database and page checks).
+
 ## Files
 
 | File | Purpose |
@@ -30,12 +45,14 @@ Known-good revision: `patches/fix-overshipment.patch` (checks the remaining quan
 | `openapi.json` | Committed copy of the OpenAPI document served at `/openapi.json` |
 | `oracle.yaml` | Approved API + SQL oracle: `shipped <= ordered` after shipping 6 units of order 1042 |
 | `oracles/overshipment-ui.yaml` | UI variant (browser runner): the visible summary must not exceed 15 |
+| `oracles/webkit-double-submit.yaml` | WebKit-only variant: one ship-form submission of 2 units in WebKit, then API, SQL and page checks |
 | `reference/generate.py` | Deterministic generator (seed 20260417) of the reference dataset |
 | `reference/dataset-schema.json`, `reference/fixture.json` | DatasetSchema / Fixture IR, 1054 rows |
 | `reference/seed.sql` | Same rows as SQL for manual runs |
 | `reference/trigger.json` | ScopedPredicate of the single trigger: open order with fewer than 6 units remaining |
 | `compose.yaml` | Manual local run only (BugClone never executes it) |
 | `patches/fix-overshipment.patch` | Fix for the planted defect |
+| `patches/fix-webkit-double-submit.patch` | Fix for the WebKit-only double submission |
 
 Exactly one row triggers the defect: order **1042** (ordered 15, shipments 8 + 4). Every other open
 order has at least 6 units remaining; fulfilled and cancelled orders are rejected with

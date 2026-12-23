@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -29,6 +30,8 @@ from bugclone_domain.models.api import TokenCreate
 
 TOKEN_PREFIX = "bct_"
 BOOTSTRAP_SUBJECT = "local:owner"
+#: Exactly the shape ``generate_token`` produces (256 bits of urlsafe base64).
+TOKEN_PATTERN = re.compile(r"bct_[A-Za-z0-9_-]{43}")
 
 
 def generate_token() -> str:
@@ -233,6 +236,48 @@ async def ensure_bootstrap_token(
         is_bootstrap=True,
     )
     return principal, issued, issued.token
+
+
+async def ensure_registered_token(
+    session: AsyncSession, *, plaintext: str, name: str, ttl_days: int
+) -> tuple[str, ServiceToken]:
+    """Register an operator-supplied token (a Helm-generated Secret) as a personal, non-bootstrap token
+    of the local owner with every scope. Only its digest is stored.
+
+    Returns ``(status, row)``: ``registered`` (new row), ``unchanged`` (already active) or
+    ``revoked_or_expired`` (never revived: the operator rotates the Secret). A digest that belongs to any
+    other principal or to a bootstrap token is refused.
+    """
+    if not TOKEN_PATTERN.fullmatch(plaintext):
+        raise ValidationFailedError("the operator token does not have the bct_ token format")
+    if not 1 <= ttl_days <= 365:
+        raise ValidationFailedError("the operator token lifetime must be 1..365 days")
+    principal = await ensure_bootstrap_principal(session)
+    digest = digest_token(plaintext)
+    existing = (
+        await session.execute(select(ServiceToken).where(ServiceToken.token_digest == digest))
+    ).scalar_one_or_none()
+    if existing is not None:
+        if existing.principal_id != principal.id or existing.is_bootstrap:
+            raise PolicyDeniedError("the operator token digest is already used by another credential")
+        if existing.revoked_at is not None or existing.expires_at <= utcnow():
+            return "revoked_or_expired", existing
+        return "unchanged", existing
+    token = ServiceToken(
+        id=new_id(),
+        principal_id=principal.id,
+        name=name[:100],
+        token_digest=digest,
+        token_prefix=plaintext[:12],
+        scopes=sorted(s.value for s in ALL_SCOPES),
+        project_ids=[],
+        is_bootstrap=False,
+        created_by=principal.id,
+        expires_at=utcnow() + timedelta(days=ttl_days),
+    )
+    session.add(token)
+    await session.flush()
+    return "registered", token
 
 
 def project_scopes_for(actor: AuthPrincipal, role: Role | None, additional: list[str]) -> frozenset[Scope]:

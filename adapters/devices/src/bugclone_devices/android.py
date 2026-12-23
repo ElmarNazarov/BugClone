@@ -48,6 +48,9 @@ LOCALE_RE = re.compile(r"^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2}|-\d{3})?$")
 TIMEZONE_RE = re.compile(r"^[A-Za-z_]+(/[A-Za-z0-9_+\-]+){0,2}$")
 KEYCODE_RE = re.compile(r"^(KEYCODE_[A-Z0-9_]+|\d{1,3})$")
 URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://[^\s]+$")
+TRANSIENT_SERVICE_RE = re.compile(r"Failure calling service|Broken pipe|Can't find service|DeadObjectException")
+PM_RETRIES = 5
+TRANSIENT_DUMP_RE = re.compile(r"null root node|could not get idle state|Killed")
 BOUNDS_RE = re.compile(r"^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$")
 FRIENDLY_KEYS = {
     "enter": "KEYCODE_ENTER",
@@ -140,6 +143,17 @@ def escape_input_text(text: str) -> str:
     return shlex.quote(text.replace(" ", "%s"))
 
 
+def tool_failure(label: str, res: CommandResult) -> str | None:
+    """One line saying how a host tool failed (exit code, timeout or start failure plus a short excerpt)."""
+    if res.ok:
+        return None
+    if res.timed_out:
+        return f"{label} timed out"
+    excerpt = " ".join(res.excerpt(200).split())
+    how = f"exited {res.returncode}" if res.returncode is not None else "could not be started"
+    return f"{label} {how}: {excerpt}" if excerpt else f"{label} {how}"
+
+
 def resolve_keycode(key: str) -> str:
     code = FRIENDLY_KEYS.get(key.lower(), key)
     if not KEYCODE_RE.match(code):
@@ -202,6 +216,7 @@ class AndroidEmulatorAdapter(DeviceAdapter):
         env: Mapping[str, str] | None = None,
         hardware_profile: str = "pixel_6",
         poll_interval_s: float = 1.0,
+        framework_settle_s: float = 10.0,
     ) -> None:
         super().__init__(config, runner, host=host)
         if not re.fullmatch(r"[A-Za-z0-9_]{1,40}", hardware_profile):
@@ -209,6 +224,7 @@ class AndroidEmulatorAdapter(DeviceAdapter):
         self.env = env
         self.hardware_profile = hardware_profile
         self.poll_interval_s = poll_interval_s
+        self.framework_settle_s = framework_settle_s
         self.sdk = AndroidSdk.discover(self.runner, env)
         self._emulators: dict[str, ProcessHandle] = {}
 
@@ -249,11 +265,12 @@ class AndroidEmulatorAdapter(DeviceAdapter):
         adb = await self.runner.run([str(self.sdk.tool("adb")), "version"], timeout_s=30)
         emu = await self.runner.run([str(self.sdk.tool("emulator")), "-version"], timeout_s=60)
         if not adb.ok or not emu.ok:
+            failures = [tool_failure(label, res) for label, res in (("adb version", adb), ("emulator -version", emu))]
             reports.append(
                 report(
                     "android-sdk",
                     SupportLevel.BLOCKED,
-                    "adb or emulator failed to run",
+                    "; ".join(f for f in failures if f),
                     SDK_REMEDIATION,
                 )
             )
@@ -354,6 +371,7 @@ class AndroidEmulatorAdapter(DeviceAdapter):
             argv += ["-http-proxy", self.config.lab_proxy]
         self._emulators[session.session_id] = await self.runner.start(argv, env=env)
         await self._wait_for_boot(session)
+        await self._wait_for_framework(session, profile.locale)
         for setting in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
             await self._shell(session, ["settings", "put", "global", setting, "0"])
         if app_artifact is not None:
@@ -407,6 +425,47 @@ class AndroidEmulatorAdapter(DeviceAdapter):
             await asyncio.sleep(self.poll_interval_s)
         raise ActionFailed("boot_timeout", f"emulator did not boot within {self.config.boot_timeout_s:.0f}s")
 
+    async def _wait_for_framework(self, session: DeviceSession, locale: str) -> None:
+        """Wait until the framework runs with ``locale`` and has been stable for two polls.
+
+        ``-change-locale`` makes the emulator restart the Android framework a few seconds *after*
+        ``sys.boot_completed=1`` (a new system_server, the package service briefly gone). Installing or driving
+        the app before that restart has finished fails at random, so readiness means: the requested locale is
+        applied, the package service answers and system_server kept the same pid for ``framework_settle_s``
+        (the locale property can be set just before the old system_server goes down).
+        """
+        deadline = time.monotonic() + self.config.boot_timeout_s
+        emulator = self._emulators.get(session.session_id)
+        last_pid: str | None = None
+        stable = 0
+        ready_since = 0.0
+        state = "not polled"
+        while time.monotonic() < deadline:
+            if emulator is not None and emulator.returncode is not None:
+                tail = (await emulator.stderr_tail())[-300:]
+                raise ActionFailed("emulator_exited", f"emulator exited with {emulator.returncode}: {tail}")
+            applied = (await self._shell(session, ["getprop", "persist.sys.locale"], timeout_s=15)).text.strip()
+            pid_res = await self._shell(session, ["pidof", "system_server"], timeout_s=15)
+            pid = pid_res.text.strip() if pid_res.ok else ""
+            service = await self._shell(session, ["pm", "path", "android"], timeout_s=15)
+            ready = applied == locale and bool(pid) and service.ok and "package:" in service.text
+            state = f"locale {applied or 'unset'}, system_server {pid or 'down'}, package service " + (
+                "up" if service.ok and "package:" in service.text else "down"
+            )
+            if ready:
+                if pid != last_pid:
+                    stable, last_pid, ready_since = 0, pid, time.monotonic()
+                stable += 1
+                if stable >= 2 and time.monotonic() - ready_since >= self.framework_settle_s:
+                    return
+            else:
+                stable, last_pid = 0, None
+            await asyncio.sleep(max(self.poll_interval_s, 0.01))
+        raise ActionFailed(
+            "framework_not_ready",
+            f"the framework did not settle with locale {locale} within {self.config.boot_timeout_s:.0f}s ({state})",
+        )
+
     async def _install(self, session: DeviceSession, apk: Path) -> None:
         if apk.suffix.lower() != ".apk" or not await asyncio.to_thread(apk.is_file):
             raise ActionFailed("invalid_artifact", "app artifact must be an existing .apk file")
@@ -455,7 +514,8 @@ class AndroidEmulatorAdapter(DeviceAdapter):
                 err = None if ok else ("element_not_found" if node is None else "text_mismatch")
                 return self.outcome(action, index, ok, error=err, text=(actual or "")[:500], visible=node is not None)
             ok = node is not None
-            return self.outcome(action, index, ok, error=None if ok else "element_not_found", visible=ok)
+            text = node.text[:500] if node is not None else None
+            return self.outcome(action, index, ok, error=None if ok else "element_not_found", text=text, visible=ok)
         if kind == "screenshot":
             path = self.screenshot_path(session, action, index)
             await self.screenshot(session, path)
@@ -476,7 +536,8 @@ class AndroidEmulatorAdapter(DeviceAdapter):
         resolved = await self._shell(session, ["cmd", "package", "resolve-activity", "--brief", pkg])
         component = resolved.text.strip().splitlines()[-1].strip() if resolved.ok and resolved.text.strip() else ""
         if not ANDROID_COMPONENT_RE.match(component):
-            raise ActionFailed("launch_failed", "no launcher activity found for the app package")
+            seen = " ".join(resolved.excerpt(160).split())
+            raise ActionFailed("launch_failed", f"no launcher activity found for the app package (resolver: {seen})")
         res = await self._shell(session, ["am", "start", "-W", "-n", component])
         if not res.ok or "Error" in res.text:
             raise ActionFailed("launch_failed", res.excerpt(200))
@@ -498,7 +559,15 @@ class AndroidEmulatorAdapter(DeviceAdapter):
             raise ActionFailed("unsupported_selector", "css selectors are not available on Android")
         deadline = time.monotonic() + action.timeout_ms / 1000
         while True:
-            node = find_node(await self.dump_ui(session), action.selector)
+            try:
+                node = find_node(await self.dump_ui(session), action.selector)
+            except ActionFailed as exc:
+                # The window may not be accessible yet (right after a launch): keep polling until the deadline.
+                if exc.code != "ui_dump_failed" or not TRANSIENT_DUMP_RE.search(exc.detail):
+                    raise
+                if time.monotonic() >= deadline:
+                    raise
+                node = None
             if node is not None and node.visible:
                 return node
             if time.monotonic() >= deadline:
@@ -551,7 +620,13 @@ class AndroidEmulatorAdapter(DeviceAdapter):
             await self._adb(session, ["uninstall", pkg])
             await self._install(session, Path(apk))
         else:
+            await self._shell(session, ["am", "force-stop", pkg])
             res = await self._shell(session, ["pm", "clear", pkg])
+            attempt = 1
+            while not (res.ok and "Success" in res.text) and attempt < PM_RETRIES and _transient(res):
+                await asyncio.sleep(self.poll_interval_s * 2 * attempt)
+                res = await self._shell(session, ["pm", "clear", pkg])
+                attempt += 1
             if not res.ok or "Success" not in res.text:
                 raise ActionFailed("wipe_failed", res.excerpt(200))
 
@@ -632,6 +707,11 @@ def android_manifest() -> AdapterManifest:
         tested_versions={"emulator": "35.x", "api": "34"},
         trusted=True,
     )
+
+
+def _transient(res: CommandResult) -> bool:
+    """A binder hiccup of the package service (seen right after a run on API 34), worth another attempt."""
+    return res.timed_out or bool(TRANSIENT_SERVICE_RE.search(f"{res.err_text}\n{res.text}"))
 
 
 def _first_match(text: str, pattern: str) -> str | None:

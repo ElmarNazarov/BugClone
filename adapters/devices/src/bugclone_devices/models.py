@@ -78,6 +78,12 @@ class DeviceAction(StrictModel):
     name: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.\-]{1,64}$", description="screenshot name")
     step_index: int = 0
     phase: Phase = "actions"
+    action_index: int | None = Field(
+        default=None,
+        ge=0,
+        description="Index of the plan action within its phase (oracle plan coordinates); "
+        "defaults to the position in the device action list",
+    )
 
     @model_validator(mode="after")
     def _shape(self) -> DeviceAction:

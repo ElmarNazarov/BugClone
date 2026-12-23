@@ -55,6 +55,7 @@ from bugclone_orchestrator.metrics import WorkerMetrics
 from bugclone_orchestrator.models import FixVerificationResult, ReplayResult
 from bugclone_orchestrator.portability import check_prerequisites, summarize_missing
 from bugclone_orchestrator.snapshots import cached_snapshot, extract_regular_files, resolve_app_dir, safe_member_parts
+from bugclone_orchestrator.source_check import SOURCE_MISMATCH, SourceMismatchError, check_explicit_source
 from bugclone_orchestrator.workflow.target import (
     BuildNeedsEgress,
     auth_declaration,
@@ -250,6 +251,8 @@ def resolve_source(
 
     Precedence: an explicit directory; the capsule's own source archive (SOURCE_INCLUDED); the
     snapshot cache of this BugClone home (``{home}/snapshots/<sha256>``, verified by digest).
+    An explicit directory that is not the recorded revision raises :class:`SourceMismatchError`
+    before anything runs (see :mod:`bugclone_orchestrator.source_check`).
     """
     subdir = bundle.source_lock.get("subdir") if isinstance(bundle.source_lock.get("subdir"), str) else None
     if source is not None:
@@ -260,7 +263,14 @@ def resolve_source(
             candidate = resolve_app_dir(root, subdir) if (root / subdir).is_dir() else root
         else:
             candidate = root
-        return candidate, "explicit-directory", False
+        content = bundle.source_lock.get("content_sha256")
+        check = check_explicit_source(
+            root,
+            candidate,
+            commit=bundle.manifest.source.commit,
+            content_sha256=content if isinstance(content, str) else None,
+        )
+        return candidate, "explicit-directory", check.verified
     archive = bundle.source_archive
     if archive is not None:
         target = jail / "source"
@@ -399,7 +409,13 @@ async def run_bundle(
     (fresh reset + load each time), then the negative control when requested."""
     granted = await rt.grants(app)
     manifest = compile_manifest(
-        rt.ctx, app=app, project_id=project_id, run_id=rt.run_id, policy=policy, granted=granted
+        rt.ctx,
+        app=app,
+        project_id=project_id,
+        run_id=rt.run_id,
+        policy=policy,
+        granted=granted,
+        fault_proxies=bundle.oracle.fault_proxies,
     )
     approved = ApprovedLaunchManifest(manifest=manifest, approval_id=None, scope_hash=bundle.manifest_hash)
     ref = await rt.acquire(approved, app_dir)
@@ -547,6 +563,16 @@ def _failure(cls: type[Any], exc: BaseException, **base: Any) -> Any:
             error_code="INTEGRITY_ERROR",
             message=exc.message,
             reasons=[str(v) for v in (exc.details or {}).get("issues", [])],
+            exit_code=int(ExitCode.DENIED),
+            **base,
+        )
+    if isinstance(exc, SourceMismatchError):
+        return cls(
+            status="POLICY_DENIED",
+            error_code=SOURCE_MISMATCH,
+            message=exc.message,
+            reasons=[exc.message],
+            remediation=(exc.details or {}).get("remediation"),
             exit_code=int(ExitCode.DENIED),
             **base,
         )

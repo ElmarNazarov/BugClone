@@ -30,7 +30,7 @@ Turns a repository, Dockerfile or Compose project into an approved, policy-check
 
 **Out of scope**
 
-- Kubernetes-native sandbox executor (feature 022 documents the remote-Docker runner mode)
+- Kubernetes-native sandbox executor (feature 022: the remote-Docker runner mode, and the opt-in Kubernetes mode of DEC-015 / ADR 0015)
 - Device runtimes (feature 020)
 
 ## Requirements

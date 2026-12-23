@@ -262,9 +262,22 @@ def check_docker(runner: Runner) -> list[Check]:
             ),
             Check("compose", SupportLevel.UNSUPPORTED, "docker compose v2 unavailable", remediation="install Docker"),
         ]
-    code, server = _probe(runner, [docker, "version", "--format", "{{.Server.Version}}"])
-    if code == 0 and server:
-        engine = Check("docker", SupportLevel.SUPPORTED, f"Docker Engine {server}", required=True)
+    code, answer = _probe(runner, [docker, "version", "--format", "{{.Server.Version}} {{.Server.Os}}"])
+    server, _, server_os = answer.partition(" ")
+    if code == 0 and server and server_os.strip() not in ("", "linux"):
+        # Sandboxes, the runner and the browser images are Linux containers; a Windows-containers engine
+        # (Docker Desktop in Windows mode, the GitHub windows-latest engine) cannot run them.
+        engine = Check(
+            "docker",
+            SupportLevel.BLOCKED,
+            f"Docker Engine {server} runs {server_os.strip()} containers; BugClone sandboxes need Linux containers",
+            required=True,
+            remediation="switch Docker Desktop to Linux containers (WSL 2 backend) or use a Linux Docker engine",
+            facts={"server_os": server_os.strip()},
+        )
+    elif code == 0 and server:
+        facts: dict[str, object] = {"server_os": server_os.strip()} if server_os.strip() else {}
+        engine = Check("docker", SupportLevel.SUPPORTED, f"Docker Engine {server}", required=True, facts=facts)
     else:
         engine = Check(
             "docker",

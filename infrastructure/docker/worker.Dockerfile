@@ -6,7 +6,8 @@
 #
 # The worker talks to a Docker daemon to create sandboxes. In the local stack the daemon socket is
 # mounted into this container only (trusted-local mode, ADR 0004); in team deployments DOCKER_HOST
-# points to a dedicated runner host over TLS. Never mount the socket into any other service.
+# points to a dedicated runner host over TLS, or (Helm, worker.runner.mode=kubernetes) kubectl creates
+# one namespace per sandbox on the execution cluster. Never mount the socket into any other service.
 #
 # The Rust engine is compiled from packages/engine-rs and runs natively here (Linux), so the
 # worker never needs the engine container mode. The runtime base is Debian trixie because the
@@ -42,8 +43,10 @@ WORKDIR /src
 # keeps virtualenvs, node_modules, build outputs, tests, examples and secrets out of the context.
 COPY . .
 # The orchestrator plus the plug-ins it loads through the `bugclone.worker_handlers` entry points
-# (discovery; the API plug-in comes with bugclone-api, a dependency of the orchestrator).
-ARG PACKAGES="bugclone-orchestrator bugclone-discovery"
+# (discovery; the API plug-in comes with bugclone-api, a dependency of the orchestrator), and
+# bugclone-dependencies, which the runner launcher imports to compile FP-14 fault profiles for the
+# fault proxies of experiments and of oracles that declare them.
+ARG PACKAGES="bugclone-orchestrator bugclone-discovery bugclone-dependencies"
 RUN --mount=type=cache,target=/root/.cache/uv \
     set -eu; \
     args=""; \
@@ -69,6 +72,11 @@ RUN apt-get update \
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
+# kubectl (pinned, checksum verified at build time): the Kubernetes sandbox mode of the Helm chart
+# (worker.runner.mode=kubernetes) drives KubernetesRunner through it with the worker's projected
+# service account token. linux/amd64 build; another architecture needs its own URL and checksum.
+ADD --checksum=sha256:8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a --chmod=0755 \
+    https://dl.k8s.io/release/v1.36.4/bin/linux/amd64/kubectl /usr/local/bin/kubectl
 COPY --from=engine /out/bugclone-engine /usr/local/bin/bugclone-engine
 COPY --from=build --chown=root:root /opt/venv /opt/venv
 COPY --chown=root:root infrastructure/docker/healthcheck.py /usr/local/lib/bugclone/healthcheck.py

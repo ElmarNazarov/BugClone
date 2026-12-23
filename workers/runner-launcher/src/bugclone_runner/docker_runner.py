@@ -19,7 +19,7 @@ import re
 import secrets
 import shutil
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -51,8 +51,19 @@ from bugclone_domain.models.oracle import ExecutionReceipt, InfraStatus
 from bugclone_domain.models.platform import CapabilityReport
 from bugclone_domain.protocols import ExecutionLimits
 from bugclone_runner.browser_engines import EngineReport, parse_probe, unavailable_report
-from bugclone_runner.build_context import BuildContextError, resolve_inside, stage_build_context
-from bugclone_runner.compose_render import render_compose, runtime_labels
+from bugclone_runner.build_context import (
+    BuildContextError,
+    dockerfile_base_images,
+    resolve_inside,
+    stage_build_context,
+)
+from bugclone_runner.compose_render import (
+    DEFAULT_HARDENED_SUBNET_POOL,
+    hardened_subnet_candidates,
+    render_compose,
+    runtime_labels,
+    static_addresses,
+)
 from bugclone_runner.constants import (
     CONTAINER_TMP,
     CONTEXT_PATH,
@@ -78,7 +89,12 @@ from bugclone_runner.context import SandboxContext
 from bugclone_runner.docker_cli import DockerCLI
 from bugclone_runner.envs import ActorCredentialSource, EnvValueSource, is_postgres
 from bugclone_runner.evidence import ArtifactSink
-from bugclone_runner.fault_proxies import FaultProxyHandle, attach_fault_proxy
+from bugclone_runner.fault_proxies import (
+    FaultProxyHandle,
+    attach_fault_proxy,
+    begin_fault_attempt,
+    fault_event_logs,
+)
 from bugclone_runner.naming import built_image_tag, epoch_seconds, from_epoch_seconds, network_name, project_name
 from bugclone_runner.policy import validate_launch_manifest
 from bugclone_runner.proc import ProcResult
@@ -99,6 +115,9 @@ from bugclone_runner.segments import Segment, ui_plan_document
 from bugclone_runner.settings import default_browser_image, default_fault_proxy_image, default_runner_image
 from bugclone_runner.tario import ArchiveError, build_tar, extract_regular_files, read_single_file
 
+#: Environment override of the hardened profile's subnet pool (an IPv4 network of /23 or larger).
+ENV_HARDENED_SUBNET_POOL = "BUGCLONE_HARDENED_SUBNET_POOL"
+HARDENED_SUBNET_ATTEMPTS = 8
 _RUNNING_STATES = {"running"}
 _DEAD_STATES = {"exited", "dead", "removing"}
 _PRESERVED_ON_CLEANUP = {"logs", TOMBSTONE_FILE}
@@ -381,17 +400,11 @@ class DockerRunner(SandboxRunnerBase):
                 record.built_images = await self._build_images(record, snapshot_dir)
                 write_record(self.home, record)
             build_s = time.monotonic() - started
-            compose_path = self._write_compose(record)
             held = set(m.held_services)
             # FP-06: held services (the application of a composite dataset) are created only when
             # start_services() is called, after the load barrier was released.
             first = [s.name for s in m.services if s.name not in held] if held else []
-            up = await self.docker.compose(
-                record.project_name,
-                compose_path,
-                ["up", "--detach", "--no-build", "--pull", "missing", "--remove-orphans", *first],
-                timeout_s=self.up_timeout_s,
-            )
+            up = await self._compose_up(record, first)
             if not up.ok:
                 self._write_log(record, "compose-up.log", up.stdout + up.stderr)
                 raise BackendUnavailableError(
@@ -432,6 +445,31 @@ class DockerRunner(SandboxRunnerBase):
             executor_id=self.executor_id,
         )
 
+    async def _compose_up(self, record: SandboxRecord, services: list[str]) -> ProcResult:
+        """``compose up`` of a new sandbox. The hardened profile first picks a free /24 subnet (Docker
+        rejects one overlapping an existing network) and records the static service addresses."""
+        argv = ["up", "--detach", "--no-build", "--pull", "missing", "--remove-orphans", *services]
+        if record.manifest.runtime.profile is not RunProfile.HARDENED:
+            return await self.docker.compose(
+                record.project_name, self._write_compose(record), argv, timeout_s=self.up_timeout_s
+            )
+        names = [s.name for s in record.manifest.services]
+        pool = os.environ.get(ENV_HARDENED_SUBNET_POOL) or DEFAULT_HARDENED_SUBNET_POOL
+        up: ProcResult | None = None
+        for subnet in hardened_subnet_candidates(pool, count=HARDENED_SUBNET_ATTEMPTS):
+            record.subnet = subnet
+            record.static_hosts = static_addresses(subnet, names)
+            write_record(self.home, record)
+            compose_path = self._write_compose(record)
+            up = await self.docker.compose(record.project_name, compose_path, argv, timeout_s=self.up_timeout_s)
+            if up.ok or "overlap" not in (up.stdout + up.stderr).decode("utf-8", errors="replace").lower():
+                return up
+            await self.docker.compose(
+                record.project_name, compose_path, ["down", "--volumes", "--remove-orphans"], timeout_s=120
+            )
+        assert up is not None
+        return up
+
     async def _new_runtime_id(self) -> str:
         for _ in range(8):
             runtime_id = new_id()
@@ -471,6 +509,7 @@ class DockerRunner(SandboxRunnerBase):
                 raise PolicyDeniedError(f"build context for service {svc.name!r} rejected: {exc}") from exc
             if not dockerfile.is_file():
                 raise ValidationFailedError(f"Dockerfile for service {svc.name!r} not found in its build context")
+            await self._pull_base_images(record, svc.name, dockerfile)
             argv = [
                 "build",
                 "--network",
@@ -496,6 +535,31 @@ class DockerRunner(SandboxRunnerBase):
                 )
             built[svc.name] = built_image_tag(record.runtime_id, svc.name)
         return built
+
+    async def _pull_base_images(self, record: SandboxRecord, service: str, dockerfile: Path) -> None:
+        """Pull missing ``FROM`` images through the daemon before the build.
+
+        BuildKit fetches registry tokens on the client side (the CLI session), which fails when the
+        worker reaches only the runner host (Helm worker NetworkPolicy); a daemon-side pull puts the
+        image in the runner host's store and BuildKit resolves it locally. This does not widen egress:
+        the daemon fetched base images before as well, the build's ``--network`` governs RUN steps.
+        A failed pull is logged and left to the build, which reports the real error."""
+        try:
+            text = await asyncio.to_thread(dockerfile.read_text, encoding="utf-8", errors="replace")
+        except OSError:
+            return
+        log = b""
+        for image in dockerfile_base_images(text):
+            if await self._image_present(image):
+                continue
+            pulled = await self.docker.run(["pull", image], timeout_s=self.build_timeout_s, max_output=256 * 1024)
+            log += (
+                f"$ docker pull {image} -> exit {pulled.returncode}\n".encode()
+                + pulled.stdout[-4096:]
+                + pulled.stderr[-4096:]
+            )
+        if log:
+            self._write_log(record, f"pull-{service}.log", log)
 
     def _write_log(self, record: SandboxRecord, name: str, data: bytes, limit: int = 256 * 1024) -> None:
         logs = sandbox_dir(self.home, record.runtime_id) / "logs"
@@ -526,6 +590,7 @@ class DockerRunner(SandboxRunnerBase):
             built_images=record.built_images,
             env_files=env_files,
             lease_id=record.lease.lease_id if record.lease else None,
+            subnet=record.subnet,
         )
         path = directory / COMPOSE_FILE
         path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8", newline="\n")
@@ -753,6 +818,8 @@ class DockerRunner(SandboxRunnerBase):
         args = ["--cap-drop", "ALL", "--security-opt", "no-new-privileges:true", "--network", record.network_name]
         if record.manifest.runtime.profile is RunProfile.HARDENED:
             args += ["--runtime", HARDENED_OCI_RUNTIME]
+        for name, address in sorted(record.static_hosts.items()):
+            args += ["--add-host", f"{name}:{address}"]
         return args
 
     async def _probe(
@@ -919,6 +986,14 @@ class DockerRunner(SandboxRunnerBase):
     def fault_proxies(self, runtime_id: str) -> list[FaultProxyHandle]:
         record = self._record(runtime_id)
         return [FaultProxyHandle(self, runtime_id, state) for _, state in sorted(record.fault_proxies.items())]
+
+    async def begin_fault_attempt(self, runtime_id: str, services: Sequence[str] | None = None) -> dict[str, Any]:
+        """Start the next attempt on the placed fault proxies (``fault_proxies.begin_fault_attempt``)."""
+        return await begin_fault_attempt(self, runtime_id, services)
+
+    async def fault_event_logs(self, runtime_id: str) -> dict[str, Any]:
+        """The fault-event log of every placed fault proxy, by target service."""
+        return await fault_event_logs(self, runtime_id)
 
     async def _container_workdir(self, record: SandboxRecord, service: str) -> str:
         ps = await self.docker.compose(

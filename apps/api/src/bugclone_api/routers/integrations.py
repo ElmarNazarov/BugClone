@@ -290,8 +290,7 @@ async def receive_webhook(
     ``webhook_secret_ref`` accept deliveries; an unknown project and a project without opt-in answer the
     same 403. Duplicates answer 200 without a second side effect. A webhook never starts a run."""
     host = client_host(request)
-    assert state.auth_failures is not None
-    wait = state.auth_failures.blocked_for(host)
+    wait = await state.limits.auth_blocked_for(host)
     if wait > 0:
         raise QuotaExceededError("too many failed webhook deliveries", retry_after_seconds=wait)
     provider = integrations.canonical_provider(provider)
@@ -301,7 +300,7 @@ async def receive_webhook(
     async with state.db.transaction() as session:
         candidates = await integrations.webhook_candidates(session, provider, project_id)
         if not candidates:
-            state.auth_failures.consume(host)
+            await state.limits.auth_failed(host)
             raise IntegrationPolicyError(
                 "webhooks are not enabled for this provider (explicit project opt-in with a webhook secret required)",
                 provider=provider,
@@ -337,7 +336,7 @@ async def receive_webhook(
             # Provider handshakes (Slack ``challenge``, GitHub ping) need their keys; the ack fields ride along.
             content = {**ack.model_dump(mode="json"), **(outcome.response_body or {})}
             return JSONResponse(status_code=outcome.http_status, content=content)
-        state.auth_failures.consume(host)
+        await state.limits.auth_failed(host)
         assert last_error is not None
         raise last_error
 

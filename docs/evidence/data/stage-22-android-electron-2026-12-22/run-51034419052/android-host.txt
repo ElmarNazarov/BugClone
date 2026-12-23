@@ -1,0 +1,12 @@
+date_utc: 2026-12-22T10:30:57Z
+image_os: ubuntu26 20261214.36.1
+commit: 3b7667ec0de5d05e69dcb738bf3751925996b1fd
+run: https://github.com/ElmarNazarov/BugClone/actions/runs/51034419052/attempts/1
+Linux runnervmee2he 7.0.0-1024-azure #25-Ubuntu SMP PREEMPT Wed Dec  2 14:21:04 UTC 2026 x86_64 GNU/Linux
+4
+               total        used        free      shared  buff/cache   available
+Mem:              15           1           9           0           5          13
+Android emulator version 37.3.10.0 (build_id 16970787) (CL:N/A)
+Android Debug Bridge version 1.0.41
+Version 37.0.3-16887417
+openjdk version "25.0.5.1" 2026-11-17 LTS

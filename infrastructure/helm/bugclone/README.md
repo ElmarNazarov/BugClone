@@ -22,7 +22,8 @@ helm install bugclone infrastructure/helm/bugclone -n bugclone \
 ## Security baseline
 
 * All pods: `runAsNonRoot`, RuntimeDefault seccomp, no privilege escalation, every capability
-  dropped, read-only root filesystem (writable `emptyDir` for `/tmp` only), no service-account token.
+  dropped, read-only root filesystem (writable `emptyDir` for `/tmp` only). No service-account token,
+  except the worker's expiring projected token in `worker.runner.mode=kubernetes`.
   `values.schema.json` rejects values that would weaken these settings.
 * NetworkPolicies: default deny for ingress and egress; DNS; ingress controller → api/web/mcp;
   web/mcp → api; api/worker/migrate → PostgreSQL; external destinations only from
@@ -32,11 +33,24 @@ helm install bugclone infrastructure/helm/bugclone -n bugclone \
 
 ## Sandboxes
 
-The worker does **not** start sandboxes inside the cluster. It drives a dedicated Docker runner host
-(`worker.runner.dockerHost`, TLS client certificates in `worker.runner.tlsSecret`) that is isolated
-from the control plane. Mounting a node's Docker socket or running privileged pods would violate the
-restricted baseline, and a Kubernetes-native sandbox executor is not implemented. Without a runner
-host the worker reports `BLOCKED` for every run instead of pretending to execute.
+By default (`worker.runner.mode=remoteDocker`), the worker does **not** start sandboxes inside the
+cluster. It drives a dedicated Docker runner host (`worker.runner.dockerHost`, TLS client
+certificates in `worker.runner.tlsSecret`) that is isolated from the control plane. Mounting a
+node's Docker socket or running privileged pods would violate the restricted baseline. Without a
+runner host the worker reports `BLOCKED` for every run instead of pretending to execute.
+
+With `worker.runner.mode=kubernetes` (ADR 0015, proposed), cluster- and hardened-profile sandboxes
+run through `KubernetesRunner`, one `bc-*` namespace per sandbox, on the node pool selected by
+`worker.runner.kubernetes.nodeSelector`/`tolerations`. The hardened profile uses the gVisor
+RuntimeClass `worker.runner.kubernetes.hardenedRuntimeClassName` and is refused without it.
+
+The worker's rights are namespaced (`templates/rbac.yaml`). Cluster-wide it may manage namespaces,
+read RuntimeClasses and bind the sandbox ClusterRole. Inside each sandbox namespace it gets a
+RoleBinding of that role. A ValidatingAdmissionPolicy confines it to its own labelled `bc-*`
+namespaces with baseline/restricted Pod Security.
+
+`bootstrap.operatorToken` generates the first operator token into the kept Secret
+`<release>-operator-token`. The migration job registers its digest; the token is never logged.
 
 `worker.concurrency` sets `BUGCLONE_ORCHESTRATOR_CONCURRENCY`. The executor id defaults to
 `worker-<pod hostname>`. The startup and liveness probes run

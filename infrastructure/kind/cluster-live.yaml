@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Disposable 3-node kind cluster of the cluster-live workflow (stage 24, §19.7 cluster reference:
+# three control/worker-capable nodes). Test topology only, never a production layout.
+#
+# * control-plane node: Kubernetes control plane plus the Helm-installed BugClone control plane
+#   (pool=control; the workflow removes the control-plane NoSchedule taint).
+# * two worker nodes: dedicated sandbox pool (pool=sandbox; the workflow taints them
+#   bugclone.dev/sandbox=true:NoSchedule) with the gVisor runtime (runsc, its gvisor-bin sidecars
+#   and the containerd shim, mounted read-only from the runner after checksum verification) for the
+#   "gvisor" RuntimeClass.
+#
+# podPidsLimit bounds the processes of every pod; Kubernetes has no per-pod field for it, so the
+# cluster profile relies on this kubelet setting (see docs/operator-guide.md).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: bctest-cluster-live
+kubeadmConfigPatches:
+  - |
+    kind: KubeletConfiguration
+    podPidsLimit: 1024
+nodes:
+  - role: control-plane
+    labels:
+      bugclone.dev/pool: control
+  - role: worker
+    labels:
+      bugclone.dev/pool: sandbox
+    extraMounts:
+      - hostPath: /opt/bctest-gvisor/bin/runsc
+        containerPath: /usr/local/bin/runsc
+        readOnly: true
+      - hostPath: /opt/bctest-gvisor/bin/containerd-shim-runsc-v1
+        containerPath: /usr/local/bin/containerd-shim-runsc-v1
+        readOnly: true
+      - hostPath: /opt/bctest-gvisor/bin/gvisor-bin
+        containerPath: /usr/local/bin/gvisor-bin
+        readOnly: true
+  - role: worker
+    labels:
+      bugclone.dev/pool: sandbox
+    extraMounts:
+      - hostPath: /opt/bctest-gvisor/bin/runsc
+        containerPath: /usr/local/bin/runsc
+        readOnly: true
+      - hostPath: /opt/bctest-gvisor/bin/containerd-shim-runsc-v1
+        containerPath: /usr/local/bin/containerd-shim-runsc-v1
+        readOnly: true
+      - hostPath: /opt/bctest-gvisor/bin/gvisor-bin
+        containerPath: /usr/local/bin/gvisor-bin
+        readOnly: true
