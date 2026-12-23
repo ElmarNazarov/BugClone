@@ -395,10 +395,73 @@ def test_release_dry_run_requires_python_lockfile(release_root: Path, run_json: 
     assert _has(report["errors"], "uv.lock missing")
 
 
+def _contracts(root: Path, contracts: str, baseline: str | None) -> None:
+    _write(
+        root,
+        "packages/domain/src/bugclone_domain/version.py",
+        f'TOOL_VERSION = "{_version(root)}"\nCONTRACTS_VERSION = "{contracts}"\n',
+    )
+    if baseline is not None:
+        _write(
+            root,
+            "specs/026-benchmark-final-release/contracts/v1/versions.json",
+            json.dumps({"contracts_version": baseline, "protocols": {}, "rest_base_paths": ["/api/v1"]}) + "\n",
+        )
+
+
+def _version(root: Path) -> str:
+    return str(json.loads((root / "package.json").read_text(encoding="utf-8"))["version"])
+
+
+def _bump(root: Path, version: str) -> None:
+    for rel in ("pyproject.toml", "package.json", "infrastructure/helm/bugclone/Chart.yaml", "CHANGELOG.md"):
+        path = root / rel
+        path.write_text(path.read_text(encoding="utf-8").replace("0.9.0", version), encoding="utf-8", newline="\n")
+
+
+@pytest.mark.req("NFR-21", "NFR-26")
+def test_release_dry_run_accepts_a_pre_1_0_contract_set(release_root: Path, run_json: RunJson) -> None:
+    _contracts(release_root, "0.13", "0.13")
+    code, report = _release(run_json, release_root)
+    assert code == EXIT_OK, report["errors"]
+    assert report["contracts"] == {"CONTRACTS_VERSION": "0.13", "baseline": "0.13"}
+
+
+@pytest.mark.req("NFR-21", "NFR-26")
+def test_release_dry_run_requires_contract_major_1_for_release_1_0(release_root: Path, run_json: RunJson) -> None:
+    _bump(release_root, "1.0.0")
+    _contracts(release_root, "0.13", "0.13")
+    code, report = _release(run_json, release_root)
+    assert code == EXIT_FAILED
+    assert _has(report["errors"], "CONTRACTS_VERSION = '0.13'", "must equal the release's (1)")
+
+
+@pytest.mark.req("NFR-21", "NFR-26")
+def test_release_dry_run_accepts_the_1_0_release_commit(release_root: Path, run_json: RunJson) -> None:
+    _bump(release_root, "1.0.0")
+    _contracts(release_root, "1.0", "1.0")
+    code, report = _release(run_json, release_root, "--version", "1.0.0")
+    assert code == EXIT_OK, report["errors"]
+
+
+@pytest.mark.req("NFR-21", "NFR-26")
+def test_release_dry_run_final_requires_a_refreshed_baseline(release_root: Path, run_json: RunJson) -> None:
+    _bump(release_root, "1.0.0")
+    _contracts(release_root, "1.0", "0.13")
+    code, report = _release(run_json, release_root)
+    assert code == EXIT_OK, report["errors"]
+    assert _has(report["warnings"], "baseline records contracts_version '0.13'")
+    code, report = _release(run_json, release_root, "--final")
+    assert code == EXIT_FAILED
+    assert _has(report["errors"], "baseline records contracts_version '0.13'", "--update")
+
+
 @pytest.mark.req("NFR-26", "TH-10", "SDD-04")
 def test_repository_release_dry_run_passes(tmp_path: Path, run_json: RunJson) -> None:
     code, report = run_json(RELEASE, "--out", str(tmp_path))
     assert code == EXIT_OK, report["errors"]
     assert report["drift"]["ok"] is True
+    assert report["freeze"]["ok"] is True and report["freeze"]["breaking"] == 0
+    assert report["contracts"]["CONTRACTS_VERSION"] == report["contracts"]["baseline"]
     assert report["inventory"]["components"] > 0
     assert all(value == report["version"] for value in report["versions"].values())

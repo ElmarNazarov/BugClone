@@ -15,7 +15,7 @@ from 0.9.0 to a 1.0 build has not been performed yet.
 | Capsules | `bugclone.capsule.v1` | `bugclone.capsule.v1` | none: 0.9.0 capsules stay replayable |
 | JSON schemas | `bugclone.*.v1` | unchanged identifiers | none |
 | Database | Alembic revisions 0001–0005 | revisions added by 1.0, if any, are listed in its release notes | migrate (below) |
-| Contract set | `CONTRACTS_VERSION` 0.13 | proposed 1.0 (maintainer decision) | none: identifiers of individual schemas do not change |
+| Contract set | `CONTRACTS_VERSION` 0.13 | 1.0, set by the 1.0.0 release commit ([release procedure](operations/release.md#version-bumps-of-the-release-commit); clarification DEC-016) | none: identifiers of individual schemas do not change |
 
 The contract freeze check fails any change to these surfaces that would break a 0.9.0 client, unless
 the [deprecation register](../specs/026-benchmark-final-release/contracts/v1/deprecations.yaml) lists
