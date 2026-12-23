@@ -1,0 +1,22 @@
+# Time-limited accepted advisories for the Python dependency audit (Master NFR-26).
+#
+# Read by scripts/dev/pip_audit_gate.py in the security-audit workflow. An entry accepts one advisory
+# for exact package versions only. It stops working (the audit fails again) when
+#   * the day after `expires` is reached, or
+#   * pip-audit reports a fixed version for the advisory (upgrade instead), or
+#   * the locked version changes.
+# Entries must carry the reason and the mitigation; see SECURITY.md ("Accepted dependency advisories")
+# and docs/known-limitations.md.
+
+[[exception]]
+id = "CVE-2026-137940"
+aliases = ["GHSA-rr9w-vmjp-9cg9"]
+package = "pillow"
+versions = ["13.0.0"]
+expires = "2027-01-22"
+reason = """Accepted on the repository owner's instruction of 2026-12-23 pending an upstream fix: \
+pillow 13.0.0 is the latest release on PyPI (checked 2026-12-23) and the advisory lists no patched \
+version (fix merged upstream in python-pillow/Pillow#10641, not yet released)."""
+mitigation = """The flaw is in PIL.ImageMath integer divide/modulo (INT32_MIN / -1 on mode-I images). \
+No product code imports or references PIL.ImageMath; tests/contract/test_pip_audit_gate.py \
+(test_product_never_uses_pillow_imagemath) fails if any product source starts to use it."""

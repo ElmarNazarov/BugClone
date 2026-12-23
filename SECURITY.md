@@ -59,6 +59,21 @@ Out of scope:
 * findings that require an already compromised host, Docker daemon or administrator account;
 * missing hardening that is already documented as a limitation.
 
+## Accepted dependency advisories
+
+The security-audit workflow fails on every known advisory in the locked dependencies, except one listed
+in a time-limited exception file. An exception names the advisory, the exact package version, an
+expiry date (at most about 30 days ahead), the reason and the mitigation; it stops applying on expiry,
+as soon as a fixed version is published, or when the locked version changes
+(`scripts/dev/pip_audit_gate.py`).
+
+| Advisory | Package | Accepted until | Why | Mitigation |
+|---|---|---|---|---|
+| CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9 | pillow 13.0.0 | 2027-01-22 | Accepted on the repository owner's instruction of 2026-12-23 pending an upstream fix; no patched release on PyPI | No product code uses `PIL.ImageMath`, the only affected API; a contract test fails if any product source starts to use it |
+
+Exceptions live in [`security/pip-audit-exceptions.toml`](security/pip-audit-exceptions.toml) and are
+listed in [known limitations](docs/known-limitations.md#security-and-licensing).
+
 ## Safe harbour
 
 We will not pursue legal action for good-faith research that respects this policy, uses only
