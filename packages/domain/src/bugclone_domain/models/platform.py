@@ -375,6 +375,67 @@ class DeviceProfile(StrictModel):
     reset_policy: Literal["fresh_snapshot", "reinstall", "wipe_data"] = "fresh_snapshot"
 
 
+_BUILD_PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,127}(/[A-Za-z0-9_][A-Za-z0-9_.\-]{0,127}){0,15}$")
+
+
+def _relative_build_path(value: str) -> str:
+    if len(value) > 512 or not _BUILD_PATH.match(value) or any(part == ".." for part in value.split("/")):
+        raise ValueError("build paths are relative POSIX paths without '..' (segments: letters, digits, '._-')")
+    return value
+
+
+class DeviceBuild(StrictModel):
+    """An owner-provided build on the device host (FP-18..20, added in 0.14).
+
+    Builds are not uploaded: they stay on the device worker under its build root and the plan pins them by
+    content digest, so the approval covers exactly the bytes that are installed. The worker refuses a build
+    whose digest differs before it starts a device."""
+
+    path: str = Field(
+        description="APK file, Electron app directory or iOS build products directory, relative to the build root"
+    )
+    sha256: str = Field(
+        pattern=r"^sha256:[0-9a-f]{64}$", description="Content digest (bugclone_devices.target.build_digest)"
+    )
+    app_bundle: str | None = Field(
+        default=None, description="iOS: the .app inside the products directory", exclude_if=omit_none
+    )
+    xctestrun: str | None = Field(
+        default=None, description="iOS: the .xctestrun file inside the products directory", exclude_if=omit_none
+    )
+
+    @field_validator("path", "app_bundle", "xctestrun")
+    @classmethod
+    def _relative(cls, v: str | None) -> str | None:
+        return None if v is None else _relative_build_path(v)
+
+
+class DeviceTarget(StrictModel):
+    """Where an approved oracle plan runs when the application is a native app (FP-18..20, added in 0.14).
+
+    ``case_build`` is the build the report is about; ``control_build`` is the known-good build of the same
+    app, executed once with the same oracle as the negative control (FR-25)."""
+
+    profile: DeviceProfile
+    case_build: DeviceBuild
+    control_build: DeviceBuild
+    driver: Literal["oracle_ui", "xcuitest"] = Field(
+        default="oracle_ui",
+        description="oracle_ui: the oracle's UI steps drive the device; xcuitest: the owner's XCUITest bundle runs "
+        "and its observations feed the oracle's command checks (iOS)",
+    )
+
+    @model_validator(mode="after")
+    def _driver_fits(self) -> DeviceTarget:
+        if self.driver == "xcuitest":
+            if self.profile.platform != "ios":
+                raise ValueError("driver xcuitest is only available for iOS profiles")
+            for name, build in (("case_build", self.case_build), ("control_build", self.control_build)):
+                if not build.app_bundle or not build.xctestrun:
+                    raise ValueError(f"{name}: an xcuitest build names its app_bundle and xctestrun")
+        return self
+
+
 class AttemptSummary(StrictModel):
     attempt: int
     seed: int | None = None

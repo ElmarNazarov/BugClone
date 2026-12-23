@@ -28,6 +28,7 @@ from bugclone_domain.models.capsule import (
 )
 from bugclone_domain.models.dataset import DatasetSpec
 from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature
+from bugclone_domain.models.platform import DeviceTarget
 from bugclone_domain.version import TOOL_VERSION
 
 MIB = 1024 * 1024
@@ -127,6 +128,11 @@ class CapsuleInputs(BaseModel):
         default_factory=list, description="Experiments packaged as evidence (manifest.experiments)"
     )
     max_payload_bytes: int = Field(default=DEFAULT_MAX_PAYLOAD_BYTES, ge=1)
+    device_target: DeviceTarget | None = Field(
+        default=None,
+        description="Native device target (FP-18..20), written as app/device-target.json: the capsule replays on a "
+        "device host through the device adapter, against the pinned builds",
+    )
 
     @field_validator("reproduction_report", "privacy_report", mode="before")
     @classmethod

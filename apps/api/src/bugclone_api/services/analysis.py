@@ -188,6 +188,23 @@ async def mark_failed(session: AsyncSession, *, analysis_id: str, error: str) ->
 
 
 def plan_scope(case: Case, plan: TestPlan) -> ApprovalScope:
+    if plan.device is not None:
+        # FP-18..20: the plan runs on a device host; the approved object (spec_hash) covers the device profile and
+        # the pinned case and control build digests.
+        device = plan.device
+        return ApprovalScope(
+            approval_type=ApprovalType.LAUNCH_PLAN,
+            project_id=case.project_id,
+            case_id=case.id,
+            spec_hash=plan.spec_hash(),
+            action="launch_plan",
+            materials=[plan.plan_id, device.case_build.sha256, device.control_build.sha256],
+            destinations=[f"device-host:{device.profile.platform}"],
+            expected_effect=(
+                f"run the reviewed oracle plan in fresh {device.profile.platform} device sessions with the pinned "
+                "case build (baseline and replays) and control build (negative control)"
+            ),
+        )
     return ApprovalScope(
         approval_type=ApprovalType.LAUNCH_PLAN,
         project_id=case.project_id,
