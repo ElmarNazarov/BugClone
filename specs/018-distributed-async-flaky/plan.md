@@ -41,7 +41,7 @@ Unexpected requests recorded as mismatches; time bounds enforced.
 
 Docker integration tests with RabbitMQ/Kafka/Redis containers; statistical property tests.
 
-Test selectors (traceability): `adapters/dependencies/tests`, `packages/oracle/tests`, `workers/orchestrator/tests`, `packages/domain/tests`, `apps/api/tests`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `workers/runner-launcher/tests`, `apps/web`, `packages/capsule/tests`.
+Test selectors (traceability): `adapters/dependencies/tests`, `packages/oracle/tests`, `workers/orchestrator/tests`, `packages/domain/tests`, `apps/api/tests`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript/tests`, `workers/runner-launcher/tests`, `apps/web`, `packages/capsule/tests`, `tests/e2e`.
 
 ## Checklist
 

@@ -30,7 +30,7 @@ Rate limits and auth errors are typed; publishing failures are retried idempoten
 
 Recorded API fixtures, action tests in a sample repository workflow.
 
-Test selectors (traceability): `adapters/integrations/tests`, `apps/cli/tests`, `workers/orchestrator/tests`, `tests/e2e`, `packages/oracle/tests`, `packages/browser-runner`, `packages/analysis/tests`, `packages/capsule/tests`, `adapters/apps/tests`, `benchmarks/runner/tests`, `workers/runner-launcher/tests`, `apps/api/tests`, `tests/contract`, `packages/privacy/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `workers/media-worker/tests`, `packages/artifact-store/tests`, `packages/domain/tests`.
+Test selectors (traceability): `adapters/integrations/tests`, `apps/cli/tests`, `workers/orchestrator/tests`, `tests/e2e`, `packages/oracle/tests`, `packages/browser-runner`, `packages/analysis/tests`, `packages/capsule/tests`, `adapters/apps/tests`, `benchmarks/runner/tests`, `workers/runner-launcher/tests`, `apps/api/tests`, `tests/contract`, `packages/privacy/tests`, `mcp/server/tests`, `packages/sdk-python/tests`, `workers/media-worker/tests`, `packages/artifact-store/tests`, `packages/domain/tests`, `apps/web`.
 
 ## Checklist
 
