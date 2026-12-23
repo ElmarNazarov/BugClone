@@ -112,6 +112,8 @@ def parse_xcuitest_observations(text: str) -> dict[str, str]:
 #: ``xcodebuild test`` prints the first, ``xcodebuild test-without-building`` the second (Xcode 16+, macos-15).
 SUCCESS_BANNERS = ("** TEST SUCCEEDED **", "** TEST EXECUTE SUCCEEDED **")
 _CASE_RE = re.compile(r"Test [Cc]ase '-\[([\w.]+) (\w+)\]' (passed|failed)")
+#: XCTest could not snapshot the UI (seen on macos-15-intel): the automation failed, not the app.
+UI_QUERY_TIMEOUT = "Timed out while evaluating UI query"
 _SWIFT_CASE_RE = re.compile(r"Test case '([\w.]+)\.(\w+)\(\)' (passed|failed)")
 
 
@@ -369,12 +371,18 @@ class IosSimulatorAdapter(DeviceAdapter):
         if not res.ok and not res.timed_out and not passed and not failed:
             # e.g. the test runner never reported back from the simulator (seen on macos-15-intel)
             infra_error = f"xcodebuild exited {res.returncode} before any test reported a result"
+        observations = parse_xcuitest_observations(res.text)
+        errors = [line for line in res.text.splitlines() if ": error: " in line]
+        if not res.ok and failed and not passed and not observations and errors:
+            if all(UI_QUERY_TIMEOUT in line for line in errors):
+                # The test never read anything from the app: XCTest's UI snapshot timed out.
+                infra_error = f"XCUITest reported '{UI_QUERY_TIMEOUT}' before any observation"
         return XcuitestResult(
             exit_code=res.returncode,
             succeeded=res.ok and any(banner in res.text for banner in SUCCESS_BANNERS) and not failed,
             passed=passed,
             failed=failed,
-            observations=parse_xcuitest_observations(res.text),
+            observations=observations,
             result_bundle=bundle.name,
             timed_out=res.timed_out,
             infra_error=infra_error,
