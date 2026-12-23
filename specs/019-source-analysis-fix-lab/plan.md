@@ -30,7 +30,7 @@ Unavailable model → structured failure; index mismatch → re-index.
 
 Index tests on fixture repos, lab end-to-end on demo app, SDK contract tests.
 
-Test selectors (traceability): `packages/analysis/tests`, `adapters/llm/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript`, `mcp/server/tests`, `adapters/integrations/tests`, `apps/api/tests`, `apps/cli/tests`, `workers/orchestrator/tests`, `packages/adapter-sdk/tests`, `packages/domain/tests`, `packages/oracle/tests`.
+Test selectors (traceability): `packages/analysis/tests`, `adapters/llm/tests`, `packages/sdk-python/tests`, `packages/sdk-typescript`, `mcp/server/tests`, `adapters/integrations/tests`, `apps/api/tests`, `apps/cli/tests`, `workers/orchestrator/tests`, `packages/adapter-sdk/tests`, `packages/domain/tests`, `packages/oracle/tests`, `tests/e2e`, `apps/web`, `workers/runner-launcher/tests`.
 
 ## Checklist
 
