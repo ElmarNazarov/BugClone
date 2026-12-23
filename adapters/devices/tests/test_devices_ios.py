@@ -330,8 +330,8 @@ Test Case '-[CartUITests.CartUITests testTotalAfterDiscount]' failed (108.965 se
 
 
 @pytest.mark.req("FP-19", "FT-15", "FR-25")
-async def test_ui_query_timeout_without_any_observation_is_an_infrastructure_error(tmp_path: Path) -> None:
-    """Seen on macos-15-intel: XCTest cannot snapshot the UI, so the run says nothing about the app."""
+async def test_xctest_automation_timeouts_are_infrastructure_errors(tmp_path: Path) -> None:
+    """Seen on macos-15-intel: XCTest cannot snapshot the UI or synthesize a tap; the app was not judged."""
     runner = mac_runner()
     app = tmp_path / "Cart.app"
     app.mkdir()
@@ -346,17 +346,27 @@ async def test_ui_query_timeout_without_any_observation_is_an_infrastructure_err
         runner.on("xcodebuild", "test-without-building", ok(UI_QUERY_TIMEOUT_OUT, rc=65))
         lost = await adapter.run_xcuitest(session, xctestrun)
         assert lost.failed and not lost.succeeded and lost.observations == {}
-        assert lost.infra_error is not None and "UI query" in lost.infra_error
-        # Once the test has read something from the app, the run is a result, whatever failed later.
-        observed = UI_QUERY_TIMEOUT_OUT.replace("    t =", "BUGCLONE_OBSERVATION cartSubtotal=100.00\n    t =", 1)
-        runner.on("xcodebuild", "test-without-building", ok(observed, rc=65))
-        judged = await adapter.run_xcuitest(session, xctestrun)
-        assert judged.observations == {"cartSubtotal": "100.00"} and judged.infra_error is None
-        # Any other failure reason stays a result as well.
-        asserted = UI_QUERY_TIMEOUT_OUT.replace(
-            "Failed to get matching snapshots: Timed out while evaluating UI query.", "the cart did not render"
+        assert lost.infra_error is not None and "evaluating UI query" in lost.infra_error
+        # A tap XCTest could not synthesize after a first observation: the scenario did not reach its action.
+        tap = UI_QUERY_TIMEOUT_OUT.replace("    t =", "BUGCLONE_OBSERVATION cartSubtotal=100.00\n    t =", 1).replace(
+            "Failed to get matching snapshots: Timed out while evaluating UI query.",
+            'Failed to tap "cart.applyDiscount" Button: Timed out while synthesizing event.',
         )
-        runner.on("xcodebuild", "test-without-building", ok(asserted, rc=65))
+        runner.on("xcodebuild", "test-without-building", ok(tap, rc=65))
+        untapped = await adapter.run_xcuitest(session, xctestrun)
+        assert untapped.observations == {"cartSubtotal": "100.00"}
+        assert untapped.infra_error is not None and "synthesizing event" in untapped.infra_error
+        # Any other failure reason is a result, with or without observations.
+        for prefix in ("", "BUGCLONE_OBSERVATION cartSubtotal=100.00\n"):
+            asserted = UI_QUERY_TIMEOUT_OUT.replace("    t =", prefix + "    t =", 1).replace(
+                "Failed to get matching snapshots: Timed out while evaluating UI query.", "the cart did not render"
+            )
+            runner.on("xcodebuild", "test-without-building", ok(asserted, rc=65))
+            assert (await adapter.run_xcuitest(session, xctestrun)).infra_error is None
+        mixed = UI_QUERY_TIMEOUT_OUT.replace(
+            "** TEST EXECUTE FAILED **", "/Users/runner/CartUITests.swift:30: error: the total is missing\n** TEST EXECUTE FAILED **"
+        )
+        runner.on("xcodebuild", "test-without-building", ok(mixed, rc=65))
         assert (await adapter.run_xcuitest(session, xctestrun)).infra_error is None
     finally:
         await adapter.stop(session)
