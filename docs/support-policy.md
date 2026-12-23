@@ -1,7 +1,10 @@
 # Support policy
 
-Status: release 1.0 is **not published**. The current line is 0.9.0, a release candidate. Items marked
-*proposed* need the maintainer's decision (Master §20.7) before they apply.
+Status: release 1.0 is **not published**. The current line is 0.9.0, a release candidate. Each rule
+names the Master section it follows. Rules marked *clarification* fill a gap the Master leaves open:
+they are derived from the cited sections, listed in
+[decisions.md](specifications/decisions.md) as agent-recorded clarifications pending the maintainer's
+confirmation, and apply until the maintainer confirms or changes them.
 
 ## Versioning
 
@@ -16,7 +19,8 @@ Master §19.10:
   migration guide and the deprecation policy below.
 
 Before 1.0, every 0.x version may change contracts; upgrades are covered by the
-[upgrade guide](upgrade-guide.md).
+[upgrade guide](upgrade-guide.md). Version 1.0.0 is set only by the GA release commit after the
+maintainer's final approval (Master §16.1, stage 29).
 
 ## Public contracts
 
@@ -26,19 +30,29 @@ backward compatible within a major version (NFR-21). The v1 baseline and the che
 rule are described in the [contract baseline](../specs/026-benchmark-final-release/contracts/v1/README.md).
 Protocol versions (`bugclone.*.v1`) are independent of the product version.
 
-*Proposed:* not public are Python and TypeScript module internals other than the SDK clients,
-database tables (they change through migrations, see the [upgrade guide](upgrade-guide.md)), internal
-worker protocols, file layouts under `BUGCLONE_HOME` and log text.
+The Python and TypeScript SDK clients follow the same rules (Master §10.3: "Semantic versioning and API
+changelog"). Database tables are not a public contract: they change through Alembic migrations with a
+tested rollback strategy (NFR-21; see the [upgrade guide](upgrade-guide.md)). *Clarification* DEC-020:
+also not public are Python and TypeScript module internals other than the SDK clients and the adapter
+plugin interface (`bugclone.adapter.v1`), worker-internal payloads that are not published under `schemas/`, file layouts under
+`BUGCLONE_HOME` and log text (derived from NFR-21, which covers "public schemas", and the interface
+list of §10.1–10.4, §11 and §6).
 
 ## Deprecation
 
 * A deprecation is announced in the CHANGELOG (`Deprecated`), in the
   [deprecation register](../specs/026-benchmark-final-release/contracts/v1/deprecations.yaml) and in
   the upgrade guide, with the replacement.
-* *Proposed:* a deprecated element stays available for at least two minor releases and at least six
-  months, and is removed only in the next major version.
-* *Proposed:* a security fix may restrict behaviour sooner when keeping it would leave users
-  exposed; the advisory says so.
+  (Master stage 17: "deprecation window with migration docs"; §10.3; §20.7: "deprecated IDs остаются в
+  истории".)
+* A deprecated element is removed only in the next major version, with an RFC and a migration guide
+  (NFR-21; §19.10: "Major 2.x: только при необходимости несовместимого публичного контракта с RFC,
+  migration guide и deprecation policy").
+* *Clarification* DEC-017: it stays available for at least two minor releases and at least six months
+  after the release that announces it (the Master requires a deprecation window but sets no length).
+* A security fix that has to break a public contract earlier is a compatibility break and a security
+  exception (Master §20.7, level D2): it ships only with the maintainer's decision for that case, a
+  deprecation register entry and an advisory that says so.
 
 ## Supported versions and security fixes
 
@@ -48,15 +62,22 @@ worker protocols, file layouts under `BUGCLONE_HOME` and log text.
 | earlier pre-releases | unsupported | no; upgrade to 0.9.x |
 | 1.x (after release) | — | the latest minor release and the previous one ([SECURITY.md](../SECURITY.md)) |
 
-Security fixes are released as patch versions of each supported line. Reports go through the private
-channel in [SECURITY.md](../SECURITY.md), with its response times. Release cadence follows maintainer
-capacity; there is no fixed schedule.
+Security fixes are released as patch versions of each supported line (Master §19.10: "Patch 1.0.x:
+исправления, security patches"). Stage 29 requires a supported-version policy but does not say how
+many minor lines it covers; *clarification* DEC-022: the latest minor release and the previous one, as
+[SECURITY.md](../SECURITY.md) states. Reports go through the private channel in
+[SECURITY.md](../SECURITY.md), with its response times (stage 17: "security contact/reporting").
+Release cadence follows maintainer capacity; there is no fixed schedule (stage 17: "release cadence by
+capacity").
 
 ## What "supported" covers
 
 A support request is in scope when it uses a combination listed as tested in the
-[compatibility matrix](compatibility-matrix.md). *Proposed:* combinations marked *not tested*
-are accepted as bug reports with a reproduction, without a commitment to fix them in a patch release.
+[compatibility matrix](compatibility-matrix.md): patch releases keep dependencies compatible "в
+заявленной матрице" (Master §19.10), and changing that matrix is an owner decision (§20.7).
+*Clarification* DEC-021: combinations marked *not tested* are accepted as bug reports with a
+reproduction and triaged, without a commitment to fix them in a patch release (derived from §19.10 and
+stage 17: "reproducible issue intake, feedback triage").
 
 Report problems with the issue templates and synthetic data only (no real credentials, customer data
 or private source code).
