@@ -348,6 +348,48 @@ async def test_wipe_data_reset_stops_the_app_and_retries_transient_package_servi
     await adapter.stop(session)
 
 
+@pytest.mark.req("FP-18", "FT-14", "T-11")
+async def test_a_launch_that_hangs_after_a_wipe_is_retried_then_reported_as_a_device_failure(tmp_path: Path) -> None:
+    """Seen on the hosted Linux emulator: `am start -W` right after `pm clear` hung until the adb timeout.
+
+    A hung launch is a device-bridge failure, not an app result: it is retried once after a force-stop, and a
+    second hang is reported with an infrastructure error code, so the oracle never judges that attempt."""
+    from bugclone_devices.commands import CommandResult
+    from bugclone_devices.oracle_plan import INFRA_ERROR_CODES
+
+    sdk, runner = fake_sdk(tmp_path)
+    scripted_device(runner)
+    adapter = AndroidEmulatorAdapter(
+        DeviceConfig(work_dir=tmp_path / "w"),
+        runner,
+        env={"ANDROID_HOME": str(sdk)},
+        poll_interval_s=0.01,
+        framework_settle_s=0,
+    )
+    session = await adapter.start(profile())
+    runner.on("adb", "am force-stop com.example.shop", ok())
+    hung = CommandResult(argv=(), returncode=None, timed_out=True)
+    runner.on("adb", "am start -W -n com.example.shop/.MainActivity", hung, times=1)
+    obs = await adapter.run_actions(session, [DeviceAction(kind="launch")])
+    assert obs[0].ok
+    launches = [c.argv[-1] for c in runner.calls if "am start" in c.argv[-1] or "force-stop" in c.argv[-1]]
+    assert launches[-3:] == [
+        "am start -W -n com.example.shop/.MainActivity",
+        "am force-stop com.example.shop",
+        "am start -W -n com.example.shop/.MainActivity",
+    ]
+
+    runner.on("adb", "am start -W -n com.example.shop/.MainActivity", hung)
+    obs = await adapter.run_actions(session, [DeviceAction(kind="launch")])
+    assert not obs[0].ok and obs[0].error is not None
+    assert obs[0].error.split(":")[0] == "driver_timeout" and "driver_timeout" in INFRA_ERROR_CODES
+
+    runner.on("adb", "am start -W -n com.example.shop/.MainActivity", ok("Error: Activity class does not exist.\n"))
+    obs = await adapter.run_actions(session, [DeviceAction(kind="launch")])
+    assert obs[0].error is not None and obs[0].error.startswith("launch_failed")  # an app failure stays judged
+    await adapter.stop(session)
+
+
 @pytest.mark.req("FP-18", "FT-14")
 async def test_element_waits_ride_out_transient_ui_dump_failures(tmp_path: Path) -> None:
     """Seen on a real emulator right after launch: 'null root node returned by UiTestAutomationBridge'."""

@@ -138,6 +138,8 @@ def _collect(inputs: CapsuleInputs, limitations: list[str]) -> list[_Entry]:
     add(layout.SOURCE_LOCK, json_bytes(_source_lock(inputs)), "source_lock")
     if inputs.source_archive is not None:
         add(layout.SOURCE_ARCHIVE, inputs.source_archive, "source_archive")
+    if inputs.device_target is not None:
+        add(layout.DEVICE_TARGET, json_bytes(inputs.device_target), "other")
     add(layout.SCHEMA_SQL, text_bytes(inputs.schema_sql), "schema", True)
     add(layout.FIXTURE_SQL, text_bytes(inputs.fixture_sql), "fixture", True)
     if inputs.dataset_spec is not None:

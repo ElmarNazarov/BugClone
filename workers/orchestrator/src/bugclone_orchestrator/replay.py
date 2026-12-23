@@ -130,15 +130,15 @@ def _copy_listed(src: Path, dest: Path, manifest: CapsuleManifest) -> None:
         shutil.copyfile(source, target)
 
 
-def open_capsule(
+def verify_and_extract(
     path: Path,
     jail: Path,
     *,
     public_key_pem: bytes | None = None,
     require_signature: bool = False,
     expected_manifest_hash: str | None = None,
-) -> CapsuleBundle:
-    """Verify and extract a ``.bcz`` (or a capsule directory) into ``jail``; nothing is executed."""
+) -> tuple[Path, Any]:
+    """Verify a ``.bcz`` (or a capsule directory) and extract it into ``jail/capsule``; nothing is executed."""
     path = Path(path)
     dest = jail / "capsule"
     if path.is_dir():
@@ -179,6 +179,43 @@ def open_capsule(
         )
     else:
         raise ValidationFailedError("capsule path does not exist")
+    return dest, report
+
+
+def is_device_capsule(root: Path) -> bool:
+    """A device capsule (FP-18..20) carries ``app/device-target.json`` and replays through a device adapter."""
+    return (root / "app" / "device-target.json").is_file()
+
+
+def open_capsule(
+    path: Path,
+    jail: Path,
+    *,
+    public_key_pem: bytes | None = None,
+    require_signature: bool = False,
+    expected_manifest_hash: str | None = None,
+) -> CapsuleBundle:
+    """Verify and extract a ``.bcz`` (or a capsule directory) into ``jail``; nothing is executed."""
+    dest, report = verify_and_extract(
+        path,
+        jail,
+        public_key_pem=public_key_pem,
+        require_signature=require_signature,
+        expected_manifest_hash=expected_manifest_hash,
+    )
+    return parse_capsule(dest, report)
+
+
+def parse_capsule(dest: Path, report: Any) -> CapsuleBundle:
+    """The container capsule extracted at ``dest`` (device capsules replay through the device adapter)."""
+    if is_device_capsule(dest):
+        raise UnsupportedError(
+            "this is a device capsule: it replays through the device adapter on a device host",
+            details={
+                "remediation": "python -m bugclone_orchestrator replay <capsule>.bcz --device-builds <build root> "
+                "on a host with the capsule's device prerequisites"
+            },
+        )
     manifest = report.manifest
     assert manifest is not None
     app_spec = AppSpec.model_validate(_yaml(dest, "app/resolved-appspec.yaml"))
@@ -659,21 +696,44 @@ async def replay_capsule(
     source: Path | None = None,
     allow_dependency_egress: bool = False,
     runner: Any | None = None,
+    device_builds: Path | None = None,
+    device_adapter_factory: Any | None = None,
 ) -> ReplayResult:
-    """Replay a capsule locally (``.bcz`` or directory). Never raises for replay outcomes."""
+    """Replay a capsule locally (``.bcz`` or directory). Never raises for replay outcomes.
+
+    A device capsule (FP-18..20) replays through the device adapter on this host against the pinned builds under
+    ``device_builds`` (default: ``BUGCLONE_ORCHESTRATOR_DEVICE_BUILDS_DIR`` or ``{home}/device-builds``)."""
     started = time.monotonic()
     home_dir = _resolve_home(home)
     base: dict[str, Any] = {}
     with _work_dir(work_dir, home_dir) as jail:
         try:
-            bundle = await asyncio.to_thread(
-                open_capsule,
+            dest, report = await asyncio.to_thread(
+                verify_and_extract,
                 Path(path),
                 jail,
                 public_key_pem=public_key_pem,
                 require_signature=require_signature,
                 expected_manifest_hash=expected_manifest_hash,
             )
+            if is_device_capsule(dest):
+                from bugclone_orchestrator.device_replay import replay_device_capsule
+
+                device_result: ReplayResult = await _with_timeout(
+                    replay_device_capsule(
+                        dest,
+                        report,
+                        jail=jail,
+                        home=home_dir,
+                        device_builds=device_builds,
+                        repetitions=repetitions,
+                        adapter_factory=device_adapter_factory,
+                        started=started,
+                    ),
+                    timeout_seconds,
+                )
+                return device_result
+            bundle = await asyncio.to_thread(parse_capsule, dest, report)
             base = {
                 "capsule_id": bundle.manifest.capsule_id,
                 "manifest_hash": bundle.manifest_hash,
@@ -917,10 +977,13 @@ __all__ = [
     "StandaloneContext",
     "baseline_fails",
     "directory_digest",
+    "is_device_capsule",
     "open_capsule",
+    "parse_capsule",
     "replay_capsule",
     "resolve_source",
     "run_bundle",
     "summarize_replay",
+    "verify_and_extract",
     "verify_fix_capsule",
 ]

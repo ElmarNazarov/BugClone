@@ -137,6 +137,12 @@ demo-screenshot *ARGS:
 demo-webkit-only *ARGS:
     uv run python scripts/demo/run_demo.py --case demo-webkit-only --stack-project {{env("BUGCLONE_STACK_PROJECT", "bugclone")}} {{ARGS}}
 
+# A §19.8 native demo case (android, electron, ios) through the product on this device host: case, approved
+# plan with pinned builds, device runs, signed device capsule, capsule verify and offline replay, plus the fixed
+# build as the case (NO_REPRODUCTION). Pass --defect/--fixed builds; see examples/native-defect/README.md.
+demo-native PLATFORM *ARGS:
+    uv run python scripts/demo/run_native_demo.py {{PLATFORM}} {{ARGS}}
+
 # Whole-stack end-to-end tests (demo cases, observability) under throw-away bctest-* projects.
 e2e:
     uv run python -m pytest -q tests/e2e -m e2e

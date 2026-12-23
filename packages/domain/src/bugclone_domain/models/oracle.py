@@ -28,6 +28,7 @@ from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import OracleOutcome, Verdict
 from bugclone_domain.models.common import StrictModel, omit_empty, omit_none
 from bugclone_domain.models.faults import DuplicateScenario, FailureScenario, FaultProfile
+from bugclone_domain.models.platform import DeviceTarget
 from bugclone_domain.version import ORACLE_RESULT_SCHEMA, ORACLE_SCHEMA, RECEIPT_SCHEMA
 
 #: Fault proxies one oracle may declare (one per target service).
@@ -440,6 +441,11 @@ class TestPlan(StrictModel):
     missing_inputs: list[str] = Field(default_factory=list)
     hypothesis_ids: list[str] = Field(default_factory=list)
     provenance: PlanProvenance = Field(default_factory=PlanProvenance)
+    device: DeviceTarget | None = Field(
+        default=None,
+        description="Native app target: device profile, pinned case and control builds (FP-18..20; added in 0.14)",
+        exclude_if=omit_none,
+    )
 
     def spec_hash(self) -> str:
         return content_hash(self)

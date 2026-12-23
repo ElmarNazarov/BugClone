@@ -539,6 +539,14 @@ class AndroidEmulatorAdapter(DeviceAdapter):
             seen = " ".join(resolved.excerpt(160).split())
             raise ActionFailed("launch_failed", f"no launcher activity found for the app package (resolver: {seen})")
         res = await self._shell(session, ["am", "start", "-W", "-n", component])
+        if res.timed_out:
+            # Seen on hosted emulators right after `pm clear`: the activity manager never answers. That is the
+            # device bridge failing, not the app: stop the package and try once more, then report a driver timeout
+            # (an infrastructure outcome the oracle never judges).
+            await self._shell(session, ["am", "force-stop", pkg])
+            res = await self._shell(session, ["am", "start", "-W", "-n", component])
+            if res.timed_out:
+                raise ActionFailed("driver_timeout", "am start -W did not return twice")
         if not res.ok or "Error" in res.text:
             raise ActionFailed("launch_failed", res.excerpt(200))
 
