@@ -1,7 +1,7 @@
 ---
 feature: 020-native-adapters
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 74b5bf0c17bbd0d4c7f48cbe6a307ed1620546137eed51db340ce2a47990f696
+inputs_sha256: 16bc920e1b48bef507fe01525f148089efc6200263448db526d674c00124efa1
 result: consistent
 ---
 

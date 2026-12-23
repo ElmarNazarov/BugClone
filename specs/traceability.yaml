@@ -776,7 +776,7 @@ trace:
   FP-18:
     features: [020-native-adapters]
     code_paths: [adapters/devices, packages/capsule, examples, packages/domain, apps/api, workers/orchestrator, scripts/demo]
-    test_selectors: [adapters/devices/tests, packages/capsule/tests, packages/domain/tests, workers/orchestrator/tests]
+    test_selectors: [adapters/devices/tests, packages/capsule/tests, packages/domain/tests, workers/orchestrator/tests, tests/e2e]
     acceptance: [FT-14]
   FP-19:
     features: [020-native-adapters]
@@ -916,7 +916,7 @@ trace:
   FT-14:
     features: [020-native-adapters]
     code_paths: [adapters/devices, packages/capsule, examples, packages/domain, apps/api, workers/orchestrator, scripts/demo]
-    test_selectors: [adapters/devices/tests, packages/capsule/tests, packages/domain/tests, workers/orchestrator/tests]
+    test_selectors: [adapters/devices/tests, packages/capsule/tests, packages/domain/tests, workers/orchestrator/tests, tests/e2e]
     acceptance: []
   FT-15:
     features: [020-native-adapters]

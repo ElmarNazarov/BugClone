@@ -69,7 +69,10 @@ kept up to date with each change that adds or removes a limitation.
   the iOS simulator (Xcode 16.4) and Electron 45.8.2 runs pass with a known defect and a negative
   control, and the Windows/MSVC engine and data gate passes; sandboxed runs on a Windows runner stay
   `BLOCKED` ([Android/Electron](evidence/stage-22-android-electron-2026-12-22.md),
-  [iOS/Windows](evidence/stage-22-ios-windows-2026-12-22.md)). Physical devices were not tested.
+  [iOS/Windows](evidence/stage-22-ios-windows-2026-12-22.md)). The same three cases also run through the
+  product (device runs, signed device capsules, offline replay); on hosted runners an iOS device run
+  sometimes lost its run lease and restarted, with an unexplained cause
+  ([§19.8 native demo](evidence/demo-19-8-native-2026-12-23.md)). Physical devices were not tested.
 * **Cluster profile.** The cluster profile and gVisor (`runsc`) run only on a 3-node kind cluster in
   CI (Kubernetes 1.36.4); multi-VM and managed clusters were not tested
   ([cluster/gVisor](evidence/stage-24-cluster-gvisor-2026-12-22.md)). The
