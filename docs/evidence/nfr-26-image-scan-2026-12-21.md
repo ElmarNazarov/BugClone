@@ -164,6 +164,16 @@ Only unstable has a fixed libxml2.
 
 Contract tests are in `tests/contract/test_image_scan.py`.
 
+**CI result, 2026-12-23.** The `image-scan` run of this branch (pinned Trivy 0.77.0):
+[actions run 51214232800](https://github.com/ElmarNazarov/BugClone/actions/runs/51214232800).
+
+* Result: **pass**, with 0 CRITICAL findings in all 10 product images.
+* `worker` and `media-tools` show 0 CRITICAL with the three entries listed as `ACCEPTED` until
+  2027-01-22.
+* Third-party images stay report-only: `postgres:16.16-alpine` has 1 CRITICAL and
+  `temporalio/auto-setup:1.29.7` has 9, all with fixed upstream versions. These are warnings and do
+  not fail the gate.
+
 ## Before remediation: how the scan ran
 
 * Each product image (`bugclone/<name>:dev`) was exported with `docker save`. Trivy read the
