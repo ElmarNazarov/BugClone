@@ -21,8 +21,8 @@ on:
       macos_runner:
         description: "macOS runner image for the iOS demo"
         type: choice
-        options: [macos-15-intel, macos-15]
-        default: macos-15-intel
+        options: [macos-15, macos-15-intel]
+        default: macos-15
   schedule:
     - cron: "37 5 * * 1"
   pull_request:
@@ -183,11 +183,11 @@ jobs:
 
   ios:
     name: Native demo - iOS Simulator (product path, capsule, replay)
-    # Not on pull requests: one iOS demo takes about two hours on macos-15-intel (15 simulator attempts with
-    # erase/boot/reinstall). It runs on dispatch, on the weekly schedule and on the verification pushes recorded in
+    # Not on pull requests: one iOS demo takes about 75 minutes on macos-15 (arm64) and about two hours on
+    # macos-15-intel (15 simulator attempts with erase/boot/reinstall). It runs on dispatch, on the weekly schedule and on the verification pushes recorded in
     # docs/evidence/demo-19-8-native-2026-12-23.md.
     if: github.event_name != 'pull_request'
-    runs-on: ${{ inputs.macos_runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
