@@ -105,8 +105,14 @@ kept up to date with each change that adds or removes a limitation.
   product code uses `PIL.ImageMath`, enforced by
   `tests/contract/test_pip_audit_gate.py::test_product_never_uses_pillow_imagemath`
   ([SECURITY.md](../SECURITY.md#accepted-dependency-advisories)).
-* **6 CRITICAL OS-package CVEs without a Debian fix** remain in the worker and media-tools images after
-  the move to Debian 13 trixie (image scan of PR #28, not merged; NFR-26 task REL-03).
+* **3 CRITICAL OS-package CVEs without a Debian fix** (CVE-2026-115490 and CVE-2026-116375 in
+  libmbedcrypto16, CVE-2026-6653 in libxml2) remain in the worker and media-tools images (6 findings).
+  The image scan accepts them until **2027-01-22** on the repository owner's instruction of 2026-12-23,
+  pending Debian fixes, through `security/trivyignore.yaml`. Mitigation: the FFmpeg input policy from
+  PR #45. Each entry is limited to the exact package version and expires, and every other CRITICAL
+  finding still fails the gate. See the
+  [image scan record](evidence/nfr-26-image-scan-2026-12-21.md#follow-up-2026-12-23-time-limited-acceptance)
+  (NFR-26 task REL-03).
 * **Open CodeQL alerts** (7, in test fixtures, demo apps, a spec script and the snapshot extractor)
   await maintainer triage; see [section 17 checks](evidence/section-17-checks-2026-12-22.md#74-open-p0p1-problems).
 * **Licence review (NFR-30)** is not accepted; the LGPL/MPL dependency decision is open (REL-04).
