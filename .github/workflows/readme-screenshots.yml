@@ -1,0 +1,180 @@
+# README screenshots (docs/assets/readme): real pictures of the product for the front page.
+#
+# Each matrix job builds the images on the runner (never pushed), starts the local Compose stack with
+# `just up`, runs one Master §19.8 demo against it (synthetic data only, operator approvals with --yes),
+# then signs in to the web UI with the stack's operator token and captures pages with Playwright
+# (apps/web/scripts/readme-screenshots.mjs, 1440x900, light theme, English, UTC). Real CLI output of the
+# demo is rendered as a terminal picture. The collect job compresses every PNG with pngquant and uploads
+# one artifact, readme-screenshots, which a maintainer or agent commits under docs/assets/readme/.
+# The discovery demo drives its own in-process API, so its job renders CLI output only.
+#
+# The BugClone home (it holds the token file) is never uploaded. No secrets are used.
+name: readme-screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readme-screenshots-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  capture:
+    name: "Screenshots: ${{ matrix.demo }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        demo: [fix-compare, webkit-only, screenshot, events, discovery]
+    env:
+      DEMO: ${{ matrix.demo }}
+      OUT: build/readme/${{ matrix.demo }}
+    steps:
+      - name: Environment
+        run: echo "BUGCLONE_HOME=$RUNNER_TEMP/bugclone-home" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Enable pnpm
+        run: corepack enable && corepack prepare pnpm@10.34.10 --activate
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Install just
+        run: sudo apt-get update -q && sudo apt-get install -y -q just && just --version
+      - run: uv sync --all-packages --locked
+      - run: pnpm install --frozen-lockfile
+      - name: Install the Playwright browser for the screenshots
+        run: pnpm --filter @bugclone/web exec playwright install --with-deps chromium
+      - run: just build-images
+      - name: Start the stack
+        if: matrix.demo != 'discovery'
+        run: just up
+      - name: Run the demo
+        run: |
+          mkdir -p "$OUT"
+          set -o pipefail
+          case "$DEMO" in
+            fix-compare)
+              just demo-fix-compare --yes --work-dir "$RUNNER_TEMP/work" --out-dir "$OUT/out" 2>&1 | tee "$OUT/demo.log" ;;
+            webkit-only)
+              just demo-webkit-only --yes --work-dir "$RUNNER_TEMP/work" --summary-json "$OUT/summary.json" 2>&1 | tee "$OUT/demo.log" ;;
+            screenshot)
+              just demo-screenshot --yes --work-dir "$RUNNER_TEMP/work" --summary-json "$OUT/summary.json" 2>&1 | tee "$OUT/demo.log" ;;
+            events)
+              just demo --yes --case demo-events --work-dir "$RUNNER_TEMP/work" --summary-json "$OUT/summary.json" 2>&1 | tee "$OUT/demo.log" ;;
+            discovery)
+              # The discovery demo drives its own in-process API (it registers local repository paths, which
+              # the stack's API accepts only from loopback clients), so this job has CLI output only.
+              BUGCLONE_ENGINE_IMAGE=bugclone/engine:dev uv run python scripts/demo/discovery_demo.py run \
+                --out "$OUT/out" --home "$RUNNER_TEMP/disc" --yes --approve-build-egress \
+                2>&1 | tee "$OUT/demo.log" ;;
+          esac
+      - name: List the pages to capture
+        if: always()
+        run: |
+          set -euo pipefail
+          # shot NAME PATH [CLICK] [WAIT]: a web UI page, optionally after opening a tab, waiting for a text
+          shot() { jq -n --arg name "$1" --arg path "$2" --arg click "${3:-}" --arg wait "${4:-}" \
+            '{name: $name, path: $path} + (if $click == "" then {} else {click: $click} end) + (if $wait == "" then {} else {waitText: $wait} end)'; }
+          # term NAME TITLE TAIL [FILE]: real CLI output (default the demo log) as a terminal picture
+          term() { jq -n --arg name "$1" --arg file "$GITHUB_WORKSPACE/${4:-$OUT/demo.log}" --arg title "$2" --argjson tail "$3" \
+            '{name: $name, terminal: $file, title: $title} + (if $tail > 0 then {tail: $tail} else {} end)'; }
+          {
+            case "$DEMO" in
+              fix-compare)
+                C="$OUT/out/comparison.json"
+                P=$(jq -r .project_id "$C"); K=$(jq -r .case_id "$C"); R=$(jq -r .reproduction_run_id "$C"); X=$(jq -r .capsule_id "$C")
+                GOOD=$(jq -r '.candidates[] | select(.id == "remaining-check") | .run_id' "$C")
+                BAD=$(jq -r '.candidates[] | select(.id == "symptom-only") | .run_id' "$C")
+                shot projects "/projects"
+                shot cases-list "/projects/$P/cases"
+                shot case-detail "/cases/$K"
+                shot run-timeline "/runs/$R" "" "Verified reproduction"
+                shot run-verification "/runs/$R" Verification
+                shot run-dataset "/runs/$R" Dataset
+                shot run-oracle "/runs/$R" "Oracle results"
+                shot capsule "/capsules/$X"
+                shot runs-list "/projects/$P/runs"
+                shot approvals "/projects/$P/approvals"
+                shot audit "/projects/$P/audit"
+                shot fix-verified-on-patch "/runs/$GOOD" Report "Verified on patch"
+                shot fix-regression-found "/runs/$BAD" Report "Regression found"
+                term cli-fix-compare-report '$ cat build/fix-compare/out/comparison.md' 0 "$OUT/out/comparison.md"
+                term cli-fix-compare '$ just demo-fix-compare --yes' 46 ;;
+              webkit-only|screenshot|events)
+                S="$OUT/summary.json"
+                K=$(jq -r .case_id "$S"); R=$(jq -r .run_id "$S"); E=$(jq -r '.experiment_id // ""' "$S")
+                shot "$DEMO-case" "/cases/$K"
+                shot "$DEMO-evidence" "/cases/$K" Evidence
+                shot "$DEMO-run" "/runs/$R" "" "Verified reproduction"
+                shot "$DEMO-oracle" "/runs/$R" "Oracle results"
+                shot "$DEMO-verification" "/runs/$R" Verification
+                if [ -n "$E" ]; then shot "$DEMO-experiment" "/experiments/$E" "" "Verified reproduction"; fi
+                term "cli-$DEMO" "$ just demo --case demo-$DEMO --yes" 24 ;;
+              discovery)
+                term cli-discovery '$ just demo-discovery --yes --approve-build-egress' 40 ;;
+            esac
+          } | jq -s . > "$OUT/pages.json"
+          cat "$OUT/pages.json"
+      - name: Capture the screenshots
+        if: always()
+        run: >-
+          pnpm --filter @bugclone/web exec node scripts/readme-screenshots.mjs
+          --pages "$GITHUB_WORKSPACE/$OUT/pages.json" --out "$GITHUB_WORKSPACE/$OUT/png"
+          $([ "$DEMO" = discovery ] || echo --token-file "$BUGCLONE_HOME/token")
+      - name: Stop the stack and remove its volumes
+        if: always()
+        run: just down --volumes || true
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readme-${{ matrix.demo }}
+          path: |
+            ${{ env.OUT }}/png/
+            ${{ env.OUT }}/pages.json
+            ${{ env.OUT }}/demo.log
+            ${{ env.OUT }}/summary.json
+            ${{ env.OUT }}/out/*.json
+            ${{ env.OUT }}/out/*.md
+          if-no-files-found: warn
+          retention-days: 14
+
+  collect:
+    name: Compress and collect the screenshots
+    needs: capture
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: readme-*
+          path: raw
+      - name: Compress with pngquant
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q pngquant
+          mkdir -p readme
+          find raw -path '*/png/*.png' ! -name '*.failed.png' -exec cp {} readme/ \;
+          pngquant --quality 65-90 --strip --skip-if-larger --force --ext .png readme/*.png || true
+          ls -l readme; du -sh readme
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readme-screenshots
+          path: readme/
+          retention-days: 14
