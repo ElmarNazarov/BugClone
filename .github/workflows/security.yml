@@ -5,9 +5,21 @@ name: security-audit
 on:
   push:
     branches: [main]
-    paths: ["uv.lock", "pnpm-lock.yaml", "packages/engine-rs/Cargo.lock"]
+    paths:
+      - "uv.lock"
+      - "pnpm-lock.yaml"
+      - "packages/engine-rs/Cargo.lock"
+      - "security/pip-audit-exceptions.toml"
+      - "scripts/dev/pip_audit_gate.py"
+      - ".github/workflows/security.yml"
   pull_request:
-    paths: ["uv.lock", "pnpm-lock.yaml", "packages/engine-rs/Cargo.lock"]
+    paths:
+      - "uv.lock"
+      - "pnpm-lock.yaml"
+      - "packages/engine-rs/Cargo.lock"
+      - "security/pip-audit-exceptions.toml"
+      - "scripts/dev/pip_audit_gate.py"
+      - ".github/workflows/security.yml"
   schedule:
     - cron: "23 4 * * 2"
   workflow_dispatch:
@@ -37,8 +49,17 @@ jobs:
         run: |
           mkdir -p build
           uv export --frozen --all-packages --no-dev --no-emit-workspace --format requirements-txt -o build/requirements-audit.txt
+      # pip-audit runs without ignores; the gate accepts only the time-limited entries of
+      # security/pip-audit-exceptions.toml (exact version, no fixed release, not expired).
       - name: Audit
-        run: uvx "pip-audit==${PIP_AUDIT_VERSION}" --strict --no-deps --disable-pip --requirement build/requirements-audit.txt
+        run: |
+          set +e
+          uvx "pip-audit==${PIP_AUDIT_VERSION}" --strict --no-deps --disable-pip --desc on \
+            --format json --output build/pip-audit.json --requirement build/requirements-audit.txt
+          status=$?
+          set -e
+          if [ "$status" -gt 1 ]; then echo "::error::pip-audit failed with exit $status"; exit "$status"; fi
+          uv run --no-project python scripts/dev/pip_audit_gate.py --report build/pip-audit.json
 
   javascript:
     name: JavaScript dependencies (pnpm audit)
