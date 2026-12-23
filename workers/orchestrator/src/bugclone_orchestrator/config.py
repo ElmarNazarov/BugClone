@@ -40,6 +40,12 @@ class OrchestratorConfig:
     approval_ttl_s: int | None = None
     metrics_port: int | None = None
     metrics_host: str = "127.0.0.1"
+    # Device runs (FP-18..20): owner-provided builds live under this root on the device host
+    # (default {home}/device-builds); plans name them by relative path and digest.
+    device_builds_dir: str | None = None
+    device_boot_timeout_s: float = 900.0
+    device_install_timeout_s: float = 600.0
+    device_xcuitest_timeout_s: float = 1800.0
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None, **overrides: Any) -> OrchestratorConfig:

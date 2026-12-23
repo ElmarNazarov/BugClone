@@ -226,6 +226,67 @@ describe("verification gate (T-13, T-14, TH-17)", () => {
   });
 });
 
+describe("fix verification run (FR-26, T-18, FT-12)", () => {
+  const fixReport = (fix: "VERIFIED_ON_PATCH" | "REGRESSION_FOUND") =>
+    makeReport({
+      kind: "verify_fix",
+      verdict: "NOT_EVALUATED",
+      fix_verdict: fix,
+      export_gate: "NOT_RUN",
+      summary: `Fix verdict ${fix}: synthetic reason`,
+      verification: {
+        verdict: "NOT_EVALUATED",
+        matched_replays: fix === "VERIFIED_ON_PATCH" ? 0 : 3,
+        total_replays: 3,
+        negative_control: "PASS",
+        match_rate: null,
+        outcomes: fix === "VERIFIED_ON_PATCH" ? ["PASS", "PASS", "PASS"] : ["MATCHED_FAILURE", "MATCHED_FAILURE", "MATCHED_FAILURE"],
+        reasons: ["synthetic reason"],
+      },
+    });
+
+  it("[FR-26] [T-18] a fix run shows the fix verdict as its outcome, never 'not verified' or 'not evaluated'", async () => {
+    mockRun(() => makeRun({ kind: "verify_fix", status: "COMPLETED", verdict: "NOT_EVALUATED", fix_verdict: "VERIFIED_ON_PATCH" }), {
+      report: fixReport("VERIFIED_ON_PATCH"),
+    });
+    const user = userEvent.setup();
+    renderRun();
+    const header = await screen.findByRole("group", { name: t("run.outcome") });
+    expect(within(header).getByText(t("run.fixVerdict") + ":")).toBeInTheDocument();
+    expect(within(header).getByText("Verified on patch").className).toContain("bg-ok-bg");
+    expect(within(header).queryByText("Not evaluated")).not.toBeInTheDocument();
+    expect(screen.queryByText(t("run.notVerified"))).not.toBeInTheDocument();
+    expect(screen.getByText(t("fixExplain.VERIFIED_ON_PATCH"))).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: t("run.tab.verification") }));
+    expect(await screen.findByText(t("verify.fixReplays", { matched: 0, total: 3 }))).toBeInTheDocument();
+    expect(screen.queryByText(t("verify.required"))).not.toBeInTheDocument();
+    expect(screen.queryByText(t("verdictExplain.NOT_EVALUATED"))).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: t("run.tab.report") }));
+    const summary = await screen.findByRole("region", { name: t("report.summary") });
+    expect(within(summary).queryByText("Not evaluated")).not.toBeInTheDocument();
+    expect(within(summary).getByText("Verified on patch")).toBeInTheDocument();
+  });
+
+  it("[FR-26] [FT-12] a regression on the patch is a danger outcome, not a success", async () => {
+    mockRun(() => makeRun({ kind: "verify_fix", status: "COMPLETED", verdict: "NOT_EVALUATED", fix_verdict: "REGRESSION_FOUND" }), {
+      report: fixReport("REGRESSION_FOUND"),
+    });
+    renderRun();
+    const header = await screen.findByRole("group", { name: t("run.outcome") });
+    expect(within(header).getByText("Regression found").className).toContain("bg-danger-bg");
+    expect(screen.getByText(t("fixExplain.REGRESSION_FOUND"))).toBeInTheDocument();
+  });
+
+  it("[FR-26] a running fix run says the fix verdict is pending", async () => {
+    mockRun(() => makeRun({ kind: "verify_fix", status: "SEARCHING", verdict: null, fix_verdict: "NOT_TESTED" }));
+    renderRun();
+    const header = await screen.findByRole("group", { name: t("run.outcome") });
+    expect(within(header).getByText(t("run.fixVerdictPending"))).toBeInTheDocument();
+  });
+});
+
 describe("dataset report (FR-34, FR-35)", () => {
   const dataset: DatasetOut = {
     run_id: "run_1",

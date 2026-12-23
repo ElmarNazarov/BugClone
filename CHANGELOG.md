@@ -12,6 +12,12 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- The discovery demo runs against a running stack (`discovery_demo.py --api-url`): the benchmark's
+  stack backend can upload each demo revision as a scanned `source_snapshot` artifact and register it as
+  a `workspace_snapshot` source (`StackOptions.upload_snapshots`), because the stack API refuses local
+  repository paths from a non-loopback client. The source policy is unchanged. The
+  `readme-screenshots` workflow now captures the discovery campaign and its verified finding from the web
+  UI and records an animated GIF of a run reaching Verified reproduction for the README.
 - FP-14 fault proxies in reproduction runs: an approved oracle may declare `fault_proxies`
   (`FaultProfile`s). The reproduction, the capsule replay, the fix verification and experiments place
   them in the sandbox, every evaluation starts a fresh proxy attempt, the run report summarizes the proxy
@@ -47,6 +53,17 @@ Release candidate of the Core product (Master §16, stage 16).
   (`scripts/demo/fix_compare.py`) compares four candidate fixes for the order demo's capsule, one
   `VERIFY_FIX` run each, and writes the product's fix verdicts and reasons as a comparison table;
   the weekly `demo-fix-compare` workflow asserts each verdict.
+- Native device runs through the product (FP-18..20, Master §19.8 native demo cases): `TestPlan.device`
+  (`DeviceTarget`, added in 0.14) pins an owner-provided case build and control build on the device host by
+  relative path and `sha256:` digest; the LAUNCH_PLAN approval scope covers both digests. The worker
+  (`DeviceRunWorkflow`) refuses a missing or changed build before any device starts, runs the baseline, three
+  replays and the control build in fresh device sessions through `bugclone_devices`, lets the oracle and the
+  verification gate decide, and packages a signed `SOURCE_REFERENCE` device capsule (`app/device-target.json`,
+  device launch template, portability prerequisites; no builds inside). `python -m bugclone_orchestrator replay
+  --device-builds` replays it offline on a device host after checking the digests and the adapter preflight.
+  `scripts/demo/run_native_demo.py` (`just demo-native <android|electron|ios>`) and
+  `.github/workflows/demo-native.yml` run the Android, Electron and iOS cases end to end. New worker settings:
+  `BUGCLONE_ORCHESTRATOR_DEVICE_BUILDS_DIR` and device boot/install/XCUITest timeouts.
 - Helm `worker.runner.mode=kubernetes` (ADR 0015, proposed): cluster- and hardened-profile sandboxes
   run as namespaces on the execution cluster through `KubernetesRunner`. Hardened uses a gVisor
   RuntimeClass and is refused without one. The worker uses a namespaced service account with an
@@ -109,9 +126,20 @@ Release candidate of the Core product (Master §16, stage 16).
   provenance), verifies everything in a job without an OIDC token with the shipped
   `verify-release.py`, and publishes to GHCR and a draft GitHub release only after the maintainer
   approves the `release` environment. Procedure and checklist: `docs/operations/release.md`.
+- A redesigned `README.md` for every reader: plain-language overview, real screenshots of the web UI and
+  CLI from the §19.8 demo runs (`docs/assets/readme/`), the demos with one command each, key results
+  linked to their evidence records, and a documentation map. The screenshots are produced by the
+  `readme-screenshots` workflow (`workflow_dispatch`), which runs the demos on the Compose stack of a
+  GitHub-hosted runner and captures the pages with Playwright.
 
 ### Fixed
 
+- iOS: an XCUITest run is now an infrastructure error, and is retried instead of judged, when every
+  one of its failures is an XCTest automation timeout: "Timed out while evaluating UI query" or
+  "Timed out while synthesizing event" (FP-19, FT-15).
+- The web UI presents a `VERIFY_FIX` run by its fix verdict: the run header, the completion notice, the
+  Verification tab, the report summary and the runs tables no longer show "Not evaluated" or "Finished
+  without a verified reproduction" for a fix run, and each fix verdict is explained.
 - `GET /runs/{id}/report` of a `VERIFY_FIX` run states the fix verdict and its reasons (`summary`,
   `verification.reasons`, outcomes and negative control on the patch) instead of a generic summary.
 - The sandbox executor opens one connection per oracle request: a target that closes a kept-alive
@@ -188,6 +216,11 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Security
 
+- The Python dependency audit runs through `scripts/dev/pip_audit_gate.py`: an advisory passes only
+  while a time-limited entry of `security/pip-audit-exceptions.toml` accepts it for the exact package
+  version and no fixed version exists. pillow 13.0.0 CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, no upstream
+  fix yet) is accepted until 2027-01-22 on the repository owner's instruction of 2026-12-23; no product
+  code uses the affected `PIL.ImageMath`, and a contract test keeps it that way (NFR-26).
 - The launch policy checks mapping-form `extra_hosts` entries like list entries: a
   `host.docker.internal` key is denied as `host_gateway` (FR-11, TH-03).
 - The Docker socket is mounted only into the worker of the local trusted profile; team and

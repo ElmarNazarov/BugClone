@@ -250,6 +250,14 @@ class ReproduceWorkflow:
     async def execute(self) -> None:
         self.inputs = await load_inputs(self.ctx, self.run_id)
         self.principal_id = await self.ctx.service_principal_id()
+        if self.inputs.plan_record_id:
+            approved = await self._load_plan_record(self.inputs.plan_record_id)
+            if approved.device is not None:
+                # FP-18..20: a native app on a device adapter; no sandbox, dataset or engine is involved.
+                from bugclone_orchestrator.workflow.device_run import DeviceRunWorkflow
+
+                await DeviceRunWorkflow(self, approved).execute()
+                return
         self.lab_reference = self._lab_reference()
         checkout, observations = await self.ingest()
         pc = await self.plan(checkout, observations)

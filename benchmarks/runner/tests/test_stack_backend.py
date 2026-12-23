@@ -1224,3 +1224,84 @@ async def test_a_rejected_source_records_only_a_typed_4xx_refusal(
     )
     assert result.status == ResultStatus.ERROR and result.error and result.error.startswith("source rejected")
     assert result.refusal_code == code
+
+
+# ------------------------------------------------------------------------------ uploaded source snapshots
+def _git_repo(root: Path) -> DemoRepo:
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("git is not installed")
+    root.mkdir(parents=True)
+    env = {"GIT_AUTHOR_NAME": "bench", "GIT_AUTHOR_EMAIL": "bench@example.invalid", "GIT_CONFIG_NOSYSTEM": "1"}
+    env |= {"GIT_COMMITTER_NAME": "bench", "GIT_COMMITTER_EMAIL": "bench@example.invalid", "HOME": str(root)}
+    run = lambda *argv: subprocess.run([git, "-C", str(root), *argv], check=True, capture_output=True, env=env)  # noqa: E731
+    run("init", "-q")
+    (root / "app.py").write_text("print('synthetic demo')\n", encoding="utf-8")
+    run("add", "app.py")
+    run("commit", "-q", "-m", "bugged")
+    sha = run("rev-parse", "HEAD").stdout.decode().strip()
+    return DemoRepo(path=str(root), bugged_sha=sha, fixed_sha=sha)
+
+
+class _SnapshotClient:
+    """Records the snapshot upload and source registration; the upload is scanned once, then ``final``."""
+
+    def __init__(self, final: str = "VALIDATED") -> None:
+        self.final = final
+        self.uploads: list[tuple[str, list[str], dict[str, Any]]] = []
+        self.sources: list[Any] = []
+        self.polls = 0
+
+    async def create_project(self, **kw: Any) -> SimpleNamespace:
+        return SimpleNamespace(id="proj-1")
+
+    async def upload_artifact(self, project_id: str, file: Any, **kw: Any) -> SimpleNamespace:
+        import tarfile
+
+        with tarfile.open(file, mode="r:") as tar:
+            self.uploads.append((project_id, tar.getnames(), kw))
+        return SimpleNamespace(id="art-snap", status="QUARANTINED")
+
+    async def get_artifact(self, artifact_id: str) -> SimpleNamespace:
+        self.polls += 1
+        return SimpleNamespace(id=artifact_id, status=self.final)
+
+    async def create_source(self, project_id: str, body: Any, **kw: Any) -> SimpleNamespace:
+        self.sources.append(body)
+        return SimpleNamespace(id="src-snap")
+
+
+@pytest.mark.req("FR-07", "FP-29")
+async def test_upload_snapshots_registers_a_scanned_workspace_snapshot_instead_of_a_local_path(tmp_path: Path) -> None:
+    """A stack API in a container refuses local repository paths (POLICY_DENIED outside loopback local
+    mode); with ``upload_snapshots`` the runner uploads ``git archive`` of the commit as a
+    ``source_snapshot`` artifact, waits for the scan and registers a ``workspace_snapshot`` source."""
+    repo = _git_repo(tmp_path / "repo")
+    client = _SnapshotClient()
+    backend = SdkBackend(
+        client,  # type: ignore[arg-type]
+        StackOptions(demo_repos={"warehouse-crm": repo}, work_dir=tmp_path / "work", upload_snapshots=True),
+        sleep=_no_sleep,
+    )
+    assert await backend._source("warehouse-crm", Revision.BUGGED) == "src-snap"
+    ((project_id, names, kw),) = client.uploads
+    assert project_id == "proj-1" and "app.py" in names
+    assert kw["role"] == "source_snapshot" and kw["media_type"] == "application/x-tar"
+    assert client.polls == 1
+    (body,) = client.sources
+    assert body.kind.value == "workspace_snapshot" and body.snapshot_artifact_id == "art-snap"
+    assert body.commit == repo.bugged_sha and body.repo_path is None
+
+
+@pytest.mark.req("FR-07", "FP-29")
+async def test_a_rejected_source_snapshot_blocks_without_registering_a_source(tmp_path: Path) -> None:
+    repo = _git_repo(tmp_path / "repo")
+    client = _SnapshotClient(final="REJECTED")
+    backend = SdkBackend(
+        client,  # type: ignore[arg-type]
+        StackOptions(demo_repos={"warehouse-crm": repo}, work_dir=tmp_path / "work", upload_snapshots=True),
+        sleep=_no_sleep,
+    )
+    with pytest.raises(BenchBlocked, match="REJECTED"):
+        await backend._source("warehouse-crm", Revision.FIXED)
+    assert client.sources == []
