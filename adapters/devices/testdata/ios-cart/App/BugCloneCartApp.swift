@@ -61,7 +61,11 @@ struct CartView: View {
                 Text(verbatim: "Apply 10% discount")
             }
             .accessibilityIdentifier("cart.applyDiscount")
-            Text(Pricing.format(total)).accessibilityIdentifier("cart.total")
+            // The value says whether the discount is in the shown total, so the UI test never reads a total that
+            // was rendered before the tap took effect.
+            Text(Pricing.format(total))
+                .accessibilityIdentifier("cart.total")
+                .accessibilityValue(discountApplied ? "discounted" : "subtotal")
         }
         .padding()
     }
