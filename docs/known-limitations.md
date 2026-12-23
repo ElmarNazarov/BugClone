@@ -94,8 +94,14 @@ kept up to date with each change that adds or removes a limitation.
 
 ## Security and licensing
 
-* **pillow GHSA-rr9w-vmjp-9cg9** (medium) is open in `uv.lock`; no patched pillow version exists
-  upstream yet (Dependabot alert, no first patched version).
+* **pillow 13.0.0 CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9** (medium, `PIL.ImageMath` integer division)
+  is open in `uv.lock`: 13.0.0 is the latest pillow on PyPI and the advisory lists no patched version
+  (checked 2026-12-23). It is accepted until **2027-01-22** on the repository owner's instruction of
+  2026-12-23 pending an upstream fix, through `security/pip-audit-exceptions.toml`; the audit fails
+  again on expiry, when a fixed version is published or when the locked version changes. Mitigation: no
+  product code uses `PIL.ImageMath`, enforced by
+  `tests/contract/test_pip_audit_gate.py::test_product_never_uses_pillow_imagemath`
+  ([SECURITY.md](../SECURITY.md#accepted-dependency-advisories)).
 * **6 CRITICAL OS-package CVEs without a Debian fix** remain in the worker and media-tools images after
   the move to Debian 13 trixie (image scan of PR #28, not merged; NFR-26 task REL-03).
 * **Open CodeQL alerts** (7, in test fixtures, demo apps, a spec script and the snapshot extractor)
