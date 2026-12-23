@@ -110,9 +110,14 @@ def _start_postgres(res: _Resources, network: str | None) -> str:
     name = _run_container(
         res, "pg", POSTGRES_IMAGE, network=network, env={"POSTGRES_HOST_AUTH_METHOD": "trust"}, cmd=[]
     )
+    # Probe over TCP: the image's init phase runs a temporary socket-only server and then restarts it,
+    # so a socket probe can succeed just before the socket disappears. Only the final server listens
+    # on 127.0.0.1.
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
-        probe = _docker("exec", name, "psql", "-U", "postgres", "-tAc", "SELECT 1", check=False, timeout=30)
+        probe = _docker(
+            "exec", name, "psql", "-h", "127.0.0.1", "-U", "postgres", "-tAc", "SELECT 1", check=False, timeout=30
+        )
         if probe.returncode == 0 and probe.stdout.strip() == "1":
             return name
         time.sleep(1)
