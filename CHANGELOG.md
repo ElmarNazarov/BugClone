@@ -195,10 +195,11 @@ Release candidate of the Core product (Master §16, stage 16).
 - All third-party images and CI actions are pinned.
 - Container image vulnerability scan (`image-scan.yml`, `scripts/dev/image_scan.py`): the product
   images are scanned with a pinned Trivy image; any CRITICAL finding in a product image fails the
-  job, and JSON and SARIF reports are uploaded as artifacts (NFR-26).
-- The release workflow writes SPDX and CycloneDX SBOMs (pinned syft image) and `SHA256SUMS` on
-  every run and, on a tag push only, signs and attests the artifacts keylessly with cosign; only
-  the signing job receives an OIDC token (NFR-26, TH-10).
+  job, and JSON and SARIF reports are uploaded as artifacts (NFR-26). The three CRITICAL Debian CVEs
+  that have no fix (CVE-2026-115490, CVE-2026-116375 in libmbedcrypto16; CVE-2026-6653 in libxml2) are
+  accepted until 2027-01-22 on the repository owner's instruction of 2026-12-23. The acceptance is in
+  `security/trivyignore.yaml`, limited to the exact package versions, with the FFmpeg input policy as
+  mitigation.
 - All Debian-based product images moved to Debian 13.8 (trixie) bases pinned by tag and digest
   (Python 3.12.16, Node 24.24.0) and apply pending Debian security updates at build time. This cut
   CRITICAL image findings from 53 to 6 (NFR-26).
