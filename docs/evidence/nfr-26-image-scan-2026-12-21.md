@@ -76,10 +76,9 @@ are listed in the after summary for triage.
 | CVE-2026-116375 | libmbedcrypto16 3.6.6-0.1~deb13u1 | affected, no fix | worker, media-tools | Same as above |
 | CVE-2026-6653 | libxml2 2.12.7+dfsg+really2.9.14-2.1+deb13u3 | affected, no fix | worker, media-tools | Hard dependency of `libavformat61`. FFmpeg parses XML for DASH or IMF manifests. On 2026-12-21 the demuxer was not restricted; since 2026-12-22 it is (see the follow-up below) |
 
-These are **not** suppressed. [security/trivyignore.proposed.yaml](../../security/trivyignore.proposed.yaml)
-holds proposed Trivy ignore entries with exact package versions, justifications and expiry dates,
-clearly marked as pending maintainer approval. No scanner applies the file: `image_scan.py` passes
-no `--ignorefile`, and a contract test checks this. The gate keeps failing.
+On 2026-12-21 and 2026-12-22 these were **not** suppressed and the gate failed. Since 2026-12-23 they
+are accepted for a limited time on the repository owner's instruction (see
+[Follow-up 2026-12-23](#follow-up-2026-12-23-time-limited-acceptance)).
 
 ### Image tests after remediation
 
@@ -136,9 +135,34 @@ trixie-security and trixie-backports):
 | worker | `aad339f8fe48` | 3 | 127 |
 
 The CRITICAL findings are the same three CVEs (CVE-2026-115490, CVE-2026-116375, CVE-2026-6653), still
-`affected` with no fixed version. They are not suppressed. The proposal text in
-`security/trivyignore.proposed.yaml` now describes this mitigation and remains unapproved and unapplied.
-The `image-scan` gate keeps failing until a maintainer decides.
+`affected` with no fixed version. They were not suppressed in this rescan, and the gate failed.
+
+## Follow-up 2026-12-23: time-limited acceptance
+
+> Automated agent record. The acceptance below follows the repository owner's chat instruction of
+> 2026-12-23. It is not a maintainer risk approval recorded through change control (§20.7), and it
+> does not edit `specs/requirements.yaml`.
+
+**Debian rechecked 2026-12-23** ([security-tracker.debian.org](https://security-tracker.debian.org/tracker/CVE-2026-6653)).
+For trixie, `mbedtls` 3.6.6-0.1~deb13u1 (CVE-2026-115490, CVE-2026-116375) and `libxml2`
+2.12.7+dfsg+really2.9.14-2.1+deb13u3 (CVE-2026-6653) are listed as "vulnerable" and marked
+`<no-dsa>` (minor issue). There is no fixed build in trixie, trixie-security or trixie-backports.
+Only unstable has a fixed libxml2.
+
+**What changed.** `security/trivyignore.proposed.yaml` became `security/trivyignore.yaml`.
+`scripts/dev/image_scan.py` now passes it to Trivy (`--ignorefile`, mounted read-only) for
+**product** image scans only. The rules:
+
+* Every entry names an exact package version (purl), a statement with the reason and the mitigation
+  (the FFmpeg input policy of PR #45), and `expired_at: 2027-01-22`.
+* The script refuses an entry without these, or one that expires more than 45 days ahead.
+* Trivy stops applying an entry after its expiry or when the package version changes. The CRITICAL
+  finding then fails the gate again.
+* Any other CRITICAL finding in a product image still fails the gate.
+* The summary lists the accepted entries (`accepted`). Expired ones are warnings.
+* `--no-ignorefile` shows the full findings.
+
+Contract tests are in `tests/contract/test_image_scan.py`.
 
 ## Before remediation: how the scan ran
 
@@ -233,10 +257,9 @@ fixed versions). The project can only bump these pins.
 
 ## What this run does not cover
 
-* **Signatures and SBOM.** This branch adds them to `release.yml` (syft SPDX and CycloneDX SBOMs,
-  keyless cosign signing and attestation on tag pushes). They take effect only in GitHub Actions on
-  a tag push. They were **not** executed on this host, because keyless signing needs the GitHub OIDC
-  token. No signed release exists yet.
+* **Signatures and SBOM.** They are not part of this branch any more. The GA release pipeline on
+  `main` (#59) builds SBOMs and checksums and signs keylessly
+  ([pipeline record](ga-release-pipeline-2026-12-23.md)). No signed release exists yet.
 * **Compose and Helm runtime images** that are not in compose, such as the Helm chart's optional
   evaluation PostgreSQL, unless they use the same pinned reference.
 * `examples/` demo images (fictional, never shipped).
@@ -246,11 +269,10 @@ fixed versions). The project can only bump these pins.
 1. Accept or reject this record as NFR-26 evidence for the image-scan part. Record the entry in
    `specs/requirements.yaml` with `scripts/spec/record_evidence.py`; this agent did not edit
    that file.
-2. Decide on the three remaining CRITICAL CVEs without a fix (worker, media-tools). Options:
-   approve the entries in `security/trivyignore.proposed.yaml` as a documented risk with expiry,
-   which also requires wiring an approved ignore file into `image_scan.py`; restrict FFmpeg
-   demuxers; or wait for Debian fixes. Until then the `image-scan` workflow and the release
-   `sbom` job fail on purpose.
+2. Review the time-limited acceptance of the three CRITICAL CVEs without a fix (worker,
+   media-tools) in `security/trivyignore.yaml`. It expires on 2027-01-22. It was made on the
+   repository owner's instruction of 2026-12-23 and is not a risk approval recorded through change
+   control (§20.7).
 3. Decide whether CRITICAL findings in third-party compose images (`postgres:16.16-alpine`,
    `temporalio/auto-setup:1.29.7`) should also fail the gate, and whether to bump those pins.
    Currently they are report-only.
