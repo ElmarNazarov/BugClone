@@ -6,7 +6,10 @@
 # (apps/web/scripts/readme-screenshots.mjs, 1440x900, light theme, English, UTC). Real CLI output of the
 # demo is rendered as a terminal picture. The collect job compresses every PNG with pngquant and uploads
 # one artifact, readme-screenshots, which a maintainer or agent commits under docs/assets/readme/.
-# The discovery demo drives its own in-process API, so its job renders CLI output only.
+# The discovery demo runs against the stack too: it uploads its two revisions as scanned workspace snapshots
+# (the stack refuses local repository paths from a non-loopback client), so the campaign and its verified
+# finding appear in the web UI. The hero job records the run page while `just demo --yes` runs
+# (apps/web/scripts/readme-recording.mjs) and encodes the WebM as a small animated GIF with ffmpeg.
 #
 # The BugClone home (it holds the token file) is never uploaded. No secrets are used.
 name: readme-screenshots
@@ -33,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        demo: [fix-compare, webkit-only, screenshot, events, discovery]
+        demo: [fix-compare, webkit-only, screenshot, events, discovery, hero]
     env:
       DEMO: ${{ matrix.demo }}
       OUT: build/readme/${{ matrix.demo }}
@@ -62,7 +65,6 @@ jobs:
         run: pnpm --filter @bugclone/web exec playwright install --with-deps chromium
       - run: just build-images
       - name: Start the stack
-        if: matrix.demo != 'discovery'
         run: just up
       - name: Run the demo
         run: |
@@ -78,11 +80,22 @@ jobs:
             events)
               just demo --yes --case demo-events --work-dir "$RUNNER_TEMP/work" --summary-json "$OUT/summary.json" 2>&1 | tee "$OUT/demo.log" ;;
             discovery)
-              # The discovery demo drives its own in-process API (it registers local repository paths, which
-              # the stack's API accepts only from loopback clients), so this job has CLI output only.
-              BUGCLONE_ENGINE_IMAGE=bugclone/engine:dev uv run python scripts/demo/discovery_demo.py run \
+              # Against the stack: the revisions are uploaded as scanned workspace snapshots (--api-url).
+              uv run python scripts/demo/discovery_demo.py run --api-url http://127.0.0.1:7460 \
                 --out "$OUT/out" --home "$RUNNER_TEMP/disc" --yes --approve-build-egress \
                 2>&1 | tee "$OUT/demo.log" ;;
+            hero)
+              # The demo runs in the background while the recorder follows its reproduction run in the web UI.
+              ( just demo --yes --work-dir "$RUNNER_TEMP/work" --summary-json "$OUT/summary.json" > "$OUT/demo.log" 2>&1
+                echo $? > "$OUT/demo.exit" ) &
+              demo_pid=$!
+              rec=0
+              pnpm --filter @bugclone/web exec node scripts/readme-recording.mjs --token-file "$BUGCLONE_HOME/token" \
+                --out "$GITHUB_WORKSPACE/$OUT/video" --timeout-s 2400 || rec=$?
+              wait "$demo_pid"
+              tail -n 40 "$OUT/demo.log"
+              test "$(cat "$OUT/demo.exit")" = 0
+              test "$rec" = 0 ;;
           esac
       - name: List the pages to capture
         if: always()
@@ -127,7 +140,16 @@ jobs:
                 if [ -n "$E" ]; then shot "$DEMO-experiment" "/experiments/$E" "" "Verified reproduction"; fi
                 term "cli-$DEMO" "$ just demo --case demo-$DEMO --yes" 24 ;;
               discovery)
+                S="$OUT/out/discovery-summary.json"
+                P=$(jq -r '.project_id // ""' "$S"); C=$(jq -r '.campaign.id // ""' "$S"); F=$(jq -r '.verified_finding // ""' "$S")
+                R=$(jq -r --arg f "$F" '.findings[]? | select(.id == $f) | .reproduction_run_id // ""' "$S")
+                if [ -n "$P" ]; then shot discovery-project "/projects/$P/discovery"; fi
+                if [ -n "$C" ]; then shot discovery-campaign "/discovery/campaigns/$C" "" "Verified defect"; fi
+                if [ -n "$F" ]; then shot discovery-finding "/discovery/findings/$F" "" "Verified defect"; fi
+                if [ -n "$R" ]; then shot discovery-run "/runs/$R" "" "Verified reproduction"; fi
                 term cli-discovery '$ just demo-discovery --yes --approve-build-egress' 40 ;;
+              hero)
+                term cli-hero '$ just demo --yes' 24 ;;
             esac
           } | jq -s . > "$OUT/pages.json"
           cat "$OUT/pages.json"
@@ -136,7 +158,25 @@ jobs:
         run: >-
           pnpm --filter @bugclone/web exec node scripts/readme-screenshots.mjs
           --pages "$GITHUB_WORKSPACE/$OUT/pages.json" --out "$GITHUB_WORKSPACE/$OUT/png"
-          $([ "$DEMO" = discovery ] || echo --token-file "$BUGCLONE_HOME/token")
+          --token-file "$BUGCLONE_HOME/token"
+      - name: Encode the hero animation
+        if: matrix.demo == 'hero'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+          IN="$OUT/video/run.webm"
+          SECONDS_RECORDED=$(jq -r .seconds "$OUT/video/recording.json")
+          # Play the whole run in about 14 s (never slower than real time) and keep the GIF under 2 MB.
+          FACTOR=$(awk -v s="$SECONDS_RECORDED" 'BEGIN { f = 14 / (s > 1 ? s : 1); if (f > 1) f = 1; printf "%.4f", f }')
+          mkdir -p "$OUT/png"
+          for WIDTH in 880 760 640 560; do
+            ffmpeg -v error -y -i "$IN" -an -filter_complex \
+              "setpts=$FACTOR*PTS,fps=8,scale=$WIDTH:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
+              -loop 0 "$OUT/png/hero-run.gif"
+            SIZE=$(stat -c %s "$OUT/png/hero-run.gif")
+            echo "width $WIDTH: $SIZE bytes"
+            if [ "$SIZE" -le 2000000 ]; then break; fi
+          done
       - name: Stop the stack and remove its volumes
         if: always()
         run: just down --volumes || true
@@ -152,6 +192,7 @@ jobs:
             ${{ env.OUT }}/summary.json
             ${{ env.OUT }}/out/*.json
             ${{ env.OUT }}/out/*.md
+            ${{ env.OUT }}/video/recording.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -170,7 +211,7 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q pngquant
           mkdir -p readme
-          find raw -path '*/png/*.png' ! -name '*.failed.png' -exec cp {} readme/ \;
+          find raw -path '*/png/*' \( -name '*.png' -o -name '*.gif' \) ! -name '*.failed.png' -exec cp {} readme/ \;
           pngquant --quality 65-90 --strip --skip-if-larger --force --ext .png readme/*.png || true
           ls -l readme; du -sh readme
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
