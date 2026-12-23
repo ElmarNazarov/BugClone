@@ -176,8 +176,9 @@ route and consumer.
 24. **Oracle fault proxies (0.13, FP-14).** `OracleSpec.fault_proxies` lists at most 4 `FaultProfile`s, one
     per target service, with no failure or duplicate scenario of rate 0. The field is omitted from the wire
     while empty, so every existing oracle keeps its hash (the test pins one). It is an additive change of the
-    proposed v1 baseline (`check_contract_freeze.py` reports it as additive); `CONTRACTS_VERSION` stays
-    0.13 until the maintainer decides on a bump.
+    v1 baseline (`check_contract_freeze.py` reported it as additive; the baseline now includes it);
+    `CONTRACTS_VERSION` stays 0.13 until the 1.0.0 release commit sets it to 1.0
+    (`docs/operations/release.md`, clarification DEC-016 in `docs/specifications/decisions.md`).
 
 ## Contract gaps
 

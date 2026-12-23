@@ -90,13 +90,33 @@ git push origin --delete verify/release-dry-run                          # after
    publisher for `@bugclone/sdk` on npm; then set the repository variables `RELEASE_PUBLISH_PYPI=true`
    and `RELEASE_PUBLISH_NPM=true`. Without them those registries are not touched.
 
+## Version bumps of the release commit
+
+Version numbers change only in the release commit, never ahead of it: `1.0.0` belongs to the GA
+release, which exists only after the maintainer's final approval of stage 29 (Master §16.1: "1.0 GA —
+только финальный этап 29"; stage 29 gate). The release commit of `X.Y.Z` makes these changes, and
+`uv run python scripts/dev/release_dry_run.py --version X.Y.Z --final` fails until they are all in:
+
+| What | Where | Value in the release commit | Checked by `release_dry_run.py` |
+|---|---|---|---|
+| Product version | root `pyproject.toml` and `package.json`, every uv workspace member, every pnpm workspace package, `packages/engine-rs` Cargo manifests, `TOOL_VERSION` in `packages/domain/src/bugclone_domain/version.py`, Helm `Chart.yaml` `version` and `appVersion` | `X.Y.Z` | yes (version mismatch is an error) |
+| Image tags of the chart | `infrastructure/helm/bugclone/values.yaml`: `image.tag`, `config.runnerImage`, `config.browserImage` | `X.Y.Z` | pins only (no `latest`); compare by hand |
+| Contract set | `CONTRACTS_VERSION` in `version.py`; a new entry in the "Decisions" list of `packages/domain/README.md`; the pinned value in `packages/domain/tests/test_wave4_contracts.py` | `1.0` for 1.0.0 (clarification DEC-016); afterwards major = product major, minor counts additive contract changes | yes: from 1.0.0 on its major must equal the release major |
+| v1 contract baseline | `specs/026-benchmark-final-release/contracts/v1/`, refreshed with `uv run python scripts/spec/check_contract_freeze.py --update` after the bumps above (its `versions.json` then records the new `CONTRACTS_VERSION`) | the surface the release ships | yes: with `--final`, a baseline whose `contracts_version` differs from `CONTRACTS_VERSION`, an additive change missing from it or an unregistered breaking change is an error (clarification DEC-018) |
+| Changelog | `CHANGELOG.md` | `## [X.Y.Z] - YYYY-MM-DD` (not *Unreleased*) | yes |
+| Release documents | status lines of `docs/support-policy.md`, `SECURITY.md` (supported versions), `docs/compatibility-matrix.md`, `docs/upgrade-guide.md` and the v1 baseline README (1.0.0: "frozen in 1.0.0") | the released version | no (review) |
+
+The schema identifiers (`bugclone.*.v1`), the REST base path `/api/v1` and the MCP tool contract do
+not change in a 1.x release commit; a major version of one of them is a breaking change under NFR-21
+and needs the deprecation process of the [support policy](../support-policy.md#deprecation).
+
 ## Release checklist (maintainer)
 
 - [ ] Master §17 gate and the §19.8 checklist are complete; the Master revision is approved and the
       evidence accepted (otherwise the spec release gate stops the tag build).
 - [ ] NFR-26: the image scan is green or the remaining findings carry an approved risk decision
       (the scan runs in its own workflow, not in `release.yml`).
-- [ ] Versions bumped everywhere (`release_dry_run.py` lists them), `CHANGELOG.md` has
+- [ ] The release commit makes the [version bumps](#version-bumps-of-the-release-commit) (`release_dry_run.py` lists them), `CHANGELOG.md` has
       `## [X.Y.Z] - YYYY-MM-DD`, `docs/known-limitations.md` is current, and
       `uv run python scripts/dev/release_dry_run.py --version X.Y.Z --final` passes locally.
 - [ ] A signed rehearsal (`sign=true`) of the release commit is green.
