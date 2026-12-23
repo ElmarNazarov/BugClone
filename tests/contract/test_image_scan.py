@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -205,7 +206,7 @@ def _ignore_entry(**over: Any) -> dict[str, Any]:
         "id": "CVE-2099-0100",
         "purls": ["pkg:deb/debian/libssl@1.0.0?arch=amd64"],
         "statement": "synthetic acceptance; mitigation: synthetic",
-        "expired_at": "2099-01-20",
+        "expired_at": (date.today() + timedelta(days=10)).isoformat(),
     }
     entry.update(over)
     return entry
