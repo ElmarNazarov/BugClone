@@ -24,8 +24,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/run-verification.png" alt="BugClone web UI: verification gate of a run, 3 of 3 fresh runs matched, negative control passed, verdict Verified reproduction" width="100%">
-  <br><sub>A real run in the web UI: the reported over-shipment bug reproduced in 3 of 3 fresh runs, the negative control passed, verdict Verified reproduction. All data is synthetic.</sub>
+  <img src="docs/assets/readme/hero-run.gif" alt="Animation of a BugClone run in the web UI: it waits for an approval, builds the sandbox, reduces the data, verifies and finishes with the verdict Verified reproduction" width="100%">
+  <br><sub>A real run in the web UI, sped up: after a human approves it, BugClone builds the sandbox, shrinks the data, replays the bug in fresh runs and finishes with the verdict <b>Verified reproduction</b>. All data is synthetic.</sub>
 </p>
 
 > **Status: release candidate 0.9.0.** Release 1.0 waits for the maintainer's final approval and an
@@ -100,6 +100,10 @@ the local stack. The applications, orders and accounts are fictional.
 <td width="50%" valign="top"><img src="docs/assets/readme/runs-list.png" alt="Project runs list with one reproduction and four fix verifications" width="100%"><br><sub><b>All runs of a project.</b> One verified reproduction and four candidate fixes checked against its capsule.</sub></td>
 </tr>
 <tr>
+<td width="50%" valign="top"><img src="docs/assets/readme/discovery-campaign.png" alt="Discovery campaign page: findings table with two Verified defect findings" width="100%"><br><sub><b>Finding bugs nobody reported.</b> A discovery campaign explores the app's REST API under approved business rules, with no hint of the planted defect. Two findings reach Verified defect; expected rejections are kept apart.</sub></td>
+<td width="50%" valign="top"><img src="docs/assets/readme/discovery-finding.png" alt="Discovery finding page: allocated quantity exceeds the order quantity, status Verified defect" width="100%"><br><sub><b>A discovered defect.</b> The allocated quantity exceeds the ordered quantity after a sequence of actions. The finding links to its case and to the reproduction run that passed the verification gate.</sub></td>
+</tr>
+<tr>
 <td width="50%" valign="top"><img src="docs/assets/readme/approvals.png" alt="Approvals page with a pending capsule export" width="100%"><br><sub><b>Humans stay in charge.</b> Risky steps wait for a person; each approval is bound to an exact scope hash and expires.</sub></td>
 <td width="50%" valign="top"><img src="docs/assets/readme/audit.png" alt="Audit log of a project" width="100%"><br><sub><b>Everything is audited.</b> Who did what, to which object, and whether it was allowed.</sub></td>
 </tr>
@@ -133,7 +137,7 @@ runs in CI; the linked record has the job logs and numbers.
 | <img src="docs/assets/readme/webkit-only-experiment.png" alt="Cross-browser experiment result" width="260"> | `just demo-webkit-only --yes` | **A bug in one browser only.** The order form submits twice in WebKit. The cross-browser lab shows that WebKit reproduces it and Chromium and Firefox do not. | [browser demos](docs/evidence/demo-19-8-browser-2026-12-23.md) |
 | <img src="docs/assets/readme/events-oracle.png" alt="Oracle checks of the events demo" width="260"> | `just demo --case demo-events --yes` | **An event bug in microservices.** BugClone's fault proxy turns one service answer into an HTTP 503, RabbitMQ delivers the event again and the stock is reserved twice. | [events demo](docs/evidence/demo-19-8-events-2026-12-23.md), [fault proxy](docs/evidence/demo-19-8-events-fault-proxy-2026-12-23.md) |
 | <img src="docs/assets/readme/cli-fix-compare-report.png" alt="Fix comparison report" width="260"> | `just demo-fix-compare --yes` | **Comparing fixes.** Four candidate patches are checked against one capsule: one real fix, one that hides the symptom, one that breaks something else, one irrelevant. | [fix comparison](docs/evidence/demo-19-8-fix-compare-2026-12-23.md) |
-| <img src="docs/assets/readme/cli-discovery.png" alt="Discovery demo output" width="260"> | `just demo-discovery --yes --approve-build-egress` | **Finding an unknown bug.** A discovery campaign explores an app under approved business rules, with no hint of the planted defect, and ends with a verified, signed capsule that replays on a fresh machine. | [discovery demo](docs/evidence/demo-19-8-discovery-2026-12-23.md) |
+| <img src="docs/assets/readme/discovery-campaign.png" alt="Discovery campaign with verified findings" width="260"> | `just demo-discovery --yes --approve-build-egress` | **Finding an unknown bug.** A discovery campaign explores an app under approved business rules, with no hint of the planted defect, and ends with a verified, signed capsule that replays on a fresh machine. | [discovery demo](docs/evidence/demo-19-8-discovery-2026-12-23.md) |
 | | CI workflows [native-android-electron](.github/workflows/native-android-electron.yml), [native-ios-windows](.github/workflows/native-ios-windows.yml) | **Android, Electron, iOS and Windows.** These need an emulator, a simulator or MSVC, so they run on GitHub runners rather than with one local command. | [Android and Electron](docs/evidence/stage-22-android-electron-2026-12-22.md), [iOS and Windows](docs/evidence/stage-22-ios-windows-2026-12-22.md) |
 
 More demo options: `just demo --list-cases` and [scripts/demo/README.md](scripts/demo/README.md).
