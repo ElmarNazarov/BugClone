@@ -47,7 +47,7 @@ processes so the read API meets p95 ≤ 500 ms at 50 concurrent clients (§19.7)
 
 Contract tests parse and validate compose/Helm/observability configs; docker-marked tests run `helm lint/template`, `promtool` and `caddy validate`; drills for FT-21/22. The `ops-targets` workflow measures the §19.7 targets on the Compose stack: read p95 at 50 concurrent clients, lease recovery with orphan cleanup after SIGKILL, and the backup-profile RPO/RTO drill.
 
-Test selectors (traceability): `apps/api/tests`, `workers/orchestrator/tests`, `benchmarks/runner/tests`, `tests/contract`, `packages/domain/tests`, `packages/sdk-python/tests`, `tests/e2e`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-typescript/tests`.
+Test selectors (traceability): `apps/api/tests`, `workers/orchestrator/tests`, `benchmarks/runner/tests`, `tests/contract`, `packages/domain/tests`, `packages/sdk-python/tests`, `tests/e2e`, `apps/cli/tests`, `mcp/server/tests`, `packages/sdk-typescript/tests`, `workers/runner-launcher/tests`.
 
 ## Checklist
 

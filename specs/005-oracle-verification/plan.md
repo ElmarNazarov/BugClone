@@ -30,7 +30,7 @@ Ambiguous or partial results map to CANDIDATE, FLAKY, NEEDS_INPUT or HYPOTHESIS_
 
 Property tests over the verdict lattice, golden oracle fixtures, Playwright end-to-end tests against the demo apps.
 
-Test selectors (traceability): `packages/oracle/tests`, `packages/browser-runner`, `packages/analysis/tests`, `workers/orchestrator/tests`, `tests/e2e`, `apps/cli/tests`, `adapters/llm/tests`, `apps/api/tests`, `packages/domain/tests`, `packages/capsule/tests`, `packages/sdk-python/tests`, `tests/contract`, `workers/runner-launcher/tests`, `benchmarks/runner/tests`, `adapters/integrations/tests`, `workers/media-worker/tests`, `packages/privacy/tests`, `packages/artifact-store/tests`, `mcp/server/tests`, `adapters/apps/tests`, `adapters/dependencies/tests`, `packages/engine-bridge/tests`, `packages/engine-rs`, `adapters/datastores/tests`, `packages/adapter-sdk/tests`, `packages/discovery/tests`, `packages/sdk-typescript/tests`, `apps/web`.
+Test selectors (traceability): `packages/oracle/tests`, `packages/browser-runner`, `packages/analysis/tests`, `workers/orchestrator/tests`, `tests/e2e`, `apps/cli/tests`, `adapters/llm/tests`, `apps/api/tests`, `packages/domain/tests`, `packages/capsule/tests`, `packages/sdk-python/tests`, `tests/contract`, `workers/runner-launcher/tests`, `benchmarks/runner/tests`, `adapters/integrations/tests`, `workers/media-worker/tests`, `packages/privacy/tests`, `packages/artifact-store/tests`, `mcp/server/tests`, `adapters/apps/tests`, `adapters/dependencies/tests`, `packages/engine-bridge/tests`, `packages/engine-rs`, `adapters/datastores/tests`, `packages/adapter-sdk/tests`, `packages/discovery/tests`, `packages/sdk-typescript/tests`, `apps/web`, `adapters/devices/tests`.
 
 ## Checklist
 
