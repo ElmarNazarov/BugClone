@@ -695,7 +695,9 @@ class NativeDemo:
         s.replay_outcomes = [r.get("outcome") for r in result.get("results", [])]
         s.replay_limitations = [str(x) for x in result.get("limitations") or []][:10]
         judged = [r for r in result.get("results") or [] if isinstance(r, dict)]
-        s.replay_results = [_replay_detail(r) for r in [*judged, negative] if r]
+        s.replay_results = [_replay_detail(r) for r in judged]
+        if negative:  # the replay reports its negative control apart from the judged results
+            s.replay_results.append({**_replay_detail(negative), "negative_control": True})
         (work / f"replay-{s.scenario}.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
         for detail in s.replay_results:
             wanted = "PASS" if detail.get("negative_control") else "MATCHED_FAILURE"

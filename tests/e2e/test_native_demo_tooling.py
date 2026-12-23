@@ -55,7 +55,6 @@ def test_a_replay_whose_negative_control_matched_is_recorded_with_its_details(
         "results": [{"run_index": i, "outcome": "MATCHED_FAILURE", "notes": ["ok"]} for i in (1, 2, 3)],
         "negative_control": {
             "run_index": 4,
-            "negative_control": True,
             "outcome": "MATCHED_FAILURE",
             "notes": ["failure signature matches the reference signature"],
             "failed_assertions": [
