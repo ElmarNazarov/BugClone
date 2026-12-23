@@ -123,6 +123,9 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Fixed
 
+- iOS: an XCUITest run that fails with XCTest's "Timed out while evaluating UI query" before it reports
+  any observation is an infrastructure error and is retried, instead of being judged as a result
+  (FP-19, FT-15).
 - The web UI presents a `VERIFY_FIX` run by its fix verdict: the run header, the completion notice, the
   Verification tab, the report summary and the runs tables no longer show "Not evaluated" or "Finished
   without a verified reproduction" for a fix run, and each fix verdict is explained.
