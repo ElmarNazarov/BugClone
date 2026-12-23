@@ -1,0 +1,167 @@
+# Stage 22 gate (Master §19.7; FP-18, FP-20; FT-14, FT-16): real runs of the native device adapters on
+# GitHub-hosted Linux runners, not only typed BLOCKED results.
+#
+# * android:  KVM-accelerated Android emulator. The product's own AndroidEmulatorAdapter creates a clean AVD per
+#             session, boots it, installs the synthetic APK and drives it with adb + uiautomator.
+# * electron: the product's ElectronAdapter (CDP driver) runs the synthetic Electron app under Xvfb with a fresh
+#             userData directory and the discard proxy.
+#
+# Both jobs run scripts/native/stage22_gate.py: the synthetic known defect of examples/native-defect must end
+# VERIFIED_REPRODUCTION (3 replays + the fixed build as negative control) and the fixed build evaluated as the
+# case must end NO_REPRODUCTION. Verdicts come only from the deterministic oracle and the verification gate.
+# Reports are uploaded as artifacts. No secrets are used; all data is synthetic.
+name: native-android-electron
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+  pull_request:
+    paths:
+      - .github/workflows/native-android-electron.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-android-electron-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  ANDROID_IMAGE: "system-images;android-34;default;x86_64"
+
+jobs:
+  android:
+    name: Stage 22 gate - Android emulator (known defect + negative control)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Install the emulator and the system image
+        run: |
+          # Shared libraries the emulator's QEMU binary links even when it runs headless (-no-window).
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libnss3 libxcomposite1 libxcursor1 \
+            libxdamage1 libxi6 libxtst6 libxkbfile1 libasound2t64
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" --install "platform-tools" "emulator" "$ANDROID_IMAGE" > /dev/null
+          "$ANDROID_HOME/emulator/emulator" -version; echo "emulator -version exit code: $?"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Build the synthetic APKs (defect and fixed)
+        run: |
+          mkdir -p build/native
+          bash examples/native-defect/android/build.sh defect build/native/defect.apk
+          bash examples/native-defect/android/build.sh fixed build/native/fixed.apk
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Host facts
+        run: |
+          mkdir -p build/native-report
+          {
+            echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "image_os: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
+            uname -a; nproc; free -g | head -n 2
+            "$ANDROID_HOME/emulator/emulator" -version | head -n 1
+            "$ANDROID_HOME/platform-tools/adb" version | head -n 2
+            java -version 2>&1 | head -n 1
+          } | tee build/native-report/android-host.txt
+      - name: Stage 22 gate run (Android)
+        run: |
+          uv run python scripts/native/stage22_gate.py android \
+            --defect build/native/defect.apk --fixed build/native/fixed.apk --image "$ANDROID_IMAGE" \
+            --work-dir "$RUNNER_TEMP/bc-android" --out build/native-report/android-gate.json
+      - name: Residual AVDs and emulators
+        if: always()
+        run: |
+          mkdir -p build/native-report
+          "$ANDROID_HOME/platform-tools/adb" devices | tee build/native-report/android-residual.txt
+          ls -la "$RUNNER_TEMP/bc-android" 2>/dev/null | tee -a build/native-report/android-residual.txt || true
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage22-android-gate
+          path: build/native-report/
+          if-no-files-found: warn
+          retention-days: 30
+
+  electron:
+    name: Stage 22 gate - Electron on Linux/Xvfb (known defect + negative control)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Install Xvfb
+        run: |
+          command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb; }
+      - name: Prepare the synthetic Electron app (defect and fixed)
+        run: |
+          bash examples/native-defect/electron/prepare.sh defect "$RUNNER_TEMP/electron-defect"
+          bash examples/native-defect/electron/prepare.sh fixed "$RUNNER_TEMP/electron-fixed"
+          # Electron's setuid sandbox helper must be owned by root (Chromium sandbox stays on).
+          for app in "$RUNNER_TEMP/electron-defect" "$RUNNER_TEMP/electron-fixed"; do
+            sudo chown root:root "$app/node_modules/electron/dist/chrome-sandbox"
+            sudo chmod 4755 "$app/node_modules/electron/dist/chrome-sandbox"
+          done
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Host facts
+        run: |
+          mkdir -p build/native-report
+          {
+            echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "image_os: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
+            uname -a; nproc; free -g | head -n 2
+            echo "node $(node --version)"
+            echo "electron $(node -p "require('$RUNNER_TEMP/electron-defect/node_modules/electron/package.json').version")"
+            command -v xvfb-run
+          } | tee build/native-report/electron-host.txt
+      - name: Stage 22 gate run (Electron)
+        run: |
+          unset DISPLAY
+          uv run python scripts/native/stage22_gate.py electron \
+            --defect "$RUNNER_TEMP/electron-defect" --fixed "$RUNNER_TEMP/electron-fixed" \
+            --work-dir "$RUNNER_TEMP/bc-electron" --out build/native-report/electron-gate.json
+      - name: Residual processes and profiles
+        if: always()
+        run: |
+          mkdir -p build/native-report
+          { pgrep -a electron || echo "no electron process"; ls -la "$RUNNER_TEMP/bc-electron" 2>/dev/null || true; } \
+            | tee build/native-report/electron-residual.txt
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage22-electron-gate
+          path: build/native-report/
+          if-no-files-found: warn
+          retention-days: 30

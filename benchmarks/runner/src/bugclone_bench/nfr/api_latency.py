@@ -301,10 +301,19 @@ async def _post(
     return data
 
 
-async def seed(base_url: str, owner_token: str, config: LoadConfig) -> Population:
+async def seed(
+    base_url: str, owner_token: str, config: LoadConfig, *, prefix: str = "nfr02", label: str = "NFR-02"
+) -> Population:
+    """Seed one project, ``config.cases`` cases with a queued run each and one read-only token per client.
+
+    ``prefix`` names the project slug and the idempotency keys, so another benchmark (or a second run
+    against the same long-lived stack) seeds its own population instead of replaying this one.
+    """
     headers = {"Authorization": f"Bearer {owner_token}"}
     async with httpx.AsyncClient(base_url=base_url, headers=headers, timeout=60.0) as client:
-        project = await _post(client, "/projects", {"name": "NFR-02 latency", "slug": "nfr02-latency"}, "nfr02-p")
+        project = await _post(
+            client, "/projects", {"name": f"{label} latency", "slug": f"{prefix}-latency"}, f"{prefix}-p"
+        )
         population = Population(project_id=project["id"], case_ids=[], run_ids=[])
         semaphore = asyncio.Semaphore(4)
 
@@ -315,16 +324,16 @@ async def seed(base_url: str, owner_token: str, config: LoadConfig) -> Populatio
                     f"/projects/{population.project_id}/cases",
                     {
                         "title": f"Synthetic latency case {index:03d}",
-                        "description": "Fictional case created by the NFR-02 latency benchmark.",
-                        "idempotency_key": f"nfr02-case-{index}",
+                        "description": f"Fictional case created by the {label} latency benchmark.",
+                        "idempotency_key": f"{prefix}-case-{index}",
                     },
-                    f"nfr02-case-{index}",
+                    f"{prefix}-case-{index}",
                 )
                 run = await _post(
                     client,
                     f"/cases/{case['id']}/runs",
-                    {"kind": "reproduce", "idempotency_key": f"nfr02-run-{index}", "reason": "NFR-02 seed"},
-                    f"nfr02-run-{index}",
+                    {"kind": "reproduce", "idempotency_key": f"{prefix}-run-{index}", "reason": f"{label} seed"},
+                    f"{prefix}-run-{index}",
                 )
                 population.case_ids.append(case["id"])
                 population.run_ids.append(run["id"])
@@ -337,14 +346,14 @@ async def seed(base_url: str, owner_token: str, config: LoadConfig) -> Populatio
                 client,
                 "/tokens",
                 {
-                    "name": f"nfr02-client-{n}",
+                    "name": f"{prefix}-client-{n}",
                     "kind": "service",
                     "scopes": ["case:read", "run:read"],
                     "project_ids": [population.project_id],
                     "role": "agent",
                     "expires_in_days": 1,
                 },
-                f"nfr02-token-{n}",
+                f"{prefix}-token-{n}",
             )
             secret = token.get("token") or token.get("plaintext") or token.get("secret")
             if not isinstance(secret, str):
@@ -354,8 +363,11 @@ async def seed(base_url: str, owner_token: str, config: LoadConfig) -> Populatio
 
 
 # ------------------------------------------------------------------------------ load
-def _paths(population: Population, rng: random.Random, index: int) -> tuple[str, str]:
-    name, template = ENDPOINTS[index % len(ENDPOINTS)]
+Endpoints = tuple[tuple[str, str], ...]
+
+
+def _paths(population: Population, rng: random.Random, index: int, endpoints: Endpoints = ENDPOINTS) -> tuple[str, str]:
+    name, template = endpoints[index % len(endpoints)]
     path = template.format(
         run=rng.choice(population.run_ids), case=rng.choice(population.case_ids), project=population.project_id
     )
@@ -363,7 +375,12 @@ def _paths(population: Population, rng: random.Random, index: int) -> tuple[str,
 
 
 async def _client(
-    base_url: str, token: str, population: Population, config: LoadConfig, client_index: int
+    base_url: str,
+    token: str,
+    population: Population,
+    config: LoadConfig,
+    client_index: int,
+    endpoints: Endpoints = ENDPOINTS,
 ) -> list[Sample]:
     rng = random.Random(config.seed * 1000 + client_index)  # noqa: S311 - reproducible load mix, not secrets
     samples: list[Sample] = []
@@ -377,7 +394,7 @@ async def _client(
             delay = scheduled - time.perf_counter()
             if delay > 0:
                 await asyncio.sleep(delay)
-            name, path = _paths(population, rng, client_index + i)
+            name, path = _paths(population, rng, client_index + i, endpoints)
             began = time.perf_counter()
             try:
                 response = await http.get(path)
@@ -391,10 +408,12 @@ async def _client(
     return samples
 
 
-async def generate_load(base_url: str, population: Population, config: LoadConfig) -> tuple[list[Sample], float]:
+async def generate_load(
+    base_url: str, population: Population, config: LoadConfig, endpoints: Endpoints = ENDPOINTS
+) -> tuple[list[Sample], float]:
     began = time.perf_counter()
     results = await asyncio.gather(
-        *(_client(base_url, population.tokens[n], population, config, n) for n in range(config.clients))
+        *(_client(base_url, population.tokens[n], population, config, n, endpoints) for n in range(config.clients))
     )
     wall = time.perf_counter() - began
     return [s for chunk in results for s in chunk], wall
@@ -425,7 +444,7 @@ def summarize(samples: list[Sample], wall_s: float) -> dict[str, Any]:
     }
 
 
-def variant_verdict(summary: dict[str, Any]) -> tuple[str, str]:
+def variant_verdict(summary: dict[str, Any], target_ms: float = TARGET_P95_MS) -> tuple[str, str]:
     overall = summary["overall"]
     worst = max(
         (e["p95_ms"] for e in summary["endpoints"].values() if e["p95_ms"] is not None),
@@ -435,9 +454,9 @@ def variant_verdict(summary: dict[str, Any]) -> tuple[str, str]:
         return "FAIL", "no samples were measured"
     if overall["errors"]:
         return "FAIL", f"{overall['errors']} non-2xx/failed request(s)"
-    if overall["p95_ms"] <= TARGET_P95_MS and worst <= TARGET_P95_MS:
-        return "PASS", f"overall p95 {overall['p95_ms']} ms, worst endpoint p95 {worst} ms <= {TARGET_P95_MS:.0f} ms"
-    return "FAIL", f"overall p95 {overall['p95_ms']} ms, worst endpoint p95 {worst} ms > {TARGET_P95_MS:.0f} ms"
+    if overall["p95_ms"] <= target_ms and worst <= target_ms:
+        return "PASS", f"overall p95 {overall['p95_ms']} ms, worst endpoint p95 {worst} ms <= {target_ms:.0f} ms"
+    return "FAIL", f"overall p95 {overall['p95_ms']} ms, worst endpoint p95 {worst} ms > {target_ms:.0f} ms"
 
 
 # ------------------------------------------------------------------------------ variants

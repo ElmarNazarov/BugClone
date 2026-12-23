@@ -12,6 +12,66 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- FP-14 fault proxies in reproduction runs: an approved oracle may declare `fault_proxies`
+  (`FaultProfile`s). The reproduction, the capsule replay, the fix verification and experiments place
+  them in the sandbox, every evaluation starts a fresh proxy attempt, the run report summarizes the proxy
+  decisions (`fault_proxies`) and the capsule carries the `bugclone.fault-events.v1` logs
+  (`evidence/fault-events-<service>.json`). A backend without fault proxies fails the run as
+  unsupported. `examples/demo-events` now gets its duplicate delivery from this proxy instead of an
+  in-app fault switch, and the `demo-events` workflow checks the capsule's fault evidence.
+- Master §19.8 discovery demo (`just demo-discovery`, `scripts/demo/discovery_demo.py`). A discovery
+  campaign finds the unannounced `warehouse-crm` allocation over-commit. The verification gate makes
+  it `VERIFIED_DEFECT`. The same campaign on the fixed revision is the negative control. The signed
+  capsule is exported and replayed offline in a fresh home, then checked against the fixed revision.
+  The `demo-discovery` workflow runs it weekly and replays on a fresh runner.
+- Master §19.8 browser demos: `just demo-screenshot` turns a synthetic screenshot of a broken order
+  page, given as the case's only observation, into a UI + API + DB reproduction (the planner grounds
+  the OCR values to the page route and its `data-testid` hooks and adds a database precondition).
+  `just demo-webkit-only` reproduces a WebKit-only double submission in the demo order system and runs
+  the cross-browser lab, which marks it engine-specific (reproduces on WebKit, not on Chromium or
+  Firefox). The weekly `demo-browser` workflow runs both and fails unless the results are as expected.
+- Stage 29 release documents: `docs/compatibility-matrix.md` (only combinations tested in CI or
+  recorded in `docs/evidence`), `docs/support-policy.md` and `docs/upgrade-guide.md` (0.x to 1.0).
+- `examples/sample-capsules`: a signed `SOURCE_REFERENCE` and a signed `SOURCE_INCLUDED` capsule
+  exported by the product, checked by `tests/contract/test_sample_capsules.py` and verified and
+  replayed on a fresh runner by the `sample-capsules` workflow.
+- Public contract baseline v1 (`specs/026-benchmark-final-release/contracts/v1`): a snapshot
+  of the REST API, CLI, MCP tools, JSON schemas and version identifiers;
+  `scripts/spec/check_contract_freeze.py` (part of `just spec-contract-check` and the CI spec job)
+  fails on a breaking change without a major version bump or a deprecation register entry (NFR-21).
+  Its freeze rules and the support policy cite the Master section each one follows; where the Master is
+  silent they are agent-recorded clarifications DEC-016 to DEC-022, pending maintainer confirmation.
+  `release_dry_run.py` checks the contract-set version of the release commit (from 1.0.0 on its major
+  equals the release major) and, with `--final`, that the baseline includes every additive change.
+- Patch comparison demo (Master §19.8, FP-17, FT-12): `just demo-fix-compare`
+  (`scripts/demo/fix_compare.py`) compares four candidate fixes for the order demo's capsule, one
+  `VERIFY_FIX` run each, and writes the product's fix verdicts and reasons as a comparison table;
+  the weekly `demo-fix-compare` workflow asserts each verdict.
+- Helm `worker.runner.mode=kubernetes` (ADR 0015, proposed): cluster- and hardened-profile sandboxes
+  run as namespaces on the execution cluster through `KubernetesRunner`. Hardened uses a gVisor
+  RuntimeClass and is refused without one. The worker uses a namespaced service account with an
+  expiring projected token and a ValidatingAdmissionPolicy. `bootstrap.operatorToken` generates the
+  first operator token into a kept Secret, and the migration job registers its digest
+  (`python -m bugclone_api operator-token --from-env`). The `cluster-live` workflow submits 20
+  concurrent reproduction runs and one hardened run through the API on a 3-node kind cluster
+  (`scripts/demo/cluster_api_runs.py`).
+- `examples/demo-source-included` (`just demo --case demo-source-included`): the data-only demo with a
+  source tree free of secret-like literals, so its verified run exports as a `SOURCE_INCLUDED` capsule;
+  the `capsule-replay` workflow replays that capsule on a fresh runner to `VERIFIED_REPRODUCTION`
+  with a passing negative control.
+- Master §19.7 operational targets: `compose.backup.yaml`, a scheduled backup profile for the Compose
+  stack (pg_dump snapshot plus home tar every 5 minutes by default, checksummed, with a restore
+  service); `BUGCLONE_RATE_LIMIT_BACKEND=database` shares rate-limit buckets between API worker
+  processes, and the Compose API runs two workers; a worker that takes over a run, and the reaper,
+  remove the sandboxes of a worker whose heartbeat lease expired. The `ops-targets` workflow gates
+  the 50-concurrent-clients latency profile and measures orphan cleanup and the backup-profile RPO/RTO.
+
+- Master §17 release checks: a `coverage` workflow enforces 85 % line coverage for every policy,
+  oracle and state-machine file of the Python and Rust code (`scripts/dev/coverage_gate.py`, scope
+  in `scripts/dev/coverage-scope.json`) and reports branch coverage; a `capsule-replay` workflow
+  exports a `SOURCE_REFERENCE` and a `SOURCE_INCLUDED` capsule of the demo order system and replays
+  them on a fresh runner, including the refusals (no source, tampered capsule, unsupported profile);
+  `docs/known-limitations.md` lists what the release does not do yet.
 - Composite multi-store datasets (FP-06, FT-04): contracts 0.12 add `LogicalEntityMap`, synthetic
   `FixtureProvenance`, `CompositeBarrierReport` and the `FixtureSet` fields `logical_entity_map_ref`,
   `provenance` and `seed_versions`; `bugclone_datastores.composite.LoadBarrier` restores every store
@@ -41,9 +101,38 @@ Release candidate of the Core product (Master §16, stage 16).
 - GitHub workflows for CI, Docker integration suites, release dry run, CodeQL, dependency review,
   dependency audit and the spec guard; Dependabot, issue forms and CODEOWNERS.
 - User and operator documentation, Russian quick start, contribution guide and security policy.
+- GA release pipeline (Master stage 29, FP-30, NFR-26): `release.yml` builds the Python wheels and
+  sdists, the npm SDK and capture extension, the Rust engine for Linux x86_64, macOS arm64 and Windows
+  x86_64, every product image (linux/amd64 OCI) and the Helm chart, each with an SBOM, plus
+  `SHA256SUMS` and `release-manifest.json`. On a signed annotated tag that GitHub verified (or a
+  rehearsal with `sign=true`) it signs and attests keylessly with cosign (SPDX, CycloneDX and SLSA v1
+  provenance), verifies everything in a job without an OIDC token with the shipped
+  `verify-release.py`, and publishes to GHCR and a draft GitHub release only after the maintainer
+  approves the `release` environment. Procedure and checklist: `docs/operations/release.md`.
 
 ### Fixed
 
+- `GET /runs/{id}/report` of a `VERIFY_FIX` run states the fix verdict and its reasons (`summary`,
+  `verification.reasons`, outcomes and negative control on the patch) instead of a generic summary.
+- The sandbox executor opens one connection per oracle request: a target that closes a kept-alive
+  connection after a 500 no longer turns the next request into an `INFRA_ERROR` (a fix that broke
+  accepted requests was reported `INCONCLUSIVE` instead of `REGRESSION_FOUND`).
+- The pytest runtime rendered into capsules (`bugclone_oracle/render/_pytest_runtime.py`) also opens
+  one connection per request, so an offline capsule replay against a target that closes the connection
+  after a 500 reports the violated rule instead of a scenario infrastructure error. Capsules exported
+  earlier, including the published `examples/sample-capsules`, keep the previous runtime.
+- A local `bugclone replay --source DIR` refuses a directory of another revision before any command
+  (`SOURCE_MISMATCH`, exit code 14): a git working tree is checked by its `HEAD` commit and its tracked
+  files, a plain directory by the `content_sha256` that capsules now record in `app/source.lock.json`
+  (Master §17, NFR-20, T-32). Capsules exported earlier keep the lockfile-only check.
+- `scripts/dev/export_capsule_variant.py` reviews the `EXPORT_CAPSULE` approval that a capsule download
+  asks for (with `--yes` only) instead of failing.
+- The export leak gate scans tar and tar.gz members (the `SOURCE_INCLUDED` source archive) instead of
+  blocking them as an unrecognised binary; links, devices, unreadable or oversized archives still block
+  (T-10, NFR-24). The demo sources still trip the `PASSWORD` and `HIGH_ENTROPY` detectors, so their
+  `SOURCE_INCLUDED` export stays blocked (docs/known-limitations.md).
+- `scripts/demo/run_demo.py` resolves a relative `--work-dir` before `git archive` runs in the demo
+  repository, and creates the parent directory of `--summary-json`.
 - BugCloneBench reproduction (FP-29):
   - synthesis runs after a reference match and is pinned to the rows the oracle names; it only
     replaces a reference that reproduced;
@@ -94,9 +183,13 @@ Release candidate of the Core product (Master §16, stage 16).
   of the very failure ended `DIFFERENT_FAILURE` and the candidate never reached `VERIFIED_DEFECT`.
 - A discovery campaign reports `COMPLETED` only after the verification run of every hand-off is
   enqueued; before, a client could see a handed-off candidate without its reproduction run.
+- The `bugclone-api` sdist now carries the Alembic migrations, so a wheel built from it (as a release
+  and PyPI build it) bundles them; before, building a wheel from the sdist failed.
 
 ### Security
 
+- The launch policy checks mapping-form `extra_hosts` entries like list entries: a
+  `host.docker.internal` key is denied as `host_gateway` (FR-11, TH-03).
 - The Docker socket is mounted only into the worker of the local trusted profile; team and
   Kubernetes deployments use a dedicated runner host over Docker TLS.
 - All third-party images and CI actions are pinned.

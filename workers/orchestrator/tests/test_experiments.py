@@ -633,6 +633,28 @@ async def test_fault_profile_for_an_unknown_service_is_blocked(stack_factory: An
         assert any("'cache'" in r for r in result.blocked_reasons) and runner.handles == []
 
 
+@pytest.mark.req("FP-14", "FT-09")
+async def test_fault_injection_on_a_service_the_verified_oracle_already_faults_is_blocked(
+    stack_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import orch_testkit
+    from test_fault_proxies_in_runs import PROFILE, FaultRunner, faulted_oracle
+
+    monkeypatch.setattr(orch_testkit, "demo_oracle", faulted_oracle)
+    runner = FaultRunner()
+    async with stack_factory(runner=runner) as stack:
+        case = await _verified_case(stack)
+        profile = {**FAULT, "target_service": PROFILE.target_service}
+        created = await stack.post(
+            f"/cases/{case}/experiments",
+            {"kind": "fault_injection", "attempts": 3, "idempotency_key": "f4", "fault_profile": profile},
+        )
+        await stack.drain()
+        status, result, attempts = await _result(stack, created["id"])
+        assert status == RunStatus.FAILED and result is not None and attempts == []
+        assert any("already places a fault proxy" in r for r in result.blocked_reasons), result.blocked_reasons
+
+
 # ------------------------------------------------------------------------------------------ cross_browser
 @pytest.mark.req("FP-07", "FT-05", "FR-25")
 async def test_cross_browser_judges_every_engine_separately_and_reports_engine_specific_failures(

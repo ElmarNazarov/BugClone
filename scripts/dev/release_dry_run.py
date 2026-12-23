@@ -14,6 +14,13 @@ Checks (Master §17, NFR-26, NFR-30):
 2. **CHANGELOG** has a ``## [X.Y.Z]`` entry. An entry marked *Unreleased* is a warning in a dry run
    and an error with ``--final``.
 3. **Contract drift**: ``scripts/spec/check_contract_drift.py`` (schema export check and examples).
+   **Contract freeze** (NFR-21): ``scripts/spec/check_contract_freeze.py`` against the v1 baseline. An
+   unregistered breaking change is an error; additive changes the baseline does not include yet are a
+   warning, and an error with ``--final`` (the release commit refreshes the baseline with ``--update``).
+   **Contract set version**: from release 1.0.0 on, the major version of ``CONTRACTS_VERSION`` equals the
+   major version of the release, and the baseline's ``versions.json`` records the same
+   ``CONTRACTS_VERSION`` (a mismatch is a warning, an error with ``--final``). See
+   ``docs/operations/release.md`` ("Version bumps of the release commit").
 4. **Image pins**: container images referenced by Dockerfiles, compose files and Helm values carry an
    explicit tag other than ``latest``.
 5. **Dependency inventory** for the SBOM: a CycloneDX 1.6 JSON inventory of every locked third-party
@@ -42,6 +49,10 @@ import yaml
 
 _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 _CHANGELOG_RE = re.compile(r"^##\s+\[([^\]]+)\](.*)$")
+_CONTRACTS_VERSION_RE = re.compile(
+    r"^CONTRACTS_VERSION(?:\s*:\s*[A-Za-z_\[\], ]+)?\s*=\s*['\"]([^'\"]+)['\"]", re.MULTILINE
+)
+_FREEZE_DIR = Path("specs") / "026-benchmark-final-release" / "contracts" / "v1"
 _TOOL_VERSION_RE = re.compile(r"^TOOL_VERSION(?:\s*:\s*[A-Za-z_\[\], ]+)?\s*=\s*['\"]([^'\"]+)['\"]", re.MULTILINE)
 _FROM_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?", re.IGNORECASE | re.MULTILINE)
 _ARG_IMAGE_RE = re.compile(r"^\s*ARG\s+([A-Z0-9_]*IMAGE)=(\S+)\s*$", re.MULTILINE)
@@ -58,6 +69,8 @@ class ReleaseReport:
     images: dict[str, list[str]] = field(default_factory=dict)
     inventory: dict[str, Any] = field(default_factory=dict)
     drift: dict[str, Any] = field(default_factory=dict)
+    contracts: dict[str, Any] = field(default_factory=dict)
+    freeze: dict[str, Any] = field(default_factory=dict)
     published: bool = False
 
 
@@ -203,6 +216,82 @@ def check_drift(root: Path, report: ReleaseReport) -> None:
         report.errors.append(f"contract drift: {error}")
     if completed.returncode != 0 and not data.get("errors"):
         report.errors.append(f"contract drift check exited with {completed.returncode}")
+
+
+def _final_or_warning(report: ReleaseReport, message: str) -> None:
+    (report.errors if report.final else report.warnings).append(message)
+
+
+def check_contract_set(root: Path, report: ReleaseReport) -> None:
+    """The release commit's contract-set version (docs/operations/release.md, "Version bumps")."""
+    version_py = root / "packages" / "domain" / "src" / "bugclone_domain" / "version.py"
+    if not version_py.is_file():
+        return
+    match = _CONTRACTS_VERSION_RE.search(version_py.read_text(encoding="utf-8"))
+    if not match:
+        report.errors.append("bugclone_domain/version.py: CONTRACTS_VERSION not found")
+        return
+    contracts = match.group(1)
+    report.contracts["CONTRACTS_VERSION"] = contracts
+    release_major = int(report.version.split(".", 1)[0])
+    contracts_major = contracts.split(".", 1)[0]
+    if release_major >= 1 and contracts_major != str(release_major):
+        report.errors.append(
+            f"CONTRACTS_VERSION = {contracts!r}: from 1.0.0 on its major version must equal the release's "
+            f"({release_major}); the release commit sets it (docs/operations/release.md)"
+        )
+    versions_json = root / _FREEZE_DIR / "versions.json"
+    if not versions_json.is_file():
+        _final_or_warning(report, f"{(_FREEZE_DIR / 'versions.json').as_posix()} missing: no contract baseline")
+        return
+    baseline = _json(versions_json).get("contracts_version")
+    report.contracts["baseline"] = baseline
+    if baseline != contracts:
+        _final_or_warning(
+            report,
+            f"contract baseline records contracts_version {baseline!r}, CONTRACTS_VERSION is {contracts!r}: "
+            "refresh it with check_contract_freeze.py --update",
+        )
+
+
+def check_freeze(root: Path, report: ReleaseReport) -> None:
+    script = root / "scripts" / "spec" / "check_contract_freeze.py"
+    if not script.is_file():
+        report.errors.append("scripts/spec/check_contract_freeze.py missing")
+        return
+    try:
+        completed = subprocess.run(
+            [sys.executable, str(script), "--json", "--freeze-dir", str(root / _FREEZE_DIR)],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=600,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        report.errors.append("contract freeze check timed out")
+        return
+    try:
+        data = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        tail = (completed.stderr or completed.stdout).strip().splitlines()[-3:]
+        report.errors.append("contract freeze check produced no JSON: " + " | ".join(tail))
+        return
+    counts = {name: len(items) for name, items in data.items() if isinstance(items, list)}
+    report.freeze = {"ok": completed.returncode == 0, **counts}
+    for item in data.get("breaking", []):
+        report.errors.append(f"contract freeze: BREAKING {item.get('key')}: {item.get('message')}")
+    if completed.returncode != 0 and not data.get("breaking"):
+        report.errors.append(f"contract freeze check exited with {completed.returncode}")
+    additive = counts.get("additive", 0)
+    if additive:
+        _final_or_warning(
+            report,
+            f"contract freeze: {additive} additive change(s) not in the v1 baseline; "
+            "refresh it with check_contract_freeze.py --update",
+        )
 
 
 # ----------------------------------------------------------------------------- image pins
@@ -428,10 +517,12 @@ def dry_run(
         return report
     collect_versions(root, report)
     check_changelog(root, report)
+    check_contract_set(root, report)
     if skip_drift:
-        report.warnings.append("contract drift check skipped (--skip-drift)")
+        report.warnings.append("contract drift and freeze checks skipped (--skip-drift)")
     else:
         check_drift(root, report)
+        check_freeze(root, report)
     check_images(root, report)
     build_inventory(root, out_dir or root / "build" / "release", report)
     return report
@@ -447,6 +538,16 @@ def render(report: ReleaseReport) -> str:
         )
     if report.drift:
         lines.append(f"  contract drift: {'ok' if report.drift.get('ok') else 'FAILED'}")
+    if report.contracts:
+        lines.append(
+            f"  contract set: CONTRACTS_VERSION {report.contracts.get('CONTRACTS_VERSION')}, "
+            f"baseline {report.contracts.get('baseline')}"
+        )
+    if report.freeze:
+        lines.append(
+            f"  contract freeze: {'ok' if report.freeze.get('ok') else 'FAILED'} "
+            f"({report.freeze.get('breaking', 0)} breaking, {report.freeze.get('additive', 0)} additive)"
+        )
     lines.extend(f"WARNING: {w}" for w in report.warnings)
     lines.extend(f"ERROR: {e}" for e in report.errors)
     lines.append("Nothing was published, tagged, pushed or signed (dry run).")
@@ -460,7 +561,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=devlib.repo_root())
     parser.add_argument("--version", help="expected release version (default: root package.json version)")
     parser.add_argument("--final", action="store_true", help="treat an Unreleased changelog entry as an error")
-    parser.add_argument("--skip-drift", action="store_true", help="skip the contract drift check")
+    parser.add_argument("--skip-drift", action="store_true", help="skip the contract drift and freeze checks")
     parser.add_argument("--out", type=Path, help="inventory output directory (default: build/release)")
     parser.add_argument("--json", action="store_true", help="print a JSON report")
     args = parser.parse_args(argv)

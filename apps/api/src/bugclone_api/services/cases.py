@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -189,13 +191,22 @@ async def attach(
 
 
 async def artifact_count(session: AsyncSession, case_id: str) -> int:
-    return int(
-        (
-            await session.execute(
-                select(func.count(func.distinct(CaseArtifact.artifact_id))).where(CaseArtifact.case_id == case_id)
-            )
-        ).scalar_one()
+    return (await artifact_counts(session, [case_id]))[case_id]
+
+
+async def artifact_counts(session: AsyncSession, case_ids: Sequence[str]) -> dict[str, int]:
+    """Distinct attached artifacts of several cases in one query (list pages must not query per case)."""
+    counts = dict.fromkeys(case_ids, 0)
+    if not counts:
+        return counts
+    rows = await session.execute(
+        select(CaseArtifact.case_id, func.count(func.distinct(CaseArtifact.artifact_id)))
+        .where(CaseArtifact.case_id.in_(list(counts)))
+        .group_by(CaseArtifact.case_id)
     )
+    for case_id, count in rows.all():
+        counts[case_id] = int(count)
+    return counts
 
 
 async def start_deletion(session: AsyncSession, case: Case, *, actor_id: str, approval_id: str) -> Case:

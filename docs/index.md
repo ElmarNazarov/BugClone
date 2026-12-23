@@ -19,6 +19,7 @@ runs in fresh sandboxes with a negative control (see [Concepts](concepts.md#verd
 | Integrate over HTTP or build a client | [REST API](api.md) |
 | Run BugClone for a team, with Temporal, Helm and monitoring | [Operator guide](operator-guide.md) |
 | Know what BugClone protects against, and what it does not | [Security model](security-model.md) |
+| See what this release does not do yet | [Known limitations](known-limitations.md) |
 | Share or replay a Bug Capsule | [Capsule format](capsule-format.md) |
 | Explore an application without a bug report | [Autonomous discovery](discovery.md) |
 | Re-run a reproduced bug under faults, browsers, revisions or image variants | [Experiments](experiments.md) |
@@ -31,6 +32,9 @@ runs in fresh sandboxes with a negative control (see [Concepts](concepts.md#verd
 | Measure BugClone on curated cases | [Benchmark](benchmark.md) |
 | See what was measured, scanned and reviewed, with raw numbers | [Evidence](evidence/README.md) |
 | Fix a failing installation or run | [Troubleshooting](troubleshooting.md) |
+| Check which hosts, toolchains, browsers, platforms and stores were tested | [Compatibility matrix](compatibility-matrix.md) |
+| Know which versions get fixes and how contracts are deprecated | [Support policy](support-policy.md) |
+| Upgrade a pre-release (0.x) installation to 1.0 | [Upgrade guide](upgrade-guide.md) |
 
 ## Three modes, one product
 

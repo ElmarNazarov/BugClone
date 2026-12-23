@@ -41,3 +41,12 @@ feature: 018-distributed-async-flaky
 - **Verify:** `uv run python -m pytest workers/orchestrator packages/oracle -q`
 - **Status:** done
 - **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/final-task-derivation-2026-12-22.md), e.g. `workers/orchestrator/tests/test_capsule_extras.py::test_a_rebuilt_capsule_packages_the_experiments_of_its_run`; details in [analyze.md](analyze.md)
+
+### ASYNC-05 Oracle-declared fault proxies in reproduction, replay and fix verification
+
+- **Requirements:** FP-14, FT-09
+- **Depends on:** ASYNC-04
+- **Files:** packages/domain/, workers/runner-launcher/, workers/orchestrator/, examples/demo-events/, scripts/demo/check_fault_evidence.py
+- **Verify:** `uv run python -m pytest packages/domain/tests/test_oracle_fault_proxies.py workers/orchestrator/tests/test_fault_proxies_in_runs.py tests/e2e/test_events_example.py -q`
+- **Status:** done
+- **Evidence:** every listed ID has a passing test in the task's files or passing recorded evidence (run recorded in docs/evidence/demo-19-8-events-fault-proxy-2026-12-23.md), e.g. `workers/runner-launcher/tests/test_fault_proxy_docker.py::test_attached_proxy_faults_callers_and_detaches_cleanly`; details in [analyze.md](analyze.md)

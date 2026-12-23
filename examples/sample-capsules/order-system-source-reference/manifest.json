@@ -1,0 +1,273 @@
+{
+  "capsule_id": "01a29fe7-6178-72d8-b32a-19d6cb04edd1",
+  "capsule_variant": "SOURCE_REFERENCE",
+  "case_id": "01a29fe6-b5d8-7237-a592-088b66c118d8",
+  "created_at": "2026-12-22T22:37:08.570225Z",
+  "data_mode": "synthetic_only",
+  "entrypoints": {
+    "inspect": "bugclone capsule inspect <capsule>",
+    "replay": "bugclone replay <capsule>"
+  },
+  "files": [
+    {
+      "bytes": 2365,
+      "executable": false,
+      "path": "README.md",
+      "role": "readme",
+      "sha256": "bf90a995daae9e3df23ca485b4b6956ef47e4fc9bd587da4100c5ddbe733e409"
+    },
+    {
+      "bytes": 1739,
+      "executable": true,
+      "path": "app/launch-template.yaml",
+      "role": "launch_template",
+      "sha256": "ed316650695aab5118f966d165241cfcab623ca7b73608712dfebce269387e1d"
+    },
+    {
+      "bytes": 2393,
+      "executable": false,
+      "path": "app/portability.json",
+      "role": "other",
+      "sha256": "613e6ac33135f8940d8cbba41141e071787332b21ec475b842547c546da61596"
+    },
+    {
+      "bytes": 1556,
+      "executable": false,
+      "path": "app/resolved-appspec.yaml",
+      "role": "app_spec",
+      "sha256": "4ed9fd986614a7513d174e03201efb5ecd3e7c1db24754a80898e6c5439da6dc"
+    },
+    {
+      "bytes": 561,
+      "executable": false,
+      "path": "app/source.lock.json",
+      "role": "source_lock",
+      "sha256": "bb4288a2fb153bf48fc3bc8c4f9990c5ed58ef5e3d67a92599b42beb6f19e1f3"
+    },
+    {
+      "bytes": 667,
+      "executable": false,
+      "path": "evidence/normalized-reference.json",
+      "role": "evidence",
+      "sha256": "0000e6b83745dad126d9cc4a7b3a489e96a1aec6288dbc108dfb1e155b3bd11a"
+    },
+    {
+      "bytes": 7099,
+      "executable": false,
+      "path": "evidence/replay-results.json",
+      "role": "evidence",
+      "sha256": "3b2607fe1723457c771bc93ffae4cd6620124d54ce347d9725353cab2f2e01da"
+    },
+    {
+      "bytes": 3167,
+      "executable": false,
+      "path": "fixtures/dataset-spec.json",
+      "role": "dataset_spec",
+      "sha256": "219c35f1e36f4dfb369dbb1a26af0fc8f384c307ec55561aea66baa6bae20f46"
+    },
+    {
+      "bytes": 1996,
+      "executable": true,
+      "path": "fixtures/schema.sql",
+      "role": "schema",
+      "sha256": "e8229eb642e3ff95c0bc3044d7cb1ae9efccfa17ef8324aefcd9bcb85f433fa9"
+    },
+    {
+      "bytes": 1607,
+      "executable": true,
+      "path": "fixtures/synthetic-data.sql",
+      "role": "fixture",
+      "sha256": "72bc76933c4bca7b62d36faaafb858d8750a0fc4c5a5db764b8fd82b786b909d"
+    },
+    {
+      "bytes": 308,
+      "executable": false,
+      "path": "reports/limitations.md",
+      "role": "limitations",
+      "sha256": "bc1c9f94b703974c087663b5b8e1169b346974abc2a9c1735a8fddf9d8a9da94"
+    },
+    {
+      "bytes": 1032,
+      "executable": false,
+      "path": "reports/privacy-report.json",
+      "role": "report",
+      "sha256": "4848449f4f46fd97f8bfbc97bfb6405460d9929253c8984fce8ef93d74207047"
+    },
+    {
+      "bytes": 4572,
+      "executable": false,
+      "path": "reports/reproduction-report.json",
+      "role": "report",
+      "sha256": "106daf8e1367fe2e9f81efe4d5111f05bb54d23dc64e0f2df24fe79b1818483c"
+    },
+    {
+      "bytes": 1056,
+      "executable": true,
+      "path": "tests/negative-control/synthetic-data.sql",
+      "role": "negative_fixture",
+      "sha256": "18b281a064737a5955663d617884884a0394129a38bc842deaa5c642b9674fa2"
+    },
+    {
+      "bytes": 1956,
+      "executable": false,
+      "path": "tests/oracle.yaml",
+      "role": "oracle",
+      "sha256": "8b07268f4bdb7e7c42956b369503b1d41b8017d68d2466d5dc853f011275f473"
+    },
+    {
+      "bytes": 54360,
+      "executable": true,
+      "path": "tests/test_api.py",
+      "role": "test",
+      "sha256": "e828be41e1b1245894e7c3c8124a1e77ce51a10af78567e0a9a7ac15abd55f80"
+    }
+  ],
+  "fixture_hash": "sha256:d472f317a2a49a9077cf3fc4e263761c7992c7df736b3df6ecf535bfacc9b2c0",
+  "limitations": [
+    "Requires an authorized checkout or approved snapshot of the exact source revision 151ef0987955e72ea55a9e01d56d0063f904c1af; the capsule does not contain application source code.",
+    "Test data is synthetic or sanitized; a passing privacy gate does not prove formal anonymity of the data."
+  ],
+  "oracle_sha256": "sha256:5dd3bd0af0b4988ec99e7ba44a160a1e72f4afbf4161e9ed3537e5ea9bae7c39",
+  "oracle_version": "v1",
+  "portability": {
+    "adapters": [
+      {
+        "kind": "app",
+        "name": "fastapi-postgres",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "datastore",
+        "name": "postgresql",
+        "version": "0.9.0"
+      }
+    ],
+    "dependency_graph": {
+      "lockfiles": [
+        {
+          "path": "requirements.txt",
+          "sha256": "0debf209fc5e03a3a0dae1b1fb3f8c53fe031f0a93ea96306c12e846ac06257c"
+        }
+      ],
+      "services": [
+        {
+          "depends_on": [
+            "db"
+          ],
+          "name": "api",
+          "role": "backend"
+        },
+        {
+          "depends_on": [],
+          "name": "db",
+          "role": "target_database"
+        }
+      ],
+      "start_order": [
+        "db",
+        "api"
+      ]
+    },
+    "device_prerequisites": [],
+    "event_scripts": [],
+    "fixture_sets": [
+      {
+        "adapter_version": "0.9.0",
+        "datastore": "db",
+        "engine": "postgresql",
+        "files": [
+          {
+            "path": "fixtures/schema.sql",
+            "sha256": "e8229eb642e3ff95c0bc3044d7cb1ae9efccfa17ef8324aefcd9bcb85f433fa9"
+          },
+          {
+            "path": "fixtures/synthetic-data.sql",
+            "sha256": "72bc76933c4bca7b62d36faaafb858d8750a0fc4c5a5db764b8fd82b786b909d"
+          },
+          {
+            "path": "tests/negative-control/synthetic-data.sql",
+            "sha256": "18b281a064737a5955663d617884884a0394129a38bc842deaa5c642b9674fa2"
+          }
+        ]
+      }
+    ],
+    "host_requirements": [
+      "docker-engine",
+      "docker-compose",
+      "runner-image"
+    ],
+    "images": [
+      {
+        "build_context": ".",
+        "digest": null,
+        "dockerfile": "Dockerfile",
+        "origin": "build",
+        "ref": null,
+        "service": "api"
+      },
+      {
+        "build_context": null,
+        "digest": "sha256:6567bca8d7bc8c82c5922425a0baee57be8402df92bae5eacad5f01ae9544daa",
+        "dockerfile": null,
+        "origin": "tag",
+        "ref": "postgres:17.5-alpine",
+        "service": "db"
+      }
+    ],
+    "requires_model_provider": false,
+    "run_profile": "local_trusted",
+    "runner_image": "bugclone/runner:dev",
+    "schema_version": "bugclone.portability.v1",
+    "source": {
+      "commit": "151ef0987955e72ea55a9e01d56d0063f904c1af",
+      "kind": "workspace_snapshot",
+      "requires_authorized_checkout": true,
+      "snapshot_sha256": "07449205d12503e3fd22fd3389dfa052e1bfbc7fa969d1c6d10b2407a15b18be",
+      "subdir": null
+    },
+    "support_profile_ids": [
+      "fastapi-postgres@1.0.0/postgresql/local_trusted"
+    ]
+  },
+  "privacy": {
+    "findings_count": 0,
+    "gate": "PASSED",
+    "scope": "listed-export-files"
+  },
+  "reference_signature_id": "sha256:7d3cfe05a1bb80ed6f5d365640b687d970828384e1807a9651f906f7e6b4d12f",
+  "run_id": "01a29fe6-bc5c-7309-b231-e2d57c20506e",
+  "runtime": {
+    "adapter": "fastapi-postgres",
+    "adapter_version": "1.0.0",
+    "images": [
+      "postgres:17.5-alpine"
+    ],
+    "profile": "local_trusted",
+    "runner_image": "bugclone/runner:dev",
+    "support_profile_ids": [
+      "fastapi-postgres@1.0.0/postgresql/local_trusted"
+    ]
+  },
+  "schema_version": "bugclone.capsule.v1",
+  "seed": 20260417,
+  "signature": {
+    "algorithm": "ed25519",
+    "key_id": "sha256:0c07b942fbe5d39145d97f82a5f0986267f090f7a957fb29d5ef69665a29691b",
+    "value": "olvKmgHvt/PwJauo2DCbBzH/Vp6sTFNM+P91zOqtgXXAtLdnKiIab/7qTo7Nu7qhLceP6Tw1lNe8krSukvjXCQ=="
+  },
+  "source": {
+    "commit": "151ef0987955e72ea55a9e01d56d0063f904c1af",
+    "kind": "workspace_snapshot",
+    "repo_uri_redacted": null,
+    "requires_authorized_checkout": true,
+    "snapshot_sha256": "07449205d12503e3fd22fd3389dfa052e1bfbc7fa969d1c6d10b2407a15b18be",
+    "source_included": false
+  },
+  "tool_version": "0.9.0",
+  "verdict": "VERIFIED_REPRODUCTION",
+  "verification": {
+    "matched_replays": 3,
+    "negative_control": "PASS",
+    "total_replays": 3
+  }
+}

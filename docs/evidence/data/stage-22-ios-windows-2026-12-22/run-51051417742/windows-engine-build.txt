@@ -1,0 +1,2 @@
+engine_build_seconds=72
+cargo_test_seconds=112

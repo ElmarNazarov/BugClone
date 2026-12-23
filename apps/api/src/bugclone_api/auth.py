@@ -292,17 +292,24 @@ async def current_principal(request: Request, state: AppState = Depends(get_stat
     if cached is not None:
         return cached
     host = client_host(request)
-    assert state.auth_failures is not None and state.limiter is not None
-    wait = state.auth_failures.blocked_for(host)
-    if wait > 0:
-        state.metrics.rate_limited.inc()
-        raise QuotaExceededError("too many failed authentication attempts", retry_after_seconds=wait)
+    limits = state.limits
+    if limits.precheck_before_auth:
+        wait = await limits.auth_blocked_for(host)
+        if wait > 0:
+            state.metrics.rate_limited.inc()
+            raise QuotaExceededError("too many failed authentication attempts", retry_after_seconds=wait)
     try:
         principal = await authenticate(request, state)
     except UnauthenticatedError:
-        state.auth_failures.consume(host)
+        wait = await limits.auth_failed(host)
+        if wait > 0:
+            state.metrics.rate_limited.inc()
+            raise QuotaExceededError("too many failed authentication attempts", retry_after_seconds=wait) from None
         raise
-    wait = state.limiter.consume(principal.id)
+    host_wait, wait = await limits.admit(host, principal.id)
+    if host_wait > 0:
+        state.metrics.rate_limited.inc()
+        raise QuotaExceededError("too many failed authentication attempts", retry_after_seconds=host_wait)
     if wait > 0:
         state.metrics.rate_limited.inc()
         raise QuotaExceededError("rate limit exceeded", retry_after_seconds=wait)

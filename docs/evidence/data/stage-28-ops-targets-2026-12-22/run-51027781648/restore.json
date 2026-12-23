@@ -1,0 +1,64 @@
+{
+  "backup": {
+    "archive_bytes": 5355520,
+    "dialect": "postgresql",
+    "files": 245,
+    "inner_seconds": 1.744,
+    "schema_revision": "0004",
+    "wall_seconds_cli": 2.146
+  },
+  "backup_host": {
+    "cpu_count": 4,
+    "github_job": "drill-backup",
+    "machine": "x86_64",
+    "os": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.13",
+    "runner": "GitHub Actions 1000003475"
+  },
+  "dataset": {
+    "artifact_bytes_each": 65536,
+    "artifacts": 81,
+    "audit_events": 44,
+    "capsules": 1,
+    "cases": 1,
+    "projects": 1,
+    "runs": 1,
+    "uploads": 40
+  },
+  "date": "2026-12-22T09:59:26.433155+00:00",
+  "host": {
+    "cpu_count": 4,
+    "github_job": "drill-restore",
+    "machine": "x86_64",
+    "os": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.13",
+    "runner": "GitHub Actions 1000003487"
+  },
+  "late_write_absent": true,
+  "phase": "restore",
+  "restore": {
+    "bytes": 4967246,
+    "files": 245,
+    "inner_seconds": 1.835,
+    "schema_revision": "0004",
+    "wall_seconds_cli": 2.368
+  },
+  "rpo_seconds_last_write_to_snapshot": 0.293,
+  "rto_seconds_restore_to_verified_service": 3.404,
+  "seed_seconds": 19.531,
+  "targets": {
+    "rpo_seconds": 86400,
+    "rto_seconds": 7200
+  },
+  "verified": {
+    "archive_sha256_ok": true,
+    "artifacts": 81,
+    "audit_events": 44,
+    "audit_ok": true,
+    "cases": 1,
+    "manifest_hash_ok": true,
+    "projects": 1,
+    "run_status": "COMPLETED",
+    "token_rotated": true
+  }
+}

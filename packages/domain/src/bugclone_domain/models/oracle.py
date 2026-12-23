@@ -26,9 +26,12 @@ from pydantic import Field, field_validator, model_validator
 
 from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import OracleOutcome, Verdict
-from bugclone_domain.models.common import StrictModel, omit_none
+from bugclone_domain.models.common import StrictModel, omit_empty, omit_none
+from bugclone_domain.models.faults import DuplicateScenario, FailureScenario, FaultProfile
 from bugclone_domain.version import ORACLE_RESULT_SCHEMA, ORACLE_SCHEMA, RECEIPT_SCHEMA
 
+#: Fault proxies one oracle may declare (one per target service).
+MAX_ORACLE_FAULT_PROXIES = 4
 CompareOp = Literal["eq", "ne", "lt", "le", "gt", "ge", "contains", "not_contains", "matches"]
 BrowserName = Literal["chromium", "firefox", "webkit"]
 _JSONPATH_RE = re.compile(r"^\$(\.[A-Za-z_][A-Za-z0-9_\-]*|\[\d+\])*$")
@@ -374,6 +377,35 @@ class OracleSpec(StrictModel):
     symptom_only: bool = Field(
         default=False, description="Explicit human decision that only a visible symptom is checked"
     )
+    fault_proxies: list[FaultProfile] = Field(
+        default_factory=list,
+        description=(
+            "Approved FP-14 fault proxies the runner places in front of these sandbox services for every "
+            "evaluation of this oracle: reproduction attempts, negative control, offline replay and fix "
+            f"verification (at most {MAX_ORACLE_FAULT_PROXIES}, one per service). They are part of the approved "
+            "plan; each evaluation starts a new proxy attempt, and the proxy decisions are recorded as "
+            "bugclone.fault-events.v1 evidence. Omitted from the wire while empty."
+        ),
+        exclude_if=omit_empty,
+    )
+
+    @field_validator("fault_proxies")
+    @classmethod
+    def _fault_proxies(cls, value: list[FaultProfile]) -> list[FaultProfile]:
+        # Bounds are checked here rather than as maxItems so generated TypeScript stays a plain array.
+        if len(value) > MAX_ORACLE_FAULT_PROXIES:
+            raise ValueError(f"an oracle declares at most {MAX_ORACLE_FAULT_PROXIES} fault proxies")
+        targets = [p.target_service for p in value]
+        if len(set(targets)) != len(targets):
+            raise ValueError("an oracle declares one fault proxy per target service")
+        for p_index, profile in enumerate(value):
+            for s_index, scenario in enumerate(profile.scenarios):
+                if isinstance(scenario, FailureScenario | DuplicateScenario) and scenario.rate == 0:
+                    raise ValueError(
+                        f"fault_proxies[{p_index}].scenarios[{s_index}]: a {scenario.kind} scenario with rate 0 "
+                        "never applies"
+                    )
+        return value
 
     def spec_hash(self) -> str:
         return content_hash(self)

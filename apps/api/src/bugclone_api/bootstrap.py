@@ -33,6 +33,31 @@ def redacted_url(url: str) -> str:
     return make_url(url).render_as_string(hide_password=True)
 
 
+async def register_operator_token(settings: Settings, plaintext: str, *, name: str, ttl_days: int) -> dict[str, Any]:
+    """Register the first operator token of a Helm install (the chart's generated Secret, read from the
+    environment by the migration job). Prints and returns ids only, never the token."""
+    await asyncio.to_thread(settings.home.mkdir, parents=True, exist_ok=True)
+    db = Database(settings.resolved_database_url())
+    try:
+        await init_db(db.engine)
+        async with db.transaction() as session:
+            status, row = await tokens.ensure_registered_token(
+                session, plaintext=plaintext.strip(), name=name, ttl_days=ttl_days
+            )
+            result: dict[str, Any] = {
+                "status": status,
+                "token_id": row.id,
+                "principal_id": row.principal_id,
+                "token_prefix": row.token_prefix[:8],
+                "expires_at": row.expires_at.isoformat(),
+            }
+    finally:
+        await db.dispose()
+    if status == "revoked_or_expired":
+        result["remediation"] = "rotate the operator token Secret (delete it and run helm upgrade) to issue a new one"
+    return result
+
+
 async def bootstrap(settings: Settings) -> dict[str, Any]:
     home = settings.home
     for name in HOME_DIRS:

@@ -133,6 +133,57 @@ signing public key byte-identical; a fresh export after the restore verified wit
 `--require-signature` against that key. The verification itself was run by hand and is not part of
 the 32.9 s.
 
+## Production-grade backup profile
+
+Master §19.7 sets "RPO ≤ 15 min for configured production-grade backup profile" (NFR-19's 24 h is
+the floor for every installation). The Compose overlay `compose.backup.yaml` is that profile for the
+Compose stack: it adds a `backup` service that backs up the stack itself, so no host cron is needed.
+
+```sh
+docker compose -p "$P" -f infrastructure/compose/compose.local.yaml \
+  -f infrastructure/compose/compose.backup.yaml up -d --wait
+```
+
+* **What one backup holds**: a directory `/backups/<UTC stamp>/` in the `<project>_bugclone-backups`
+  volume with `bugclone-db.dump` (`pg_dump --format=custom`, one consistent snapshot),
+  `bugclone-home.tar` (artifacts, capsules, signing keys; never the plaintext token, `tmp`, `locks`
+  or `sandboxes`), `BACKUP` (format, the time the snapshot started, server version, interval) and
+  `SHA256SUMS`. A backup is written to `<stamp>.partial` and renamed when complete; `LATEST` names the
+  newest complete one.
+* **Schedule**: one backup at start, then one every `BUGCLONE_BACKUP_INTERVAL_SECONDS` (default 300 s,
+  allowed 60–86400). The newest `BUGCLONE_BACKUP_KEEP` backups are kept (default 288, one day).
+* **RPO**: at most one interval plus the duration of one backup (every transaction committed before
+  a snapshot starts is in it). With the default 300 s the worst case is about 5 minutes; keep the
+  interval at or below 840 s to stay within 15 minutes.
+* **Health**: the service is unhealthy when the newest backup is older than two intervals plus five
+  minutes (`docker compose ps`, or your container monitoring).
+* **Off-host copies**: the volume is on the same Docker host. For disaster recovery copy the newest
+  backup elsewhere, for example
+  `docker run --rm -v "${P}_bugclone-backups:/b:ro" -v "$PWD/offsite:/o" postgres:16.16-alpine sh -c 'cp -r "/b/$(cat /b/LATEST)" /o/'`,
+  or point the volume at storage that is replicated. Backups contain restricted artifacts and private
+  keys: encrypt them at rest.
+* The service runs in the stack's own `postgres:16.16-alpine` image (pg_dump of the server's major
+  version), reads the home volume read-only and keeps only `CAP_DAC_READ_SEARCH` (the home's files
+  belong to the API user and some are private).
+
+**Restore** into an empty database and an empty home volume (for example after the database and home
+volumes were lost):
+
+```sh
+C="docker compose -p $P -f infrastructure/compose/compose.local.yaml -f infrastructure/compose/compose.backup.yaml"
+$C up -d --wait metadata-db                  # a new, empty database volume
+$C --profile restore run --rm restore latest  # or a stamp from: $C exec backup /bin/sh /opt/bugclone/bugclone-backup.sh list
+just up                                       # or: $C up -d --wait (migrate issues a new bootstrap token)
+```
+
+`restore` checks every file against `SHA256SUMS`, refuses a database that has tables or a home that
+has files, restores with `pg_restore --exit-on-error` and gives the restored home its owner and mode.
+
+The drill of this profile (write every 2 s, crash shortly before the next scheduled backup with the
+database and home volumes lost, restore the newest backup, measure the data-loss window and the RTO)
+runs in the `ops-targets` workflow (`scripts/dev/ops_targets.py backup-drill`); results:
+[stage 28 operational targets](../evidence/stage-28-ops-targets-2026-12-22.md).
+
 ## Team overlay and Helm
 
 * Metadata: use your PostgreSQL service's continuous archiving (point-in-time recovery) or a

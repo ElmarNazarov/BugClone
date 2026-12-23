@@ -20,3 +20,4 @@ ADR — supersede it with a new one.
 | [0012](0012-spec-kit-compatible-sdd-tooling.md) | Spec Kit-compatible SDD artifacts with in-repo guard scripts | accepted |
 | [0013](0013-api-and-schema-versioning.md) | Public API and schema versioning | accepted |
 | [0014](0014-apache-2-licensing.md) | Apache-2.0 licensing and dependency licence policy | accepted |
+| [0015](0015-kubernetes-sandbox-worker.md) | Kubernetes sandbox mode for the Helm worker | proposed |

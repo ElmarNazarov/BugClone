@@ -25,6 +25,16 @@ The demo's `bugclone.app.yaml` is committed without its `patches:` list. The dem
 do not contain `patches/`, so the list would name patch files the app adapter cannot find. The
 manifests under `examples/` keep the list.
 
+## `discovery_demo.py` (`just demo-discovery`)
+
+The Master §19.8 discovery demo: a discovery campaign on the bugged `warehouse-crm` revision finds
+the unannounced allocation over-commit, the verification gate makes the finding `VERIFIED_DEFECT`,
+the same campaign on the fixed revision is the negative control, and the finding's signed capsule is
+exported and replayed offline in a fresh home. Subcommands `run`, `replay` and `all`; see
+[Autonomous discovery](../../docs/discovery.md#demo-from-discovery-to-a-replayed-capsule). It uses the
+in-process API (or `--api-url`) and reuses the benchmark runner's SDK driver and the locked
+DiscoveryBench scenario definition, so the demo and the benchmark exercise the same product path.
+
 ## `run_demo.py` (`just demo`)
 
 The full product flow against a RUNNING stack (`just build-images`, then `just up`). It uses only
@@ -37,6 +47,9 @@ the demo app (`--list-cases` prints them):
 | `demo-api` | API only (Node.js) + PostgreSQL | `GET /invoices/2077/total` answers 500 `TOTAL_OVERFLOW` | the approved oracle |
 | `demo-data-only` | data only (PostgreSQL + report tool) | the revenue report counts split payments twice | the approved oracle |
 | `warehouse-crm` | API + PostgreSQL with synthetic role accounts | confirming reservation 30152 allocates 18 of 15 units | the approved oracle |
+| `demo-events` | order service + RabbitMQ + inventory dispatcher + inventory service + PostgreSQL | after BugClone's fault proxy loses the inventory service's answer (FP-14, declared by the oracle), RabbitMQ redelivers and the inventory reserves order 4071 twice (reserved 14 / on hand 10) | the approved oracle |
+| `demo-screenshot` (§19.8) | UI + API + PostgreSQL, screenshot evidence (`demo-order-system`) | the order page after shipping 6 units, as a screenshot only | the analysis plan, which must span UI, API and DB |
+| `demo-webkit-only` (§19.8) | UI in WebKit + API + PostgreSQL, cross-browser lab (`demo-order-system`) | one ship-form submission in Safari ships 2 units twice | the approved oracle `oracles/webkit-double-submit.yaml` |
 
 `warehouse-crm` calls its API as the synthetic account `operator-01`. Its runs need the actor
 tokens that the orchestrator mints after every fixture load (`AppSpec.auth`). Without them every
@@ -58,8 +71,35 @@ The steps:
 | offline replay | `python -m bugclone_orchestrator replay <bcz> --source <bugged tree>` with no API and no LLM; requires `VERIFIED_REPRODUCTION`, a match with the capsule and a passing negative control |
 | verify fix | `POST /capsules/{id}/verify-fix` with the fixed source; requires `VERIFIED_ON_PATCH` |
 
+### The browser demos of Master §19.8
+
+`just demo-screenshot --yes` and `just demo-webkit-only --yes` (the same as `just demo --case ...`) run the
+two browser demos of the Definition of Done against the running stack; the stack needs the
+`bugclone/browser-runner` image (`just build-images`). `.github/workflows/demo-browser.yml` runs both on
+GitHub-hosted runners every week and on demand.
+
+* `demo-screenshot` files the Demo Order System case with a title, the expectation `shipped <= ordered`, a
+  description naming the trigger (`POST /orders/1042/ship` with `quantity: 6`) and **no observed text**.
+  Its only evidence is `order-1042-page.png`, a synthetic screenshot of the broken page that
+  `render_screenshot` draws ("Ordered 15", "Shipped 18", "Shipped 18 / Ordered 15"). The worker reads it
+  with OCR; the deterministic planner grounds the OCR lines in the source (`bugclone_analysis.screenshot`)
+  and the plan opens `/ui/orders/1042` in a browser, calls the API and checks the record in the database.
+  The demo uses only the analysis plan (`--plan analysis`) and fails when the plan does not span UI, API
+  and DB (`plan spans` in the output, `plan_profile` in the summary).
+* `demo-webkit-only` reproduces the second planted defect of the Demo Order System (the ship form submits
+  twice in WebKit, `examples/demo-order-system/README.md`) with an approved oracle whose browser steps run
+  in WebKit. After the capsule and the offline replay it runs the cross-browser lab: a `cross_browser`
+  experiment on Chromium, Firefox and WebKit with 9 attempts (3 per engine). The step fails unless WebKit
+  is `VERIFIED_REPRODUCTION` with a passing negative control, Chromium and Firefox are
+  `NO_REPRODUCTION` and the experiment reports the defect as engine-specific. The fix verification uses
+  the fixed commit, which applies both patches.
+
+`check_demo_summary.py SUMMARY.json` is the CI gate: it re-checks the `--summary-json` file (run and fix
+verdicts, replays, negative controls, capsule signature, offline replay, and the case's evidence role,
+plan profile and cross-browser arms) and exits 1 when an expectation is not met.
+
 ```sh
-uv run python scripts/demo/run_demo.py [--case demo-order-system|demo-api|demo-data-only|warehouse-crm]
+uv run python scripts/demo/run_demo.py [--case demo-order-system|demo-api|demo-data-only|warehouse-crm|demo-events|demo-screenshot|demo-webkit-only]
     [--list-cases] [--api-url URL] [--home DIR] [--yes]
     [--stack-project bugclone | --public-key PEM] [--plan auto|analysis|approved-oracle]
     [--work-dir DIR] [--timeout 3600] [--summary-json FILE]
@@ -132,3 +172,52 @@ The failing step and the exact reason go to stderr. Tokens are never printed. `r
     `8458924`), so the manifest never names missing files. Keeping `patches/` in both commits, as
     the orchestrator and benchmark runner READMEs suggested, would put the known-good fix into the
     revision that analysis and reproduction read; the request is resolved this way instead.
+
+## `fix_compare.py` (`just demo-fix-compare`)
+
+Patch comparison (Master §19.8, §7.7, FR-26, FP-17, FT-12) against a RUNNING stack. It runs the
+`run_demo.py` steps for `demo-order-system` up to the verified capsule (no offline replay, no single
+fix check), then compares every candidate of
+[`fix-candidates/demo-order-system/candidates.json`](fix-candidates/demo-order-system/candidates.json)
+with that capsule, each in its own `POST /capsules/{id}/verify-fix` run:
+
+| Candidate | What the patch does | Expected fix verdict | Why |
+|---|---|---|---|
+| `remaining-check` | the demo's known-good fix (the fixed commit of the demo repository) | `VERIFIED_ON_PATCH` | the failing bundle passes on the patch, the negative control passes and the baseline still fails |
+| `symptom-only` | `GET /orders/{id}` never shows more shipped than ordered; the shipment is still stored | `REGRESSION_FOUND` | the database check still fails on the patch |
+| `breaks-accepted-shipments` | the remaining-quantity check plus an order-closing query with a wrong column | `REGRESSION_FOUND` | the failing bundle passes, but every accepted shipment answers 500, so the negative control fails on the patch |
+| `irrelevant` | rewords the `ORDER_NOT_OPEN` message | `REGRESSION_FOUND` | the capsule's failure still matches on the patch |
+
+```sh
+just demo-fix-compare --yes [--plan approved-oracle|analysis|auto] [--out-dir build/fix-compare] [--work-dir DIR] [--timeout 5400]
+# = uv run python scripts/demo/fix_compare.py --stack-project bugclone --yes ...
+```
+
+The reproduction uses the reviewed oracle `examples/demo-order-system/oracle.yaml` by default
+(`--plan approved-oracle`): it checks the shipped quantity both in the API and in the database. The
+deterministic analysis plan (`--plan analysis` or `auto`) checks only the API representation; with
+that capsule the `symptom-only` candidate passes every check and the product reports it
+`VERIFIED_ON_PATCH` (observed in workflow run 51167665108, 2026-12-22). A fix verdict is only as
+strong as the oracle it is measured with.
+
+How it works:
+
+1. The patch candidates become commits of a throw-away clone of the demo repository: the bugged
+   commit plus one patch, fictional demo identity, fixed dates, so the SHAs are reproducible. The
+   demo repository itself is not changed.
+2. Each commit is uploaded as a `workspace_snapshot` source (`git archive`). The verify-fix run
+   re-checks the bugged baseline once, runs the capsule's failing bundle N times on the candidate
+   and runs the capsule's negative-control dataset on the candidate. Approvals the run asks for are
+   printed and decided as in `run_demo.py` (`--yes` or a terminal prompt).
+3. Each run report is read with the product CLI (`bugclone report <run> --format json` and
+   `--format markdown`). The report's `summary` and `verification.reasons` carry the fix verdict and
+   the reasons computed by the worker (`bugclone_oracle.explain_fix_verdict`); the Web UI shows the
+   same reasons on the run's verification tab.
+
+The script never decides a verdict. It compares the product's verdict and reasons with the
+`expected_fix_verdict` / `expected_reasons` recorded for each candidate and writes
+`comparison.json`, `comparison.md`, `report-<candidate>.json|md` and `demo-summary.json` to
+`--out-dir`. Exit codes as `run_demo.py`: 0 only when every candidate got its expected verdict, 1
+on a different verdict or a failed step, 2 blocked, 3 timeout. The weekly
+[`demo-fix-compare`](../../.github/workflows/demo-fix-compare.yml) workflow runs it on a fresh
+GitHub runner and asserts each verdict.

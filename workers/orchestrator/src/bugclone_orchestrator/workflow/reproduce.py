@@ -61,6 +61,7 @@ from bugclone_domain.models.engine import (
     ReduceNextInput,
 )
 from bugclone_domain.models.evidence import AnalysisResult, Observation
+from bugclone_domain.models.faults import FaultEventLog
 from bugclone_domain.models.oracle import OracleResult, OracleSpec, ReferenceSignature, TestPlan, VerificationSummary
 from bugclone_domain.models.platform import CompositeBarrierReport
 from bugclone_oracle import aggregate_verification, reference_from_result
@@ -207,6 +208,7 @@ class ReproduceWorkflow:
         self.report_extra: dict[str, Any] = {}
         self.export_gate: ExportGate | None = None
         self.lab_reference: ReferenceSignature | None = None
+        self.fault_event_files: dict[str, bytes] = {}  # FP-14: capsule evidence name -> fault-event log
 
     # ------------------------------------------------------------------ helpers
     async def advance(self, target: RunStatus, reason: str) -> None:
@@ -266,6 +268,7 @@ class ReproduceWorkflow:
             return
         await self.reduce(pc, data, evaluator)
         summary, negative = await self.verify(pc, data, evaluator)
+        await self.record_fault_events(pc, ref, evaluator)
         capsule_id = None
         if summary.verdict in PACKAGED_VERDICTS:
             from bugclone_orchestrator.workflow.packaging import package_run
@@ -540,6 +543,7 @@ class ReproduceWorkflow:
             run_id=self.run_id,
             policy=inputs.policy,
             granted=granted,
+            fault_proxies=pc.oracle.spec.fault_proxies,
         )
         self.launch_manifest = manifest
         if self.sandboxes is None:
@@ -1180,6 +1184,93 @@ class ReproduceWorkflow:
         self.negative_fixture = neg_sql_fixture
         self.replays = results
         return summary, negative
+
+    async def record_fault_events(self, pc: PlanContext, ref: RuntimeRef, evaluator: Evaluator) -> None:
+        """FP-14: the decisions of the oracle's fault proxies become evidence of the run.
+
+        Each proxy's ``bugclone.fault-events.v1`` log is stored as an artifact and summarized in the run report
+        (``fault_proxies``: profile fingerprint, decision counts and the proxy attempt of every verification
+        replay and negative control); packaging adds the logs to the capsule. The profiles themselves travel
+        in the capsule's oracle and launch template, so a replay places the same proxies again."""
+        proxies = pc.oracle.spec.fault_proxies
+        if not proxies:
+            return
+        assert self.inputs is not None and self.sandboxes is not None
+        runner = self.sandboxes.runner
+        project_id = self.inputs.project_id
+        attempts = {
+            key: number
+            for key, number in sorted(evaluator.fault_attempts.items(), key=lambda kv: kv[1])
+            if key.startswith(("eval:verify:", "eval:negative"))
+        }
+
+        async def store() -> list[dict[str, Any]]:
+            logs = await runner.fault_event_logs(ref.runtime_id)
+            section: list[dict[str, Any]] = []
+            for profile in proxies:
+                raw = logs.get(profile.target_service)
+                if raw is None:
+                    raise BackendUnavailableError(
+                        "the fault proxy log is not available", details={"service": profile.target_service}
+                    )
+                log_doc = FaultEventLog.model_validate(raw if isinstance(raw, dict) else raw.model_dump(mode="json"))
+                content = json.dumps(log_doc.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+                artifact_id = await self._store_fault_log(project_id, profile.target_service, content.encode())
+                actions: dict[str, int] = {}
+                for event in log_doc.events:
+                    actions[event.action] = actions.get(event.action, 0) + 1
+                section.append(
+                    {
+                        "target_service": profile.target_service,
+                        "profile_fingerprint": profile.fingerprint(),
+                        "log_profile_fingerprint": log_doc.profile_fingerprint,
+                        "direction": profile.direction,
+                        "protocol": profile.protocol,
+                        "seed": profile.seed,
+                        "scenarios": [s.kind for s in profile.scenarios],
+                        "event_count": len(log_doc.events),
+                        "dropped": log_doc.dropped,
+                        "actions": dict(sorted(actions.items())),
+                        "evaluation_attempts": attempts,
+                        "total_attempts": len(evaluator.fault_attempts),
+                        "artifact_id": artifact_id,
+                    }
+                )
+            return section
+
+        section = await self.ctx.activity(self.run_id, "faults:events", store)
+        self.report_extra["fault_proxies"] = section
+        for entry in section:
+            self.fault_event_files[f"fault-events-{entry['target_service']}.json"] = await self._artifact_bytes(
+                str(entry["artifact_id"])
+            )
+
+    async def _store_fault_log(self, project_id: str, service: str, data: bytes) -> str:
+        from bugclone_api.services import artifacts as artifact_service
+        from bugclone_domain.enums import ArtifactRole, DataClassification
+
+        async with self.ctx.database.transaction() as session:
+            artifact = await artifact_service.store_internal(
+                session,
+                ports=self.ctx.get_ports(),
+                project_id=project_id,
+                data=data,
+                media_type="application/json",
+                classification=DataClassification.PROJECT_SANITIZED,
+                role=ArtifactRole.LOG,
+                created_by=str(self.principal_id),
+                original_name=f"fault-events-{self.run_id}-{service}.json",
+            )
+            return str(artifact.id)
+
+    async def _artifact_bytes(self, artifact_id: str) -> bytes:
+        async with self.ctx.database.session() as session:
+            artifact = await session.get(Artifact, artifact_id)
+            if artifact is None:
+                raise NotFoundError("fault-event log artifact not found")
+            ref = to_ref(artifact)
+        data: bytes = await self.ctx.artifacts.read_bytes(ref)
+        return data
 
     async def _negative_control(
         self, pc: PlanContext, data: DataState, evaluator: Evaluator, *, run_index: int

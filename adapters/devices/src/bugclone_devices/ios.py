@@ -15,7 +15,7 @@ import re
 import time
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -32,6 +32,7 @@ from bugclone_devices.models import (
 )
 from bugclone_domain.enums import SupportLevel
 from bugclone_domain.models.common import StrictModel
+from bugclone_domain.models.oracle import CommandObservation
 from bugclone_domain.models.platform import AdapterManifest, CapabilityReport, DeviceProfile
 
 VERSION = "0.9.0"
@@ -51,15 +52,65 @@ MACOS_REMEDIATION = (
 )
 
 
+#: Line an XCUITest prints to report what it read from the UI: ``BUGCLONE_OBSERVATION <key>=<value>``.
+OBSERVATION_MARKER = "BUGCLONE_OBSERVATION"
+MAX_OBSERVATIONS = 32
+MAX_OBSERVATION_CHARS = 200
+_OBSERVATION_RE = re.compile(rf"{OBSERVATION_MARKER} ([A-Za-z][A-Za-z0-9_]{{0,63}})=([^\r\n]*)")
+
+
 class XcuitestResult(StrictModel):
     exit_code: int | None
     succeeded: bool
     passed: list[str] = Field(default_factory=list)
     failed: list[str] = Field(default_factory=list)
+    observations: dict[str, str] = Field(
+        default_factory=dict, description="Values the UI test read from the app (BUGCLONE_OBSERVATION lines)"
+    )
     result_bundle: str | None = None
     timed_out: bool = False
+    infra_error: str | None = Field(
+        default=None,
+        description="Set when xcodebuild failed before any test reported a result: the run says nothing about the app",
+    )
+
+    def to_command_observation(
+        self, command: str, *, phase: Literal["setup", "actions", "observe"] = "actions"
+    ) -> CommandObservation:
+        """The run as an oracle ``CommandObservation``: structured JSON only, never raw simulator output."""
+        return CommandObservation(
+            phase=phase,
+            command=command,
+            exit_code=None if self.timed_out else self.exit_code,
+            json_body={
+                "succeeded": self.succeeded,
+                "passed": list(self.passed),
+                "failed": list(self.failed),
+                "observations": dict(self.observations),
+            },
+            timed_out=self.timed_out,
+        )
 
 
+def parse_xcuitest_observations(text: str) -> dict[str, str]:
+    """``BUGCLONE_OBSERVATION key=value`` lines of an xcodebuild log; the last value of a key wins.
+
+    Keys are identifiers; values over 200 characters or with control characters are dropped (not cut, so a
+    partial value is never compared); at most 32 keys are kept.
+    """
+    found: dict[str, str] = {}
+    for m in _OBSERVATION_RE.finditer(text):
+        key, value = m.group(1), m.group(2).rstrip()
+        if len(value) > MAX_OBSERVATION_CHARS or not value.isprintable():
+            continue
+        if key not in found and len(found) >= MAX_OBSERVATIONS:
+            continue
+        found[key] = value
+    return found
+
+
+#: ``xcodebuild test`` prints the first, ``xcodebuild test-without-building`` the second (Xcode 16+, macos-15).
+SUCCESS_BANNERS = ("** TEST SUCCEEDED **", "** TEST EXECUTE SUCCEEDED **")
 _CASE_RE = re.compile(r"Test [Cc]ase '-\[([\w.]+) (\w+)\]' (passed|failed)")
 _SWIFT_CASE_RE = re.compile(r"Test case '([\w.]+)\.(\w+)\(\)' (passed|failed)")
 
@@ -314,13 +365,19 @@ class IosSimulatorAdapter(DeviceAdapter):
         res = await self.runner.run(argv, timeout_s=timeout_s, max_output=16 << 20)
         passed, failed = parse_xcodebuild_output(res.text)
         await self._write_text(session.artifacts_dir / "xcodebuild.log", res.text)
+        infra_error = None
+        if not res.ok and not res.timed_out and not passed and not failed:
+            # e.g. the test runner never reported back from the simulator (seen on macos-15-intel)
+            infra_error = f"xcodebuild exited {res.returncode} before any test reported a result"
         return XcuitestResult(
             exit_code=res.returncode,
-            succeeded=res.ok and "** TEST SUCCEEDED **" in res.text and not failed,
+            succeeded=res.ok and any(banner in res.text for banner in SUCCESS_BANNERS) and not failed,
             passed=passed,
             failed=failed,
+            observations=parse_xcuitest_observations(res.text),
             result_bundle=bundle.name,
             timed_out=res.timed_out,
+            infra_error=infra_error,
         )
 
     async def collect_logs(self, session: DeviceSession) -> Path:

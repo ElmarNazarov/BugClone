@@ -1,0 +1,486 @@
+{
+  "schema_version": "bugclone.dataset-schema.v1",
+  "engine": "postgresql",
+  "tables": [
+    {
+      "name": "public.products",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "sku",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [
+        {
+          "name": "products_sku_key",
+          "columns": [
+            "sku"
+          ]
+        }
+      ],
+      "foreign_keys": [],
+      "checks": []
+    },
+    {
+      "name": "public.orders",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "product_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "quantity",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "status",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "placed_on",
+          "type": {
+            "kind": "date",
+            "db_type": "date"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "orders_product_id_fkey",
+          "columns": [
+            "product_id"
+          ],
+          "ref_table": "public.products",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "orders_quantity_check",
+          "expression": "quantity > 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.orders",
+              "column": "quantity"
+            },
+            "op": "gt",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        },
+        {
+          "name": "orders_status_check",
+          "expression": "status IN ('placed', 'cancelled')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.orders",
+              "column": "status"
+            },
+            "values": [
+              "placed",
+              "cancelled"
+            ]
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.outbox_events",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "event_id",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "order_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "event_type",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "status",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "publish_attempts",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "literal",
+          "sensitive": false,
+          "default_literal": "0"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [
+        {
+          "name": "outbox_events_event_id_key",
+          "columns": [
+            "event_id"
+          ]
+        }
+      ],
+      "foreign_keys": [
+        {
+          "name": "outbox_events_order_id_fkey",
+          "columns": [
+            "order_id"
+          ],
+          "ref_table": "public.orders",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "outbox_events_event_type_check",
+          "expression": "event_type IN ('order_placed')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.outbox_events",
+              "column": "event_type"
+            },
+            "values": [
+              "order_placed"
+            ]
+          },
+          "supported": true
+        },
+        {
+          "name": "outbox_events_status_check",
+          "expression": "status IN ('pending', 'published')",
+          "predicate": {
+            "kind": "in",
+            "expr": {
+              "kind": "col",
+              "table": "public.outbox_events",
+              "column": "status"
+            },
+            "values": [
+              "pending",
+              "published"
+            ]
+          },
+          "supported": true
+        },
+        {
+          "name": "outbox_events_publish_attempts_check",
+          "expression": "publish_attempts >= 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.outbox_events",
+              "column": "publish_attempts"
+            },
+            "op": "ge",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.stock_items",
+      "columns": [
+        {
+          "name": "product_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "on_hand",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "reserved",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "literal",
+          "sensitive": false,
+          "default_literal": "0"
+        }
+      ],
+      "primary_key": [
+        "product_id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "stock_items_product_id_fkey",
+          "columns": [
+            "product_id"
+          ],
+          "ref_table": "public.products",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "stock_items_on_hand_check",
+          "expression": "on_hand >= 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.stock_items",
+              "column": "on_hand"
+            },
+            "op": "ge",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        },
+        {
+          "name": "stock_items_reserved_check",
+          "expression": "reserved >= 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.stock_items",
+              "column": "reserved"
+            },
+            "op": "ge",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        }
+      ]
+    },
+    {
+      "name": "public.stock_reservations",
+      "columns": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "event_id",
+          "type": {
+            "kind": "text",
+            "db_type": "text"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "order_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "product_id",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        },
+        {
+          "name": "quantity",
+          "type": {
+            "kind": "integer",
+            "db_type": "integer"
+          },
+          "nullable": false,
+          "default": "none",
+          "sensitive": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "uniques": [],
+      "foreign_keys": [
+        {
+          "name": "stock_reservations_product_id_fkey",
+          "columns": [
+            "product_id"
+          ],
+          "ref_table": "public.products",
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "stock_reservations_quantity_check",
+          "expression": "quantity > 0",
+          "predicate": {
+            "kind": "cmp",
+            "left": {
+              "kind": "col",
+              "table": "public.stock_reservations",
+              "column": "quantity"
+            },
+            "op": "gt",
+            "right": {
+              "kind": "lit",
+              "value": 0
+            }
+          },
+          "supported": true
+        }
+      ]
+    }
+  ],
+  "unsupported": []
+}

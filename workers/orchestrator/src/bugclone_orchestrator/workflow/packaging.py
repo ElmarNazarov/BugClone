@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 from bugclone_api.db.models import Capsule
 from bugclone_api.services import artifacts as artifact_service
 from bugclone_api.services import capsules as capsule_service
-from bugclone_capsule import CapsuleInputs, PackagedExperiment, build_capsule, write_bcz
+from bugclone_capsule import CapsuleInputs, ExtraFile, PackagedExperiment, build_capsule, write_bcz
 from bugclone_domain.canonical import content_hash
 from bugclone_domain.enums import (
     ArtifactRole,
@@ -49,6 +49,7 @@ from bugclone_orchestrator.evaluation import NEGATIVE_ORACLE_FILE
 from bugclone_orchestrator.logs import get_logger
 from bugclone_orchestrator.portability import capsule_portability
 from bugclone_orchestrator.signing import signing_key
+from bugclone_orchestrator.source_check import source_content_digest
 
 if TYPE_CHECKING:
     from bugclone_orchestrator.workflow.reproduce import DataState, PlanContext, ReproduceWorkflow
@@ -141,6 +142,7 @@ def capsule_inputs(
         "reference_origin": data.reference_origin,
         "negative_control": negative.outcome.value if negative is not None else "NOT_RUN",
         "negative_control_kind": "sequence" if wf.negative_oracle is not None else "dataset",
+        **({"fault_proxies": wf.report_extra["fault_proxies"]} if "fault_proxies" in wf.report_extra else {}),
     }
     return CapsuleInputs(
         capsule_id=capsule_id,
@@ -184,6 +186,8 @@ def capsule_inputs(
             "commit": inputs.source.commit_sha,
             "snapshot_sha256": inputs.source.snapshot_sha256,
             "subdir": inputs.source.subdir,
+            # lets a replay check a plain source directory (no git metadata) before running anything
+            "content_sha256": source_content_digest(pc.checkout.app_dir),
             "repo_uri_redacted": inputs.source.repo_uri_redacted,
             "source_included": False,
             "requires_authorized_checkout": True,
@@ -207,6 +211,11 @@ def capsule_inputs(
         privacy_report={"gate": "NOT_RUN", "scope": "provisional"},
         limitations=limitations,
         license_note=inputs.source.license_note,
+        extra_files=[
+            # FP-14: the decisions of the oracle's fault proxies (bugclone.fault-events.v1)
+            ExtraFile(directory="evidence", name=name, content=content, role="evidence")
+            for name, content in sorted(wf.fault_event_files.items())
+        ],
         portability=capsule_portability(
             app=pc.app,
             app_dir=pc.checkout.app_dir,

@@ -47,6 +47,26 @@ app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 {{- end -}}
 
+{{/* Kubernetes sandbox mode of the worker (worker.runner.mode=kubernetes). */}}
+{{- define "bugclone.kubernetesMode" -}}
+{{- if and .Values.worker.enabled (eq .Values.worker.runner.mode "kubernetes") -}}true{{- end -}}
+{{- end -}}
+
+{{/* Dedicated service account of the worker in Kubernetes mode (no other pod gets API access). */}}
+{{- define "bugclone.workerServiceAccountName" -}}
+{{- printf "%s-worker" (include "bugclone.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/* Cluster-scoped names carry the namespace so that two releases never collide. */}}
+{{- define "bugclone.clusterName" -}}
+{{- printf "%s-%s-%s" .ctx.Release.Namespace (include "bugclone.fullname" .ctx) .suffix | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/* Owner label value of the worker's sandbox namespaces (stable across worker pod restarts). */}}
+{{- define "bugclone.sandboxExecutorId" -}}
+{{- include "bugclone.workerServiceAccountName" . -}}
+{{- end -}}
+
 {{/* Name of the Secret holding BUGCLONE_DATABASE_URL and other secret settings. */}}
 {{- define "bugclone.secretName" -}}
 {{- if .Values.secrets.existingSecret -}}

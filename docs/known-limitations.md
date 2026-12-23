@@ -1,0 +1,111 @@
+# Known limitations
+
+This page lists what BugClone 0.9.0 (release candidate) does **not** do yet, or does only partly, as
+of 2026-12-22. Every item links to the record that shows it. "Not performed" means no run was made,
+not that a run failed. The list is part of the release documentation required by Master §17; it is
+kept up to date with each change that adds or removes a limitation.
+
+## Release status
+
+* **Release candidate, not accepted.** The Master specification revision is a draft that the
+  maintainer has not approved, and no evidence record is accepted yet. Eight tasks stay open
+  (governance, NFR-26 and NFR-30 acceptance, the final release): see
+  [final task derivation](evidence/final-task-derivation-2026-12-22.md).
+* **Independent human review** (SDD-10) has not taken place.
+* **No release has been published.** The GA release pipeline is verified only in rehearsals (built,
+  signed with a branch identity and verified as workflow artifacts); the publish job runs only after a
+  maintainer's signed tag and environment approval. Images are linux/amd64 only
+  ([release procedure](operations/release.md),
+  [pipeline record](evidence/ga-release-pipeline-2026-12-23.md)).
+
+## Reproduction and verification
+
+* **`warehouse-duplicate-event` stays `CANDIDATE`.** The defect comes from a repeated carrier event
+  (an action), but the oracle declares a dataset negative control that no dataset can pass on the
+  bugged revision. The gate correctly withholds `VERIFIED`. Closing it needs a maintainer-approved
+  change of the negative-control recipe or a sequence-control capability
+  ([FP-29 benchmark record](evidence/fp29-bugclone-bench-2026-12-22.md)).
+* **Composite multi-store datasets (FP-06)** are restored behind the load barrier in the reproduction
+  workflow, but capsule replay and fix verification do not restore a composite dataset; synthesis,
+  reduction and the negative control stay single-store (composite cases skip them and record the
+  limitation); no Redis store driver ships; the Kubernetes runner refuses held services
+  ([FP-06 datastore record](evidence/fp-06-composite-dataset-2026-12-21.md),
+  [FP-06 orchestrator record](evidence/fp-06-orchestrator-barrier-2026-12-22.md)).
+* **Flaky and distributed bugs** are classified (`FLAKY`, bounded repetitions); a deterministic
+  reproduction is not guaranteed (Master R15).
+* **Autonomous discovery** explores only an authorized lab with bounded actions; it does not promise
+  to find every defect, and DOM/HTTP coverage is not code coverage ([discovery](discovery.md)).
+
+## Capsules and replay
+
+* **The export leak gate blocks `SOURCE_INCLUDED` capsules of the bundled demo applications.** The
+  gate scans the embedded source archive, and the source of `demo-order-system`, `demo-api`,
+  `demo-data-only` and `warehouse-crm` has lines that its detectors report: an assignment of an
+  environment value to a variable named `password` is a `PASSWORD` finding and a Compose
+  required-variable interpolation a `HIGH_ENTROPY` finding. A `PASSWORD` finding is a hard block, so
+  their `SOURCE_INCLUDED` capsules end `BLOCKED`. Narrowing the detectors is a privacy-rule change that
+  needs a maintainer decision (Master §20.7) and is not made. The synthetic example
+  [`demo-source-included`](../examples/demo-source-included/README.md), whose source holds no such
+  literals, is exported `SOURCE_INCLUDED` and replayed on a fresh runner
+  ([section 17 follow-up](evidence/section-17-followup-2026-12-22.md)).
+* **`SOURCE_INCLUDED` capsules carry no dependency cache.** They embed the source and the
+  hash-locked dependency pins, not downloaded packages. On a fresh host the image build of a replay
+  needs `--allow-dependency-egress` (your explicit consent; the replay itself stays offline) or a
+  pre-populated package cache / pre-loaded image. Recorded by the fresh-runner replay in
+  [section 17 checks](evidence/section-17-checks-2026-12-22.md#72-capsule-replay-on-a-fresh-host).
+* **A plain `--source` directory is checked by content only for capsules that record it.** A local
+  replay refuses a source directory of another revision before any command (`SOURCE_MISMATCH`, exit
+  14). A git working tree is checked by its `HEAD` commit and tracked files; a plain directory by the
+  `content_sha256` of the capsule's source lock, which capsules exported before this release do not
+  have: for those the replay still reports `source_verified: false` and compares the lockfiles only.
+  A plain directory with extra files (build outputs) does not match the digest and is refused; pass a
+  clean `git archive` or a git checkout of the recorded commit
+  ([section 17 follow-up](evidence/section-17-followup-2026-12-22.md)).
+
+## Platforms and profiles
+
+* **Native profiles.** Android SDK, Xcode and MSVC are absent on the reference host, where these
+  profiles return a typed `BLOCKED` result with remediation. In CI, the Android emulator (API 34),
+  the iOS simulator (Xcode 16.4) and Electron 45.8.2 runs pass with a known defect and a negative
+  control, and the Windows/MSVC engine and data gate passes; sandboxed runs on a Windows runner stay
+  `BLOCKED` ([Android/Electron](evidence/stage-22-android-electron-2026-12-22.md),
+  [iOS/Windows](evidence/stage-22-ios-windows-2026-12-22.md)). Physical devices were not tested.
+* **Cluster profile.** The cluster profile and gVisor (`runsc`) run only on a 3-node kind cluster in
+  CI (Kubernetes 1.36.4); multi-VM and managed clusters were not tested
+  ([cluster/gVisor](evidence/stage-24-cluster-gvisor-2026-12-22.md)). The
+  [compatibility matrix](compatibility-matrix.md) lists every tested version.
+* **Host profiles.** The 8-thread / 32 GiB reference profile was not run on a hosted runner
+  ([host profiles](evidence/nfr-01-19-host-profiles-2026-12-21.md)).
+
+## Integrations
+
+* **Live verification of GitLab, Jira, Linear and Slack was not performed.** The integrations are
+  tested against contract fixtures only; no test account was available, so live integration is not
+  claimed (Master stage 23 gate).
+
+## Operations
+
+* **Operational targets of Master §19.7 are not measured on a reference stand.** p95 ≤ 500 ms with
+  50 concurrent clients, worker lease recovery ≤ 5 minutes, and RTO ≤ 2 h / RPO ≤ 15 min for the Compose
+  backup profile were measured only on 4-vCPU GitHub runners
+  ([record](evidence/stage-28-ops-targets-strict-2026-12-22.md)). 20 concurrent tasks on a 3-node
+  cluster is a `cluster-live` measurement. Helm deployments have no RPO drill. Compose backups stay on
+  the Docker host unless the operator copies them elsewhere.
+
+## Security and licensing
+
+* **pillow GHSA-rr9w-vmjp-9cg9** (medium) is open in `uv.lock`; no patched pillow version exists
+  upstream yet (Dependabot alert, no first patched version).
+* **6 CRITICAL OS-package CVEs without a Debian fix** remain in the worker and media-tools images after
+  the move to Debian 13 trixie (image scan of PR #28, not merged; NFR-26 task REL-03).
+* **Open CodeQL alerts** (7, in test fixtures, demo apps, a spec script and the snapshot extractor)
+  await maintainer triage; see [section 17 checks](evidence/section-17-checks-2026-12-22.md#74-open-p0p1-problems).
+* **Licence review (NFR-30)** is not accepted; the LGPL/MPL dependency decision is open (REL-04).
+* The privacy gate is a pattern-based best-effort scan of the listed files; it does not prove the
+  absence of personal or secret data ([security model](security-model.md)).
+
+## Quality measurements
+
+* Unit coverage of policy, oracle and state-machine code is measured and enforced at 85 % line
+  coverage per file (`coverage` workflow, scope in `scripts/dev/coverage-scope.json`); branch coverage
+  is reported for review but has no floor. Coverage is not the only quality proof (Master §17).

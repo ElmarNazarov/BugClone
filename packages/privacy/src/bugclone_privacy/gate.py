@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import tarfile
 import zipfile
 import zlib
 from collections import Counter
@@ -158,6 +159,53 @@ def _scan_zip(state: _GateState, name: str, data: bytes, depth: int) -> None:
             _scan_blob(state, member, payload, depth + 1)
 
 
+def _is_tar(data: bytes) -> bool:
+    """POSIX/GNU tar: the ``ustar`` magic of the first header block."""
+    return len(data) >= 512 and data[257:262] == b"ustar"
+
+
+def _scan_tar(state: _GateState, name: str, data: bytes, depth: int) -> None:
+    """Scan the regular files of a tar stream (SOURCE_INCLUDED capsules carry ``app/source.tar.gz``).
+
+    Nothing is extracted to disk. Links, devices and other non-regular entries are never followed: their
+    content cannot be scanned, so they block like an encrypted ZIP entry.
+    """
+    try:
+        archive = tarfile.open(fileobj=io.BytesIO(data), mode="r:")
+        members = archive.getmembers()
+    except (tarfile.TarError, OSError, ValueError, EOFError):
+        state.hard_block = True
+        state.notes.append(f"{name}: unreadable tar archive; contents not scanned")
+        return
+    with archive:
+        for info in members:
+            if info.isdir():
+                continue
+            state.entries += 1
+            if state.entries > MAX_ARCHIVE_ENTRIES:
+                state.hard_block = True
+                state.notes.append(f"{name}: more than {MAX_ARCHIVE_ENTRIES} archive entries; scan incomplete")
+                return
+            member = _scan_member_name(state, f"{name}!/{info.name}")
+            if not info.isfile():
+                state.hard_block = True
+                state.notes.append(f"{member}: non-regular archive entry (link or device) cannot be scanned")
+                continue
+            if info.size > MAX_ENTRY_BYTES or state.expanded + info.size > MAX_TOTAL_EXPANDED_BYTES:
+                state.hard_block = True
+                state.notes.append(f"{member}: archive entry exceeds the scan size budget; not scanned")
+                continue
+            try:
+                handle = archive.extractfile(info)
+                payload = handle.read(MAX_ENTRY_BYTES + 1) if handle is not None else b""
+            except (tarfile.TarError, OSError, ValueError, EOFError):
+                state.hard_block = True
+                state.notes.append(f"{member}: corrupt archive entry; not scanned")
+                continue
+            state.expanded += len(payload)
+            _scan_blob(state, member, payload, depth + 1)
+
+
 def _scan_gzip(state: _GateState, name: str, data: bytes, depth: int) -> None:
     decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)
     try:
@@ -191,6 +239,13 @@ def _scan_blob(state: _GateState, name: str, data: bytes, depth: int) -> None:
             state.notes.append(f"{name}: compression nesting deeper than {MAX_ARCHIVE_DEPTH}; not scanned")
             return
         _scan_gzip(state, name, data, depth)
+        return
+    if _is_tar(data):
+        if depth >= MAX_ARCHIVE_DEPTH:
+            state.hard_block = True
+            state.notes.append(f"{name}: archive nesting deeper than {MAX_ARCHIVE_DEPTH}; not scanned")
+            return
+        _scan_tar(state, name, data, depth)
         return
     kind = _binary_kind(data)
     if kind is not None:

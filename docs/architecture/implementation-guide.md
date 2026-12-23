@@ -426,7 +426,7 @@ mounted under `/api/v1` by `create_app`. Wave-2 packages add routes by adding mo
 
 | Folder | Stack | Planted defect (bugged revision) | Known-good revision |
 |---|---|---|---|
-| `examples/demo-order-system` | FastAPI + PostgreSQL + server-rendered HTML UI (`/ui/orders/{id}`, data-testid) | `POST /orders/{id}/ship` checks only the new shipment quantity against `ordered`, not the cumulative shipped total → `shipped > ordered` (UI shows "Shipped 18 / Ordered 15") | `patches/fix-overshipment.patch` |
+| `examples/demo-order-system` | FastAPI + PostgreSQL + server-rendered HTML UI (`/ui/orders/{id}`, data-testid) | `POST /orders/{id}/ship` checks only the new shipment quantity against `ordered`, not the cumulative shipped total → `shipped > ordered` (UI shows "Shipped 18 / Ordered 15"); (b) WebKit only: the ship form's WebKit fallback submits natively after its `fetch` request, so one submission ships twice (§19.8 cross-browser demo) | `patches/fix-overshipment.patch`, `patches/fix-webkit-double-submit.patch` |
 | `examples/demo-api` | Node Express + PostgreSQL (API only) | `GET /invoices/{id}/total` returns HTTP 500 `TOTAL_OVERFLOW` when a line has NULL discount | patch |
 | `examples/demo-data-only` | PostgreSQL schema + pytest command oracle | report query double-counts orders with >1 payment (wrong join cardinality) | patch |
 | `examples/warehouse-crm` | FastAPI + PostgreSQL, roles buyer / warehouse_operator / test_admin (§21.2) | (a) allocation in two steps lets `allocated_quantity > order_quantity`; (b) re-sent `confirm_shipment` event processed twice (non-idempotent) | patch |

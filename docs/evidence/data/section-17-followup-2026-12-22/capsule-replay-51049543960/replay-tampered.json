@@ -1,0 +1,16 @@
+{
+  "error": {
+    "code": "INTEGRITY_ERROR",
+    "details": {
+      "capsule": "/home/runner/work/_temp/tampered/tampered.bcz",
+      "issues": [
+        "CHECKSUM_MISMATCH",
+        "SIZE_MISMATCH"
+      ]
+    },
+    "exit_code": 14,
+    "message": "capsule failed verification; refusing to replay (CHECKSUM_MISMATCH, SIZE_MISMATCH)",
+    "remediation": null,
+    "request_id": null
+  }
+}

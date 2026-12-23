@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -106,6 +108,54 @@ async def test_replay_without_source_is_blocked_with_remediation(stack_factory: 
         assert result.error_code == "SOURCE_REQUIRED" and result.remediation
 
 
+def _git_checkout(repo: Path, sha: str, dest: Path) -> Path:
+    """A git working tree of ``repo`` at ``sha`` (detached HEAD)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.run(["git", "clone", "--quiet", "--no-checkout", str(repo), str(dest)], check=True, env=env)
+    subprocess.run(
+        ["git", "-C", str(dest), "-c", "advice.detachedHead=false", "checkout", "--quiet", sha], check=True, env=env
+    )
+    return dest
+
+
+@pytest.mark.req("FR-37", "NFR-20", "T-32")
+async def test_replay_refuses_a_different_source_revision_before_any_command(
+    stack_factory: Any, short_tmp: Path
+) -> None:
+    async with stack_factory() as stack:
+        _, bcz, _ = await _capsule(stack, short_tmp)
+        runner = FakeRunner()
+        refusals = {
+            # a plain directory (git archive) of the fixed revision: its content differs from the capsule's
+            "archive-of-fixed": stack.repo.checkout(stack.repo.fixed_sha, short_tmp / "fixed"),
+            # a git checkout of the fixed revision: HEAD is not the recorded commit
+            "git-at-fixed": _git_checkout(stack.repo.path, stack.repo.fixed_sha, short_tmp / "fixed-git"),
+        }
+        edited = _git_checkout(stack.repo.path, stack.repo.bugged_sha, short_tmp / "edited-git")
+        tracked = sorted(p for p in edited.rglob("*.py") if ".git" not in p.relative_to(edited).parts)[0]
+        tracked.write_bytes(tracked.read_bytes() + b"\n# local change\n")
+        # the recorded commit with a modified tracked file is not the exact revision either
+        refusals["git-at-bugged-with-local-change"] = edited
+        for label, source in refusals.items():
+            result = await replay_capsule(bcz, source=source, home=stack.home, runner=runner)
+            assert result.status == "POLICY_DENIED", (label, result)
+            assert result.error_code == "SOURCE_MISMATCH", (label, result.error_code, result.message)
+            assert result.exit_code == int(ExitCode.DENIED), label
+            assert result.remediation and result.message, label
+            assert result.verdict == Verdict.NOT_EVALUATED and result.results == [], label
+        assert runner.provisioned == [], "no sandbox may start for a wrong revision"
+
+        exact = {
+            "archive-of-bugged": stack.repo.checkout(stack.repo.bugged_sha, short_tmp / "bugged"),
+            "git-at-bugged": _git_checkout(stack.repo.path, stack.repo.bugged_sha, short_tmp / "bugged-git"),
+        }
+        for label, source in exact.items():
+            ok = await replay_capsule(bcz, source=source, home=stack.home, runner=FakeRunner())
+            assert ok.verdict == Verdict.VERIFIED_REPRODUCTION, (label, ok)
+            assert ok.source == "explicit-directory" and ok.source_verified is True, label
+            assert not any("snapshot hash was not verified" in item for item in ok.limitations), label
+
+
 @pytest.mark.req("FR-29", "T-18")
 async def test_replay_reports_missing_egress_approval(stack_factory: Any, short_tmp: Path) -> None:
     async with stack_factory() as stack:
@@ -140,6 +190,39 @@ async def test_queued_replay_and_verify_fix_runs(stack_factory: Any, short_tmp: 
         report = await stack.get(f"/runs/{fix['id']}/report")
         assert json.dumps(report)
         assert not stack.runner.live
+
+
+@pytest.mark.req("FR-26", "FR-30", "FP-17", "FT-12", "T-18")
+async def test_verify_fix_report_explains_each_fix_verdict(stack_factory: Any, short_tmp: Path) -> None:
+    """The run report of a VERIFY_FIX run carries the fix verdict's reasons (summary and verification)."""
+    async with stack_factory() as stack:
+        project, _, capsule_id = await _capsule(stack, short_tmp)
+        fixed_source = await stack.source(project, stack.repo.fixed_sha)
+        unchanged_source = await stack.source(project, stack.repo.bugged_sha)
+        fixed = await stack.post(
+            f"/capsules/{capsule_id}/verify-fix", {"source_id": fixed_source, "idempotency_key": "fix-ok"}
+        )
+        unchanged = await stack.post(
+            f"/capsules/{capsule_id}/verify-fix", {"source_id": unchanged_source, "idempotency_key": "fix-none"}
+        )
+        await stack.drain()
+
+        ok = await stack.get(f"/runs/{fixed['id']}/report")
+        assert ok["fix_verdict"] == FixVerdict.VERIFIED_ON_PATCH.value, await stack.explain(fixed["id"])
+        assert ok["summary"].startswith("Fix verdict VERIFIED_ON_PATCH: ")
+        assert ok["verification"]["negative_control"] == "PASS"
+        assert ok["verification"]["total_replays"] >= 3 and ok["verification"]["matched_replays"] == 0
+        assert ok["verification"]["outcomes"] == [OracleOutcome.PASS.value] * ok["verification"]["total_replays"]
+        assert len(ok["verification"]["reasons"]) == 1
+        assert "the negative control passes and the baseline still fails" in ok["verification"]["reasons"][0]
+
+        bad = await stack.get(f"/runs/{unchanged['id']}/report")
+        assert bad["fix_verdict"] == FixVerdict.REGRESSION_FOUND.value, await stack.explain(unchanged["id"])
+        assert bad["summary"].startswith("Fix verdict REGRESSION_FOUND: ")
+        reasons = bad["verification"]["reasons"]
+        assert any("run(s) on the patch still fail (MATCHED_FAILURE" in reason for reason in reasons), reasons
+        assert bad["verification"]["matched_replays"] == bad["verification"]["total_replays"] >= 3
+        assert bad["verification"]["verdict"] == Verdict.NOT_EVALUATED.value
 
 
 @pytest.mark.req("FR-30", "NFR-12")

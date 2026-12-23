@@ -1,0 +1,110 @@
+# Approved oracle of the planted event defect (BugClone OracleSpec v1).
+# The relay of the order service publishes the pending outbox, then the inventory dispatcher drains the queue
+# into the inventory service. Order 4071 (5 units of product 17: 10 on hand, 4 reserved) must be reserved exactly
+# once. The fault is part of the approved recipe (fault_proxies, FP-14): BugClone's fault proxy in front of the
+# inventory service answers the first delivery of evt-4071 with HTTP 503 after the service applied it (a lost
+# acknowledgement), so the dispatcher returns the message and RabbitMQ delivers the event again.
+schema_version: bugclone.oracle.v1
+oracle_id: order-event-applied-once
+description: >-
+  Invariant: an order_placed event delivered more than once (at-least-once delivery after a lost
+  acknowledgement) is applied once by the inventory service, and reserved stock never exceeds the stock on hand.
+requests:
+  get_order:
+    method: GET
+    service: orders
+    path: /orders/{order_id}
+    operation_id: get_order
+  relay_purge:
+    method: POST
+    service: orders
+    path: /relay/purge
+    operation_id: relay_purge
+  relay_run:
+    method: POST
+    service: orders
+    path: /relay/run
+    operation_id: relay_run
+  consumer_drain:
+    method: POST
+    service: dispatcher
+    path: /consumer/drain
+    operation_id: consumer_drain
+  get_stock:
+    method: GET
+    service: inventory
+    path: /stock/{product_id}
+    operation_id: get_stock
+sql_observations:
+  duplicate_reservations:
+    service: db
+    sql: SELECT (COUNT(*) - COUNT(DISTINCT event_id))::int AS n FROM stock_reservations
+  product_stock:
+    service: db
+    sql: SELECT on_hand, reserved FROM stock_items WHERE product_id = 17
+variables:
+  order_id: 4071
+  product_id: 17
+setup:
+  - kind: http
+    request: relay_purge
+preconditions:
+  - id: order-placed
+    kind: json_field
+    request: get_order
+    path: $.status
+    equals: placed
+actions:
+  - kind: http
+    request: relay_run
+  - kind: http
+    request: consumer_drain
+observe:
+  - kind: http
+    request: get_stock
+expected:
+  - id: relay-ok
+    kind: http_status
+    request: relay_run
+    equals: 200
+  - id: drain-ok
+    kind: http_status
+    request: consumer_drain
+    equals: 200
+  - id: reservation-applied-once
+    kind: sql_value
+    observation: duplicate_reservations
+    path: $[0].n
+    operator: eq
+    value: 0
+  - id: api-reserved-within-on-hand
+    kind: compare
+    left: response.get_stock.reserved
+    operator: le
+    right: response.get_stock.on_hand
+  - id: db-reserved-within-on-hand
+    kind: compare
+    left: sql.product_stock.$[0].reserved
+    operator: le
+    right: sql.product_stock.$[0].on_hand
+reference_failure:
+  category: invariant_violation
+  predicate: an order_placed event delivered twice is applied twice (reserved stock exceeds stock on hand)
+  operation_id: consumer_drain
+  failed_check_ids: [reservation-applied-once, api-reserved-within-on-hand, db-reserved-within-on-hand]
+negative_control:
+  fixture_ref: generated:negative
+  description: >-
+    same faults, data in which event evt-4071 is not pending: the other pending events are delivered once each
+    and applied once
+repetitions: 3
+fault_proxies:
+  - target_service: inventory
+    direction: outbound
+    seed: 20261223
+    scenarios:
+      - kind: retry
+        fail_first_n: 1
+        mode: http_503
+        methods: [POST]
+        path_prefix: /events/evt-4071/

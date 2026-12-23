@@ -26,9 +26,14 @@ def _docker() -> str:
     docker = shutil.which("docker")
     if docker is None:
         pytest.skip("docker CLI is not installed")
-    probe = subprocess.run([docker, "info"], capture_output=True, timeout=60, check=False)
+    probe = subprocess.run(
+        [docker, "info", "--format", "{{.OSType}}"], capture_output=True, text=True, timeout=60, check=False
+    )
     if probe.returncode != 0:
         pytest.skip("Docker engine is not reachable")
+    if probe.stdout.strip() != "linux":
+        # e.g. the Docker engine of a GitHub windows-latest runner, which only runs Windows containers
+        pytest.skip(f"the engine image needs a Linux Docker engine; this one runs {probe.stdout.strip()!r} containers")
     return docker
 
 

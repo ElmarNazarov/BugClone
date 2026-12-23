@@ -1,0 +1,5 @@
+# Only the application code and its lock file are part of the image build context.
+*
+!app/
+!requirements.txt
+**/__pycache__
