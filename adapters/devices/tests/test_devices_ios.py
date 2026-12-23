@@ -319,6 +319,49 @@ async def test_xcodebuild_failing_before_any_test_result_is_an_infrastructure_er
         await adapter.stop(session)
 
 
+UI_QUERY_TIMEOUT_OUT = """\
+Test Case '-[CartUITests.CartUITests testTotalAfterDiscount]' started.
+    t =    63.45s Waiting 60.0s for "cart.subtotal" StaticText to exist
+/Users/runner/CartUITests.swift:22: error: -[CartUITests.CartUITests testTotalAfterDiscount] : \
+Failed to get matching snapshots: Timed out while evaluating UI query.
+Test Case '-[CartUITests.CartUITests testTotalAfterDiscount]' failed (108.965 seconds).
+** TEST EXECUTE FAILED **
+"""
+
+
+@pytest.mark.req("FP-19", "FT-15", "FR-25")
+async def test_ui_query_timeout_without_any_observation_is_an_infrastructure_error(tmp_path: Path) -> None:
+    """Seen on macos-15-intel: XCTest cannot snapshot the UI, so the run says nothing about the app."""
+    runner = mac_runner()
+    app = tmp_path / "Cart.app"
+    app.mkdir()
+    xctestrun = tmp_path / "Cart.xctestrun"
+    xctestrun.write_text("<plist/>", encoding="utf-8")
+    for needle in ("simctl boot", "simctl bootstatus", "simctl install", "simctl shutdown", "simctl delete"):
+        runner.on("xcrun", needle, ok())
+    runner.on("xcrun", "simctl create bugclone-cart-ios-", ok(UDID + "\n"))
+    adapter = IosSimulatorAdapter(DeviceConfig(work_dir=tmp_path / "work"), runner, host="darwin")
+    session = await adapter.start(profile(profile_id="cart-ios", app_identifier="test.bugclone.cart"), app)
+    try:
+        runner.on("xcodebuild", "test-without-building", ok(UI_QUERY_TIMEOUT_OUT, rc=65))
+        lost = await adapter.run_xcuitest(session, xctestrun)
+        assert lost.failed and not lost.succeeded and lost.observations == {}
+        assert lost.infra_error is not None and "UI query" in lost.infra_error
+        # Once the test has read something from the app, the run is a result, whatever failed later.
+        observed = UI_QUERY_TIMEOUT_OUT.replace("    t =", "BUGCLONE_OBSERVATION cartSubtotal=100.00\n    t =", 1)
+        runner.on("xcodebuild", "test-without-building", ok(observed, rc=65))
+        judged = await adapter.run_xcuitest(session, xctestrun)
+        assert judged.observations == {"cartSubtotal": "100.00"} and judged.infra_error is None
+        # Any other failure reason stays a result as well.
+        asserted = UI_QUERY_TIMEOUT_OUT.replace(
+            "Failed to get matching snapshots: Timed out while evaluating UI query.", "the cart did not render"
+        )
+        runner.on("xcodebuild", "test-without-building", ok(asserted, rc=65))
+        assert (await adapter.run_xcuitest(session, xctestrun)).infra_error is None
+    finally:
+        await adapter.stop(session)
+
+
 @pytest.mark.e2e
 @pytest.mark.slow
 @pytest.mark.req("FP-19", "FT-15")
