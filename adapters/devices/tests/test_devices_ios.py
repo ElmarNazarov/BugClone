@@ -364,7 +364,8 @@ async def test_xctest_automation_timeouts_are_infrastructure_errors(tmp_path: Pa
             runner.on("xcodebuild", "test-without-building", ok(asserted, rc=65))
             assert (await adapter.run_xcuitest(session, xctestrun)).infra_error is None
         mixed = UI_QUERY_TIMEOUT_OUT.replace(
-            "** TEST EXECUTE FAILED **", "/Users/runner/CartUITests.swift:30: error: the total is missing\n** TEST EXECUTE FAILED **"
+            "** TEST EXECUTE FAILED **",
+            "/Users/runner/CartUITests.swift:30: error: the total is missing\n** TEST EXECUTE FAILED **",
         )
         runner.on("xcodebuild", "test-without-building", ok(mixed, rc=65))
         assert (await adapter.run_xcuitest(session, xctestrun)).infra_error is None

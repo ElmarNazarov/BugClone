@@ -112,8 +112,9 @@ def parse_xcuitest_observations(text: str) -> dict[str, str]:
 #: ``xcodebuild test`` prints the first, ``xcodebuild test-without-building`` the second (Xcode 16+, macos-15).
 SUCCESS_BANNERS = ("** TEST SUCCEEDED **", "** TEST EXECUTE SUCCEEDED **")
 _CASE_RE = re.compile(r"Test [Cc]ase '-\[([\w.]+) (\w+)\]' (passed|failed)")
-#: XCTest could not snapshot the UI (seen on macos-15-intel): the automation failed, not the app.
-UI_QUERY_TIMEOUT = "Timed out while evaluating UI query"
+#: XCTest could not snapshot the UI or synthesize an event (seen on macos-15-intel): the automation failed,
+#: not an assertion about the app.
+_AUTOMATION_TIMEOUT_RE = re.compile(r"Timed out while (evaluating UI query|synthesizing event)")
 _SWIFT_CASE_RE = re.compile(r"Test case '([\w.]+)\.(\w+)\(\)' (passed|failed)")
 
 
@@ -373,10 +374,10 @@ class IosSimulatorAdapter(DeviceAdapter):
             infra_error = f"xcodebuild exited {res.returncode} before any test reported a result"
         observations = parse_xcuitest_observations(res.text)
         errors = [line for line in res.text.splitlines() if ": error: " in line]
-        if not res.ok and failed and not passed and not observations and errors:
-            if all(UI_QUERY_TIMEOUT in line for line in errors):
-                # The test never read anything from the app: XCTest's UI snapshot timed out.
-                infra_error = f"XCUITest reported '{UI_QUERY_TIMEOUT}' before any observation"
+        timeouts = [m for m in (_AUTOMATION_TIMEOUT_RE.search(line) for line in errors) if m]
+        if not res.ok and failed and not passed and errors and len(timeouts) == len(errors):
+            # Every failure is XCTest failing to drive or read the UI; the scenario did not run to its end.
+            infra_error = f"XCTest automation timed out ({timeouts[0].group(0)}) before the scenario completed"
         return XcuitestResult(
             exit_code=res.returncode,
             succeeded=res.ok and any(banner in res.text for banner in SUCCESS_BANNERS) and not failed,
