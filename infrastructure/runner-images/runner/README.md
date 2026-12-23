@@ -5,7 +5,7 @@ wait, event) and health probes from inside a sandbox's internal network.
 
 - Build context: the repository root. `Dockerfile.dockerignore` admits only
   `packages/domain`, `workers/runner-launcher` and `constraints.txt`.
-- Base image: `python:3.12.12-slim-bookworm` (pinned). Dependencies are pinned in
+- Base image: `python:3.12.16-slim-trixie` (pinned by tag and digest, pending Debian security updates applied at build). Dependencies are pinned in
   `constraints.txt`: `httpx`, `psycopg[binary]`, `pydantic` and `pyyaml`.
 - User: uid/gid 10001. `/in` and `/out` are owned by 10001, so the anonymous volumes the launcher
   attaches are writable even on a read-only root filesystem.

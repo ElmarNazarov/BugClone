@@ -4,14 +4,15 @@
 #   docker build -f infrastructure/docker/api.Dockerfile -t bugclone/api:dev .
 #
 # Runs as an unprivileged user, listens on 7460 and stores local state in /var/lib/bugclone.
-# Base images are pinned; release builds additionally pin digests (Master §5.3).
+# Base images are pinned by tag and digest (Master §5.3); the runtime stage applies the pending
+# Debian security updates so that the image scan gate (NFR-26) sees patched OS packages.
 #
 # The same image runs the one-shot `migrate` service of the compose stack
 # (`python -m bugclone_api bootstrap`: migrations, signing key, bootstrap token in the home volume)
 # and ships /usr/local/lib/bugclone/operator_token.py, which mints a personal operator token over
 # loopback so that the bootstrap token never leaves the container (scripts/dev/stack.py).
 
-ARG PYTHON_IMAGE=python:3.12.12-slim-bookworm
+ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.32
 
 FROM ${UV_IMAGE} AS uv
@@ -39,8 +40,9 @@ LABEL org.opencontainers.image.title="bugclone-api" \
       org.opencontainers.image.version="0.9.0"
 # git is required to snapshot registered sources with `git archive` (no repository code is executed).
 RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade --no-install-recommends \
     && apt-get install -y --no-install-recommends git ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* \
     && groupadd --system --gid 10001 bugclone \
     && useradd --system --uid 10001 --gid bugclone --home-dir /home/bugclone --create-home --shell /usr/sbin/nologin bugclone \
     && install -d -o bugclone -g bugclone -m 0750 /var/lib/bugclone

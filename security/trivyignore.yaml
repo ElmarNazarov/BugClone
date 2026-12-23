@@ -1,0 +1,53 @@
+# Accepted CRITICAL image findings without a Debian fix (Master NFR-26).
+#
+# Accepted on the repository owner's instruction of 2026-12-23 pending Debian fixes. This is a
+# time-limited acceptance, not a maintainer risk approval recorded through change control (§20.7).
+#
+# Applied by scripts/dev/image_scan.py to product image scans only (Trivy --ignorefile, mounted
+# read-only); third-party images never use it. Every entry is limited to the exact package version
+# (purl) and expires; Trivy reports the finding again, and the image gate fails, after expired_at or
+# when the package version changes, e.g. when Debian ships a fix and the image is rebuilt. Every other
+# CRITICAL finding still fails the gate.
+#
+# Debian rechecked 2026-12-23 (security-tracker.debian.org): mbedtls 3.6.6-0.1~deb13u1 and libxml2
+# 2.12.7+dfsg+really2.9.14-2.1+deb13u3 are "vulnerable", <no-dsa> (minor issue) in trixie;
+# trixie-security and trixie-backports carry no fixed build of these packages.
+# Format: https://trivy.dev/latest/docs/configuration/filtering/
+# Evidence: docs/evidence/nfr-26-image-scan-2026-12-21.md
+
+vulnerabilities:
+  - id: CVE-2026-115490
+    purls:
+      - "pkg:deb/debian/libmbedcrypto16@3.6.6-0.1~deb13u1?arch=amd64&distro=debian-13.8"
+    statement: >-
+      Accepted on the repository owner's instruction of 2026-12-23 pending Debian fixes; mitigation:
+      FFmpeg input policy from PR #45. Images: bugclone/worker, bugclone/media-tools. libmbedcrypto16
+      is pulled in only by librist4, a dependency of FFmpeg's libavformat61, used only for the
+      rist:// protocol. Every ffmpeg/ffprobe call passes -protocol_whitelist file, -format_whitelist
+      mov,matroska,avi, an explicit -f demuxer and a file: input; URL or protocol inputs (rist://,
+      concat:) are refused with url_input_not_allowed before FFmpeg runs, and media-tools containers
+      run with --network none (workers/media-worker/tests/test_ffmpeg_input_policy.py,
+      test_media_container_docker.py).
+    expired_at: 2027-01-22
+  - id: CVE-2026-116375
+    purls:
+      - "pkg:deb/debian/libmbedcrypto16@3.6.6-0.1~deb13u1?arch=amd64&distro=debian-13.8"
+    statement: >-
+      Accepted on the repository owner's instruction of 2026-12-23 pending Debian fixes; mitigation:
+      FFmpeg input policy from PR #45. Same package and reachability as CVE-2026-115490 (librist4
+      only; the rist protocol is refused by bugclone_media before FFmpeg runs and by FFmpeg's
+      -protocol_whitelist file).
+    expired_at: 2027-01-22
+  - id: CVE-2026-6653
+    purls:
+      - "pkg:deb/debian/libxml2@2.12.7%2Bdfsg%2Breally2.9.14-2.1%2Bdeb13u3?arch=amd64&distro=debian-13.8"
+    statement: >-
+      Accepted on the repository owner's instruction of 2026-12-23 pending Debian fixes; mitigation:
+      FFmpeg input policy from PR #45. Images: bugclone/worker, bugclone/media-tools. libxml2 is a
+      hard dependency of libavformat61; FFmpeg parses XML only in XML-based demuxers such as DASH and
+      IMF. Uploads must be MP4/QuickTime, Matroska/WebM or AVI containers (unsupported_video_format
+      otherwise, before FFmpeg runs) and every call passes -format_whitelist mov,matroska,avi with an
+      explicit -f demuxer, so the image's FFmpeg refuses -f dash and -f imf. Not ruled out: other
+      installed users of libxml2 (librsvg2-2, libbluray2, libarchive13t64, shared-mime-info,
+      libllvm19), which the product never calls on uploads.
+    expired_at: 2027-01-22
