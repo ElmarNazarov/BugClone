@@ -134,6 +134,9 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Fixed
 
+- iOS: an XCUITest run is now an infrastructure error, and is retried instead of judged, when every
+  one of its failures is an XCTest automation timeout: "Timed out while evaluating UI query" or
+  "Timed out while synthesizing event" (FP-19, FT-15).
 - The web UI presents a `VERIFY_FIX` run by its fix verdict: the run header, the completion notice, the
   Verification tab, the report summary and the runs tables no longer show "Not evaluated" or "Finished
   without a verified reproduction" for a fix run, and each fix verdict is explained.
