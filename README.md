@@ -2,184 +2,258 @@
 
 <p align="center"><img src="docs/assets/banner.svg" alt="BugClone: report, sandbox, oracle, minimal data, Bug Capsule" width="100%"></p>
 
+<p align="center"><b>BugClone turns a bug report into a verified, replayable reproduction: a signed Bug Capsule that anyone can run again.</b></p>
+
 <p align="center">
   <a href="https://github.com/ElmarNazarov/BugClone/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ElmarNazarov/BugClone/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/ElmarNazarov/BugClone/actions/workflows/coverage.yml"><img alt="Coverage" src="https://github.com/ElmarNazarov/BugClone/actions/workflows/coverage.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/ElmarNazarov/BugClone/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/ElmarNazarov/BugClone/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/ElmarNazarov/BugClone/actions/workflows/spec-guard.yml"><img alt="Spec guard" src="https://github.com/ElmarNazarov/BugClone/actions/workflows/spec-guard.yml/badge.svg?branch=main"></a>
-</p>
-<p align="center">
-  <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white">
-  <img alt="Rust engine" src="https://img.shields.io/badge/Rust-engine-B7410E?style=flat-square&logo=rust&logoColor=white">
-  <img alt="TypeScript SDK and Web" src="https://img.shields.io/badge/TypeScript-SDK_and_Web-3178C6?style=flat-square&logo=typescript&logoColor=white">
-  <img alt="Docker sandboxes" src="https://img.shields.io/badge/Docker-sandboxes-2496ED?style=flat-square&logo=docker&logoColor=white">
-  <img alt="MCP server" src="https://img.shields.io/badge/MCP-server-0F766E?style=flat-square">
-  <img alt="version 0.9.0 unreleased" src="https://img.shields.io/badge/version-0.9.0_unreleased-D97706?style=flat-square">
   <a href="LICENSE"><img alt="Apache 2.0 licence" src="https://img.shields.io/badge/licence-Apache_2.0-15803D?style=flat-square"></a>
+  <img alt="version 0.9.0 release candidate" src="https://img.shields.io/badge/version-0.9.0_release_candidate-D97706?style=flat-square">
 </p>
 
 <p align="center">
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#see-it-in-action">Screenshots</a> ·
+  <a href="#demos-you-can-run">Demos</a> ·
+  <a href="#key-results">Results</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#project-stage">Project stage</a> ·
-  <a href="docs/index.md">Documentation</a> ·
-  <a href="docs/ru/quickstart.md">Russian quick start</a>
+  <a href="#documentation">Documentation</a> ·
+  <a href="docs/ru/quickstart.md">По-русски</a>
 </p>
 
-BugClone turns a bug report (screenshots, logs, traces, a description and an authorized source
-revision) into a **verified, minimal, replayable Bug Capsule**: an isolated environment, a synthetic
-dataset, an executable test and an oracle that proves the same failure happens again. It can also
-check whether a proposed fix really removes the failure, and look for unknown defects in an
-application you own under explicit invariants and budgets.
+<p align="center">
+  <img src="docs/assets/readme/run-verification.png" alt="BugClone web UI: verification gate of a run, 3 of 3 fresh runs matched, negative control passed, verdict Verified reproduction" width="100%">
+  <br><sub>A real run in the web UI: the reported over-shipment bug reproduced in 3 of 3 fresh runs, the negative control passed, verdict Verified reproduction. All data is synthetic.</sub>
+</p>
 
-> **A model never decides the verdict.** Only a deterministic oracle does, running in fresh sandboxes
-> with a negative control.
+> **Status: release candidate 0.9.0.** Release 1.0 waits for the maintainer's final approval and an
+> independent review. See [Project status](#project-status).
 
-## How it works
+## What it does
+
+A bug report usually says *"it broke"*. Somebody then spends hours trying to make it happen again,
+often without success. BugClone does that work for you and proves the result:
+
+1. **You file a report**: a description, logs, a screenshot, an authorized source revision.
+2. **BugClone builds an isolated copy** of the application in a sandbox with synthetic data, never
+   your real customers' data.
+3. **It reproduces the failure** and a **deterministic oracle** checks that it is the same failure,
+   several times in fresh sandboxes, plus a negative control that must not fail.
+4. **Only then is the case `VERIFIED`.** BugClone shrinks the data to the few rows that matter and
+   packs everything into a **signed Bug Capsule**: a small file that replays the bug on another machine,
+   offline.
+5. **It checks fixes too.** Give it a patch and it tells you whether the bug is really gone, or whether
+   the patch only hides the symptom.
+
+> **A language model never decides the verdict.** Models may help to read reports and plan steps; only the
+> deterministic oracle and the verification gate say `VERIFIED`.
 
 ```mermaid
 flowchart LR
-  R[Bug report] --> A[Analysis and plan]
-  A --> H{Human approval}
-  H --> S[Isolated sandbox]
-  S --> O{Deterministic oracle}
-  O -->|same failure| M[Minimal synthetic data]
-  M --> C[Signed Bug Capsule]
-  C --> P[Offline replay]
-  C --> F[Fix verification]
+  R["Bug report<br/>text, logs, screenshot"] --> A["Analysis<br/>and plan"]
+  A --> H{"Human<br/>approval"}
+  H --> S["Sandbox<br/>reproduction"]
+  S --> O{"Deterministic<br/>oracle"}
+  O -->|same failure on every replay,<br/>negative control passes| V(["VERIFIED"])
+  O -->|otherwise| N["Not verified:<br/>reasons reported"]
+  V --> C["Signed<br/>Bug Capsule"]
+  C --> P["Replay anywhere,<br/>offline"]
+  C --> F["Check a fix"]
 ```
 
-In the [recorded demo run](docs/evidence/stack-2026-11-29.md), BugClone went from report to verified
-fix in **135 s**. It reduced the dataset from **1,054 rows to 5**, matched **3 of 3** replays and
-produced a signed capsule of about **30 KB**.
+**Who it is for**
 
-## Quick start
-
-Requirements: Docker Desktop or Docker Engine with Compose v2, [uv](https://docs.astral.sh/uv/),
-[just](https://just.systems/), Git. Node.js 24 and pnpm 10 only for Web UI or TypeScript SDK work.
-
-```powershell
-just setup          # uv sync --all-packages and pnpm install
-just build-images   # builds the bugclone/*:dev images locally (nothing is pushed)
-just up             # local single-user stack, every port bound to 127.0.0.1
-just demo --yes     # report -> analysis -> reproduction -> verified capsule -> verified fix
-just down           # stops the stack and keeps the data volumes
-```
-
-Ports: API 7460, Web UI 7461, MCP 7462. Other demos: `just demo --list-cases`. The small host profile
-(4 CPU threads, 16 GiB) is `just up --small`; a team deployment with PostgreSQL, Temporal, OIDC, TLS and
-Helm is described in the [operator guide](docs/operator-guide.md).
-
-## Project stage
-
-**Now: release candidate preparation for 0.9.0.** All 26 feature areas have code; **61 of 121** planned
-tasks are closed with evidence. The rest are still open because their tests or evidence are incomplete.
-
-| Area | Master stages | Specs | Tasks closed |
-|---|---|---|---|
-| Foundation and governance | 1 to 2 | [001](specs/001-sdd-governance/spec.md), [002](specs/002-projects-access-audit/spec.md) | `███░░░░░░░` 4/13 |
-| Intake, privacy and analysis | 3, 8 | [003](specs/003-intake-evidence-privacy/spec.md) | `█████░░░░░` 3/6 |
-| Runtime isolation and oracle | 4 to 5 | [004](specs/004-runtime-isolation/spec.md), [005](specs/005-oracle-verification/spec.md) | `████░░░░░░` 5/13 |
-| Data engine and synthetic data | 6 to 7 | [006](specs/006-data-engine/spec.md) | `███░░░░░░░` 2/7 |
-| Durable workflow and capsules | 9 to 10 | [007](specs/007-capsule-replay/spec.md), [008](specs/008-durable-workflow/spec.md) | `███████░░░` 6/9 |
-| Web UI, capture and MCP | 12 to 13 | [009](specs/009-mcp-server/spec.md), [013](specs/013-web-ui-capture/spec.md) | `██░░░░░░░░` 1/5 |
-| CI and fix verification | 14 | [010](specs/010-github-ci-fix-verification/spec.md) | `░░░░░░░░░░` 0/2 |
-| Operations, quality and release | 11, 15 to 17 | [011](specs/011-operations-llm-admin/spec.md), [012](specs/012-release-docs-extensibility/spec.md), [014](specs/014-quality-attributes/spec.md), [015](specs/015-threat-model/spec.md) | `█████░░░░░` 10/21 |
-| Adapters, visual and async labs | 18 to 20 | [016](specs/016-adapters-multistore/spec.md), [017](specs/017-cross-browser-visual-lab/spec.md), [018](specs/018-distributed-async-flaky/spec.md) | `█████░░░░░` 6/12 |
-| Source analysis and fix lab | 21 | [019](specs/019-source-analysis-fix-lab/spec.md) | `██████████` 3/3 |
-| Native adapters and integrations | 22 to 23 | [020](specs/020-native-adapters/spec.md), [021](specs/021-integrations-ecosystem/spec.md) | `██████████` 8/8 |
-| Team and scalable deployment | 24 | [022](specs/022-team-scalable-deployment/spec.md) | `██░░░░░░░░` 1/4 |
-| Autonomous discovery | 25 to 27 | [023](specs/023-discovery-core/spec.md), [024](specs/024-discovery-strategies/spec.md), [025](specs/025-discovery-verification-platform/spec.md) | `███████░░░` 10/14 |
-| Full benchmark and final release | 28 to 29 | [026](specs/026-benchmark-final-release/spec.md) | `█████░░░░░` 2/4 |
-
-Task states come from `specs/*/tasks.md`. Requirement coverage is reported by `just spec-trace`.
-
-**Before 0.9.0 can be released**
-
-- [ ] Close the remaining tasks and the gaps in the [traceability report](docs/evidence/evidence-traceability-report.md)
-- [ ] Run the full locked benchmark suites
-- [ ] Get maintainer acceptance of the evidence and approval of the Master specification
-- [ ] Complete an independent human review
-
-Android SDK, Xcode, MSVC, Kubernetes and gVisor were absent on the reference host. Profiles that need
-them return a typed `BLOCKED` or unsupported result instead of a simulated success. Measurements and
-reviews, including failed and partial ones, are in [docs/evidence](docs/evidence/README.md). What
-this release does not do yet is listed in [Known limitations](docs/known-limitations.md).
-
-## Interfaces
-
-All interfaces share one REST API (`/api/v1`) and one permission model:
-
-| Interface | Where |
+| You are | BugClone gives you |
 |---|---|
-| CLI `bugclone` (stable `--json`, CI exit codes) | [apps/cli](apps/cli), [docs/cli.md](docs/cli.md) |
-| REST API (FastAPI, OpenAPI) | [apps/api](apps/api), [docs/api.md](docs/api.md) |
-| Web UI (Next.js, English and Russian) | [apps/web](apps/web) |
-| Python and TypeScript SDKs | [packages/sdk-python](packages/sdk-python), [packages/sdk-typescript](packages/sdk-typescript) |
-| MCP server (stdio and Streamable HTTP) | [mcp/server](mcp/server) |
-| Browser capture extension (consent recorder) | [apps/capture-extension](apps/capture-extension) |
+| A developer | A failing test, a minimal dataset and a one-command replay instead of "cannot reproduce" |
+| QA or support | Proof that a reported bug is real, attached to the ticket as one file |
+| A team lead or manager | An answer to "is it real?" and "is it really fixed?" backed by evidence, not opinions |
+| Security and compliance | Synthetic data only, sandboxes without internet access by default, signed artefacts, an audit log |
 
-## Repository map
+## See it in action
 
-| Path | Contents |
-|---|---|
-| `packages/domain` | Shared contracts (Pydantic); `schemas/` is generated from them |
-| `packages/engine-rs`, `packages/engine-bridge` | Rust constraint and reduction engine and its Python bridge |
-| `packages/oracle`, `packages/capsule`, `packages/privacy`, `packages/discovery`, ... | Core libraries |
-| `workers/orchestrator`, `workers/runner-launcher`, `workers/media-worker` | Durable workflows, sandbox runner, OCR and video frames |
-| `adapters/` | App, datastore, dependency and device adapters |
-| `examples/` | Four fictional demo applications with planted defects |
-| `benchmarks/` | BugCloneBench, DiscoveryBench and NFR measurements |
-| `infrastructure/` | Dockerfiles, Compose, Helm, observability |
-| `specs/` | Spec-driven artifacts: 26 features with spec, plan, tasks and analyze records |
-| `docs/` | User, operator and architecture documentation, ADRs, evidence |
+Every picture below is a real screenshot of the product, taken on a GitHub-hosted runner by the
+[readme-screenshots](.github/workflows/readme-screenshots.yml) workflow after it ran the demos against
+the local stack. The applications, orders and accounts are fictional.
 
-The coordination rules for contributors and coding agents are in [AGENTS.md](AGENTS.md) and
-[docs/architecture/implementation-guide.md](docs/architecture/implementation-guide.md).
-
-## Checks
-
-```powershell
-just check              # ruff, mypy strict, spec validation, contract drift
-just test-unit          # Python, Rust and TypeScript unit and contract tests
-just test-integration   # Docker suites (bctest-* resources, always cleaned up)
-just e2e                # whole-stack end-to-end tests
-just spec-trace         # requirement -> test traceability
-```
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/assets/readme/run-timeline.png" alt="Run timeline with all stages completed" width="100%"><br><sub><b>A run, stage by stage.</b> Intake, sanitizing, planning, approval, sandbox build, reduction, verification and packaging, with budgets and a live event log.</sub></td>
+<td width="50%" valign="top"><img src="docs/assets/readme/run-oracle.png" alt="Oracle results table with failed API and database checks" width="100%"><br><sub><b>The oracle's evidence.</b> The API and the database both show 18 shipped against 15 ordered, while every precondition passed.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/assets/readme/run-dataset.png" alt="Dataset reduction from 1,054 rows to 4" width="100%"><br><sub><b>Minimal data.</b> 1,054 synthetic rows shrunk to the 4 that still trigger the bug. Raw values are never shown, only counts.</sub></td>
+<td width="50%" valign="top"><img src="docs/assets/readme/capsule.png" alt="Bug Capsule page with signature details and replay command" width="100%"><br><sub><b>The signed Bug Capsule.</b> Ed25519 signature, export gate and the one-line command that replays it on another machine.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/assets/readme/fix-verified-on-patch.png" alt="Fix verification report: Verified on patch" width="100%"><br><sub><b>Is it really fixed?</b> The real fix: the bug is gone on the patch, the negative control passes and the old code still fails.</sub></td>
+<td width="50%" valign="top"><img src="docs/assets/readme/fix-regression-found.png" alt="Fix verification report: Regression found" width="100%"><br><sub><b>A fix that only hides the symptom</b> (the API clamps the shown number) is caught: the database still over-ships.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/assets/readme/webkit-only-experiment.png" alt="Cross-browser experiment: WebKit reproduces, Chromium and Firefox do not" width="100%"><br><sub><b>Cross-browser lab.</b> The same case on three engines: only WebKit reproduces the bug; Chromium and Firefox do not.</sub></td>
+<td width="50%" valign="top"><img src="docs/assets/readme/screenshot-oracle.png" alt="Oracle results for a case filed with a screenshot: UI, API and database checks" width="100%"><br><sub><b>From a screenshot.</b> A case filed with only a picture of the broken page becomes checks on the page, the API and the database.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/assets/readme/events-oracle.png" alt="Oracle results for a duplicated order event in microservices" width="100%"><br><sub><b>Microservices.</b> An order event delivered twice reserves the stock twice; the oracle sees it in the API and the database.</sub></td>
+<td width="50%" valign="top"><img src="docs/assets/readme/runs-list.png" alt="Project runs list with one reproduction and four fix verifications" width="100%"><br><sub><b>All runs of a project.</b> One verified reproduction and four candidate fixes checked against its capsule.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/assets/readme/approvals.png" alt="Approvals page with a pending capsule export" width="100%"><br><sub><b>Humans stay in charge.</b> Risky steps wait for a person; each approval is bound to an exact scope hash and expires.</sub></td>
+<td width="50%" valign="top"><img src="docs/assets/readme/audit.png" alt="Audit log of a project" width="100%"><br><sub><b>Everything is audited.</b> Who did what, to which object, and whether it was allowed.</sub></td>
+</tr>
+</table>
 
 <details>
-<summary><b>Key architecture decisions</b></summary>
+<summary><b>The same in the terminal (CLI output)</b></summary>
 
-Decisions taken where the specification leaves a choice are recorded, with their level under the
-change-control process of Master §20.7, in
-[docs/specifications/decisions.md](docs/specifications/decisions.md); long-lived ones are ADRs in
-[docs/adr](docs/adr/README.md). The most visible ones:
+<br>
 
-* **Monorepo** with a uv workspace (Python 3.12), a pnpm workspace and a Rust workspace (ADR 0001).
-* **Data engine** in Rust over JSON Lines, called through a bridge; on hosts where native binaries are
-  blocked it runs from the `bugclone/engine` image (ADR 0002, ADR 0010).
-* **Durable execution**: a local executor over the metadata database by default, Temporal optional in
-  the team profile (ADR 0003).
-* **Sandboxes** are Docker containers on internal networks without egress; dependency egress for image
-  builds needs a human approval bound to the AppSpec hash (ADR 0004).
-* **Metadata**: SQLite in the local profile, PostgreSQL in the team profile (ADR 0005).
-* **Synthetic data only** by default; raw uploads never reach logs, prompts or capsules (ADR 0006).
-* **Oracle-only verdicts**: no verdict is ever taken from model output (ADR 0007).
-* **Bug Capsule** format with an Ed25519 signature and offline replay (ADR 0008).
-* **MCP** over stdio locally and Streamable HTTP for teams; humans approve, MCP never does (ADR 0009).
-* **Windows reference host**: tools run as `python -m ...` because Application Control blocks unsigned
-  launchers; Rust uses the gnu toolchain or the Rust container (ADR 0010, ADR 0011).
-* **Versioning** of the API and the schemas is additive within a major version (ADR 0013).
-* **Licence**: Apache 2.0 (ADR 0014).
-* The Helm chart does not run sandboxes inside the cluster; the worker targets a dedicated runner host
-  (DEC-010). Benchmarks are organised as versioned suites (DEC-014, awaiting maintainer confirmation).
+<img src="docs/assets/readme/cli-screenshot.png" alt="Terminal: summary printed by the screenshot demo" width="100%">
+<sub>The summary printed at the end of <code>just demo-screenshot --yes</code>: verdict, 3/3 replays, minimal dataset, signed capsule, offline replay and fix verification.</sub>
+
+<img src="docs/assets/readme/cli-fix-compare-report.png" alt="Terminal: fix comparison report of four candidate patches" width="100%">
+<sub>The comparison written by <code>just demo-fix-compare --yes</code>: four candidate patches, one verdict each, with the product's reasons.</sub>
+
+<img src="docs/assets/readme/cli-discovery.png" alt="Terminal: autonomous discovery run ending in VERIFIED" width="100%">
+<sub><code>just demo-discovery</code>: a campaign explores an app it knows nothing about, two findings reach <code>VERIFIED_DEFECT</code>, and the same campaign on the fixed revision ends with no verified defect.</sub>
 
 </details>
 
+## Demos you can run
+
+Each demo is one command against the local stack (`just up`) and uses only synthetic data. Each one also
+runs in CI; the linked record has the job logs and numbers.
+
+| Demo | One command | What happens | Record |
+|---|---|---|---|
+| <img src="docs/assets/readme/run-verification.png" alt="Verification gate: 3/3 runs matched, negative control passed" width="260"> | `just demo --yes` | **From report to verified fix.** A fictional shop ships 18 units of an order for 15. BugClone reproduces it, verifies it 3 of 3 times, shrinks the data, signs a capsule, replays it offline and confirms the fix. | [stack record](docs/evidence/stack-2026-11-29.md) |
+| <img src="docs/assets/readme/screenshot-oracle.png" alt="Oracle checks on UI, API and database" width="260"> | `just demo-screenshot --yes` | **A screenshot becomes a reproduction.** The only evidence is a picture of the broken page; OCR and the planner turn it into checks on the UI, the API and the database. | [browser demos](docs/evidence/demo-19-8-browser-2026-12-23.md) |
+| <img src="docs/assets/readme/webkit-only-experiment.png" alt="Cross-browser experiment result" width="260"> | `just demo-webkit-only --yes` | **A bug in one browser only.** The order form submits twice in WebKit. The cross-browser lab shows that WebKit reproduces it and Chromium and Firefox do not. | [browser demos](docs/evidence/demo-19-8-browser-2026-12-23.md) |
+| <img src="docs/assets/readme/events-oracle.png" alt="Oracle checks of the events demo" width="260"> | `just demo --case demo-events --yes` | **An event bug in microservices.** BugClone's fault proxy turns one service answer into an HTTP 503, RabbitMQ delivers the event again and the stock is reserved twice. | [events demo](docs/evidence/demo-19-8-events-2026-12-23.md), [fault proxy](docs/evidence/demo-19-8-events-fault-proxy-2026-12-23.md) |
+| <img src="docs/assets/readme/cli-fix-compare-report.png" alt="Fix comparison report" width="260"> | `just demo-fix-compare --yes` | **Comparing fixes.** Four candidate patches are checked against one capsule: one real fix, one that hides the symptom, one that breaks something else, one irrelevant. | [fix comparison](docs/evidence/demo-19-8-fix-compare-2026-12-23.md) |
+| <img src="docs/assets/readme/cli-discovery.png" alt="Discovery demo output" width="260"> | `just demo-discovery --yes --approve-build-egress` | **Finding an unknown bug.** A discovery campaign explores an app under approved business rules, with no hint of the planted defect, and ends with a verified, signed capsule that replays on a fresh machine. | [discovery demo](docs/evidence/demo-19-8-discovery-2026-12-23.md) |
+| | CI workflows [native-android-electron](.github/workflows/native-android-electron.yml), [native-ios-windows](.github/workflows/native-ios-windows.yml) | **Android, Electron, iOS and Windows.** These need an emulator, a simulator or MSVC, so they run on GitHub runners rather than with one local command. | [Android and Electron](docs/evidence/stage-22-android-electron-2026-12-22.md), [iOS and Windows](docs/evidence/stage-22-ios-windows-2026-12-22.md) |
+
+More demo options: `just demo --list-cases` and [scripts/demo/README.md](scripts/demo/README.md).
+
+## Key results
+
+Measured on GitHub-hosted runners by the repository's own workflows. Each figure links to the record
+with its run, and every record is an automated agent's record **pending maintainer acceptance**.
+
+| What was measured | Result | Target | Record |
+|---|---|---|---|
+| Bugs reproduced and verified, BugCloneBench core suite | **0.906** (48 of 53) | ≥ 0.70 | [FP-29 record](docs/evidence/fp29-bugclone-bench-2026-12-22.md) |
+| The same on the holdout set | **0.913** (21 of 23) | ≥ 0.70 | [FP-29 record](docs/evidence/fp29-bugclone-bench-2026-12-22.md) |
+| False `VERIFIED` verdicts | **0** of 33 | 0 | [FP-29 record](docs/evidence/fp29-bugclone-bench-2026-12-22.md) |
+| Fresh replays of verified capsules that match | **48** of 48 | ≥ 95 % | [FP-29 record](docs/evidence/fp29-bugclone-bench-2026-12-22.md) |
+| Time to a verified reproduction, p95 | **78.0 s** | ≤ 900 s | [FP-29 record](docs/evidence/fp29-bugclone-bench-2026-12-22.md) |
+| Planted bugs found and verified by discovery, DiscoveryBench | **24** of 24 | ≥ 60 % | [discovery recall](docs/evidence/discovery-recall-2026-12-22.md) |
+| Discovery false positives on 25 bug-free scenarios | **0** | 0 | [discovery recall](docs/evidence/discovery-recall-2026-12-22.md) |
+| Read API p95 at 50 concurrent clients, strict profile, 3 runs | **229 – 284 ms** | ≤ 500 ms | [operational targets](docs/evidence/stage-28-ops-targets-strict-2026-12-22.md) |
+| Another worker takes over a crashed worker's run | **42 – 44 s** | ≤ 5 min | [operational targets](docs/evidence/stage-28-ops-targets-strict-2026-12-22.md) |
+| Screenshot demo, report to verified capsule and fix (2 runs) | **128 – 134 s**; data 1,054 → 4 rows; capsule about 34 KB | — | [browser demos](docs/evidence/demo-19-8-browser-2026-12-23.md) |
+
+The overall BugCloneBench report is `INCOMPLETE`, not PASS, because one gate (`nfr.engine`) is not measured
+by that workflow; see the [FP-29 record](docs/evidence/fp29-bugclone-bench-2026-12-22.md).
+
+## Quick start
+
+You need Docker (Desktop or Engine with Compose v2), [uv](https://docs.astral.sh/uv/),
+[just](https://just.systems/) and Git. Node.js 24 and pnpm 10 are needed only for Web UI or TypeScript SDK work.
+
+```bash
+just setup          # install the Python and Node workspaces
+just build-images   # build the bugclone/*:dev images locally (nothing is pushed)
+just up             # start the local stack; every port is bound to 127.0.0.1
+just demo --yes     # report -> reproduction -> VERIFIED -> signed capsule -> verified fix
+just down           # stop the stack and keep the data volumes
+```
+
+Then open the web UI at <http://127.0.0.1:7461> (API 7460, MCP 7462). The step-by-step guide is
+[Getting started](docs/getting-started.md); in Russian, [docs/ru/quickstart.md](docs/ru/quickstart.md).
+A team deployment with PostgreSQL, Temporal, OIDC, TLS and Helm is described in the
+[operator guide](docs/operator-guide.md).
+
+## How it is built
+
+```mermaid
+flowchart TB
+  subgraph Clients
+    W["Web UI<br/>(English, Russian)"]
+    CLI["CLI bugclone"]
+    SDK["Python and<br/>TypeScript SDKs"]
+    MCP["MCP server"]
+    EXT["Capture<br/>extension"]
+  end
+  Clients --> API["REST API /api/v1<br/>one permission model, audit"]
+  API --> DB[("Metadata<br/>SQLite or PostgreSQL")]
+  API --> ART[("Artifact store")]
+  API --> ORC["Orchestrator worker<br/>durable workflow"]
+  ORC --> RUN["Runner launcher"]
+  RUN --> SB["Sandboxes without internet<br/>app, database, browsers, devices"]
+  ORC --> ENG["Data engine (Rust)<br/>synthesis and reduction"]
+  ORC --> OR{"Deterministic oracle<br/>and verification gate"}
+  OR --> CAP["Signed Bug Capsule"]
+```
+
+<details>
+<summary><b>Repository map and key decisions</b></summary>
+
+| Path | Contents |
+|---|---|
+| `apps/` | REST API, CLI, Web UI (Next.js), browser capture extension |
+| `packages/` | Shared contracts (`packages/domain`, `schemas/` is generated), oracle, capsule, privacy, discovery, SDKs, Rust engine |
+| `workers/` | Orchestrator (durable workflows), runner launcher, media worker (OCR, video frames) |
+| `adapters/`, `integrations/` | App, datastore, dependency and device adapters; GitHub Action |
+| `examples/` | Fictional demo applications with planted defects |
+| `benchmarks/` | BugCloneBench, DiscoveryBench and NFR measurements |
+| `infrastructure/` | Dockerfiles, Compose, Helm, observability |
+| `specs/`, `docs/` | Feature specs, plans and tasks; user, operator and architecture docs, ADRs, evidence |
+
+Key decisions are ADRs in [docs/adr](docs/adr/README.md) and decisions in
+[docs/specifications/decisions.md](docs/specifications/decisions.md): sandboxes are Docker containers on
+internal networks without egress (ADR 0004), synthetic data only by default (ADR 0006), oracle-only
+verdicts (ADR 0007), the capsule format with an Ed25519 signature and offline replay (ADR 0008), MCP where
+humans approve and MCP never does (ADR 0009), additive versioning within a major version (ADR 0013).
+
+Checks for contributors: `just check`, `just test-unit`, `just test-integration`, `just e2e`,
+`just spec-trace`.
+
+</details>
+
+## Documentation
+
+| Topic | Read |
+|---|---|
+| First steps | [Getting started](docs/getting-started.md) · [Быстрый старт (RU)](docs/ru/quickstart.md) · [Concepts](docs/concepts.md) |
+| Using it | [CLI](docs/cli.md) · [REST API](docs/api.md) · [Discovery](docs/discovery.md) · [Visual lab](docs/visual-lab.md) · [Offline replay](docs/offline-replay.md) · [Troubleshooting](docs/troubleshooting.md) |
+| The capsule | [Bug Capsule format](docs/capsule-format.md) · [Fix proposals](docs/fix-proposals.md) |
+| Running it | [Operator guide](docs/operator-guide.md) · [Backup and restore](docs/backup-restore.md) · [Upgrade guide](docs/upgrade-guide.md) |
+| Trust | [Security model](docs/security-model.md) · [Data governance](docs/data-governance.md) · [SECURITY.md](SECURITY.md) |
+| Honest limits | [Known limitations](docs/known-limitations.md) · [Compatibility matrix](docs/compatibility-matrix.md) · [Support policy](docs/support-policy.md) |
+| Evidence | [Benchmarks](docs/benchmark.md) · [Evidence records](docs/evidence/README.md) · [Changelog](CHANGELOG.md) |
+| Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [Implementation guide](docs/architecture/implementation-guide.md) · [ADRs](docs/adr/README.md) · [Master specification (RU)](docs/specifications/technical-specification.md) |
+
+## Project status
+
+**Release candidate 0.9.0. Release 1.0 is not published:** it needs the maintainer's final approval, which
+comes after an independent person installs the project from the public documentation and reproduces the
+demo, and an independent user finds a new verified defect in their own project. Until then every
+evidence record in [docs/evidence](docs/evidence/README.md) is an automated agent's record, not an accepted
+result.
+
+Android SDK, Xcode, MSVC, Kubernetes and gVisor profiles return a typed `BLOCKED` result on hosts that
+lack them, never a simulated success. What this release does not do yet is listed in
+[Known limitations](docs/known-limitations.md); what has actually been tested is in the
+[compatibility matrix](docs/compatibility-matrix.md).
+
 ## Contributing and security
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [feature specs](specs). Report vulnerabilities
-as described in [SECURITY.md](SECURITY.md). The normative requirements are in the
-[Master technical specification](docs/specifications/technical-specification.md) (Russian).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md); the rules for contributors and coding agents are in
+[AGENTS.md](AGENTS.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## Licence
 
