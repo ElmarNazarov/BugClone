@@ -191,13 +191,83 @@ def test_scan_summary_blocked_without_reports(tmp_path: Path, run_json: RunJson)
     assert report["status"] == "blocked"
 
 
+IGNORE_FILE = REPO_ROOT / "security" / "trivyignore.yaml"
+ACCEPTED_IDS = {"CVE-2026-115490", "CVE-2026-116375", "CVE-2026-6653"}
+
+
+def _write_ignore(path: Path, entries: list[dict[str, Any]]) -> Path:
+    path.write_text(yaml.safe_dump({"vulnerabilities": entries}), encoding="utf-8")
+    return path
+
+
+def _ignore_entry(**over: Any) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "id": "CVE-2099-0100",
+        "purls": ["pkg:deb/debian/libssl@1.0.0?arch=amd64"],
+        "statement": "synthetic acceptance; mitigation: synthetic",
+        "expired_at": "2099-01-20",
+    }
+    entry.update(over)
+    return entry
+
+
 @pytest.mark.req("NFR-26")
-def test_scan_never_applies_an_unapproved_ignore_file() -> None:
-    script = _scan_module_text()
-    assert "--ignorefile" not in script and ".trivyignore" not in script
-    assert not (REPO_ROOT / ".trivyignore").exists() and not (REPO_ROOT / ".trivyignore.yaml").exists()
-    proposal = (REPO_ROOT / "security" / "trivyignore.proposed.yaml").read_text(encoding="utf-8")
-    assert proposal.startswith("# PROPOSAL - PENDING MAINTAINER APPROVAL. NOT APPLIED BY ANY SCANNER.")
-    for entry in yaml.safe_load(proposal)["vulnerabilities"]:
-        assert entry["expired_at"] and entry["purls"], entry["id"]
-        assert entry["statement"].startswith("Proposal, pending maintainer approval."), entry["id"]
+def test_scan_applies_the_accepted_ignore_file_to_product_scans_only(run_script: Callable[..., Any]) -> None:
+    proc = run_script(SCAN_SCRIPT, "--dry-run", "--only", "worker", "--third-party")
+    assert proc.returncode == 0, proc.stderr
+    product = [line for line in proc.stdout.splitlines() if "/work/archives/worker.tar" in line]
+    assert product and all("--ignorefile /policy/trivyignore.yaml" in line for line in product), proc.stdout
+    assert all("target=/policy,readonly" in line for line in product)
+    remote = [line for line in proc.stdout.splitlines() if "--image-src remote" in line]
+    assert remote and not any("--ignorefile" in line for line in remote)
+    plain = run_script(SCAN_SCRIPT, "--dry-run", "--only", "worker", "--no-ignorefile")
+    assert plain.returncode == 0, plain.stderr
+    assert "--ignorefile" not in plain.stdout
+
+
+@pytest.mark.req("NFR-26")
+def test_accepted_ignore_entries_are_exact_and_time_limited() -> None:
+    assert not (REPO_ROOT / ".trivyignore").exists(), "only the reviewed YAML file is applied"
+    assert not (REPO_ROOT / "security" / "trivyignore.proposed.yaml").exists(), "the proposal became the file"
+    entries = yaml.safe_load(IGNORE_FILE.read_text(encoding="utf-8"))["vulnerabilities"]
+    assert {entry["id"] for entry in entries} == ACCEPTED_IDS, "exactly the three unfixed Debian CVEs"
+    for entry in entries:
+        assert entry["purls"] and all("@" in purl for purl in entry["purls"]), "exact package versions only"
+        assert str(entry["expired_at"]) <= "2027-02-28", "acceptances are short-lived"
+        assert "repository owner's instruction of 2026-12-23" in entry["statement"]
+        assert "mitigation" in entry["statement"].lower()
+
+
+@pytest.mark.req("NFR-26")
+def test_scan_summary_lists_accepted_and_expired_entries(tmp_path: Path, run_json: RunJson) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    _write_report(out, "api", [])
+    ignore = _write_ignore(
+        tmp_path / "ignore.yaml",
+        [_ignore_entry(), _ignore_entry(id="CVE-2099-0101", expired_at="2000-01-01")],
+    )
+    code, report = run_json(SCAN_SCRIPT, "--from-reports", "--out", str(out), "--ignorefile", str(ignore))
+    assert code == 0, report
+    assert [entry["id"] for entry in report["accepted"]] == ["CVE-2099-0100", "CVE-2099-0101"]
+    assert any("CVE-2099-0101" in warning and "expired" in warning for warning in report["warnings"])
+
+
+@pytest.mark.req("NFR-26")
+def test_scan_refuses_an_incomplete_or_open_ended_ignore_file(tmp_path: Path, run_script: Callable[..., Any]) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    _write_report(out, "api", [])
+    broken = (
+        _ignore_entry(expired_at=None),
+        _ignore_entry(purls=[]),
+        _ignore_entry(purls=["pkg:deb/debian/libssl"]),
+        _ignore_entry(statement=""),
+        _ignore_entry(expired_at="2999-01-01"),
+    )
+    for index, entry in enumerate(broken):
+        entry = {k: v for k, v in entry.items() if v is not None}
+        ignore = _write_ignore(tmp_path / f"ignore-{index}.yaml", [entry])
+        proc = run_script(SCAN_SCRIPT, "--from-reports", "--out", str(out), "--ignorefile", str(ignore))
+        assert proc.returncode == 1, (entry, proc.stdout, proc.stderr)
+        assert "ignore file" in proc.stderr
