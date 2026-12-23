@@ -10,7 +10,11 @@ One command runs the whole chain through the product (``just demo-discovery``)::
 the orchestrator worker with its real Docker sandbox through ``bugclone_sdk``:
 
 1. build the two-commit repository of the fictional ``warehouse-crm`` app (``setup_demo_repos.py``:
-   bugged commit without the fix patches, fixed commit with them) and register both revisions;
+   bugged commit without the fix patches, fixed commit with them) and register both revisions. The
+   in-process API takes them as local ``git_revision`` paths (loopback, local mode); against a running
+   stack (``--api-url``) each revision is uploaded as a ``git archive`` snapshot (role
+   ``source_snapshot``), scanned by the API and registered as a ``workspace_snapshot`` source, so the
+   campaign and its finding are visible in that stack's web UI;
 2. register the app's approved business invariants (``allocation <= order quantity``, ``shipped <=
    order quantity``) and start a discovery campaign of the locked DiscoveryBench scenario
    ``wh-allocation--model-based-s1`` on the bugged revision. The campaign is not told which defect is
@@ -369,6 +373,9 @@ def _make_backend(args: argparse.Namespace, home: Path) -> Any:
     if args.api_url:
         from bugclone_sdk import BugCloneClient
 
+        # A stack API refuses local repository paths from a non-loopback client (its container sees the
+        # host as another address): upload the revisions as scanned workspace snapshots instead.
+        options.upload_snapshots = True
         return SdkBackend(BugCloneClient(args.api_url), options)
     from bugclone_bench.backends.inprocess import InProcessBackend
 
@@ -403,6 +410,7 @@ async def run_discovery(args: argparse.Namespace) -> int:
         _say(f"[1/5] discovery campaign {item.scenario.id} on the bugged revision (no hint of the defect)")
         result = await backend.run_scenario(item)
         summary["campaign"] = _campaign_block(result)
+        summary["project_id"] = getattr(inner, "_projects", {}).get(item.scenario.app)
         if result.blocked_reason:
             raise Blocked(result.blocked_reason, result.remediation or "")
         summary["findings"] = [await _finding_details(inner.client, f.finding_id) for f in result.findings]

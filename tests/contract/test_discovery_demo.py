@@ -206,3 +206,18 @@ def test_the_demo_workflow_runs_weekly_and_replays_on_a_fresh_runner(workflow: d
     assert "scripts/demo/discovery_demo.py replay" in _steps_text(replay)
     for job in (discover, replay):
         assert "scripts/dev/build_images.py" in _steps_text(job)
+
+
+@pytest.mark.req("FT-27", "FR-07")
+def test_a_stack_api_gets_uploaded_snapshots_and_the_in_process_api_local_paths(tmp_path: Path) -> None:
+    """A running stack refuses local repository paths from a non-loopback client (POLICY_DENIED), so the
+    demo registers its revisions there as scanned workspace snapshots; the source policy is unchanged."""
+    module = _module()
+    stack = module._make_backend(
+        module.parse_args(["run", "--out", str(tmp_path), "--api-url", "http://127.0.0.1:7460"]), tmp_path
+    )
+    assert stack.options.upload_snapshots is True
+    local = module.parse_args(["run", "--out", str(tmp_path)])
+    from bugclone_bench.backends.stack import StackOptions
+
+    assert StackOptions().upload_snapshots is False and local.api_url is None

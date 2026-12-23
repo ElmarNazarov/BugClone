@@ -12,6 +12,12 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- The discovery demo runs against a running stack (`discovery_demo.py --api-url`): the benchmark's
+  stack backend can upload each demo revision as a scanned `source_snapshot` artifact and register it as
+  a `workspace_snapshot` source (`StackOptions.upload_snapshots`), because the stack API refuses local
+  repository paths from a non-loopback client. The source policy is unchanged. The
+  `readme-screenshots` workflow now captures the discovery campaign and its verified finding from the web
+  UI and records an animated GIF of a run reaching Verified reproduction for the README.
 - FP-14 fault proxies in reproduction runs: an approved oracle may declare `fault_proxies`
   (`FaultProfile`s). The reproduction, the capsule replay, the fix verification and experiments place
   them in the sandbox, every evaluation starts a fresh proxy attempt, the run report summarizes the proxy
@@ -117,6 +123,9 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Fixed
 
+- The web UI presents a `VERIFY_FIX` run by its fix verdict: the run header, the completion notice, the
+  Verification tab, the report summary and the runs tables no longer show "Not evaluated" or "Finished
+  without a verified reproduction" for a fix run, and each fix verdict is explained.
 - `GET /runs/{id}/report` of a `VERIFY_FIX` run states the fix verdict and its reasons (`summary`,
   `verification.reasons`, outcomes and negative control on the patch) instead of a generic summary.
 - The sandbox executor opens one connection per oracle request: a target that closes a kept-alive

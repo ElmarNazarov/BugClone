@@ -11,6 +11,7 @@ import { useI18n } from "@/i18n/provider";
 import { newIdempotencyKey } from "@/lib/api/client";
 import { api } from "@/lib/api/endpoints";
 import { type CaseOut, type DataMode, type RunKind, type RunOut } from "@/lib/api/types";
+import { RunOutcomeBadge } from "@/features/runs/run-results";
 import { usePaged } from "@/lib/hooks/use-resource";
 
 export function runHref(runId: string): string {
@@ -127,7 +128,7 @@ export function RunsTable({ runs, caption, captionHidden, showCase = false }: { 
             <EnumBadge kind="runStatus" value={run.status} />
           </Td>
           <Td>
-            <EnumBadge kind="verdict" value={run.verdict ?? null} />
+            <RunOutcomeBadge run={run} />
           </Td>
           <Td>{tEnum("stage", run.progress?.stage ?? null)}</Td>
           <Td className="tabular-nums">{run.attempt_no ?? 1}</Td>

@@ -6,7 +6,7 @@ import { Badge, DataTable, EmptyState, EnumBadge, KeyValues, LoadMore, Loading, 
 import { type MessageKey } from "@/i18n/core";
 import { useI18n } from "@/i18n/provider";
 import { api } from "@/lib/api/endpoints";
-import { type FailureSignature, type OracleResult, type ReportOut, type Verdict } from "@/lib/api/types";
+import { type FailureSignature, type FixVerdict, type OracleResult, type ReportOut, type RunKind, type RunOut, type Verdict } from "@/lib/api/types";
 import { usePaged, type Resource } from "@/lib/hooks/use-resource";
 
 function formatValue(value: unknown): string {
@@ -126,12 +126,75 @@ export function OracleResults({ runId, refreshKey }: { runId: string; refreshKey
 
 const NC_TONE = { PASS: "ok", FAIL: "danger", NOT_RUN: "neutral" } as const;
 
+/** A VERIFY_FIX run is judged by its fix verdict; its reproduction verdict stays NOT_EVALUATED (FR-26, Master §7.7). */
+export function isFixRun(kind: RunKind | null | undefined): boolean {
+  return kind === "verify_fix";
+}
+
+export const FIX_TONE = { VERIFIED_ON_PATCH: "ok", REGRESSION_FOUND: "danger", INCONCLUSIVE: "warn", NOT_TESTED: "neutral" } as const;
+
+/** The outcome a run is judged by: the fix verdict of a fix run, the reproduction verdict of any other run. */
+export function RunOutcomeBadge({ run }: { run: Pick<RunOut, "kind" | "verdict" | "fix_verdict"> }) {
+  if (isFixRun(run.kind)) return <EnumBadge kind="fixVerdict" value={run.fix_verdict ?? "NOT_TESTED"} />;
+  return <EnumBadge kind="verdict" value={run.verdict ?? null} />;
+}
+
+/** Verification of a fix run: the original failing bundle replayed on the patch (FR-26, T-18, FT-12). */
+function FixVerificationPanel({ report }: { report: ReportOut }) {
+  const { t } = useI18n();
+  const v = report.verification;
+  const fix: FixVerdict = report.fix_verdict ?? "NOT_TESTED";
+  const matched = v.matched_replays ?? 0;
+  const total = v.total_replays ?? 0;
+  const nc = v.negative_control ?? "NOT_RUN";
+  return (
+    <div className="space-y-4">
+      <Panel title={t("verify.fixTitle")}>
+        <div className="flex flex-wrap items-center gap-3">
+          <EnumBadge kind="fixVerdict" value={fix} />
+          <span className="text-lg font-semibold tabular-nums">{t("verify.fixReplays", { matched, total })}</span>
+          <Badge tone={NC_TONE[nc]}>
+            {t("verify.patchControl")}: {t(`verify.nc.${nc}` as MessageKey)}
+          </Badge>
+        </div>
+        <p className="mt-2 text-sm text-muted">{t("verify.fixRequired")}</p>
+        <div className="mt-3">
+          <KeyValues
+            items={[
+              [
+                t("verify.fixOutcomes"),
+                <span key="o" className="flex flex-wrap gap-1">
+                  {(v.outcomes ?? []).length === 0 ? "—" : (v.outcomes ?? []).map((o, i) => <EnumBadge key={i} kind="outcome" value={o} />)}
+                </span>,
+              ],
+            ]}
+          />
+        </div>
+        {(v.reasons ?? []).length > 0 ? (
+          <div className="mt-3">
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("verify.fixReasons")}</h3>
+            <ul className="list-disc pl-5 text-sm">
+              {(v.reasons ?? []).map((r, i) => (
+                <li key={i}>{r}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </Panel>
+      <Notice tone={FIX_TONE[fix]} title={t("verify.fixExplanation")}>
+        {t(`fixExplain.${fix}` as MessageKey)}
+      </Notice>
+    </div>
+  );
+}
+
 /** Verification gate panel: N/N fresh matches + negative control + verdict explanation (FR-17, FR-18). */
 export function VerificationPanel({ report }: { report: Resource<ReportOut> }) {
   const { t, formatNumber } = useI18n();
   if (report.loading && !report.data) return <Loading />;
   if (isNotFound(report.error) || (!report.data && !report.error)) return <EmptyState>{t("verify.noReport")}</EmptyState>;
   if (report.error || !report.data) return <ErrorView error={report.error} onRetry={report.reload} />;
+  if (isFixRun(report.data.kind)) return <FixVerificationPanel report={report.data} />;
   const v = report.data.verification;
   const verdict: Verdict = report.data.verdict ?? v.verdict ?? "NOT_EVALUATED";
   const matched = v.matched_replays ?? 0;
@@ -188,6 +251,7 @@ export function RunReport({ report }: { report: Resource<ReportOut> }) {
   if (isNotFound(report.error) || (!report.data && !report.error)) return <EmptyState>{t("verify.noReport")}</EmptyState>;
   if (report.error || !report.data) return <ErrorView error={report.error} onRetry={report.reload} />;
   const r = report.data;
+  const fixRun = isFixRun(r.kind);
   return (
     <div className="space-y-4">
       <Panel title={t("report.summary")}>
@@ -195,10 +259,12 @@ export function RunReport({ report }: { report: Resource<ReportOut> }) {
         <div className="mt-3">
           <KeyValues
             items={[
-              [t("run.verdict"), <EnumBadge key="v" kind="verdict" value={r.verdict ?? null} />],
+              // A fix run is judged by its fix verdict alone; its reproduction verdict is always NOT_EVALUATED.
+              fixRun ? [t("run.fixVerdict"), <EnumBadge key="f" kind="fixVerdict" value={r.fix_verdict} />] : null,
+              fixRun ? null : [t("run.verdict"), <EnumBadge key="v" kind="verdict" value={r.verdict ?? null} />],
               [t("run.status"), <EnumBadge key="s" kind="runStatus" value={r.status} />],
               [t("run.rootCause"), <EnumBadge key="rc" kind="rootCause" value={r.root_cause} />],
-              [t("run.fixVerdict"), <EnumBadge key="f" kind="fixVerdict" value={r.fix_verdict} />],
+              fixRun ? null : [t("run.fixVerdict"), <EnumBadge key="f" kind="fixVerdict" value={r.fix_verdict} />],
               [t("run.exportGate"), <EnumBadge key="g" kind="exportGate" value={r.export_gate} />],
               [t("run.kind"), tEnum("runKind", r.kind)],
               [t("report.plan"), <ShortId key="p" value={r.plan_id} length={16} />],
