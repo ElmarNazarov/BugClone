@@ -23,9 +23,17 @@ final class CartUITests: XCTestCase {
         report("cartSubtotal", subtotal.label)
         let apply = app.buttons["cart.applyDiscount"]
         XCTAssertTrue(apply.waitForExistence(timeout: 10), "the discount button is missing")
-        apply.tap()
         let total = app.staticTexts["cart.total"]
         XCTAssertTrue(total.waitForExistence(timeout: 10), "the total is missing")
+        // Read the total only once it includes the discount: right after the tap the old (undiscounted) total can
+        // still be on screen. A tap that did not land is repeated once (applying the discount is idempotent).
+        let discounted = NSPredicate(format: "value == %@", "discounted")
+        apply.tap()
+        if XCTWaiter.wait(for: [expectation(for: discounted, evaluatedWith: total)], timeout: 15) != .completed {
+            apply.tap()
+            let applied = XCTWaiter.wait(for: [expectation(for: discounted, evaluatedWith: total)], timeout: 30)
+            XCTAssertEqual(applied, .completed, "the discount was not applied to the total")
+        }
         report("cartTotal", total.label)
     }
 }
