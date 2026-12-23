@@ -44,7 +44,6 @@ function escapeHtml(text) {
 
 // Strip ANSI colour sequences that a CLI may print.
 function plain(text) {
-  // eslint-disable-next-line no-control-regex
   return text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
 }
 
