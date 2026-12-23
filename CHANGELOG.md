@@ -213,6 +213,11 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Security
 
+- The Python dependency audit runs through `scripts/dev/pip_audit_gate.py`: an advisory passes only
+  while a time-limited entry of `security/pip-audit-exceptions.toml` accepts it for the exact package
+  version and no fixed version exists. pillow 13.0.0 CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, no upstream
+  fix yet) is accepted until 2027-01-22 on the repository owner's instruction of 2026-12-23; no product
+  code uses the affected `PIL.ImageMath`, and a contract test keeps it that way (NFR-26).
 - The launch policy checks mapping-form `extra_hosts` entries like list entries: a
   `host.docker.internal` key is denied as `host_gateway` (FR-11, TH-03).
 - The Docker socket is mounted only into the worker of the local trusted profile; team and
