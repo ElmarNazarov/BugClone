@@ -109,6 +109,11 @@ Release candidate of the Core product (Master §16, stage 16).
   provenance), verifies everything in a job without an OIDC token with the shipped
   `verify-release.py`, and publishes to GHCR and a draft GitHub release only after the maintainer
   approves the `release` environment. Procedure and checklist: `docs/operations/release.md`.
+- A redesigned `README.md` for every reader: plain-language overview, real screenshots of the web UI and
+  CLI from the §19.8 demo runs (`docs/assets/readme/`), the demos with one command each, key results
+  linked to their evidence records, and a documentation map. The screenshots are produced by the
+  `readme-screenshots` workflow (`workflow_dispatch`), which runs the demos on the Compose stack of a
+  GitHub-hosted runner and captures the pages with Playwright.
 
 ### Fixed
 
