@@ -49,4 +49,4 @@ feature: 020-native-adapters
 - **Files:** packages/domain/, apps/api/, workers/orchestrator/, adapters/devices/, packages/capsule/, scripts/demo/, .github/workflows/demo-native.yml
 - **Verify:** `uv run python -m pytest workers/orchestrator/tests/test_device_runs.py adapters/devices/tests/test_devices_target.py packages/domain/tests/test_device_target_plan.py -q`
 - **Status:** in_progress
-- **Evidence:** live runs pending (`.github/workflows/demo-native.yml`; to be recorded in docs/evidence/demo-19-8-native-2026-12-23.md)
+- **Evidence:** docs/evidence/demo-19-8-native-2026-12-23.md (`.github/workflows/demo-native.yml` runs; automated agent record, pending maintainer acceptance)
