@@ -35,10 +35,14 @@ Release candidate of the Core product (Master §16, stage 16).
 - `examples/sample-capsules`: a signed `SOURCE_REFERENCE` and a signed `SOURCE_INCLUDED` capsule
   exported by the product, checked by `tests/contract/test_sample_capsules.py` and verified and
   replayed on a fresh runner by the `sample-capsules` workflow.
-- Public contract baseline v1 (`specs/026-benchmark-final-release/contracts/v1`, proposed): a snapshot
+- Public contract baseline v1 (`specs/026-benchmark-final-release/contracts/v1`): a snapshot
   of the REST API, CLI, MCP tools, JSON schemas and version identifiers;
   `scripts/spec/check_contract_freeze.py` (part of `just spec-contract-check` and the CI spec job)
   fails on a breaking change without a major version bump or a deprecation register entry (NFR-21).
+  Its freeze rules and the support policy cite the Master section each one follows; where the Master is
+  silent they are agent-recorded clarifications DEC-016 to DEC-022, pending maintainer confirmation.
+  `release_dry_run.py` checks the contract-set version of the release commit (from 1.0.0 on its major
+  equals the release major) and, with `--final`, that the baseline includes every additive change.
 - Patch comparison demo (Master §19.8, FP-17, FT-12): `just demo-fix-compare`
   (`scripts/demo/fix_compare.py`) compares four candidate fixes for the order demo's capsule, one
   `VERIFY_FIX` run each, and writes the product's fix verdicts and reasons as a comparison table;

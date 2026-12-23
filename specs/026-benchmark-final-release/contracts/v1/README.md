@@ -1,8 +1,9 @@
-# Public contract baseline v1 (freeze proposal)
+# Public contract baseline v1
 
-Status: **proposed**. This directory is the v1 baseline of BugClone's public contracts and the tool
-that keeps them backward compatible. Declaring it the 1.0 freeze is a maintainer decision (Master
-§20.7, D2); nothing here records that decision.
+Status: **baseline, not yet frozen**. This directory is the v1 baseline of BugClone's public contracts
+and the tool that keeps them backward compatible. It becomes the frozen v1 surface in the release
+commit of 1.0.0 (Master stage 29: "Freeze API/schema v1"), which exists only after the maintainer's
+final approval of stage 29. Nothing here records that approval.
 
 ## What is already fixed by the Master and the specs
 
@@ -51,25 +52,51 @@ to rewrite the baseline while an unregistered breaking change exists.
 The tests are in `tests/contract/test_contract_freeze.py` (one test per rule, plus the real baseline
 and a tampered copy).
 
-## Proposed for the maintainer's decision
+## Freeze rules
 
-1. **Freeze point.** Accept this baseline (contract set 0.13, generated on 2026-12-23 from
-   `origin/main` 709f7198) as the v1 surface of release 1.0, or name the revision to regenerate it
-   from.
-2. **Contract set version.** `CONTRACTS_VERSION` is 0.13 and `TOOL_VERSION` is 0.9.0. Proposal: set
-   `CONTRACTS_VERSION = "1.0"` and `TOOL_VERSION = "1.0.0"` in the release commit of 1.0; minor
-   contract versions then count additive changes as today. Not changed in this pull request.
-3. **Deprecation window.** The Master requires a deprecation policy but sets no length. Proposal: a
-   deprecated element stays available for at least two minor releases and at least six months after
-   the release that announces it, and is removed only in the next major version; every deprecation
-   gets a register entry, a CHANGELOG `Deprecated` line and a section in the
-   [upgrade guide](../../../../docs/upgrade-guide.md).
-4. **Additive drift.** Proposal: additive changes do not fail CI, but a release refreshes the baseline
-   with `--update` so the next release compares against what was shipped.
-5. **Direction of required fields.** The check treats a newly required field as breaking for every
-   schema except MCP tool outputs (it cannot tell readers from writers in general). A REST response
-   DTO that gains a required field therefore needs a register entry or a decision to relax the rule
-   for `schemas/api/*Out.json`.
+Each rule names the Master text it follows. Rules marked *clarification* fill a gap the Master leaves
+open; they are derived from the cited sections, recorded in
+[decisions.md](../../../../docs/specifications/decisions.md) as agent-recorded clarifications and
+apply until the maintainer confirms or changes them. They are not maintainer decisions.
 
-Until these are decided, the check enforces NFR-21 against this baseline; it does not declare release
-1.0 or a support window.
+1. **Freeze point.** The v1 surface of release 1.0 is this baseline as refreshed in the 1.0.0 release
+   commit, so it equals what 1.0.0 ships. Until then it follows `main`: additive changes refresh it
+   (rule 4), breaking changes fail the check. *Follows* Master stage 29 ("Freeze API/schema v1",
+   gate "final approval by maintainer. Only now complete project / release 1.0") and §16.1 ("1.0 GA —
+   только финальный этап 29").
+2. **Versions in the release commit.** `TOOL_VERSION` and every package version become `1.0.0` in the
+   release commit, not before: *follows* §16.1 and stage 29. `CONTRACTS_VERSION` becomes `"1.0"` in the
+   same commit; afterwards its minor version counts additive contract changes as today and its major
+   version equals the product major version. *Clarification* DEC-016 (the Master names no contract-set
+   version; derived from NFR-21, §19.10 and stage 29). The schema identifiers (`bugclone.*.v1`) do not
+   change. `scripts/dev/release_dry_run.py` checks both; the steps are listed in
+   [docs/operations/release.md](../../../../docs/operations/release.md#version-bumps-of-the-release-commit).
+3. **Deprecation.** A v1 element is removed or changed incompatibly only in the next major version, with
+   an RFC, a migration guide and an entry in [deprecations.yaml](deprecations.yaml): *follows* NFR-21
+   ("backward compatibility of public schemas within major version") and §19.10 ("Major 2.x: только при
+   необходимости несовместимого публичного контракта с RFC, migration guide и deprecation policy").
+   Every deprecation is announced with its replacement in the CHANGELOG (`Deprecated`), the register
+   and the [upgrade guide](../../../../docs/upgrade-guide.md): *follows* stage 17 ("deprecation window
+   with migration docs"), §10.3 ("Semantic versioning and API changelog") and §20.7 ("deprecated IDs
+   остаются в истории"). The window lasts at least two minor releases and at least six months after the
+   release that announces the deprecation: *clarification* DEC-017 (the Master requires a window but
+   sets no length).
+4. **Additive changes.** Additions and widened types pass CI: *follows* NFR-21 and §19.10 ("Minor 1.x:
+   обратносуместимые новые adapters/capabilities") and §6.2 (readers "могут игнорировать неизвестные
+   неисполняемые поля совместимой minor version"). Every release refreshes the baseline with `--update`
+   in its release commit, so the next release compares against what was shipped; `release_dry_run.py
+   --final` fails while additive changes are missing from the baseline: *clarification* DEC-018
+   (derived from §20.1, "при drift CI блокирует release", and §20.6, `spec-contract-check` "drift/
+   compatibility checks, no silent narrowing").
+5. **Direction of required fields.** A field, parameter or request body that becomes required is
+   breaking for every surface except MCP tool outputs, REST response DTOs (`schemas/api/*Out.json`)
+   included; such a change needs a major version or a register entry. *Clarification* DEC-019 (the
+   Master does not distinguish readers from writers; derived from §20.6, "no silent narrowing", and
+   NFR-21: the stricter reading cannot let a breaking change through).
+6. **Security fixes.** A security fix that has to break a v1 contract is a compatibility break and a
+   security exception (Master §20.7, level D2): it ships only with the maintainer's decision for that
+   case, a register entry and an advisory. *Follows* §20.7 and Constitution II (§20.2, "Изменение
+   security boundaries — только approved ADR").
+
+The check enforces NFR-21 against this baseline. Declaring release 1.0 is not something this
+directory or its tooling does.
