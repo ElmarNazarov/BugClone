@@ -102,6 +102,7 @@ class RunHandle:
     async def _renew_loop(self, on_renew: Any | None) -> None:
         interval = max(1.0, self.ctx.config.run_lease_s / 3)
         failures = 0
+        last_renewed = time.monotonic()
         while True:
             await asyncio.sleep(interval)
             try:
@@ -110,6 +111,8 @@ class RunHandle:
                         session, self.run_id, claim_token=self.claim_token, lease_seconds=self.ctx.config.run_lease_s
                     )
                 failures = 0
+                if ok:
+                    last_renewed = time.monotonic()
             except Exception as exc:
                 failures += 1
                 log.warning("run lease renewal failed", extra={"run_id": self.run_id, "error": type(exc).__name__})
@@ -117,6 +120,15 @@ class RunHandle:
                     continue
                 ok = False
             if not ok:
+                # Whether renewals stalled (this loop was blocked) or another driver claimed a live run.
+                log.warning(
+                    "run lease refused: another driver owns the run",
+                    extra={
+                        "run_id": self.run_id,
+                        "since_last_renewal_s": round(time.monotonic() - last_renewed, 1),
+                        "lease_s": self.ctx.config.run_lease_s,
+                    },
+                )
                 self.lost = True
                 self.cancel_event.set()
                 return
