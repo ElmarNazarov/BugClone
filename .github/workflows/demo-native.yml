@@ -104,7 +104,7 @@ jobs:
         if: always()
         run: |
           mkdir -p build/native-demo/files
-          cp "$RUNNER_TEMP"/native-demo/*.bcz "$RUNNER_TEMP"/native-demo/*.log build/native-demo/files/ 2>/dev/null || true
+          cp "$RUNNER_TEMP"/native-demo/*.bcz "$RUNNER_TEMP"/native-demo/*.log "$RUNNER_TEMP"/native-demo/replay-*.json build/native-demo/files/ 2>/dev/null || true
           "$ANDROID_HOME/platform-tools/adb" devices | tee build/native-demo/android-residual.txt
       - name: Upload the demo artifacts
         if: always()
@@ -170,7 +170,7 @@ jobs:
         if: always()
         run: |
           mkdir -p build/native-demo/files
-          cp "$RUNNER_TEMP"/native-demo/*.bcz "$RUNNER_TEMP"/native-demo/*.log build/native-demo/files/ 2>/dev/null || true
+          cp "$RUNNER_TEMP"/native-demo/*.bcz "$RUNNER_TEMP"/native-demo/*.log "$RUNNER_TEMP"/native-demo/replay-*.json build/native-demo/files/ 2>/dev/null || true
           { pgrep -a electron || echo "no electron process"; } | tee build/native-demo/electron-residual.txt
       - name: Upload the demo artifacts
         if: always()
@@ -245,7 +245,7 @@ jobs:
         if: always()
         run: |
           mkdir -p build/native-demo/files
-          cp "$RUNNER_TEMP"/native-demo/*.bcz "$RUNNER_TEMP"/native-demo/*.log build/native-demo/files/ 2>/dev/null || true
+          cp "$RUNNER_TEMP"/native-demo/*.bcz "$RUNNER_TEMP"/native-demo/*.log "$RUNNER_TEMP"/native-demo/replay-*.json build/native-demo/files/ 2>/dev/null || true
           { xcrun simctl list devices | grep -c bugclone- || true; } | tee build/native-demo/ios-residual.txt
       - name: Upload the demo artifacts
         if: always()

@@ -39,6 +39,7 @@ import contextlib
 import json
 import os
 import platform as host_platform
+import re
 import shutil
 import socket
 import sqlite3
@@ -79,6 +80,8 @@ NATIVE_DEFECT = REPO_ROOT / "examples" / "native-defect"
 IOS_CART = REPO_ROOT / "adapters" / "devices" / "testdata" / "ios-cart"
 APP_ID = "com.example.bugclone.warehouse"
 IOS_BUNDLE_ID = "test.bugclone.cart"
+#: Query values that grant access (download links): never printed from a log tail.
+SECRET_QUERY_RE = re.compile(r"((?:token|signature|sig|key)=)[^&\s\"]+")
 EXIT_OK, EXIT_FAILED, EXIT_BLOCKED, EXIT_TIMEOUT = 0, 1, 2, 3
 SCENARIOS = ("known-defect", "negative-control")
 
@@ -166,6 +169,7 @@ class ScenarioSummary:
     replay_negative_control: str | None = None
     replay_outcomes: list[str] = field(default_factory=list)
     replay_limitations: list[str] = field(default_factory=list)
+    replay_results: list[dict[str, Any]] = field(default_factory=list)
     met: bool = False
     timings_s: dict[str, float] = field(default_factory=dict)
 
@@ -325,7 +329,8 @@ class LocalStack:
         out = []
         for log in self.logs:
             text = log.read_text(encoding="utf-8", errors="replace").splitlines() if log.is_file() else []
-            out.append(f"--- {log.name} (last {lines} lines)\n" + "\n".join(text[-lines:]))
+            tail = [SECRET_QUERY_RE.sub(r"\1<redacted>", line) for line in text[-lines:]]
+            out.append(f"--- {log.name} (last {lines} lines)\n" + "\n".join(tail))
         return "\n".join(out)
 
 
@@ -394,6 +399,11 @@ def local_stack(work: Path, builds_root: Path, out: Any) -> Iterator[LocalStack]
 
 
 # ------------------------------------------------------------------------------------- demo
+def _replay_detail(result: dict[str, Any]) -> dict[str, Any]:
+    keep = ("run_index", "negative_control", "outcome", "notes", "failed_assertions", "observed_signature_id")
+    return {k: result.get(k) for k in keep if k in result}
+
+
 class NativeDemo:
     def __init__(self, client: BugCloneClient, args: argparse.Namespace, out: Any) -> None:
         self.c = client
@@ -684,6 +694,14 @@ class NativeDemo:
         s.replay_negative_control = negative.get("outcome") if isinstance(negative, dict) else None
         s.replay_outcomes = [r.get("outcome") for r in result.get("results", [])]
         s.replay_limitations = [str(x) for x in result.get("limitations") or []][:10]
+        judged = [r for r in result.get("results") or [] if isinstance(r, dict)]
+        s.replay_results = [_replay_detail(r) for r in [*judged, negative] if r]
+        (work / f"replay-{s.scenario}.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+        for detail in s.replay_results:
+            wanted = "PASS" if detail.get("negative_control") else "MATCHED_FAILURE"
+            if detail.get("outcome") != wanted:
+                what = "replay negative control" if detail.get("negative_control") else "replay result"
+                self.out(f"    {what}: {json.dumps(detail, default=str)[:1500]}")
         for line in s.replay_limitations[1:]:
             self.out(f"    replay note: {line}")
         self.out(
