@@ -17,6 +17,7 @@ on:
       - "pnpm-lock.yaml"
       - "scripts/dev/build_images.py"
       - "scripts/dev/image_scan.py"
+      - "security/trivyignore.yaml"
       - ".github/workflows/image-scan.yml"
   pull_request:
     paths:
@@ -29,6 +30,7 @@ on:
       - "pnpm-lock.yaml"
       - "scripts/dev/build_images.py"
       - "scripts/dev/image_scan.py"
+      - "security/trivyignore.yaml"
       - ".github/workflows/image-scan.yml"
   schedule:
     - cron: "41 4 * * 3"

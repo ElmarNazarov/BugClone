@@ -6,6 +6,7 @@ Usage::
     uv run python scripts/dev/image_scan.py [--tag dev] [--only NAME ...] [--third-party]
                                             [--out build/image-scan] [--cache build/trivy-cache]
                                             [--dry-run] [--from-reports] [--json] [--root PATH]
+                                            [--ignorefile security/trivyignore.yaml | --no-ignorefile]
 
 The lockfile audit (``security.yml``, ``scripts/spec/cve_scan.py``) does not see the Debian and
 Alpine packages of the container base images. This script closes that gap. It scans every product
@@ -28,7 +29,15 @@ How it runs:
 Gate (Master NFR-26: no unmitigated critical vulnerability in shipped dependencies; high severity
 addressed or covered by a documented risk approval): exit 1 when any product image has a CRITICAL
 finding, fixed or not. HIGH findings are counted and listed for triage but do not fail the gate;
-accepting one as a risk is a maintainer decision. Exit 2 (``BLOCKED``) when Docker is missing, a
+accepting one as a risk is a maintainer decision.
+
+Accepted findings: product scans pass ``--ignorefile`` with ``security/trivyignore.yaml`` (a Trivy YAML
+ignore file, mounted read-only). Every entry must name exact package versions (``purls`` with
+``@version``), carry a ``statement`` with the reason and mitigation and an ``expired_at`` date at most
+``IGNORE_MAX_DAYS`` ahead; an incomplete file fails the scan. Trivy stops applying an entry after its
+expiry and when the installed package version changes, so the finding fails the gate again. The
+summary lists the accepted entries; expired entries are warnings. Third-party scans never use it.
+Exit 2 (``BLOCKED``) when Docker is missing, a
 stack image was not built or the scanner failed. Nothing is pushed or published.
 """
 
@@ -41,6 +50,7 @@ import re
 import sys
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +67,8 @@ REPORT_SUFFIX = ".trivy.json"
 SUMMARY_NAME = "image-scan-summary.json"
 COMPOSE_GLOB = "infrastructure/compose/compose.*.yaml"
 SCAN_TIMEOUT = 1800.0
+IGNORE_FILE = "security/trivyignore.yaml"
+IGNORE_MAX_DAYS = 45
 _TAG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
 _UNSAFE_RE = re.compile(r"[^A-Za-z0-9_.-]+")
 
@@ -84,6 +96,7 @@ class ScanReport:
     blocked: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     scanner: dict[str, Any] = field(default_factory=dict)
+    accepted: list[dict[str, Any]] = field(default_factory=list)
 
     def totals(self, kind: str) -> dict[str, int]:
         result = dict.fromkeys(SEVERITIES, 0)
@@ -110,10 +123,48 @@ class ScanReport:
             "totals": self.totals("product"),
             "third_party_totals": self.totals("third-party"),
             "images": self.images,
+            "accepted": self.accepted,
             "warnings": self.warnings,
             "blocked": self.blocked,
             "notes": self.notes,
         }
+
+
+class IgnoreFileError(ValueError):
+    """The Trivy ignore file is incomplete or not time-limited."""
+
+
+def load_ignore_file(path: Path, today: date) -> tuple[list[dict[str, Any]], list[str]]:
+    """Validated accepted entries of a Trivy YAML ignore file and warnings for expired ones."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        raise IgnoreFileError(f"ignore file {path}: cannot read it ({exc})") from exc
+    entries = data.get("vulnerabilities") if isinstance(data, dict) else None
+    if not isinstance(entries, list) or not entries:
+        raise IgnoreFileError(f"ignore file {path}: no 'vulnerabilities' entries")
+    accepted: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    for entry in entries:
+        vid = str((entry or {}).get("id", "")).strip() if isinstance(entry, dict) else ""
+        if not vid:
+            raise IgnoreFileError(f"ignore file {path}: an entry has no id")
+        purls = entry.get("purls")
+        if not isinstance(purls, list) or not purls or not all(isinstance(p, str) and "@" in p for p in purls):
+            raise IgnoreFileError(f"ignore file {path}: {vid} must list purls with exact versions")
+        if not str(entry.get("statement") or "").strip():
+            raise IgnoreFileError(f"ignore file {path}: {vid} has no statement (reason and mitigation)")
+        raw = entry.get("expired_at")
+        try:
+            expires = raw if isinstance(raw, date) else date.fromisoformat(str(raw))
+        except ValueError as exc:
+            raise IgnoreFileError(f"ignore file {path}: {vid} needs an expired_at date") from exc
+        if (expires - today).days > IGNORE_MAX_DAYS:
+            raise IgnoreFileError(f"ignore file {path}: {vid} expires more than {IGNORE_MAX_DAYS} days ahead")
+        if expires < today:
+            warnings.append(f"accepted finding {vid} expired on {expires.isoformat()}; Trivy reports it again")
+        accepted.append({"id": vid, "purls": list(purls), "expired_at": expires.isoformat()})
+    return accepted, warnings
 
 
 def third_party_refs(root: Path) -> list[str]:
@@ -191,8 +242,11 @@ def collect_reports(out: Path, report: ScanReport) -> None:
 class Scanner:
     """Runs Trivy in throwaway ``bctest-trivy-*`` containers (argv lists, no shell)."""
 
-    def __init__(self, docker: str, root: Path, out: Path, cache: Path, *, dry_run: bool) -> None:
+    def __init__(
+        self, docker: str, root: Path, out: Path, cache: Path, *, dry_run: bool, ignorefile: Path | None = None
+    ) -> None:
         self.docker = docker
+        self.ignorefile = ignorefile
         self.root = root
         self.out = out
         self.cache = cache
@@ -204,7 +258,7 @@ class Scanner:
             return 0
         return devlib.run(argv, cwd=self.root, timeout=timeout)
 
-    def trivy(self, label: str, args: list[str], *, network: bool) -> int:
+    def trivy(self, label: str, args: list[str], *, network: bool, policy: bool = False) -> int:
         name = f"bctest-trivy-{_UNSAFE_RE.sub('-', label)[:40]}-{uuid.uuid4().hex[:8]}"
         argv = [self.docker, "run", "--rm", "--name", name]
         if not network:
@@ -220,9 +274,11 @@ class Scanner:
             f"type=bind,source={self.out},target=/work",
             "--mount",
             f"type=bind,source={self.cache},target=/cache",
-            TRIVY_IMAGE,
-            *args,
         ]
+        if policy and self.ignorefile is not None:
+            argv += ["--mount", f"type=bind,source={self.ignorefile.parent},target=/policy,readonly"]
+            args = [*args, "--ignorefile", f"/policy/{self.ignorefile.name}"]
+        argv += [TRIVY_IMAGE, *args]
         try:
             return self._run(argv)
         finally:
@@ -303,6 +359,7 @@ def _scan_product(scanner: Scanner, spec: ImageSpec, tag: str, report: ScanRepor
                 f"/work/{spec.name}{REPORT_SUFFIX}",
             ],
             network=False,
+            policy=True,
         )
         if code != 0:
             report.blocked.append(f"{spec.name}: trivy exited with {code}")
@@ -361,7 +418,7 @@ def scan(args: argparse.Namespace, root: Path, out: Path, report: ScanReport) ->
         directory.mkdir(parents=True, exist_ok=True)
     for stale in out.glob("*" + REPORT_SUFFIX):
         stale.unlink()
-    scanner = Scanner(docker or "docker", root, out, cache, dry_run=args.dry_run)
+    scanner = Scanner(docker or "docker", root, out, cache, dry_run=args.dry_run, ignorefile=args.ignore_path)
     if scanner.trivy("db", ["image", "--cache-dir", "/cache", "--quiet", "--download-db-only"], network=True) != 0:
         report.blocked.append("trivy vulnerability database download failed")
         return devlib.EXIT_BLOCKED
@@ -387,6 +444,7 @@ def render(data: dict[str, Any]) -> str:
             lines.append(
                 f"    CRITICAL {finding['id']} {finding['package']} {finding['installed']} -> {finding['fixed'] or '-'}"
             )
+    lines += [f"ACCEPTED: {a['id']} until {a['expired_at']}" for a in data.get("accepted", [])]
     lines += [f"WARN: {w}" for w in data["warnings"]]
     lines += [f"NOTE: {n}" for n in data["notes"]]
     lines += [f"BLOCKED: {b}" for b in data["blocked"]]
@@ -405,13 +463,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="print the docker commands without running them")
     parser.add_argument("--from-reports", action="store_true", help="summarize existing reports in --out only")
     parser.add_argument("--json", action="store_true", help="print the summary as JSON")
+    parser.add_argument("--ignorefile", type=Path, help=f"Trivy YAML ignore file (default: {IGNORE_FILE})")
+    parser.add_argument("--no-ignorefile", action="store_true", help="apply no ignore file (full findings)")
     args = parser.parse_args(argv)
     root: Path = args.root.resolve()
+    args.ignore_path = None
+    accepted: list[dict[str, Any]] = []
+    ignore_warnings: list[str] = []
+    if not args.no_ignorefile:
+        candidate: Path = (args.ignorefile or root / IGNORE_FILE).resolve()
+        if args.ignorefile is not None or candidate.is_file():
+            try:
+                accepted, ignore_warnings = load_ignore_file(candidate, datetime.now(UTC).date())
+            except IgnoreFileError as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return devlib.EXIT_FAILED
+            args.ignore_path = candidate
     out: Path = (args.out or root / "build" / "image-scan").resolve()
     if args.tag == "latest" or not _TAG_RE.match(args.tag):
         print("ERROR: --tag must be a valid, explicit tag other than 'latest'", file=sys.stderr)
         return devlib.EXIT_FAILED
-    report = ScanReport(tag=args.tag)
+    report = ScanReport(tag=args.tag, accepted=accepted, warnings=list(ignore_warnings))
     if not args.from_reports:
         early = scan(args, root, out, report)
         if early is not None:
