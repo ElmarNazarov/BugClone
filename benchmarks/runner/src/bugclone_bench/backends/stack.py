@@ -11,6 +11,8 @@ Every granted approval is counted as a human review turn in the report.
 from __future__ import annotations
 
 import io
+import shutil
+import subprocess
 import tempfile
 import time
 import zipfile
@@ -52,6 +54,7 @@ from bugclone_domain.enums import (
     ApprovalStatus,
     ApprovalType,
     ArtifactRole,
+    ArtifactStatus,
     CampaignStatus,
     CapsuleVerificationState,
     ErrorCode,
@@ -93,6 +96,19 @@ from bugclone_sdk.errors import (
     ServerUnavailable,
     Unauthenticated,
 )
+
+DEMO_LICENSE_NOTE = "fictional BugClone demo application"
+
+
+def git_archive(repo: str, commit: str, out: Path) -> Path:
+    """``git archive --format=tar`` of one commit of a local demo repository (argv list, no shell)."""
+    git = shutil.which("git")
+    if git is None:
+        raise BenchBlocked("git is not installed", "install git to upload demo source snapshots")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run([git, "-C", repo, "archive", "--format=tar", "-o", str(out), commit], check=True, timeout=120)
+    return out
+
 
 #: Approval types the benchmark may decide when the operator passed ``--approve``.
 BENCH_APPROVAL_TYPES: frozenset[ApprovalType] = frozenset(
@@ -145,6 +161,11 @@ class StackOptions:
     demo_builder: Literal["bench", "script"] = "bench"
     work_dir: Path | None = None
     project_prefix: str = "bench"
+    #: Register demo revisions as uploaded ``workspace_snapshot`` sources (a ``git archive`` of the commit,
+    #: role ``source_snapshot``) instead of local repository paths, which the API accepts only from loopback
+    #: clients in local mode. Needed for a stack whose API runs in a container or on another host.
+    upload_snapshots: bool = False
+    snapshot_timeout_s: float = 300.0
 
 
 def _ts(value: datetime | None) -> float | None:
@@ -413,18 +434,56 @@ class SdkBackend:
             if key not in self._sources:
                 self._ensure_repos([app])
                 repo = self._repos[app]
-                source = await self.client.create_source(
-                    project_id,
-                    SourceCreate(
+                if self.options.upload_snapshots and revision in (Revision.BUGGED, Revision.FIXED):
+                    body = await self._snapshot_source(project_id, app, revision, repo)
+                else:
+                    body = SourceCreate(
                         kind=SourceKind.GIT_REVISION,
                         repo_path=repo.path,
                         commit=repo.commit(revision),
-                        license_note="fictional BugClone demo application",
-                    ),
+                        license_note=DEMO_LICENSE_NOTE,
+                    )
+                source = await self.client.create_source(
+                    project_id,
+                    body,
                     idempotency_key=f"bench-source-{self.options.project_prefix}-{app}-{revision.value}",
                 )
                 self._sources[key] = source.id
             return self._sources[key]
+
+    async def _snapshot_source(self, project_id: str, app: str, revision: Revision, repo: DemoRepo) -> SourceCreate:
+        """Upload ``git archive`` of the revision (role ``source_snapshot``) and describe it as a
+        ``workspace_snapshot`` source; the API scans and validates the upload before it can be registered."""
+        commit = repo.commit(revision)
+        tar_path = self._work_dir() / f"snapshot-{app}-{revision.value}.tar"
+        await anyio.to_thread.run_sync(git_archive, repo.path, commit, tar_path)
+        artifact = await self.client.upload_artifact(
+            project_id,
+            tar_path,
+            role=ArtifactRole.SOURCE_SNAPSHOT,
+            media_type="application/x-tar",
+            idempotency_key=f"bench-snapshot-{self.options.project_prefix}-{app}-{revision.value}",
+        )
+        deadline = self._clock() + self.options.snapshot_timeout_s
+        while artifact.status == ArtifactStatus.QUARANTINED:
+            if self._clock() > deadline:
+                raise BenchBlocked(
+                    f"the {app} {revision.value} source snapshot stayed quarantined",
+                    "check that the API's artifact scanner is running, then retry",
+                )
+            await self._sleep(self.options.poll_interval_s)
+            artifact = await self.client.get_artifact(artifact.id)
+        if artifact.status not in (ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED):
+            raise BenchBlocked(
+                f"the {app} {revision.value} source snapshot was {_status_text(artifact.status)}",
+                "inspect the artifact's validation result in the web UI",
+            )
+        return SourceCreate(
+            kind=SourceKind.WORKSPACE_SNAPSHOT,
+            snapshot_artifact_id=artifact.id,
+            commit=commit,
+            license_note=DEMO_LICENSE_NOTE,
+        )
 
     # ------------------------------------------------------------------ approvals
     async def _approve(self, approval_id: str) -> bool:
