@@ -69,7 +69,10 @@ kept up to date with each change that adds or removes a limitation.
   the iOS simulator (Xcode 16.4) and Electron 45.8.2 runs pass with a known defect and a negative
   control, and the Windows/MSVC engine and data gate passes; sandboxed runs on a Windows runner stay
   `BLOCKED` ([Android/Electron](evidence/stage-22-android-electron-2026-12-22.md),
-  [iOS/Windows](evidence/stage-22-ios-windows-2026-12-22.md)). Physical devices were not tested.
+  [iOS/Windows](evidence/stage-22-ios-windows-2026-12-22.md)). The same three cases also run through the
+  product (device runs, signed device capsules, offline replay); on hosted runners an iOS device run
+  sometimes lost its run lease and restarted, with an unexplained cause
+  ([§19.8 native demo](evidence/demo-19-8-native-2026-12-23.md)). Physical devices were not tested.
 * **Cluster profile.** The cluster profile and gVisor (`runsc`) run only on a 3-node kind cluster in
   CI (Kubernetes 1.36.4); multi-VM and managed clusters were not tested
   ([cluster/gVisor](evidence/stage-24-cluster-gvisor-2026-12-22.md)). The
@@ -94,8 +97,14 @@ kept up to date with each change that adds or removes a limitation.
 
 ## Security and licensing
 
-* **pillow GHSA-rr9w-vmjp-9cg9** (medium) is open in `uv.lock`; no patched pillow version exists
-  upstream yet (Dependabot alert, no first patched version).
+* **pillow 13.0.0 CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9** (medium, `PIL.ImageMath` integer division)
+  is open in `uv.lock`: 13.0.0 is the latest pillow on PyPI and the advisory lists no patched version
+  (checked 2026-12-23). It is accepted until **2027-01-22** on the repository owner's instruction of
+  2026-12-23 pending an upstream fix, through `security/pip-audit-exceptions.toml`; the audit fails
+  again on expiry, when a fixed version is published or when the locked version changes. Mitigation: no
+  product code uses `PIL.ImageMath`, enforced by
+  `tests/contract/test_pip_audit_gate.py::test_product_never_uses_pillow_imagemath`
+  ([SECURITY.md](../SECURITY.md#accepted-dependency-advisories)).
 * **3 CRITICAL OS-package CVEs without a Debian fix** (CVE-2026-115490 and CVE-2026-116375 in
   libmbedcrypto16, CVE-2026-6653 in libxml2) remain in the worker and media-tools images (6 findings).
   The image scan accepts them until **2027-01-22** on the repository owner's instruction of 2026-12-23,

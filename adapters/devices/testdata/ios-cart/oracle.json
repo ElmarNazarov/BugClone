@@ -1,0 +1,67 @@
+{
+  "schema_version": "bugclone.oracle.v1",
+  "oracle_id": "ios-cart-discount-total",
+  "description": "Synthetic iOS cart: the total after one 10% discount on 100.00 is 90.00 (native demo case)",
+  "requests": {},
+  "sql_observations": {},
+  "commands": {
+    "xcuitest": {
+      "command_id": "xcuitest",
+      "argv": [
+        "xcodebuild",
+        "test-without-building"
+      ],
+      "service": "ios-simulator",
+      "cwd_relative": ".",
+      "timeout_ms": 1800000,
+      "expects_json": true
+    }
+  },
+  "variables": {},
+  "setup": [],
+  "preconditions": [],
+  "actions": [
+    {
+      "kind": "command",
+      "command": "xcuitest"
+    }
+  ],
+  "observe": [],
+  "expected": [
+    {
+      "id": "rule-total",
+      "description": "cart total shown after one 10% discount",
+      "kind": "command_json",
+      "command": "xcuitest",
+      "path": "$.observations.cartTotal",
+      "operator": "eq",
+      "value": "90.00"
+    }
+  ],
+  "reference_failure": {
+    "category": "invariant_violation",
+    "predicate": "the cart total after one 10% discount differs from 90.00",
+    "stable_markers": [],
+    "operation_id": "command:xcuitest",
+    "failed_check_ids": [
+      "rule-total"
+    ]
+  },
+  "match": {
+    "require_preconditions": true,
+    "require_same_predicate": true,
+    "require_no_infra_failure": true,
+    "require_same_operation": true,
+    "require_stable_markers": true
+  },
+  "negative_control": {
+    "fixture_ref": "build:fixed",
+    "description": "the fixed build (BUGCLONE_FIXED) of the same app"
+  },
+  "repetitions": 3,
+  "normalization": {
+    "dynamic_fields": [],
+    "patterns": []
+  },
+  "symptom_only": false
+}

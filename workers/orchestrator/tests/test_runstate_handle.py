@@ -188,6 +188,28 @@ async def test_transient_renewal_failures_are_tolerated_then_lease_is_lost(
 
 
 @pytest.mark.req("FT-21", "NFR-12")
+async def test_a_refused_renewal_logs_how_long_the_lease_went_unrenewed(
+    fake_runs: _Runs, sleeps: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Diagnosing a lost lease needs to know whether renewals stalled (a blocked loop) or another driver took over."""
+    handle = RunHandle(_ctx(lease_s=30.0), RUN_ID, TOKEN)
+    ticks = [100.0, 110.0, 185.0]
+    clock = SimpleNamespace(monotonic=lambda: ticks.pop(0) if len(ticks) > 1 else ticks[0])
+    monkeypatch.setattr(runstate, "time", clock)
+    warnings: list[tuple[str, dict[str, Any]]] = []
+    monkeypatch.setattr(
+        runstate.log, "warning", lambda msg, *a, extra=None, **k: warnings.append((msg, dict(extra or {})))
+    )
+    _renewals(fake_runs, [True, False])
+    await asyncio.wait_for(handle._renew_loop(None), timeout=5)
+
+    assert handle.lost
+    msg, extra = warnings[-1]
+    assert msg == "run lease refused: another driver owns the run"
+    assert extra["run_id"] == RUN_ID and extra["since_last_renewal_s"] == 75.0 and extra["lease_s"] == 30.0
+
+
+@pytest.mark.req("FT-21", "NFR-12")
 async def test_short_lease_renews_at_least_every_second(fake_runs: _Runs, sleeps: list[float]) -> None:
     handle = RunHandle(_ctx(lease_s=1.5), RUN_ID, TOKEN)
     _renewals(fake_runs, [False])

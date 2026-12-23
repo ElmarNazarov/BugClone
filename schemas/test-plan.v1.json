@@ -356,6 +356,205 @@
       "title": "DelayScenario",
       "type": "object"
     },
+    "DeviceBuild": {
+      "additionalProperties": false,
+      "description": "An owner-provided build on the device host (FP-18..20, added in 0.14).\n\nBuilds are not uploaded: they stay on the device worker under its build root and the plan pins them by\ncontent digest, so the approval covers exactly the bytes that are installed. The worker refuses a build\nwhose digest differs before it starts a device.",
+      "properties": {
+        "app_bundle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "iOS: the .app inside the products directory",
+          "title": "App Bundle"
+        },
+        "path": {
+          "description": "APK file, Electron app directory or iOS build products directory, relative to the build root",
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "Content digest (bugclone_devices.target.build_digest)",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "xctestrun": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "iOS: the .xctestrun file inside the products directory",
+          "title": "Xctestrun"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "DeviceBuild",
+      "type": "object"
+    },
+    "DeviceProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "app_identifier": {
+          "title": "App Identifier",
+          "type": "string"
+        },
+        "architecture": {
+          "default": "x86_64",
+          "title": "Architecture",
+          "type": "string"
+        },
+        "automation_driver": {
+          "enum": [
+            "uiautomator2",
+            "xcuitest",
+            "playwright-electron",
+            "appium"
+          ],
+          "title": "Automation Driver",
+          "type": "string"
+        },
+        "build_recipe": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Build Recipe",
+          "type": "array"
+        },
+        "image_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Ref"
+        },
+        "locale": {
+          "default": "en-US",
+          "title": "Locale",
+          "type": "string"
+        },
+        "os_version": {
+          "title": "Os Version",
+          "type": "string"
+        },
+        "platform": {
+          "enum": [
+            "android",
+            "ios",
+            "electron"
+          ],
+          "title": "Platform",
+          "type": "string"
+        },
+        "prerequisites": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Prerequisites",
+          "type": "array"
+        },
+        "profile_id": {
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "reset_policy": {
+          "default": "fresh_snapshot",
+          "enum": [
+            "fresh_snapshot",
+            "reinstall",
+            "wipe_data"
+          ],
+          "title": "Reset Policy",
+          "type": "string"
+        },
+        "timezone": {
+          "default": "UTC",
+          "title": "Timezone",
+          "type": "string"
+        },
+        "viewport": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Viewport"
+        }
+      },
+      "required": [
+        "profile_id",
+        "platform",
+        "os_version",
+        "app_identifier",
+        "automation_driver"
+      ],
+      "title": "DeviceProfile",
+      "type": "object"
+    },
+    "DeviceTarget": {
+      "additionalProperties": false,
+      "description": "Where an approved oracle plan runs when the application is a native app (FP-18..20, added in 0.14).\n\n``case_build`` is the build the report is about; ``control_build`` is the known-good build of the same\napp, executed once with the same oracle as the negative control (FR-25).",
+      "properties": {
+        "case_build": {
+          "$ref": "#/$defs/DeviceBuild"
+        },
+        "control_build": {
+          "$ref": "#/$defs/DeviceBuild"
+        },
+        "driver": {
+          "default": "oracle_ui",
+          "description": "oracle_ui: the oracle's UI steps drive the device; xcuitest: the owner's XCUITest bundle runs and its observations feed the oracle's command checks (iOS)",
+          "enum": [
+            "oracle_ui",
+            "xcuitest"
+          ],
+          "title": "Driver",
+          "type": "string"
+        },
+        "profile": {
+          "$ref": "#/$defs/DeviceProfile"
+        }
+      },
+      "required": [
+        "profile",
+        "case_build",
+        "control_build"
+      ],
+      "title": "DeviceTarget",
+      "type": "object"
+    },
     "DuplicateScenario": {
       "additionalProperties": false,
       "description": "Deliver a seeded fraction ``rate`` of matching requests twice (HTTP only).\n\nOnly the listed methods are duplicated; the default is the idempotent ``GET``/``PUT``/``DELETE``.\nListing ``POST`` or ``PATCH`` is an explicit statement that the protocol allows redelivery (for\nexample an at-least-once event webhook) and is part of what the approval reviews.",
@@ -2251,6 +2450,18 @@
     "case_id": {
       "title": "Case Id",
       "type": "string"
+    },
+    "device": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DeviceTarget"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Native app target: device profile, pinned case and control builds (FP-18..20; added in 0.14)"
     },
     "fixture_strategy": {
       "$ref": "#/$defs/FixtureStrategy"

@@ -70,6 +70,36 @@ or an explanation (incompatible environment, missing image, infrastructure error
 
 A capsule id instead of a path replays on the server (`POST /capsules/{capsule_id}/replays`).
 
+## Native device capsules (Android, iOS, Electron)
+
+A verified run of a plan with a `device` target (FP-18..20) is packaged as a `SOURCE_REFERENCE`
+capsule that carries the device target (`app/device-target.json`: profile, case and control build
+paths and `sha256:` digests), a device launch template, the oracle, the normalized reference and the
+portability record. The builds themselves (APK, Electron app directory, iOS build products) are
+**not** in the capsule: they are owner-provided and stay on the device host, and the plan approval
+covers their digests. Replay therefore needs a device host of the same kind with the same builds:
+
+```sh
+python -m bugclone_orchestrator replay ./capsule.bcz --device-builds /path/to/device-builds \
+  --public-key ./capsule-ed25519.pub.pem --require-signature --json
+```
+
+The replay verifies the capsule, then checks every pinned build under `--device-builds` against its
+digest and runs the device adapter's preflight **before** any emulator, simulator or Electron window
+starts. A missing or changed build, or a host without the toolchain, ends as
+`PREREQUISITES_MISSING` with remediation (never a simulated pass). Otherwise it runs the plan the
+requested number of times in fresh device sessions plus the control build once, and the
+verification gate decides. Host requirements per platform:
+
+| Platform | Device host |
+|---|---|
+| Android | Android SDK (`adb`, `emulator`, `avdmanager`), the system image named by the profile, KVM/HVF/WHPX |
+| iOS | macOS with Xcode, `xcrun simctl` and the simulator runtime named by the profile |
+| Electron | Node.js, Xvfb (`xvfb-run`) on Linux, Electron in the app's `node_modules` |
+
+`scripts/demo/run_native_demo.py` (`just demo-native <platform>`) runs the whole path on one host;
+see [examples/native-defect](../examples/native-defect/README.md).
+
 ## Experiments and portability
 
 Capsules built after experiments carry their summaries (`experiments` in the manifest: kind, strict

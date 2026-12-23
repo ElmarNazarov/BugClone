@@ -10,7 +10,7 @@ import { Button, EnumBadge, KeyValues, Loading, Notice, Panel, ShortId, Tabs, Te
 import { approvalHref } from "@/features/approvals/approval-review";
 import { CapsuleExport } from "@/features/capsules/capsule-view";
 import { RunDataset } from "@/features/runs/run-dataset";
-import { OracleResults, RunReport, VerificationPanel } from "@/features/runs/run-results";
+import { FIX_TONE, isFixRun, OracleResults, RunReport, VerificationPanel } from "@/features/runs/run-results";
 import { EventFeed, RunBudgets, RunProgressBar, StageTimeline } from "@/features/runs/run-timeline";
 import { useI18n } from "@/i18n/provider";
 import { newIdempotencyKey } from "@/lib/api/client";
@@ -234,6 +234,8 @@ export function RunDetail({ runId, eventSourceFactory }: { runId: string; eventS
   const r = run.data;
   const role = project.data?.my_role ?? null;
   const verdict = r.verdict ?? null;
+  const fixRun = isFixRun(r.kind);
+  const fixVerdict = r.fix_verdict ?? "NOT_TESTED";
 
   return (
     <div className="space-y-4">
@@ -249,11 +251,24 @@ export function RunDetail({ runId, eventSourceFactory }: { runId: string; eventS
           <h1 className="text-xl font-semibold tracking-tight">
             {t("run.title")} <ShortId value={r.id} />
           </h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <div role="group" aria-label={t("run.outcome")} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted">{t("run.status")}:</span>
             <EnumBadge kind="runStatus" value={r.status} />
-            <span className="text-muted">{t("run.verdict")}:</span>
-            {verdict ? <EnumBadge kind="verdict" value={verdict} /> : <span className="text-muted">{t("run.verdictPending")}</span>}
+            {fixRun ? (
+              <>
+                <span className="text-muted">{t("run.fixVerdict")}:</span>
+                {terminal || fixVerdict !== "NOT_TESTED" ? (
+                  <EnumBadge kind="fixVerdict" value={fixVerdict} />
+                ) : (
+                  <span className="text-muted">{t("run.fixVerdictPending")}</span>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="text-muted">{t("run.verdict")}:</span>
+                {verdict ? <EnumBadge kind="verdict" value={verdict} /> : <span className="text-muted">{t("run.verdictPending")}</span>}
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -263,7 +278,8 @@ export function RunDetail({ runId, eventSourceFactory }: { runId: string; eventS
         {r.progress?.message ? ` — ${r.progress.message}` : ""}
       </div>
       {run.error ? <ErrorView error={run.error} onRetry={run.reload} /> : null}
-      {r.status === "COMPLETED" && verdict !== "VERIFIED_REPRODUCTION" ? <Notice tone="neutral">{t("run.notVerified")}</Notice> : null}
+      {fixRun && r.status === "COMPLETED" ? <Notice tone={FIX_TONE[fixVerdict]}>{t(`fixExplain.${fixVerdict}`)}</Notice> : null}
+      {!fixRun && r.status === "COMPLETED" && verdict !== "VERIFIED_REPRODUCTION" ? <Notice tone="neutral">{t("run.notVerified")}</Notice> : null}
       {r.pending_approval_id ? (
         <Notice tone="warn" title={t("run.waitingApproval")}>
           <AppLink href={approvalHref(r.pending_approval_id)}>{t("error.reviewApproval")}</AppLink>
