@@ -469,6 +469,8 @@ export const en = {
   "run.budgets": "Budgets",
   "run.notVerified": "Finished without a verified reproduction.",
   "run.verdictPending": "Verdict pending",
+  "run.fixVerdictPending": "Fix verdict pending",
+  "run.outcome": "Run outcome",
   "run.announce": "Run status: {status}",
   "budget.wall": "Wall clock",
   "budget.candidates": "Candidate runs",
@@ -558,6 +560,19 @@ export const en = {
   "verify.reasons": "Gate reasons",
   "verify.explanation": "What this verdict means",
   "verify.noReport": "No verification data yet.",
+  "verify.fixTitle": "Fix verification on the patch",
+  "verify.fixReplays": "{matched}/{total} runs on the patch still reproduced the original failure",
+  "verify.fixRequired":
+    "Verified on patch requires every run of the original failing bundle to pass on the patch, the negative control to pass on the patch and the baseline to still fail.",
+  "verify.patchControl": "Negative control on the patch",
+  "verify.fixOutcomes": "Outcomes on the patch",
+  "verify.fixReasons": "Why this fix verdict",
+  "verify.fixExplanation": "What this fix verdict means",
+  "fixExplain.VERIFIED_ON_PATCH":
+    "The fix is verified: the original failure no longer reproduces on the patch, the negative control passes and the baseline still fails.",
+  "fixExplain.REGRESSION_FOUND": "The patch does not fix the failure: the original failure remains or a new failure appeared on the patch.",
+  "fixExplain.INCONCLUSIVE": "The evidence is incomplete, so the comparison cannot tell whether the patch fixes the failure.",
+  "fixExplain.NOT_TESTED": "No run of the original failing bundle has been evaluated on the patch yet.",
   "verdictExplain.VERIFIED_REPRODUCTION":
     "Every required independent fresh run matched the reference failure signature with passing preconditions, and the negative control passed.",
   "verdictExplain.SYMPTOM_REPRODUCED":
