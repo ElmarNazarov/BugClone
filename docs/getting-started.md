@@ -222,7 +222,9 @@ bugclone export <run-id> --output bugclone-demo.bcz
 ```
 
 `export` asks for a second approval (capsule export) and runs the privacy gate before writing the
-file.
+file. Without `--wait-approval` it stops and prints the approval to review and the capsule id; after
+you approve, download that capsule with `bugclone capsule download <capsule-id> --output
+bugclone-demo.bcz`. Running `export` again requests a new capsule and a new approval.
 
 ## 5. Replay and verify the fix
 
