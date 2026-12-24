@@ -216,6 +216,10 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Security
 
+- The Web UI image no longer ships `sharp` and its prebuilt libvips (LGPL-3.0-or-later), which were
+  traced into the Next.js standalone output but never used (image optimisation is now off; the UI has no
+  `next/image`), nor the npm CLI of the Node.js base image (22 HIGH findings with a fixed version in its
+  bundled `tar`). The image build fails if a libvips package is left (NFR-30, NFR-26).
 - The Python dependency audit runs through `scripts/dev/pip_audit_gate.py`: an advisory passes only
   while a time-limited entry of `security/pip-audit-exceptions.toml` accepts it for the exact package
   version and no fixed version exists. pillow 13.0.0 CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, no upstream
