@@ -69,7 +69,8 @@ jobs:
             code=${PIPESTATUS[0]}
             set -e
             end=$(date +%s)
-            printf '%s\t%s\t%ss\t%s\n' "$name" "$code" "$((end - start))" "$*" >> "$REPORT/steps.tsv"
+            local cmd="$*"
+            printf '%s\t%s\t%ss\t%s\n' "$name" "$code" "$((end - start))" "${cmd//$'\n'/ }" >> "$REPORT/steps.tsv"
             return "$code"
           }
           EOF
