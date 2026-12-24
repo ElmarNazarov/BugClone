@@ -248,6 +248,38 @@ just down --volumes        # also deletes the database, the artifact store and l
 `just down` only removes containers, networks and volumes of your compose project and the sandboxes
 labelled with its worker id; other Docker workloads on the host are not touched.
 
+## 7. Your own application
+
+The demos come prepared. For a service of your own, add three things on a branch of your repository
+(the [external validation cases](../scripts/external-validation/cases) are complete worked examples on
+FastAPI, Go and a stateless Python service):
+
+1. **`bugclone.app.yaml`** in the application directory: the services, their build context or pinned
+   image, internal ports, health checks and, for PostgreSQL, the schema file. Secrets are never
+   written there: list their names in `env_keys` and the sandbox generates them (`DATABASE_URL` is
+   derived from the database service). The schema is
+   [`bugclone.app.schema.json`](../packages/adapter-sdk/schemas/bugclone.app.schema.json). The service
+   must have a `Dockerfile` and listen on all interfaces inside its container.
+2. **A test plan** (`TestPlan` YAML): the oracle (requests, SQL observations, preconditions, the
+   triggering action and the expected checks), the reference failure and the trigger predicates the
+   dataset engine synthesizes rows for. Variables such as `order_id: 4242` pin the synthesized row to
+   the one the oracle reads. Keep `negative_control: {fixture_ref: generated:negative}`: the engine
+   builds the same data without the trigger, and it must pass.
+3. **A report** (`bugclone case attach ... --role log`) and an `--expected` text that is a checkable
+   predicate (for example `status == 200`), so the analysis can propose a plan itself.
+
+```sh
+bugclone project create --name my-service
+bugclone source add --project my-service --repo . --commit <bugged-sha> --subdir <app-dir> --upload
+bugclone case create --project my-service --title "..." --expected "status == 200" --source <source-id>
+bugclone plan submit <case-id> --file plan.yaml        # LAUNCH_PLAN approval
+bugclone approval review <approval-id>
+bugclone run start <case-id> --plan <plan-id> --watch
+```
+
+Continue with `export`, `replay` and `verify-fix` as in sections 4 and 5. What this does not cover
+yet (for example services without a database) is listed in [Known limitations](known-limitations.md).
+
 ## Next steps
 
 * Learn the vocabulary in [Concepts](concepts.md).
