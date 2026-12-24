@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   outputFileTracingRoot: monorepoRoot,
+  // The UI uses no next/image, so the image optimizer (and with it sharp and the LGPL-licensed
+  // libvips) is never needed; the web image removes them from the standalone output (NFR-30).
+  images: { unoptimized: true },
   turbopack: { root: monorepoRoot },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

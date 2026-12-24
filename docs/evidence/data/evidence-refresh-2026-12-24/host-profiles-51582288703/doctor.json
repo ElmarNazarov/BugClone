@@ -1,0 +1,241 @@
+{
+  "components": [
+    {
+      "component": "python",
+      "detail": "Python 3.12.13 (Linux x86_64)",
+      "facts": {},
+      "level": "supported",
+      "remediation": null,
+      "required": true
+    },
+    {
+      "component": "home",
+      "detail": "/home/runner/.bugclone does not exist yet",
+      "facts": {
+        "home": "/home/runner/.bugclone",
+        "token_file_present": false
+      },
+      "level": "experimental",
+      "remediation": "run `bugclone init`",
+      "required": false
+    },
+    {
+      "component": "disk",
+      "detail": "88.3 GiB free; below the NFR-01 reference profile (100 GB free disk)",
+      "facts": {
+        "free_bytes": 94812708864,
+        "path": "/home/runner",
+        "reference_free_disk_bytes": 100000000000
+      },
+      "level": "supported",
+      "remediation": "free disk space with `bugclone gc` or move BUGCLONE_HOME to a larger disk",
+      "required": true
+    },
+    {
+      "component": "cpu",
+      "detail": "host 4 CPU threads: meets the small profile, below the NFR-01 reference profile: Linux 8 CPU threads, 32 GiB RAM, 100 GB free disk",
+      "facts": {
+        "cpu_threads": 4,
+        "reference_profile": {
+          "cpu_threads": 8,
+          "free_disk_bytes": 100000000000,
+          "memory_bytes": 34359738368,
+          "os": "Linux"
+        },
+        "small_profile": {
+          "cpu_threads": 4,
+          "memory_bytes": 17179869184
+        }
+      },
+      "level": "supported",
+      "remediation": null,
+      "required": false
+    },
+    {
+      "component": "memory",
+      "detail": "host 15.3 GiB: below the small profile (demo minimum): 4 CPU threads, 16 GiB RAM",
+      "facts": {
+        "memory_bytes": 16463368192,
+        "reference_profile": {
+          "cpu_threads": 8,
+          "free_disk_bytes": 100000000000,
+          "memory_bytes": 34359738368,
+          "os": "Linux"
+        },
+        "small_profile": {
+          "cpu_threads": 4,
+          "memory_bytes": 17179869184
+        }
+      },
+      "level": "experimental",
+      "remediation": "use a host with at least the small profile; NFR-01 reference profile: Linux 8 CPU threads, 32 GiB RAM, 100 GB free disk",
+      "required": false
+    },
+    {
+      "component": "docker",
+      "detail": "Docker Engine 29.4.2",
+      "facts": {
+        "server_os": "linux"
+      },
+      "level": "supported",
+      "remediation": null,
+      "required": true
+    },
+    {
+      "component": "compose",
+      "detail": "Docker Compose 5.1.3",
+      "facts": {},
+      "level": "supported",
+      "remediation": null,
+      "required": false
+    },
+    {
+      "component": "docker-cpu",
+      "detail": "Docker engine 4 CPU threads: meets the small profile, below the NFR-01 reference profile: Linux 8 CPU threads, 32 GiB RAM, 100 GB free disk",
+      "facts": {
+        "docker_cpu_threads": 4,
+        "reference_profile": {
+          "cpu_threads": 8,
+          "free_disk_bytes": 100000000000,
+          "memory_bytes": 34359738368,
+          "os": "Linux"
+        },
+        "small_profile": {
+          "cpu_threads": 4,
+          "memory_bytes": 17179869184
+        }
+      },
+      "level": "supported",
+      "remediation": null,
+      "required": false
+    },
+    {
+      "component": "docker-memory",
+      "detail": "Docker engine 15.3 GiB: below the small profile (demo minimum): 4 CPU threads, 16 GiB RAM",
+      "facts": {
+        "docker_memory_bytes": 16463368192,
+        "reference_profile": {
+          "cpu_threads": 8,
+          "free_disk_bytes": 100000000000,
+          "memory_bytes": 34359738368,
+          "os": "Linux"
+        },
+        "small_profile": {
+          "cpu_threads": 4,
+          "memory_bytes": 17179869184
+        }
+      },
+      "level": "experimental",
+      "remediation": "use a host with at least the small profile; NFR-01 reference profile: Linux 8 CPU threads, 32 GiB RAM, 100 GB free disk; on Windows and macOS raise the Docker Desktop VM limits (Settings > Resources)",
+      "required": false
+    },
+    {
+      "component": "runner-image",
+      "detail": "bugclone/runner:dev not built or pulled",
+      "facts": {
+        "image": "bugclone/runner:dev"
+      },
+      "level": "unsupported",
+      "remediation": "build the runner images (see infrastructure/) before running sandboxes",
+      "required": false
+    },
+    {
+      "component": "browser-image",
+      "detail": "bugclone/browser-runner:dev not built or pulled",
+      "facts": {
+        "image": "bugclone/browser-runner:dev"
+      },
+      "level": "unsupported",
+      "remediation": "build the runner images (see infrastructure/) before running sandboxes",
+      "required": false
+    },
+    {
+      "component": "engine",
+      "detail": "bugclone-engine binary not found (BUGCLONE_ENGINE_BIN, target/release, PATH)",
+      "facts": {},
+      "level": "unsupported",
+      "remediation": "build it with `cargo build --release -p bugclone-engine` or set BUGCLONE_ENGINE_BIN",
+      "required": false
+    },
+    {
+      "component": "node",
+      "detail": "Node.js v24.24.0",
+      "facts": {},
+      "level": "supported",
+      "remediation": null,
+      "required": false
+    },
+    {
+      "component": "package:bugclone_api",
+      "detail": "API server (bugclone up): installed",
+      "facts": {},
+      "level": "supported",
+      "remediation": null,
+      "required": false
+    },
+    {
+      "component": "package:bugclone_orchestrator",
+      "detail": "run worker and local capsule replay: installed",
+      "facts": {},
+      "level": "supported",
+      "remediation": null,
+      "required": false
+    },
+    {
+      "component": "package:bugclone_mcp",
+      "detail": "MCP server (bugclone mcp serve): installed",
+      "facts": {},
+      "level": "supported",
+      "remediation": null,
+      "required": false
+    },
+    {
+      "component": "package:bugclone_capsule",
+      "detail": "capsule inspect/verify/extract: installed",
+      "facts": {},
+      "level": "supported",
+      "remediation": null,
+      "required": false
+    },
+    {
+      "component": "api",
+      "detail": "API not reachable (BACKEND_UNAVAILABLE)",
+      "facts": {},
+      "level": "unsupported",
+      "remediation": "start it with `bugclone up`",
+      "required": false
+    },
+    {
+      "component": "port:7460",
+      "detail": "api port free",
+      "facts": {
+        "port": 7460
+      },
+      "level": "supported",
+      "remediation": null,
+      "required": false
+    },
+    {
+      "component": "port:7461",
+      "detail": "web port free",
+      "facts": {
+        "port": 7461
+      },
+      "level": "supported",
+      "remediation": null,
+      "required": false
+    },
+    {
+      "component": "port:7462",
+      "detail": "mcp port free",
+      "facts": {
+        "port": 7462
+      },
+      "level": "supported",
+      "remediation": null,
+      "required": false
+    }
+  ],
+  "ok": true,
+  "tool_version": "0.9.0"
+}
