@@ -484,6 +484,7 @@ requirements:
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-nfr-01.md", sha256: "bb4a21fdc23b37e03235edc7c71a72963d2a4a873086e437ef8550ca4aedca1c", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "docs state both profiles; doctor checks no CPU or memory; 4-thread/16 GiB profile not run"}
       - {kind: "measurement", ref: "docs/evidence/nfr-01-host-profiles-2026-12-24.md", sha256: "dfe09eb4ffb3dd879e1a5f15448ad61bef070e6f13baf0e94a1ff4fafd7d0d04", recorded: "2026-12-24", result: "pass", by: "automated agent", accepted: false, note: "host-profiles run 51582288703 on main: 4 demos VERIFIED/fix VERIFIED_ON_PATCH/offline replay on 4 threads, 15.3 GiB (below the 16 GiB minimum), peak 0.65 GiB and 1.5 threads; docs and doctor state both profiles; 8-thread/32 GiB host not run"}
+      - {kind: "measurement", ref: "docs/evidence/nfr-01-host-profiles-2026-12-24.md", sha256: "dfe09eb4ffb3dd879e1a5f15448ad61bef070e6f13baf0e94a1ff4fafd7d0d04", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
   NFR-02:
     title: "API metadata read latency p95 <= 300 ms at 10 concurrent clients and 100 cases"
     section: "13.1"
@@ -638,6 +639,7 @@ requirements:
     evidence:
       - {kind: "drill", ref: "docs/evidence/api-governance-backup-restore-drill.md", sha256: "d1b3dafc750ed9fe1ee6f5c65972d567ef8d78f48238077b1a6b7f12065ed59d", recorded: "2026-12-16", result: "partial", by: "automated agent", accepted: false, note: "6/6 drill runs passed on SQLite + filesystem CAS: RPO gap 0.81-1.12 s (no committed write lost), RTO 2.30-3.29 s vs 2 h target; same-host restore only, S3 backend not drilled, cross-host restore not run"}
       - {kind: "drill", ref: "docs/evidence/nfr-19-backup-restore-drills-2026-12-24.md", sha256: "70b8fc0337bf19ee25a373e574678358fff06d750a9b8e4aeede9de0b9226cd1", recorded: "2026-12-24", result: "pass", by: "automated agent", accepted: false, note: "host-profiles 51582288703 and ops-targets 51582288769 on main: PostgreSQL restore on a separate runner RTO 4.6 s/2.4 s, RPO gap 0.39 s/0.29 s; production backup profile crash drill RTO 22.8 s, loss window 281 s; targets 2 h/24 h"}
+      - {kind: "drill", ref: "docs/evidence/nfr-19-backup-restore-drills-2026-12-24.md", sha256: "70b8fc0337bf19ee25a373e574678358fff06d750a9b8e4aeede9de0b9226cd1", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
   NFR-20:
     title: "Fixture, plan or version mismatch prevents silent verified replay"
     section: "13.2"
@@ -2069,3 +2071,4 @@ requirements:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "13 of 51 fix commits carry tests"}
       - {kind: "review", ref: "docs/evidence/sdd-03-05-12-workflow-review-2026-12-21.md", sha256: "a2828d108282f4ded9e90a50ee6417f88e969f4e11430f60bc4ae340cadc4be7", recorded: "2026-12-21", result: "partial", by: "automated agent", accepted: false, note: "guard requires a marked regression test for every fix; history replay: 72 of 98 fix commits have one in their unit, 26 in 11 units do not"}
       - {kind: "review", ref: "docs/evidence/sdd-workflow-review-2026-12-24.md", sha256: "118cde4d0a1625a0ed69cf7f71ef67be60dddc620098f9890d0ddff3e4c710db", recorded: "2026-12-24", result: "pass", by: "automated agent", accepted: false, note: "every fix on main has a marked regression test: 26 historical fixes covered by the 2026-12-21 backfill (tests present and passing), all later fix units pass the guard; specification unchanged so no behaviour-changing fix"}
+      - {kind: "review", ref: "docs/evidence/sdd-workflow-review-2026-12-24.md", sha256: "118cde4d0a1625a0ed69cf7f71ef67be60dddc620098f9890d0ddff3e4c710db", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
