@@ -226,6 +226,20 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Security
 
+- Container image findings (NFR-26): the worker image ships kubectl v1.36.8 instead of v1.36.4 (16 of
+  its 21 HIGH findings fixed) and pins the `docker:29.10.2-cli` image by index digest; the
+  browser-runner runtime no longer ships the npm CLI and corepack of the Playwright base image (22 HIGH
+  findings with a fixed version in npm's bundled `tar`), its production dependencies are installed in a
+  separate build stage and the build fails if npm is left on `PATH`. HIGH findings in product images:
+  624 before, 585 after.
+- The team Compose overlay runs `temporalio/server:1.30.10` instead of `temporalio/auto-setup:1.29.7`,
+  which Temporal no longer publishes and whose binaries carried 9 CRITICAL findings (0 now). Two one-shot
+  `temporalio/admin-tools:1.30.10` jobs replace what auto-setup did at start: `temporal-schema` creates
+  and upgrades the PostgreSQL schemas, `temporal-namespace` registers the `bugclone` namespace; API,
+  worker and Temporal UI start after it. The server reads an empty dynamic configuration from
+  `infrastructure/compose/temporal-dynamicconfig.yaml`. An existing Temporal database moves from 1.29 to
+  1.30, the one-minor step Temporal supports. The remaining HIGH and CRITICAL image findings are triaged
+  in `docs/evidence/nfr-26-triage-2026-12-24.md`; no new exception was added.
 - The Web UI image no longer ships `sharp` and its prebuilt libvips (LGPL-3.0-or-later), which were
   traced into the Next.js standalone output but never used (image optimisation is now off; the UI has no
   `next/image`), nor the npm CLI of the Node.js base image (22 HIGH findings with a fixed version in its

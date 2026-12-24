@@ -64,6 +64,17 @@ ENV HOME=/tmp/bugclone
 USER 10001:10001
 CMD ["sh", "-c", "npx vitest run && npx vitest run --config vitest.browsers.config.ts"]
 
+# ------------------------------------------------------------------------------------------ deps
+# Production dependencies only, installed here so that the runtime stage needs no package manager.
+FROM base AS deps
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false \
+    NPM_CONFIG_FUND=false \
+    NPM_CONFIG_AUDIT=false \
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+WORKDIR /opt/bugclone/browser-runner
+COPY packages/browser-runner/package.json ./
+RUN npm install --omit=dev --ignore-scripts --no-package-lock
+
 # ------------------------------------------------------------------------------------------ runtime
 FROM base AS runtime
 LABEL org.opencontainers.image.title="bugclone/browser-runner" \
@@ -72,13 +83,18 @@ LABEL org.opencontainers.image.title="bugclone/browser-runner" \
       org.bugclone.component="browser-runner" \
       org.bugclone.playwright-version="1.66.1"
 ENV NODE_ENV=production \
-    NPM_CONFIG_UPDATE_NOTIFIER=false \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 WORKDIR /opt/bugclone/browser-runner
 COPY packages/browser-runner/package.json ./
-RUN npm install --omit=dev --ignore-scripts --no-package-lock \
-    && npm cache clean --force \
+COPY --from=deps /opt/bugclone/browser-runner/node_modules ./node_modules
+# The executor runs `node` only: the npm CLI and corepack of the base image are removed with their
+# bundled packages (NFR-26: npm's own `tar` carried HIGH findings with a fixed version). The build
+# fails if either is still reachable.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /root/.npm \
+    && if command -v npm || command -v npx || command -v corepack; then echo "package manager left" >&2; exit 1; fi \
+    && node --version \
     && mkdir -p /in /out/artifacts \
     && chmod 0755 /in \
     && chown -R 10001:10001 /out \

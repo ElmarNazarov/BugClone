@@ -11,8 +11,13 @@
 # * API, web and MCP publish no host ports; Caddy terminates TLS on 80/443 and routes /api, /mcp and
 #   the web UI. Temporal UI stays on 127.0.0.1:8233 (reach it through an SSH tunnel).
 # * Workflows run on Temporal (`temporal-worker`); Temporal and its database live on an internal
-#   network. `temporalio/auto-setup` is a convenience image for small teams; larger deployments
-#   should use the Helm chart with an operator-managed Temporal cluster (ADR 0003).
+#   network. A single-node `temporalio/server` with its own PostgreSQL is a convenience for small
+#   teams; larger deployments should use the Helm chart with an operator-managed Temporal cluster
+#   (ADR 0003). Two one-shot `temporalio/admin-tools` jobs of the same release take over what the
+#   discontinued `temporalio/auto-setup` image (last release 1.29.7) did at start: `temporal-schema`
+#   creates and upgrades the PostgreSQL schemas, `temporal-namespace` registers the namespace.
+#   Upgrading an existing Temporal database: move one minor release at a time (1.29 -> 1.30 -> ...);
+#   `temporal-schema` applies the versioned schema updates of the pinned release on every start.
 # * Authentication uses OIDC; every secret comes from the environment, never from this file.
 # * The worker still drives a Docker daemon. For shared servers point DOCKER_HOST at a dedicated
 #   runner host over TLS instead of mounting the local socket (docs/operator-guide.md).
@@ -21,7 +26,7 @@ x-team-env: &team-env
   BUGCLONE_DATABASE_URL: postgresql+asyncpg://bugclone:${BUGCLONE_DB_PASSWORD:?set BUGCLONE_DB_PASSWORD}@metadata-db:5432/bugclone
   BUGCLONE_WORKFLOW_BACKEND: temporal
   BUGCLONE_TEMPORAL_ADDRESS: temporal:7233
-  # The namespace temporalio/auto-setup creates below (DEFAULT_NAMESPACE); the worker polls it.
+  # The namespace the temporal-namespace job registers below; the worker polls it.
   BUGCLONE_TEMPORAL_NAMESPACE: bugclone
   BUGCLONE_PUBLIC_URL: https://${BUGCLONE_DOMAIN:?set BUGCLONE_DOMAIN}
   BUGCLONE_OIDC_ISSUER: ${BUGCLONE_OIDC_ISSUER:?set BUGCLONE_OIDC_ISSUER}
@@ -46,8 +51,8 @@ services:
     ports: !reset []
     networks: [default, metadata, temporal]
     depends_on:
-      temporal:
-        condition: service_healthy
+      temporal-namespace:
+        condition: service_completed_successfully
 
   worker:
     command: ["python", "-m", "bugclone_orchestrator", "temporal-worker"]
@@ -55,8 +60,8 @@ services:
       <<: *team-env
     networks: [default, metadata, temporal]
     depends_on:
-      temporal:
-        condition: service_healthy
+      temporal-namespace:
+        condition: service_completed_successfully
 
   web:
     environment:
@@ -86,28 +91,81 @@ services:
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
+  # One-shot and idempotent: creates the visibility database on first start (the main database
+  # `temporal` is created by the PostgreSQL image for POSTGRES_USER) and applies the versioned schemas
+  # of the pinned release; an up-to-date schema is left unchanged.
+  temporal-schema:
+    image: temporalio/admin-tools:1.30.10
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        sql() { temporal-sql-tool --plugin postgres12 --ep temporal-db -p 5432 -u temporal "$$@"; }
+        schema=/etc/temporal/schema/postgresql/v12
+        sql --db temporal setup-schema -v 0.0
+        sql --db temporal update-schema -d "$$schema/temporal/versioned"
+        sql --db temporal_visibility create || echo "temporal_visibility exists"
+        sql --db temporal_visibility setup-schema -v 0.0
+        sql --db temporal_visibility update-schema -d "$$schema/visibility/versioned"
+    environment:
+      SQL_PASSWORD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD}
+    networks: [temporal]
+    depends_on:
+      temporal-db:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
   temporal:
-    image: temporalio/auto-setup:1.29.7
+    image: temporalio/server:1.30.10
     environment:
       DB: postgres12
       DB_PORT: "5432"
       POSTGRES_USER: temporal
       POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD}
       POSTGRES_SEEDS: temporal-db
-      DEFAULT_NAMESPACE: bugclone
-      DEFAULT_NAMESPACE_RETENTION: 72h
+      # Listen on all interfaces of the internal network; the image's entrypoint then advertises the
+      # container address for cluster membership. The healthcheck probes the frontend on loopback.
+      BIND_ON_IP: 0.0.0.0
+    volumes:
+      - ./temporal-dynamicconfig.yaml:/etc/temporal/config/dynamicconfig/docker.yaml:ro
     networks: [temporal]
     depends_on:
-      temporal-db:
-        condition: service_healthy
+      temporal-schema:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "temporal:7233"]
+      test: ["CMD", "nc", "-z", "127.0.0.1", "7233"]
       interval: 10s
       timeout: 5s
       retries: 30
       start_period: 30s
+    cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
+
+  # One-shot and idempotent: waits until the frontend serves, then registers the namespace the worker
+  # polls (72 h retention) unless it exists. API, worker and Temporal UI start after it succeeded.
+  temporal-namespace:
+    image: temporalio/admin-tools:1.30.10
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        n=0
+        until temporal operator cluster health; do
+          n=$$((n + 1)); [ "$$n" -lt 60 ] || { echo "Temporal frontend not serving" >&2; exit 1; }
+          sleep 2
+        done
+        temporal operator namespace describe --namespace bugclone >/dev/null 2>&1 \
+          || temporal operator namespace create --namespace bugclone --retention 72h
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    networks: [temporal]
+    depends_on:
+      temporal:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
 
   temporal-ui:
     image: temporalio/ui:2.61.0
@@ -119,8 +177,8 @@ services:
       - "127.0.0.1:8233:8080"
     networks: [default, temporal]
     depends_on:
-      temporal:
-        condition: service_healthy
+      temporal-namespace:
+        condition: service_completed_successfully
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped

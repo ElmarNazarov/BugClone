@@ -28,8 +28,8 @@ engine image lives in `packages/engine-rs`.
    deterministic oracle need `bugclone-engine`, which is built in a Rust stage and copied in as
    `BUGCLONE_ENGINE_BIN`. Media evidence needs ffmpeg and tesseract. `BUGCLONE_MEDIA_IMAGE`
    (`bugclone/media-tools:dev`) remains the fallback when a tool is missing.
-2. **The Docker CLI comes from the pinned `docker:29.10.2-cli` image** (with the Compose and Buildx
-   plugins). It is used only to talk to the socket that `compose.local.yaml` mounts into this
+2. **The Docker CLI comes from the pinned `docker:29.10.2-cli` image** (by index digest, with the
+   Compose v5.8.1 and Buildx v0.39.1 plugins; kubectl v1.36.8 is downloaded with a checksum). It is used only to talk to the socket that `compose.local.yaml` mounts into this
    service, or to a remote runner host in team mode. `DOCKER_CONFIG=/tmp/.docker` keeps the CLI
    state off the read-only root filesystem.
 3. **Worker health is its metrics endpoint.** The worker has no HTTP API. Its Prometheus registry

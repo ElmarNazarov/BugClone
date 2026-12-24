@@ -1,0 +1,6 @@
+# Temporal dynamic configuration for the team overlay (compose.team.yaml), mounted read-only at
+# /etc/temporal/config/dynamicconfig/docker.yaml. temporalio/server reads this path at start and fails
+# when the file is missing. No overrides (server defaults), like the empty
+# config/dynamicconfig/docker.yaml that the discontinued temporalio/auto-setup image shipped.
+# Keys: https://github.com/temporalio/temporal/blob/main/common/dynamicconfig/constants.go
+{}
