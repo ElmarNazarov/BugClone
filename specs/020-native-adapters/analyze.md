@@ -1,8 +1,8 @@
 ---
 feature: 020-native-adapters
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 16bc920e1b48bef507fe01525f148089efc6200263448db526d674c00124efa1
-result: consistent
+inputs_sha256: 3e0c383769627e7396f8e062c7c3642d3a8f930a09e63cad9ec32b8dcf8da762
+result: findings
 ---
 
 # Analyze: Native application adapters (Android, iOS, Electron)
@@ -29,7 +29,7 @@ Test results used: `final-unit.xml` (2026-12-22T04:24:58.448757+04:00: 3427 test
 | trace selectors exist | ok | consistent |
 | checked plan items hold | ok | consistent |
 | tasks recorded done have passing evidence | ok | consistent |
-| task states match the evidence | ok | consistent |
+| task states match the evidence | warning | NATIVE-05: recorded in_progress, evidence says done |
 
 ## Tasks
 
@@ -39,7 +39,7 @@ Test results used: `final-unit.xml` (2026-12-22T04:24:58.448757+04:00: 3427 test
 | NATIVE-02 iOS simulator adapter | done | done | FP-19, FT-15 | - |
 | NATIVE-03 Electron adapter | done | done | FP-20, FT-16 | - |
 | NATIVE-04 Multi-runtime capsule | done | done | FP-28, FT-24 | - |
-| NATIVE-05 Native cases through the product: device plans, capsules and offline replay | in_progress | in_progress | - | not in the recorded test run; live runs pending |
+| NATIVE-05 Native cases through the product: device plans, capsules and offline replay | in_progress | done | FP-18, FP-19, FP-20, FT-14, FT-15, FT-16, FT-24 | - |
 
 ## Plan checklist
 
@@ -54,4 +54,4 @@ Test results used: `final-unit.xml` (2026-12-22T04:24:58.448757+04:00: 3427 test
 
 ## Findings
 
-None.
+* **warning** (task states match the evidence): NATIVE-05: recorded in_progress, evidence says done

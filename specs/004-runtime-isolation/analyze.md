@@ -1,7 +1,7 @@
 ---
 feature: 004-runtime-isolation
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 35984165cbef0b6a8008c4b30361b1cf6c7af693ac5efff927ebb34f47492a36
+inputs_sha256: 0021fd666ea4f59282ceb2881edd85ddf02bdbdb2ffadaafdc9a7b4837fcbbd4
 result: consistent
 ---
 

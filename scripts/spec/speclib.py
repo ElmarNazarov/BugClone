@@ -16,6 +16,8 @@ Responsibilities:
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
@@ -266,18 +268,85 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+#: The internal specification set (the Master, the decision register, the Constitution, templates and the
+#: agent rules) is not part of the public repository. It is a separate checkout whose layout keeps the
+#: original relative paths; the tooling finds it through ``BUGCLONE_INTERNAL_DIR`` (absolute, or relative to
+#: the repository root) and otherwise at ``<repo>/internal`` (git-ignored). When it is absent, the checks that
+#: need its text report SKIPPED with the reason instead of passing.
+INTERNAL_ENV = "BUGCLONE_INTERNAL_DIR"
+INTERNAL_DIR = Path("internal")
+INTERNAL_SKIP_REASON = (
+    f"internal specification not available (clone it to <repo>/{INTERNAL_DIR.as_posix()} or set {INTERNAL_ENV})"
+)
+
+# Paths inside the internal directory.
 MASTER_SPEC = Path("docs/specifications/technical-specification.md")
-REVISION_MANIFEST = Path("docs/specifications/revision-manifest.json")
+DECISIONS = Path("docs/specifications/decisions.md")
+CONSTITUTION = Path(".specify/memory/constitution.md")
+AGENT_RULES = Path("AGENTS.md")
+
+# Public paths inside the repository.
+REVISION_MANIFEST = Path("specs/revision-manifest.json")
+DECISION_CONFIRMATIONS = Path("specs/decision-confirmations.json")
 REQUIREMENTS_FILE = Path("specs/requirements.yaml")
 TRACEABILITY_FILE = Path("specs/traceability.yaml")
 SPECS_DIR = Path("specs")
-CONSTITUTION = Path(".specify/memory/constitution.md")
+
+
+def internal_dir(root: Path) -> Path | None:
+    """The internal specification directory, or ``None`` when it is not available."""
+    configured = os.environ.get(INTERNAL_ENV, "").strip()
+    path = Path(configured) if configured else INTERNAL_DIR
+    if not path.is_absolute():
+        path = root / path
+    return path if path.is_dir() else None
+
+
+def internal_path(root: Path, rel: Path) -> Path | None:
+    """``rel`` inside the internal directory, or ``None`` when the directory is not available."""
+    base = internal_dir(root)
+    return base / rel if base is not None else None
+
+
+def load_decision_confirmations(root: Path) -> dict[str, Any] | None:
+    """The public record of the maintainer's decision confirmations, or ``None`` when absent or invalid."""
+    path = root / DECISION_CONFIRMATIONS
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("confirmations"), list):
+        return None
+    return data
+
+
+def confirmed_decisions(data: dict[str, Any]) -> tuple[set[str], set[str]]:
+    """Decision IDs and ADR numbers named by the confirmations of the record."""
+    decisions: set[str] = set()
+    adrs: set[str] = set()
+    for item in data.get("confirmations") or []:
+        if isinstance(item, dict):
+            decisions.update(str(d) for d in item.get("decisions") or [])
+            adrs.update(str(a) for a in item.get("adrs") or [])
+    return decisions, adrs
+
+
+def register_decisions(text: str) -> list[str]:
+    """Decision IDs defined in the decision register (table rows starting with ``| DEC-NNN |``)."""
+    return sorted(set(re.findall(r"^\| (DEC-\d+) \|", text.replace("\r\n", "\n"), re.M)))
+
+
+def adr_numbers(root: Path) -> list[str]:
+    """Numbers of the public ADRs (``docs/adr/NNNN-*.md``)."""
+    return sorted(p.name[:4] for p in (root / "docs/adr").glob("[0-9][0-9][0-9][0-9]-*.md"))
+
 
 #: Canonical repository map (implementation guide §2). Code paths in traceability must start
 #: with one of these roots; the folder may not exist yet while a requirement is only planned.
 REPO_MAP: tuple[str, ...] = (
     ".github",
-    ".specify",
     "adapters/apps",
     "adapters/datastores",
     "adapters/dependencies",

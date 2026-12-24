@@ -1,7 +1,7 @@
 ---
 feature: 021-integrations-ecosystem
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 623cdd8502bced9f3cff166ecf7885babde2e1d9b737585fafc783115ca7d5d4
+inputs_sha256: 84ff66b8e7b946df15b7bef17d8f83864b23141cf145a0300365507d473dd8d7
 result: consistent
 ---
 

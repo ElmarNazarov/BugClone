@@ -31,6 +31,18 @@ def scan() -> ModuleType:
         sys.path.remove(str(REPO_ROOT / "scripts" / "spec"))
 
 
+AGENT_RULES = (
+    "Never change requirements silently. Never fabricate tests. Never assign a verdict from model output."
+    " Never simulate success. Never weaken security. Read spec.md, plan.md, tasks.md and the constitution."
+    " Scope changes only through change-control.\n"
+)
+
+
+@pytest.fixture(autouse=True)
+def _no_configured_internal_dir(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("BUGCLONE_INTERNAL_DIR", raising=False)
+
+
 def _git(root: Path, *args: str) -> None:
     assert GIT is not None
     env_args = ["-c", "user.name=Synthetic Tester", "-c", "user.email=tester@example.com", "-c", "commit.gpgsign=false"]
@@ -59,19 +71,17 @@ def repo(tmp_path: Path) -> Path:
         "chore: initial layout",
         {
             "README.md": "# Mini\n",
-            "AGENTS.md": (
-                "Never change requirements silently. Never fabricate tests. Never assign a verdict from model output."
-                " Never simulate success. Never weaken security. Read spec.md, plan.md, tasks.md and the constitution."
-                " Scope changes only through change-control.\n"
-            ),
+            ".gitignore": "internal/\n",
             "docs/guide.md": "English only.\n",
             "docs/ru/quickstart.md": "\u041f\u0440\u0438\u0432\u0435\u0442\n",
             "specs/001-demo/spec.md": "---\nfeature_id: '001'\nstatus: implemented\n---\n# Spec\n## Clarifications\n",
             "specs/001-demo/plan.md": "# Plan\n## Constitution Checklist\n",
             "specs/001-demo/tasks.md": "# Tasks\n",
-            "docs/specifications/decisions.md": "DEC-001 and GAP-01\n",
         },
     )
+    # The internal specification set: an untracked checkout at <repo>/internal with the original paths.
+    _write(root / "internal/AGENTS.md", AGENT_RULES)
+    _write(root / "internal/docs/specifications/decisions.md", "DEC-001 and GAP-01\n")
     _commit(
         root, "feat(core): add the parser", {"packages/core/src/core/parse.py": "def parse() -> int:\n    return 1\n"}
     )
@@ -164,12 +174,27 @@ def test_workflow_scan_counts_behaviour_commits_with_tests_and_agent_rules(scan:
 def test_missing_agent_rule_is_reported_and_the_cli_prints_a_summary(
     scan: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _commit(repo, "docs: weaken agents file", {"AGENTS.md": "Be nice.\n"})
+    _write(repo / "internal/AGENTS.md", "Be nice.\n")
+    _commit(repo, "docs: touch the guide", {"docs/guide.md": "English only, really.\n"})
     report = scan.scan_workflow(repo, scan._tracked(repo), None)
-    assert not any(rule["present"] for rule in report["agents_rules"])
+    assert report["agents_rules"] and not any(rule["present"] for rule in report["agents_rules"])
     assert scan.main(["--root", str(repo), "--only", "workflow"]) == 0
     out = capsys.readouterr().out
     assert out.startswith("workflow: 1 features; 4 commits;")
+
+
+@pytest.mark.req("SDD-06", "SDD-09")
+def test_workflow_scan_without_the_internal_specification_reports_skipped_facts(
+    scan: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shutil.rmtree(repo / "internal")
+    report = scan.scan_workflow(repo, scan._tracked(repo), None)
+    assert report["agents_rules"] == [] and report["decision_ids"] == [] and report["master_commits"] == []
+    assert len(report["skipped"]) == 3
+    assert all("internal specification not available" in s for s in report["skipped"])
+    assert report["commits"] == 3, "the public facts are still collected"
+    assert scan.main(["--root", str(repo), "--only", "workflow"]) == 0
+    assert "SKIPPED: agent rules: internal specification not available" in capsys.readouterr().out
 
 
 @pytest.mark.req("NFR-29")

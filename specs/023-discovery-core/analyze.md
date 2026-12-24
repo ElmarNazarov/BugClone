@@ -1,7 +1,7 @@
 ---
 feature: 023-discovery-core
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 1cfb61a7560f338142f83a9e2cb16421c702f64359efdb22acc8b376b3843b4a
+inputs_sha256: 6e260d17c5077f4482a08827afc85d3ad51126383ea67eac7cbf708db0fa68de
 result: consistent
 ---
 

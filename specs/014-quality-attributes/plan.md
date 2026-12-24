@@ -4,7 +4,7 @@ feature: 014-quality-attributes
 
 # Implementation plan: Non-functional quality attributes and measurements
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

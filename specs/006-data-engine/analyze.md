@@ -1,7 +1,7 @@
 ---
 feature: 006-data-engine
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 2421574b57a4f6d9688097544963e5cd7297ed192782db7cb4cff841ddd9da29
+inputs_sha256: ebc92ef9e17c0b6d3bcfc63a97054335e5b3b90b17817b0512639af16bb29049
 result: consistent
 ---
 

@@ -4,7 +4,7 @@ feature: 008-durable-workflow
 
 # Implementation plan: Durable reproduce workflow, run lifecycle and recovery
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

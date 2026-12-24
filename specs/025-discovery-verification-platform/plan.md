@@ -4,7 +4,7 @@ feature: 025-discovery-verification-platform
 
 # Implementation plan: Discovery verification, product interfaces and benchmark
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

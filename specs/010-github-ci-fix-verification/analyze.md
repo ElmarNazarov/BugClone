@@ -1,7 +1,7 @@
 ---
 feature: 010-github-ci-fix-verification
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 691eb867f278c2700cdb440c97748a1dfa2188d257b9612a79358f21ce6e84d6
+inputs_sha256: 9c59f332305f7614c7bec672c35ebec69fa5217f9cad336a57f66e804f93d1c6
 result: consistent
 ---
 

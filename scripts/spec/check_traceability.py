@@ -20,7 +20,13 @@ Usage::
 Exit status: 1 when tests reference unknown/malformed IDs, or (with ``--release``) when an in-scope
 requirement verified by tests has no test, an in-scope requirement verified otherwise has no passing
 evidence accepted by a maintainer (evidence recorded by an automated agent stays "pending"), a
-requirement is blocked or stale, or the Master revision is not approved.
+requirement is blocked or stale, the Master revision is not approved, or a decision or ADR is not confirmed by
+the maintainer.
+
+The release gate reads the public approval records in ``specs/`` (the revision manifest and the decision
+confirmations). When the internal specification is available it also checks that the Master text still has
+the approved digest and that every decision of the register is confirmed; without it those two checks are
+listed under SKIPPED with the reason.
 """
 
 from __future__ import annotations
@@ -274,13 +280,9 @@ def build_report(root: Path, *, release: bool, scope: str, excludes: tuple[str, 
     for req_id, info in per_id.items():
         if info["outside_selectors"]:
             warnings.append(f"{req_id}: {len(info['outside_selectors'])} test(s) outside declared test_selectors")
+    skipped: list[str] = []
     if release:
-        manifest_path = root / speclib.REVISION_MANIFEST
-        approved = False
-        if manifest_path.is_file():
-            approved = bool(json.loads(manifest_path.read_text(encoding="utf-8")).get("approved"))
-        if not approved:
-            gaps.append("Master revision is not approved (docs/specifications/revision-manifest.json)")
+        gaps.extend(_approval_gaps(root, skipped))
     return {
         "ok": not errors and not (release and gaps),
         "release": release,
@@ -291,8 +293,56 @@ def build_report(root: Path, *, release: bool, scope: str, excludes: tuple[str, 
         "requirements": per_id,
         "errors": errors,
         "release_gaps": gaps if release else [],
+        "skipped": skipped,
         "warnings": warnings,
     }
+
+
+def _approval_gaps(root: Path, skipped: list[str]) -> list[str]:
+    """Release gaps from the maintainer's approval records (SDD-01, SDD-09)."""
+    gaps: list[str] = []
+    internal = speclib.internal_dir(root)
+    manifest_rel = speclib.REVISION_MANIFEST.as_posix()
+    manifest_path = root / speclib.REVISION_MANIFEST
+    manifest: dict[str, Any] = {}
+    if manifest_path.is_file():
+        loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = loaded if isinstance(loaded, dict) else {}
+    if manifest.get("approved") is not True:
+        gaps.append(f"Master revision is not approved ({manifest_rel})")
+    master = speclib.internal_path(root, speclib.MASTER_SPEC)
+    if master is None:
+        skipped.append(f"Master digest against {manifest_rel}: {speclib.INTERNAL_SKIP_REASON}")
+    elif not master.is_file():
+        gaps.append(f"Master spec not found: {speclib.MASTER_SPEC.as_posix()} in {internal}")
+    elif speclib.file_digest(master) != manifest.get("sha256"):
+        gaps.append(f"the Master text differs from the approved revision manifest ({manifest_rel}); re-baseline it")
+
+    confirmations_rel = speclib.DECISION_CONFIRMATIONS.as_posix()
+    record = speclib.load_decision_confirmations(root)
+    if record is None:
+        gaps.append(f"decision confirmation record missing or invalid ({confirmations_rel})")
+        return gaps
+    decisions, adrs = speclib.confirmed_decisions(record)
+    for number in speclib.adr_numbers(root):
+        if number not in adrs:
+            gaps.append(f"ADR {number} is not confirmed by the maintainer ({confirmations_rel})")
+    register = speclib.internal_path(root, speclib.DECISIONS)
+    if register is None:
+        skipped.append(f"decision register against {confirmations_rel}: {speclib.INTERNAL_SKIP_REASON}")
+    elif not register.is_file():
+        gaps.append(f"decision register not found: {speclib.DECISIONS.as_posix()} in {internal}")
+    else:
+        text = register.read_text(encoding="utf-8").replace("\r\n", "\n")
+        for decision in speclib.register_decisions(text):
+            if decision not in decisions:
+                gaps.append(f"{decision} is not confirmed by the maintainer ({confirmations_rel})")
+        for item in record["confirmations"]:
+            row = str(item.get("change_log") or "") if isinstance(item, dict) else ""
+            if not row or row not in text:
+                when = item.get("date") if isinstance(item, dict) else "?"
+                gaps.append(f"confirmation of {when} is not found in the change log of the decision register")
+    return gaps
 
 
 def render(report: dict[str, Any], *, verbose: bool) -> str:
@@ -316,6 +366,8 @@ def render(report: dict[str, Any], *, verbose: bool) -> str:
                 lines.append(f"  {req_id}: {info['coverage']} -> {', '.join(info['tests'] or info['via_acceptance'])}")
     for warning in report["warnings"]:
         lines.append(f"WARNING: {warning}")
+    for skipped in report.get("skipped", []):
+        lines.append(f"SKIPPED: {skipped}")
     for gap in report["release_gaps"]:
         lines.append(f"GAP: {gap}")
     for error in report["errors"]:

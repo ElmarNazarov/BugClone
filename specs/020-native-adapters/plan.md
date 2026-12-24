@@ -4,7 +4,7 @@ feature: 020-native-adapters
 
 # Implementation plan: Native application adapters (Android, iOS, Electron)
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

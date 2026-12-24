@@ -1,7 +1,7 @@
 ---
 feature: 017-cross-browser-visual-lab
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 374d7a342ede50103fef3a8759fc31732423e334a3b2f71fe0895bd0e8c2192e
+inputs_sha256: 15ddc6c631fe630eef6425b99eb993a3b4d228fa4c7bf1e2524bcb78d69f93a0
 result: consistent
 ---
 

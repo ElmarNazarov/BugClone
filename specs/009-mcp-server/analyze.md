@@ -1,7 +1,7 @@
 ---
 feature: 009-mcp-server
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 520f4f3dc8e3f1f46ad1b22bfed50220aab534c1ca41a74a026da96da01e16bd
+inputs_sha256: d7bd20ea13e20723e02dcdbf2c59dddea93eac3b5c8b51032ad480e24ee31d61
 result: consistent
 ---
 

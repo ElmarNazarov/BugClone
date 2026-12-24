@@ -4,7 +4,7 @@ feature: 021-integrations-ecosystem
 
 # Implementation plan: Integration and extension ecosystem
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

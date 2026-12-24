@@ -4,7 +4,7 @@ feature: 007-capsule-replay
 
 # Implementation plan: Portable Bug Capsule and model-free replay
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

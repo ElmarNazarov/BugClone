@@ -157,7 +157,6 @@ def _docs_tree(root: Path, required: tuple[str, ...]) -> None:
     _write(root, "docs/index.md", "# Index\n\n## Overview\n\nWelcome. [Concepts](concepts.md#verdicts).\n")
     _write(root, "docs/concepts.md", "# Concepts\n\n## Verdicts\n\nText.\n")
     _write(root, "README.md", "# Project\n")
-    _write(root, "AGENTS.md", "# Agents\n")
 
 
 @pytest.mark.req("FR-48")
@@ -230,11 +229,29 @@ def test_docs_check_strict_mode_requires_integrator_docs(
     tmp_path: Path, run_json: RunJson, docs_check_module: ModuleType
 ) -> None:
     _docs_tree(tmp_path, docs_check_module.REQUIRED_DOCS)
-    (tmp_path / "AGENTS.md").unlink()
+    (tmp_path / "README.md").unlink()
     lenient_code, lenient = run_json(DOCS_CHECK, "--root", str(tmp_path))
     strict_code, strict = run_json(DOCS_CHECK, "--root", str(tmp_path), "--strict")
-    assert lenient_code == EXIT_OK and _has(lenient["warnings"], "AGENTS.md")
-    assert strict_code == EXIT_FAILED and _has(strict["errors"], "AGENTS.md")
+    assert lenient_code == EXIT_OK and _has(lenient["warnings"], "README.md")
+    assert strict_code == EXIT_FAILED and _has(strict["errors"], "README.md")
+
+
+@pytest.mark.req("FR-48", "SDD-01")
+def test_docs_check_needs_no_internal_specification_and_skips_its_checkout(
+    tmp_path: Path, run_json: RunJson, docs_check_module: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The Master, the decision register and the agent rules are internal: never required public documents.
+    assert not [d for d in docs_check_module.REQUIRED_DOCS if d.startswith(("docs/specifications/", ".specify/"))]
+    assert "AGENTS.md" not in docs_check_module.INTEGRATOR_DOCS
+    monkeypatch.delenv("BUGCLONE_INTERNAL_DIR", raising=False)
+    _docs_tree(tmp_path, docs_check_module.REQUIRED_DOCS)
+    _write(tmp_path, "internal/docs/specifications/decisions.md", "# Decisions\n\n[relative](../../specs/x.md)\n")
+    _write(tmp_path, "kitchen/AGENTS.md", "# Rules\n\n[gone](missing.md)\n")
+    code, report = run_json(DOCS_CHECK, "--root", str(tmp_path), "--strict")
+    assert code == EXIT_FAILED and _has(report["errors"], "kitchen/AGENTS.md", "broken link")
+    assert not _has(report["errors"], "internal/")
+    code, report = run_json(DOCS_CHECK, "--root", str(tmp_path), "--strict", env={"BUGCLONE_INTERNAL_DIR": "kitchen"})
+    assert code == EXIT_OK, report["errors"]
 
 
 @pytest.mark.req("FR-48")
