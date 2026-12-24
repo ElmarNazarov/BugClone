@@ -1,8 +1,10 @@
 # Contributing to BugClone
 
-Thank you for helping! BugClone is developed spec-first: every change starts from a requirement in
-the [Master specification](docs/specifications/technical-specification.md) and is traced from
-requirement to feature spec, code and tests. Please read this page before opening a pull request.
+Thank you for helping! BugClone is developed spec-first: every change starts from a requirement with a
+stable ID in [`specs/requirements.yaml`](specs/requirements.yaml) and is traced from requirement to feature
+spec, code and tests. The full product specification (the Master) is maintained internally and is not
+published; the requirement index, the feature specs in [`specs/`](specs/) and the
+[ADRs](docs/adr/README.md) are the public sources. Please read this page before opening a pull request.
 
 By participating you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues go
 to the private process in [SECURITY.md](SECURITY.md), never to public issues.
@@ -29,10 +31,11 @@ without it. On Windows hosts with Application Control, run pytest as `uv run pyt
 
 1. **Find the requirement.** Every requirement has a stable ID (`FR-25`, `NFR-02`, `TH-05`, `BD-12`,
    …) in [`specs/requirements.yaml`](specs/requirements.yaml). Changes that alter scope, thresholds,
-   privacy rules, licences or public contracts need a change request first (D2 in the
-   [decision register](docs/specifications/decisions.md)).
-2. **Update the feature spec** in `specs/NNN-<feature>/` (`spec.md`, `plan.md`, `tasks.md`) using the
-   templates in `.specify/templates/`. Follow the [constitution](.specify/memory/constitution.md).
+   privacy rules, licences or public contracts need a change request first (open an issue with the
+   change-request template); the maintainers decide them.
+2. **Update the feature spec** in `specs/NNN-<feature>/` (`spec.md`, `plan.md`, `tasks.md`), following the
+   structure of the existing feature folders (front matter, required sections, tasks with
+   `Requirements`, `Depends on`, `Files`, `Verify` and `Status` lines).
 3. **Write the tests first** and mark them with the requirement and test IDs they verify:
 
    ```python
@@ -59,6 +62,28 @@ without it. On Windows hosts with Application Control, run pytest as `uv run pyt
   drift and the spec guard.
 * At least one review from a code owner is required; changes to security boundaries need a review
   from the security owners.
+
+## Rules for every change (contributors and coding agents)
+
+* **Never change requirements silently.** Scope, thresholds, privacy rules, licences and public
+  contracts change only through a change request approved by the maintainers.
+* **Never fabricate tests, results, benchmarks, approvals or evidence.** A skipped, blocked or
+  unsupported test is reported as such, with the reason. Only maintainers approve a specification
+  revision, accept evidence or confirm decisions; contributors and agents never write
+  `approved: true`, `accepted: true` or a `maintainer:<name>` attribution, and never run
+  `scripts/spec/maintainer.py`.
+* **Verdicts come from the deterministic oracle and the verification gate only**, never from model output.
+* **Tests first** for behavioural changes. Every behavioural test carries its requirement IDs:
+  `@pytest.mark.req("FR-..", "T-..")` in Python, `// req: ID` in Rust, `[ID]` in TypeScript test titles.
+* **Contracts first**: change `packages/domain`, regenerate `schemas/`
+  (`uv run python -m bugclone_domain.schemas --out schemas`) and keep `just spec-contract-check` green.
+* **No secrets and synthetic data only**: no secrets, tokens, raw uploads or raw dataset values in code,
+  logs, exceptions, fixtures, prompts or commits; tests, demos and benchmarks use synthetic data.
+* **Conventional Commits**, small atomic commits, no AI attribution trailers.
+* Before a pull request run `just check`, `just test-unit`, `just test-contract` and `just spec-trace`
+  (plus `just test-integration` when runtime code changes). Without the internal specification some spec
+  checks print `SKIPPED` lines with the reason (see [`scripts/spec/README.md`](scripts/spec/README.md));
+  that is expected, everything else must pass.
 
 ## Engineering rules
 
