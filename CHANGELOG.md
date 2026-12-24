@@ -232,13 +232,16 @@ Release candidate of the Core product (Master §16, stage 16).
   findings with a fixed version in npm's bundled `tar`), its production dependencies are installed in a
   separate build stage and the build fails if npm is left on `PATH`. HIGH findings in product images:
   624 before, 585 after.
-- The team Compose overlay runs `temporalio/server:1.30.10` instead of `temporalio/auto-setup:1.29.7`,
+- The team Compose overlay runs `temporalio/server:1.31.7` instead of `temporalio/auto-setup:1.29.7`,
   which Temporal no longer publishes and whose binaries carried 9 CRITICAL findings (0 now). Two one-shot
-  `temporalio/admin-tools:1.30.10` jobs replace what auto-setup did at start: `temporal-schema` creates
+  `temporalio/admin-tools:1.31.7` jobs replace what auto-setup did at start: `temporal-schema` creates
   and upgrades the PostgreSQL schemas, `temporal-namespace` registers the `bugclone` namespace; API,
   worker and Temporal UI start after it. The server reads an empty dynamic configuration from
-  `infrastructure/compose/temporal-dynamicconfig.yaml`. An existing Temporal database moves from 1.29 to
-  1.30, the one-minor step Temporal supports. The remaining HIGH and CRITICAL image findings are triaged
+  `infrastructure/compose/temporal-dynamicconfig.yaml`. Both Temporal images are pinned by tag and index
+  digest; 1.31.7 brings Go 1.26.12 and `golang.org/x/net` 0.64.0 (HIGH findings of 1.30.10 fixed) and
+  core schema 1.19 / visibility schema 1.14, which `temporal-schema` applies. No released version
+  shipped a Temporal 1.29 database, so the overlay skips 1.30 (proposed decision DEC-027, pending); a
+  database created from an unreleased checkout runs once with the 1.30.10 images first. The remaining HIGH and CRITICAL image findings are triaged
   in `docs/evidence/nfr-26-triage-2026-12-24.md`; no new exception was added.
 - The Web UI image no longer ships `sharp` and its prebuilt libvips (LGPL-3.0-or-later), which were
   traced into the Next.js standalone output but never used (image optimisation is now off; the UI has no

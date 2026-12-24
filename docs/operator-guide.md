@@ -133,9 +133,12 @@ With `BUGCLONE_WORKFLOW_BACKEND=temporal` the worker runs
 * The team Compose overlay runs a single-node `temporalio/server` with its own PostgreSQL database
   on an internal network — suitable for small teams. Two one-shot `temporalio/admin-tools` jobs of
   the same release create and upgrade the schemas (`temporal-schema`) and register the namespace
-  (`temporal-namespace`) on every start. When you raise the pinned Temporal version of an existing
-  installation, move one minor release at a time (for example 1.29 to 1.30); the schema job applies
-  the versioned schema updates of the pinned release.
+  (`temporal-namespace`) on every start. Both images are pinned to Temporal 1.31.7 by tag and
+  index digest. When you raise the pinned Temporal version of an existing installation, move one
+  minor release at a time (for example 1.30 to 1.31); the schema job applies the versioned schema
+  updates of the pinned release (1.31 brings core schema 1.19 and visibility schema 1.14). No
+  BugClone release shipped a Temporal 1.29 database; a database created from an unreleased checkout
+  with `temporalio/auto-setup:1.29.7` must run once with the 1.30.10 images before 1.31.7.
 * For production clusters run Temporal with its official Helm chart or a managed service, and set
   `config.workflowBackend=temporal` and `config.temporalAddress` in the BugClone chart.
 * Workflows are idempotent and survive worker restarts; activities record receipts, so a retried
