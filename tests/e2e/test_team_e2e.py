@@ -500,6 +500,14 @@ def test_an_oidc_id_token_from_dex_authenticates_through_caddy(team_stack: TeamS
     team.record["checks"]["oidc"] = {"me": 200, "tampered": 401, "wrong_password": wrong_status}
 
 
+def _temporal_cli(team: TeamStack, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run the Temporal CLI of the overlay's admin-tools image (the server image ships no CLI)."""
+    return team.compose(
+        "run", "--rm", "--no-deps", "-T", "--entrypoint", "temporal", "temporal-namespace",
+        *args, "--address", "temporal:7233",
+    )  # fmt: skip
+
+
 @pytest.mark.docker
 @pytest.mark.e2e
 @pytest.mark.slow
@@ -509,10 +517,7 @@ def test_a_demo_run_is_driven_by_its_temporal_workflow(
 ) -> None:
     team = team_stack
     _, demo_mod = scripts
-    describe = team.compose(
-        "exec", "-T", "temporal", "temporal", "operator", "namespace", "describe",
-        "--namespace", NAMESPACE, "--address", "temporal:7233",
-    )  # fmt: skip
+    describe = _temporal_cli(team, "operator", "namespace", "describe", "--namespace", NAMESPACE)
     assert describe.returncode == 0, describe.stderr[-1000:]
     with urllib.request.urlopen(f"http://127.0.0.1:{team.temporal_ui_port}/", timeout=30) as ui:
         assert ui.status == 200
@@ -541,9 +546,8 @@ def test_a_demo_run_is_driven_by_its_temporal_workflow(
 
     workflows: dict[str, str] = {}
     for run_id in (summary.run_id, summary.fix_run_id):
-        shown = team.compose(
-            "exec", "-T", "temporal", "temporal", "workflow", "describe",
-            "--namespace", NAMESPACE, "--address", "temporal:7233",
+        shown = _temporal_cli(
+            team, "workflow", "describe", "--namespace", NAMESPACE,
             "--workflow-id", f"bugclone-run-{run_id}", "--output", "json",
         )  # fmt: skip
         assert shown.returncode == 0, shown.stderr[-1000:]
