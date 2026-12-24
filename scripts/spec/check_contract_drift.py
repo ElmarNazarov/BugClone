@@ -84,7 +84,7 @@ EXAMPLE_KINDS: tuple[ExampleKind, ...] = (
 
 EXCLUDED_PARTS = {"node_modules", ".venv", "target", ".next", "dist", "build"}
 #: Directories holding example documents (the Master's ``benchmarks/cases`` layout is realised as
-#: ``benchmarks/suites``; see DEC-014 in docs/specifications/decisions.md).
+#: ``benchmarks/suites``; see DEC-014 in the internal decision register).
 EXAMPLE_ROOTS = ("examples", "benchmarks/suites")
 
 

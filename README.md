@@ -217,8 +217,8 @@ flowchart TB
 | `infrastructure/` | Dockerfiles, Compose, Helm, observability |
 | `specs/`, `docs/` | Feature specs, plans and tasks; user, operator and architecture docs, ADRs, evidence |
 
-Key decisions are ADRs in [docs/adr](docs/adr/README.md) and decisions in
-[docs/specifications/decisions.md](docs/specifications/decisions.md): sandboxes are Docker containers on
+Key decisions are ADRs in [docs/adr](docs/adr/README.md) (requirement clarifications are kept in the
+maintainers' internal decision register): sandboxes are Docker containers on
 internal networks without egress (ADR 0004), synthetic data only by default (ADR 0006), oracle-only
 verdicts (ADR 0007), the capsule format with an Ed25519 signature and offline replay (ADR 0008), MCP where
 humans approve and MCP never does (ADR 0009), additive versioning within a major version (ADR 0013).
@@ -239,7 +239,7 @@ Checks for contributors: `just check`, `just test-unit`, `just test-integration`
 | Trust | [Security model](docs/security-model.md) · [Data governance](docs/data-governance.md) · [SECURITY.md](SECURITY.md) |
 | Honest limits | [Known limitations](docs/known-limitations.md) · [Compatibility matrix](docs/compatibility-matrix.md) · [Support policy](docs/support-policy.md) |
 | Evidence | [Benchmarks](docs/benchmark.md) · [Evidence records](docs/evidence/README.md) · [Changelog](CHANGELOG.md) |
-| Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [Implementation guide](docs/architecture/implementation-guide.md) · [ADRs](docs/adr/README.md) · [Master specification (RU)](docs/specifications/technical-specification.md) |
+| Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) · [Implementation guide](docs/architecture/implementation-guide.md) · [ADRs](docs/adr/README.md) · [Requirements index](specs/requirements.yaml) |
 
 ## Project status
 
@@ -256,8 +256,8 @@ lack them, never a simulated success. What this release does not do yet is liste
 
 ## Contributing and security
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md); the rules for contributors and coding agents are in
-[AGENTS.md](AGENTS.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md): it holds the workflow and the engineering rules for
+contributors and coding agents. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## Licence
 

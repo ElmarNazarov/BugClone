@@ -3,8 +3,8 @@
 This document describes how BugClone is measured on its two locked suites, how a full round runs,
 and what the published raw metrics contain. It is the public methodology that Master §19.7 asks for
 (gate: "public methodology and raw sanitized metrics") for FP-29 (full benchmark) and BD-22
-(DiscoveryBench). The requirements and thresholds come from the Master specification
-(`docs/specifications/technical-specification.md`, §14.2–14.3, §19.7, §21.10); this document
+(DiscoveryBench). The requirements and thresholds come from the Master specification (internal,
+§14.2–14.3, §19.7, §21.10; IDs indexed in [`specs/requirements.yaml`](../specs/requirements.yaml)); this document
 restates them and never changes them. Results are in [`results/`](results/README.md), with their
 interpretation in [docs/evidence/evidence-benchmarks.md](../docs/evidence/evidence-benchmarks.md).
 

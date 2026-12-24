@@ -2,10 +2,9 @@
 
 This document is binding for everyone (humans and coding agents) implementing BugClone in this
 monorepo. It fixes package boundaries, public entry points, naming, ports and conventions so that
-independently built parts integrate without renegotiation. The product requirements are in
-[`docs/specifications/technical-specification.md`](../specifications/technical-specification.md)
-(the Master spec, Russian). Stable requirement IDs (G, FR, NFR, T, TH, FP, FT, BD, DT, SDD) come
-from there.
+independently built parts integrate without renegotiation. The product requirements are in the
+Master spec (Russian), which is maintained internally and not published; its stable requirement IDs
+(G, FR, NFR, T, TH, FP, FT, BD, DT, SDD) are indexed in [`specs/requirements.yaml`](../../specs/requirements.yaml).
 
 **Shared contracts already exist** in `packages/domain` (`bugclone_domain`). Never redefine a type
 that exists there; import it. If a contract is genuinely missing, add a *local* model in your own
@@ -76,7 +75,7 @@ package and note it in your package README under "Contract gaps" so it can be pr
 | `examples/*` | — | Fictional demo apps (bugged + known-good revisions) |
 | `infrastructure/*` | — | Compose profiles, runner images, Caddy, Grafana, Helm |
 | `tests/{contract,integration,e2e,security,reliability}` | — | Cross-package suites |
-| `docs/`, `specs/`, `.specify/`, `scripts/spec/` | — | SDD artifacts and documentation |
+| `docs/`, `specs/`, `scripts/spec/` | — | SDD artifacts and documentation |
 
 Rules: one owner per folder. Do not edit another package's files; if you need a change there,
 write it down in your final report. Root files (`pyproject.toml`, `justfile`, `package.json`,

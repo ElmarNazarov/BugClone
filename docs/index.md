@@ -54,9 +54,10 @@ All interfaces share one REST API (`/api/v1`) and one permission model:
 
 ## Project documents
 
-* [Master technical specification](specifications/technical-specification.md) (Russian, normative)
-  and the [implementation guide](architecture/implementation-guide.md).
-* [Requirement decisions and contract gaps](specifications/decisions.md).
+* [Requirement index](../specs/requirements.yaml) and [feature specifications](../specs/) (the normative
+  Master technical specification is maintained internally and not published), and the
+  [implementation guide](architecture/implementation-guide.md).
+* [Maintainer confirmations of decisions and ADRs](../specs/decision-confirmations.json).
 * [Architecture decision records](adr/README.md).
 * [Evidence records](evidence/README.md): benchmark and NFR measurements, dependency licence and
   vulnerability scans, automated agent reviews and the traceability report (none of them is a

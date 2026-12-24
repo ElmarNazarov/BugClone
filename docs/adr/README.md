@@ -1,8 +1,9 @@
 # Architecture decision records
 
-ADRs record decisions with lasting architectural impact (Master §20.7). Use the
-[template](../../.specify/templates/adr-template.md); number sequentially; never rewrite an accepted
-ADR — supersede it with a new one.
+ADRs record decisions with lasting architectural impact (Master §20.7). Follow the structure of the
+existing ADRs (status, date, decision level, requirements, deciders; then Context, Decision,
+Alternatives considered, Consequences and Verification); number sequentially; never rewrite an
+accepted ADR — supersede it with a new one.
 
 | ADR | Title | Status |
 |---|---|---|

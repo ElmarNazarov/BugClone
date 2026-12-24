@@ -55,9 +55,9 @@ and a tampered copy).
 ## Freeze rules
 
 Each rule names the Master text it follows. Rules marked *clarification* fill a gap the Master leaves
-open; they are derived from the cited sections, recorded in
-[decisions.md](../../../../docs/specifications/decisions.md) as agent-recorded clarifications and
-apply until the maintainer confirms or changes them. They are not maintainer decisions.
+open; they are derived from the cited sections, recorded in the internal decision register as
+agent-recorded clarifications and apply until the maintainer confirms or changes them (the
+confirmations are listed in [`specs/decision-confirmations.json`](../../../decision-confirmations.json)).
 
 1. **Freeze point.** The v1 surface of release 1.0 is this baseline as refreshed in the 1.0.0 release
    commit, so it equals what 1.0.0 ships. Until then it follows `main`: additive changes refresh it
