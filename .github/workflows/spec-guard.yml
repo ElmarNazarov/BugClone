@@ -7,9 +7,7 @@ on:
     branches: [main]
   pull_request:
     paths:
-      - "docs/specifications/**"
       - "specs/**"
-      - ".specify/**"
       - "scripts/spec/**"
       - "schemas/**"
       - "packages/domain/**"

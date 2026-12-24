@@ -40,6 +40,9 @@ benchmarks/results/tmp/
 .DS_Store
 Thumbs.db
 
+# Internal specification checkout (private; see scripts/spec/README.md)
+internal/
+
 # Secrets must never be committed
 .env
 .env.*

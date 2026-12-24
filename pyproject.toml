@@ -65,7 +65,7 @@ filterwarnings = ["ignore::DeprecationWarning:temporalio.*"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["examples/**/node_modules", "**/.next", "**/target", "docs/specifications/technical-specification.md"]
+extend-exclude = ["examples/**/node_modules", "**/.next", "**/target", "internal/**"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
