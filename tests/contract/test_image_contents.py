@@ -11,7 +11,9 @@ findings that an upstream release fixes:
   image by index digest) so that a bump is a reviewed change.
 * the team overlay: `temporalio/auto-setup` was discontinued after 1.29.7, whose Temporal binaries
   carry CRITICAL findings fixed in later releases. The overlay runs `temporalio/server` and does the
-  schema and namespace setup with one-shot `temporalio/admin-tools` jobs of the same release.
+  schema and namespace setup with one-shot `temporalio/admin-tools` jobs of the same release. Both
+  are pinned by index digest, so that a bump (1.30.10 -> 1.31.7 for the Go and x/net fixes of the
+  image scan) is a reviewed change.
 """
 
 from __future__ import annotations
@@ -71,10 +73,12 @@ def test_team_overlay_runs_temporal_server_with_setup_jobs_of_the_same_release(l
     services = team["services"]
     images = {name: str(service.get("image", "")) for name, service in services.items()}
     assert not [image for image in images.values() if "temporalio/auto-setup" in image]
-    server = re.fullmatch(r"temporalio/server:(\d+\.\d+\.\d+)", images["temporal"])
-    assert server, images["temporal"]
+    server = re.fullmatch(r"temporalio/server:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}", images["temporal"])
+    assert server, f"temporalio/server must be pinned by tag and digest: {images['temporal']}"
     for job in ("temporal-schema", "temporal-namespace"):
-        assert images[job] == f"temporalio/admin-tools:{server.group(1)}", job
+        assert re.fullmatch(
+            rf"temporalio/admin-tools:{re.escape(server.group(1))}@sha256:[0-9a-f]{{64}}", images[job]
+        ), job
         assert services[job]["restart"] == "no", job
         assert services[job]["networks"] == ["temporal"], job
 
