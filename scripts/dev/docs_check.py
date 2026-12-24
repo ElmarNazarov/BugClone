@@ -11,14 +11,17 @@ Checks every Markdown file of the repository (excluding dependencies, build outp
 * ``#anchor`` fragments that point to Markdown files match a heading (GitHub slug rules);
 * files are UTF-8 without BOM and use LF line endings.
 
-External links (``http(s):``, ``mailto:``) are not fetched. Missing root files owned by the
-integrator (``README.md``, ``AGENTS.md``) are warnings; ``--strict`` turns warnings into errors.
+External links (``http(s):``, ``mailto:``) are not fetched. A missing root ``README.md`` (owned by the
+integrator) is a warning; ``--strict`` turns warnings into errors. The internal specification checkout
+(``<repo>/internal`` or ``BUGCLONE_INTERNAL_DIR`` inside the repository) is not part of the public
+documentation and is not checked.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -41,8 +44,6 @@ REQUIRED_DOCS: tuple[str, ...] = (
     "docs/troubleshooting.md",
     "docs/ru/quickstart.md",
     "docs/adr/README.md",
-    "docs/specifications/technical-specification.md",
-    "docs/specifications/decisions.md",
     "docs/architecture/implementation-guide.md",
     "CONTRIBUTING.md",
     "SECURITY.md",
@@ -52,7 +53,8 @@ REQUIRED_DOCS: tuple[str, ...] = (
     "docs/known-limitations.md",
     ".github/ISSUE_TEMPLATE/bug_report.yml",
 )
-INTEGRATOR_DOCS: tuple[str, ...] = ("README.md", "AGENTS.md")
+INTEGRATOR_DOCS: tuple[str, ...] = ("README.md",)
+INTERNAL_ENV = "BUGCLONE_INTERNAL_DIR"
 EXCLUDED_DIRS = frozenset(
     {
         ".git",
@@ -91,11 +93,24 @@ class DocsReport:
     links_checked: int = 0
 
 
+def internal_dirs(root: Path) -> tuple[Path, ...]:
+    """Where an internal specification checkout may be (its files are not public documentation)."""
+    dirs = [(root / "internal").resolve()]
+    configured = os.environ.get(INTERNAL_ENV, "").strip()
+    if configured:
+        path = Path(configured)
+        dirs.append((path if path.is_absolute() else root / path).resolve())
+    return tuple(dirs)
+
+
 def iter_markdown(root: Path) -> list[Path]:
     files: list[Path] = []
+    internal = internal_dirs(root)
     for path in sorted(root.rglob("*.md")):
         rel_parts = path.relative_to(root).parts
         if any(part in EXCLUDED_DIRS for part in rel_parts[:-1]):
+            continue
+        if any(path.resolve().is_relative_to(d) for d in internal):
             continue
         files.append(path)
     return files

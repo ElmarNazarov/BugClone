@@ -1,7 +1,7 @@
 ---
 feature: 007-capsule-replay
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 66a7dbd4eb5fe3de19319ecb9ca7e17ce9ef18252ecada67c4c2ecf6c8682836
+inputs_sha256: a762c714f38bb2bc475b78adaab572a70fba19a28657b3428c9ca9f9d4185239
 result: consistent
 ---
 

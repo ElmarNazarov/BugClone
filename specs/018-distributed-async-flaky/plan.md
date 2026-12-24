@@ -4,7 +4,7 @@ feature: 018-distributed-async-flaky
 
 # Implementation plan: Distributed dependencies, async events and flaky diagnosis
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

@@ -1,7 +1,7 @@
 ---
 feature: 005-oracle-verification
 generated_by: scripts/spec/analyze.py
-inputs_sha256: fcd6a9e92b30e653ec049062a33b3d415d1a4f6a94989f5c2abcdaa6d1ab1e3f
+inputs_sha256: e52aff9df9aa3865ee24e735cdda6ed0ee2c0f39721c20fc32d9d69d441701ab
 result: consistent
 ---
 

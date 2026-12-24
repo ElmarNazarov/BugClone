@@ -4,7 +4,7 @@ feature: 001-sdd-governance
 
 # Implementation plan: Spec-Driven Development governance and spec guard
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

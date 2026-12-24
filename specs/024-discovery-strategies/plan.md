@@ -4,7 +4,7 @@ feature: 024-discovery-strategies
 
 # Implementation plan: Discovery strategies, invariants and coverage
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

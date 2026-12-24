@@ -1,7 +1,7 @@
 ---
 feature: 022-team-scalable-deployment
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 36cf419a35f0a353d45897f3e2bd5571fe7034da1e45fa4b7c6e04aba39f9e38
+inputs_sha256: 9616368992ac6cae249746770c7b7cafc67253daa77f2ad693e34531ca3d3666
 result: consistent
 ---
 

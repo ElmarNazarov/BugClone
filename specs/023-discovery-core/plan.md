@@ -4,7 +4,7 @@ feature: 023-discovery-core
 
 # Implementation plan: Autonomous discovery core: campaigns, capabilities and exploration
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

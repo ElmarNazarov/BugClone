@@ -1,7 +1,7 @@
 ---
 feature: 015-threat-model
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 68b9b5a936a07228e44c7448ada310d9db24fb707c5f99ab8bd402b501a2f800
+inputs_sha256: 74c16665974c2b339766a0785a612eb8011094b3f76ef025b33fa772c540841e
 result: consistent
 ---
 

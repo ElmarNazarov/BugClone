@@ -11,7 +11,7 @@ The scans collect **facts** for a reviewer; they decide nothing. Each finding na
 (and never prints a matched secret or e-mail address: values are redacted to their kind and length).
 
 * ``language`` (NFR-28): root ``README.md`` present; Cyrillic text in English documentation (the
-  Russian Master, ``docs/ru/`` and ``docs/specifications/`` are Russian by design); Cyrillic in string
+  internal Master and ``docs/ru/`` are Russian by design); Cyrillic in string
   literals of first-party Python sources (CLI/API error messages); Web UI message catalogs (``en``
   and ``ru`` key sets).
 * ``demo-data`` (NFR-29): in ``examples/``, ``benchmarks/suites/``, ``tests/`` and every ``tests``,
@@ -19,9 +19,11 @@ The scans collect **facts** for a reviewer; they decide nothing. Each finding na
   credential-shaped strings (private keys, cloud and VCS tokens, JWTs, connection strings with an
   inline password), mentions of the proprietary organisation named by the Master (NFR-29), and
   binary or archive files that would need a manual look.
-* ``workflow`` (SDD-03/05/06/09/10/12): artifacts of every feature spec, required AGENTS.md rules,
+* ``workflow`` (SDD-03/05/06/09/10/12): artifacts of every feature spec, required agent rules,
   decision records, and from ``git log``: commits that changed behaviour (``feat``/``fix``) with and
-  without test changes, ``fix`` commits with regression tests, commits that touched the Master.
+  without test changes, ``fix`` commits with regression tests, commits that touched the Master. The agent
+  rules, the decision register and the Master history are internal (``speclib.internal_dir``); without the
+  internal specification those facts are listed under ``skipped`` with the reason.
 
 Exit status is always ``0`` unless the repository cannot be read (``2``); the findings are input to
 an evidence document, not a gate.
@@ -45,7 +47,7 @@ import speclib
 import yaml
 
 CYRILLIC = re.compile(r"[\u0400-\u04FF]")
-RUSSIAN_BY_DESIGN = ("docs/ru/", "docs/specifications/", ".specify/")
+RUSSIAN_BY_DESIGN = ("docs/ru/",)
 DOC_SUFFIXES = (".md",)
 PY_ROOTS = ("apps", "packages", "workers", "adapters", "mcp", "integrations")
 DATA_ROOTS = ("examples", "benchmarks/suites", "tests")
@@ -238,11 +240,31 @@ def scan_workflow(root: Path, files: list[str], since: str | None) -> dict[str, 
                 "has_clarifications": bool(re.search(r"^## .*Clarif", spec_text, re.M)),
             }
         )
-    agents = (root / "AGENTS.md").read_text(encoding="utf-8").lower() if (root / "AGENTS.md").is_file() else ""
-    rules = [{"rule": name, "present": all(n in agents for n in needles)} for name, needles in AGENTS_RULES]
-    decisions = root / "docs/specifications/decisions.md"
-    decision_text = decisions.read_text(encoding="utf-8") if decisions.is_file() else ""
-    decision_ids = sorted(set(re.findall(r"\b(DEC-\d{3}|GAP-\d{2})\b", decision_text)))
+    internal = speclib.internal_dir(root)
+    skipped: list[str] = []
+    rules: list[dict[str, Any]] = []
+    decision_ids: list[str] = []
+    master_commits: list[dict[str, Any]] = []
+    if internal is None:
+        skipped = [
+            f"{fact}: {speclib.INTERNAL_SKIP_REASON}"
+            for fact in ("agent rules", "decision register", "commits that touched the Master")
+        ]
+    else:
+        agents_file = internal / speclib.AGENT_RULES
+        agents = agents_file.read_text(encoding="utf-8").lower() if agents_file.is_file() else ""
+        rules = [{"rule": name, "present": all(n in agents for n in needles)} for name, needles in AGENTS_RULES]
+        decisions = internal / speclib.DECISIONS
+        decision_text = decisions.read_text(encoding="utf-8") if decisions.is_file() else ""
+        decision_ids = sorted(set(re.findall(r"\b(DEC-\d{3}|GAP-\d{2})\b", decision_text)))
+        if (internal / ".git").exists():
+            master_commits = [
+                {"sha": c["sha"][:12], "subject": c["subject"], "date": c["date"]}
+                for c in _git_log(internal, None)
+                if speclib.MASTER_SPEC.as_posix() in c["files"]
+            ]
+        else:
+            skipped.append(f"commits that touched the Master: {internal} is not a git checkout")
     adrs = sorted(f for f in files if re.match(r"^docs/adr/\d{4}-.*\.md$", f))
     commits = _git_log(root, since)
     by_type = Counter(_commit_type(c["subject"]) for c in commits)
@@ -251,11 +273,6 @@ def scan_workflow(root: Path, files: list[str], since: str | None) -> dict[str, 
     with_tests = [c for c in with_source if any(TEST_PATH.search(f) for f in c["files"])]
     fixes = [c for c in with_source if _commit_type(c["subject"]) == "fix"]
     fixes_with_tests = [c for c in fixes if any(TEST_PATH.search(f) for f in c["files"])]
-    master_commits = [
-        {"sha": c["sha"][:12], "subject": c["subject"], "date": c["date"]}
-        for c in commits
-        if speclib.MASTER_SPEC.as_posix() in c["files"]
-    ]
     manifest_path = root / speclib.REVISION_MANIFEST
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
     review_artifacts = sorted(
@@ -280,6 +297,7 @@ def scan_workflow(root: Path, files: list[str], since: str | None) -> dict[str, 
         "master_commits": master_commits,
         "master_revision": {k: manifest.get(k) for k in ("revision", "approved", "commit")},
         "review_artifacts": review_artifacts,
+        "skipped": skipped,
     }
 
 
@@ -308,6 +326,8 @@ def _summary_lines(report: dict[str, Any]) -> Iterable[str]:
             f"fix commits {wf['fix_commits_touching_source']} (with tests {wf['fix_commits_with_tests']}); "
             f"Master commits {len(wf['master_commits'])}"
         )
+        for skipped in wf.get("skipped", []):
+            yield f"SKIPPED: {skipped}"
 
 
 def main(argv: list[str] | None = None) -> int:

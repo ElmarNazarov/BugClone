@@ -1,7 +1,7 @@
 ---
 feature: 008-durable-workflow
 generated_by: scripts/spec/analyze.py
-inputs_sha256: efdb3e6a7e0b2a49f0a756a7ef646852caec70205ebe0dd96f8542dbeb7176fc
+inputs_sha256: ecd1a5bfdedec99a562148208648b0754af2b871267c73e095b44329c4e19642
 result: consistent
 ---
 

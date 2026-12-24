@@ -10,7 +10,7 @@ feature: 001-sdd-governance
 
 - **Requirements:** SDD-01
 - **Depends on:** none
-- **Files:** docs/specifications/revision-manifest.json, .specify/memory/constitution.md
+- **Files:** specs/revision-manifest.json, scripts/spec/speclib.py
 - **Verify:** `uv run python scripts/spec/validate.py`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: SDD-01 (run recorded in docs/evidence/final-task-derivation-2026-12-22.md); see [analyze.md](analyze.md)
@@ -55,7 +55,7 @@ feature: 001-sdd-governance
 
 - **Requirements:** SDD-06, SDD-07, SDD-09
 - **Depends on:** none
-- **Files:** .specify/memory/agents.md, .github/pull_request_template.md, .github/ISSUE_TEMPLATE/
+- **Files:** CONTRIBUTING.md, .github/pull_request_template.md, .github/ISSUE_TEMPLATE/
 - **Verify:** `uv run python scripts/dev/docs_check.py`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: SDD-07, SDD-09 (run recorded in docs/evidence/final-task-derivation-2026-12-22.md); see [analyze.md](analyze.md)
@@ -64,7 +64,7 @@ feature: 001-sdd-governance
 
 - **Requirements:** SDD-10, SDD-11
 - **Depends on:** GOV-05
-- **Files:** docs/specifications/decisions.md
+- **Files:** specs/decision-confirmations.json
 - **Verify:** `uv run python scripts/spec/check_traceability.py --release --scope core`
 - **Status:** in_progress
 - **Evidence:** without a passing test in the task's files: SDD-10, SDD-11 (run recorded in docs/evidence/final-task-derivation-2026-12-22.md); see [analyze.md](analyze.md)

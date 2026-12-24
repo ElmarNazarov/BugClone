@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Maintainer decisions: approve the Master revision, accept evidence, confirm decisions (SDD-01/09/11).
 
-Usage (run by the maintainer, never by an automated agent; AGENTS.md)::
+Usage (run by the maintainer, never by an automated agent)::
 
     uv run python scripts/spec/maintainer.py pending
     uv run python scripts/spec/maintainer.py approve-revision --maintainer <name>
@@ -10,13 +10,15 @@ Usage (run by the maintainer, never by an automated agent; AGENTS.md)::
     uv run python scripts/spec/maintainer.py confirm-decisions --maintainer <name>
 
 ``approve-revision`` refuses when the Master no longer matches the digest in the revision manifest
-(re-baseline first), records the Constitution digest next to it, and writes the maintainer's SDD-01
-evidence. ``accept`` adds a maintainer item next to an automated agent's item; it accepts only
-evidence whose result is ``pass`` and whose file is unchanged since it was recorded, and it never
-edits the agent's item. Partial or failed evidence is fixed and re-recorded, not accepted.
+(re-baseline first), records the Constitution digest next to it in ``specs/revision-manifest.json``,
+and writes the maintainer's SDD-01 evidence. ``accept`` adds a maintainer item next to an automated agent's
+item; it accepts only evidence whose result is ``pass`` and whose file is unchanged since it was recorded,
+and it never edits the agent's item. Partial or failed evidence is fixed and re-recorded, not accepted.
 ``confirm-decisions`` appends the confirmation of the decision register and the ADRs to the change
-log of ``docs/specifications/decisions.md``. ``pending`` lists passing evidence that waits for a
-maintainer, with the command that accepts it.
+log of the internal decision register and records it publicly in ``specs/decision-confirmations.json``,
+which the release gate reads. ``approve-revision`` and ``confirm-decisions`` need the internal
+specification directory (the Master, the Constitution and the register; see ``speclib.internal_dir``).
+``pending`` lists passing evidence that waits for a maintainer, with the command that accepts it.
 
 The tool records decisions; it does not make them. Running it is the maintainer's act.
 """
@@ -34,9 +36,6 @@ from typing import Any
 import speclib
 from record_evidence import record
 
-CONSTITUTION = Path(".specify/memory/constitution.md")
-DECISIONS = Path("docs/specifications/decisions.md")
-ADR_DIR = Path("docs/adr")
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._@-]{0,63}$")
 
 
@@ -55,6 +54,15 @@ def _today(value: str | None) -> str:
     return value or datetime.now(UTC).date().isoformat()
 
 
+def _internal(root: Path, rel: Path) -> Path:
+    path = speclib.internal_path(root, rel)
+    if path is None:
+        raise Refused(speclib.INTERNAL_SKIP_REASON)
+    if not path.is_file():
+        raise Refused(f"{rel.as_posix()} is missing from the internal specification")
+    return path
+
+
 def _requirements(root: Path) -> dict[str, Any]:
     data = speclib.load_requirements(root)
     reqs: dict[str, Any] = data.get("requirements") or {}
@@ -62,22 +70,20 @@ def _requirements(root: Path) -> dict[str, Any]:
 
 
 def approve_revision(root: Path, maintainer: str, date: str) -> str:
+    master = speclib.parse_master(_internal(root, speclib.MASTER_SPEC))
+    constitution = _internal(root, speclib.CONSTITUTION)
     manifest_path = root / speclib.REVISION_MANIFEST
     manifest: dict[str, Any] = json.loads(manifest_path.read_text(encoding="utf-8"))
-    master = speclib.parse_master(root / speclib.MASTER_SPEC)
     if manifest.get("sha256") != master.sha256:
         raise Refused(
             "the Master spec differs from the revision manifest; re-baseline the revision before approving it"
         )
-    constitution = root / CONSTITUTION
-    if not constitution.is_file():
-        raise Refused(f"{CONSTITUTION.as_posix()} is missing")
     manifest.update(
         {
             "approved": True,
             "approved_by": maintainer,
             "approved_at": date,
-            "constitution": {"path": CONSTITUTION.as_posix(), "sha256": speclib.file_digest(constitution)},
+            "constitution": {"path": speclib.CONSTITUTION.as_posix(), "sha256": speclib.file_digest(constitution)},
         }
     )
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
@@ -130,22 +136,35 @@ def accept(root: Path, maintainer: str, req_id: str, ref: str, date: str, note: 
 
 
 def confirm_decisions(root: Path, maintainer: str, date: str) -> str:
-    path = root / DECISIONS
+    path = _internal(root, speclib.DECISIONS)
     text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    decisions = sorted(set(re.findall(r"^\| (DEC-\d+) \|", text, re.M)))
-    adrs = sorted(p.name[:4] for p in (root / ADR_DIR).glob("[0-9][0-9][0-9][0-9]-*.md"))
+    decisions = speclib.register_decisions(text)
+    adrs = speclib.adr_numbers(root)
     if not decisions and not adrs:
         raise Refused("no decisions or ADRs to confirm")
     if "## Change log" not in text:
-        raise Refused(f"{DECISIONS.as_posix()} has no change log table")
+        raise Refused(f"{speclib.DECISIONS.as_posix()} has no change log table")
     name = maintainer.removeprefix("maintainer:")
     row = (
         f"| {date} | Maintainer {name} confirmed decisions {', '.join(decisions) or 'none'} "
-        f"and ADRs {', '.join(adrs) or 'none'} (SDD-09, Master §20.7). |\n"
+        f"and ADRs {', '.join(adrs) or 'none'} (SDD-09, Master §20.7). |"
     )
-    if row in text:
+    record_path = root / speclib.DECISION_CONFIRMATIONS
+    record = speclib.load_decision_confirmations(root) or {
+        "schema_version": "bugclone.decision-confirmations.v1",
+        "register": speclib.DECISIONS.as_posix(),
+        "confirmations": [],
+    }
+    entry = {"date": date, "maintainer": name, "decisions": decisions, "adrs": adrs, "change_log": row}
+    in_register = row + "\n" in text
+    in_record = entry in record["confirmations"]
+    if in_register and in_record:
         return "the decision register is already confirmed with this content"
-    path.write_text(text.rstrip("\n") + "\n" + row, encoding="utf-8", newline="\n")
+    if not in_register:
+        path.write_text(text.rstrip("\n") + "\n" + row + "\n", encoding="utf-8", newline="\n")
+    if not in_record:
+        record["confirmations"].append(entry)
+        record_path.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return f"confirmed {len(decisions)} decisions and {len(adrs)} ADRs as {maintainer}"
 
 

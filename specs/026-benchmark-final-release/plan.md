@@ -4,7 +4,7 @@ feature: 026-benchmark-final-release
 
 # Implementation plan: Full benchmark, compatibility freeze and final release
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

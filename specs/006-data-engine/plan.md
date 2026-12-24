@@ -4,7 +4,7 @@ feature: 006-data-engine
 
 # Implementation plan: Constraint graph, reduction and synthetic data engine
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

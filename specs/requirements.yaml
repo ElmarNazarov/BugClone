@@ -1953,7 +1953,7 @@ requirements:
     status: specified
     stages: [29]
     evidence:
-      - {kind: "review", ref: "docs/specifications/revision-manifest.json", sha256: "671173e20076e4dfeba24665fba272dd60011551b7e95c0785593fd0bc5a72b9", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true, note: "Master revision 2.2-draft and the Constitution approved by the maintainer"}
+      - {kind: "review", ref: "specs/revision-manifest.json", sha256: "671173e20076e4dfeba24665fba272dd60011551b7e95c0785593fd0bc5a72b9", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true, note: "Master revision 2.2-draft and the Constitution approved by the maintainer"}
   SDD-02:
     title: "100% of mandatory IDs mapped to a feature spec and an acceptance test group or review criterion"
     section: "20.6"

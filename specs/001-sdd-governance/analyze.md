@@ -1,8 +1,8 @@
 ---
 feature: 001-sdd-governance
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 212dd2750bcf1bf6ade6c690293c9e574e582e476e65401ea8c91357d81bc10d
-result: consistent
+inputs_sha256: 56c682e2ff5e0207d4537f2ae9dd2ba7c259c0c588e34602fa6dcd6a76159c93
+result: findings
 ---
 
 # Analyze: Spec-Driven Development governance and spec guard
@@ -29,13 +29,13 @@ Test results used: `final-unit.xml` (2026-12-22T04:24:58.448757+04:00: 3427 test
 | trace selectors exist | ok | consistent |
 | checked plan items hold | ok | consistent |
 | tasks recorded done have passing evidence | ok | consistent |
-| task states match the evidence | ok | consistent |
+| task states match the evidence | warning | GOV-01: recorded in_progress, evidence says done |
 
 ## Tasks
 
 | Task | Recorded | Evidence says | Proven IDs | IDs without passing evidence |
 |---|---|---|---|---|
-| GOV-01 Baseline the Master revision and manifest | in_progress | in_progress | - | SDD-01 |
+| GOV-01 Baseline the Master revision and manifest | in_progress | done | SDD-01 | - |
 | GOV-02 Generate the requirement index and traceability map | in_progress | in_progress | SDD-02 | SDD-11 |
 | GOV-03 Author feature specs, plans and tasks for every feature group | in_progress | in_progress | - | SDD-03, SDD-12 |
 | GOV-04 Contract drift check and compatibility policy | done | done | NFR-21, SDD-04 | - |
@@ -58,4 +58,4 @@ Test results used: `final-unit.xml` (2026-12-22T04:24:58.448757+04:00: 3427 test
 
 ## Findings
 
-None.
+* **warning** (task states match the evidence): GOV-01: recorded in_progress, evidence says done

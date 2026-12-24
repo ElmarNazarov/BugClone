@@ -1,7 +1,7 @@
 ---
 feature: 014-quality-attributes
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 44fe8bb0e40e0195e1d94257109e13689b7c5174bc517141b11c3f17dc13fd27
+inputs_sha256: a4ca0fe5cdb0b4a1cfdedf42ca11233515054fc9158b0b43058b8a6edb64d348
 result: consistent
 ---
 
