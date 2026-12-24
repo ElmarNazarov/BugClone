@@ -169,8 +169,10 @@ CAPSULE_FILE="$WORK/$CASE.bcz"
 bc export export "$RUN_ID" --output "$CAPSULE_FILE"
 pending="$(jq -r '.approval.id // empty' "$OUT/export.json")"
 if [ -n "$pending" ]; then
+  # Running export again would request a new capsule and a new approval: download the approved one.
   approve "$pending" || stop approve-export "export approval failed"
-  bc export-approved export "$RUN_ID" --output "$CAPSULE_FILE" --overwrite || stop export "export failed"
+  bc capsule-download capsule download "$(jq -r .capsule.id "$OUT/export.json")" --output "$CAPSULE_FILE" \
+    || stop export "capsule download failed"
 fi
 [ -s "$CAPSULE_FILE" ] || stop export "no capsule file"
 bc signing-key capsule signing-key
