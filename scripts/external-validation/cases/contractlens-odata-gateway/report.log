@@ -1,0 +1,9 @@
+Bug report (synthetic, written for the BugClone external validation)
+
+Service: ContractLens OData mock, portal sandbox (POST /portal/invoices)
+Valid invoices are rejected since the last change of the sandbox validator.
+
+POST /portal/invoices {"number": "00000000042", ...} -> HTTP 422 {"errors": ["/number: longer than 11"]}
+
+The portal schema allows numbers of up to 11 characters (maxLength 11); "00000000042" has exactly 11.
+Expected: HTTP 201 {"accepted": true}.

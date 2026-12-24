@@ -49,12 +49,17 @@ still carries the full verdict.
 
 ```sh
 bugclone project create --name demo
-bugclone source add --repo ./demo-app --commit <sha> --project demo
+bugclone source add --repo ./demo-app --commit <sha> --project demo --upload
 bugclone case create --project demo --title "Overshipment" --expected "shipped <= ordered"
 bugclone case attach <case-id> ./evidence.png --role screenshot
 bugclone case compare <case-id>
 bugclone plan <case-id> --json
 ```
+
+`source add --upload` packs the commit with `git archive` on your machine and uploads it as a
+source snapshot (`workspace_snapshot`); use it with the Docker stack, whose API cannot read a host
+checkout. Without `--upload` the API reads `--repo` itself, which only lite mode on the same machine
+allows. `--subdir` names the application directory inside the repository.
 
 Attachment roles include `screenshot`, `reference_screenshot`, `video`, `report_text`, `pdf`,
 `har`, `log`, `otel_trace`, `playwright_trace`, `sentry_event`, `jaeger_trace`, `openapi`,

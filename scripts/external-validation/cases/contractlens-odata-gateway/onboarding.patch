@@ -1,0 +1,22 @@
+diff --git a/examples/odata-mock/gateway/gateway.py b/examples/odata-mock/gateway/gateway.py
+index 0c713d9..bda187f 100644
+--- a/examples/odata-mock/gateway/gateway.py
++++ b/examples/odata-mock/gateway/gateway.py
+@@ -16,6 +16,7 @@ from __future__ import annotations
+ import argparse
+ import datetime
+ import json
++import os
+ import re
+ import threading
+ from decimal import Decimal
+@@ -91,7 +92,8 @@ def validate(value: Any, schema: dict[str, Any], at: str = "") -> list[str]:
+ 
+ class Gateway(ThreadingHTTPServer):
+     def __init__(self, port: int = 0) -> None:
+-        super().__init__(("127.0.0.1", port), _Handler)
++        # Onboarding for BugClone (external validation): the sandbox reaches the gateway over its own network.
++        super().__init__((os.environ.get("GATEWAY_HOST", "127.0.0.1"), port), _Handler)
+         self.target_schema = json.loads((EXAMPLE / "schemas" / "portal.schema.json").read_text(encoding="utf-8"))
+         self.accepted: dict[str, Any] = {}
+         self.lock = threading.Lock()

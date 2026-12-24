@@ -1,0 +1,18 @@
+diff --git a/examples/warehouse-go/app/v1/main.go b/examples/warehouse-go/app/v1/main.go
+index 464fb28..6d27e27 100644
+--- a/examples/warehouse-go/app/v1/main.go
++++ b/examples/warehouse-go/app/v1/main.go
+@@ -94,10 +94,12 @@ func getOrder(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	defer c.Close(context.Background())
++	// BUGCLONE-EXTERNAL-VALIDATION synthetic defect (not part of RolloutLab): status is scanned into a
++	// plain string, so a legacy row with a NULL status fails the scan and the handler answers HTTP 500.
+ 	var (
+ 		sku    string
+ 		qty    int
+-		status *string
++		status string
+ 	)
+ 	err = c.QueryRow(r.Context(), "SELECT id, sku, qty, status FROM orders WHERE id = $1", id).Scan(&id, &sku, &qty, &status)
+ 	if errors.Is(err, pgx.ErrNoRows) {

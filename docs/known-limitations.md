@@ -31,6 +31,21 @@ kept up to date with each change that adds or removes a limitation.
   limitation); no Redis store driver ships; the Kubernetes runner refuses held services
   ([FP-06 datastore record](evidence/fp-06-composite-dataset-2026-12-21.md),
   [FP-06 orchestrator record](evidence/fp-06-orchestrator-barrier-2026-12-22.md)).
+* **A service without a database cannot reach `VERIFIED_REPRODUCTION` from an HTTP-only plan.** The
+  dataset negative control needs trigger predicates over a database schema; for a stateless service
+  (no `database` in `bugclone.app.yaml`) the run records "negative control not generated: no trigger
+  predicates or dataset schema" and ends `CANDIDATE` even when every replay matches. Seen in the
+  external validation on a stateless gateway (3/3 matched, negative control `NOT_RUN`;
+  [external validation record](evidence/external-validation-2026-12-24.md)). A sequence negative control
+  for user-written plans of stateless services is not offered yet.
+* **Onboarding your own application is manual.** Outside the demos, BugClone needs a
+  `bugclone.app.yaml` (services, health checks, database schema) and, unless the analysis proposes a
+  plan, a human-written test plan (oracle and trigger predicates) submitted with `bugclone plan
+  submit`. The deterministic planner proposes a plan only when the case's `--expected` text is a
+  checkable predicate (for example `status == 200`) and the evidence agrees; a plain-text report without
+  `ERROR` records is flagged as conflicting with a reported HTTP 500. A service bound to 127.0.0.1 or
+  without a `Dockerfile` needs a small change before it can run in the sandbox
+  ([Getting started §7](getting-started.md#7-your-own-application)).
 * **Flaky and distributed bugs** are classified (`FLAKY`, bounded repetitions); a deterministic
   reproduction is not guaranteed (Master R15).
 * **Autonomous discovery** explores only an authorized lab with bounded actions; it does not promise

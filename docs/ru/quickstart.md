@@ -30,11 +30,10 @@ BugClone превращает баг-репорт — скриншоты, лог
 
 ## 2. Установка из исходников
 
-У проекта пока нет публичного адреса репозитория: клонируйте его из места, которое укажет
-мейнтейнер (ниже — `<repository-url>`), или распакуйте архив исходников.
+Клонируйте публичный репозиторий (или распакуйте архив исходников):
 
 ```sh
-git clone <repository-url> bugclone
+git clone https://github.com/ElmarNazarov/BugClone.git bugclone
 cd bugclone
 uv sync --all-packages
 just build-images

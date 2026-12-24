@@ -1,0 +1,16 @@
+# BugClone app manifest written by the external-validation run (not part of the upstream project).
+schema_version: bugclone.app-manifest.v1
+name: contractlens-odata-gateway
+description: ContractLens OData mock fixture gateway and portal sandbox (Python stdlib, no database). Fictional data.
+adapter: generic-http
+services:
+  - name: api
+    role: backend
+    build:
+      context: .
+      dockerfile: Dockerfile
+    internal_port: 8099
+    health:
+      kind: http_ready
+      path: /odata/Document_SalesInvoice
+api_service: api

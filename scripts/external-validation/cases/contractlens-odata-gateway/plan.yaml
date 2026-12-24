@@ -1,0 +1,43 @@
+# Human-written test plan (TestPlan) submitted with `bugclone plan submit`. __CASE_ID__ is replaced by
+# the case id. The service has no database: there is no dataset to synthesize or reduce.
+plan_id: portal-invoice-number-max-length-v1
+case_id: __CASE_ID__
+provenance:
+  planner: human
+fixture_strategy:
+  data_mode: synthetic_only
+oracle:
+  schema_version: bugclone.oracle.v1
+  oracle_id: portal-invoice-number-max-length
+  description: >-
+    The portal sandbox accepts an invoice whose number is exactly maxLength (11) characters long.
+  requests:
+    post_invoice:
+      method: POST
+      service: api
+      path: /portal/invoices
+      headers:
+        Content-Type: application/json
+        Idempotency-Key: bcx-validation-invoice-42
+      body:
+        key: 3f2504e0-4f89-11d3-9a0c-0305e82c3301
+        number: "00000000042"
+        date: "2024-03-01"
+        status: POSTED
+        total_minor: 150000
+        comment: first delivery
+  actions:
+    - kind: http
+      request: post_invoice
+  expected:
+    - id: invoice-accepted
+      kind: http_status
+      description: a valid invoice is accepted
+      request: post_invoice
+      one_of: [200, 201]
+  reference_failure:
+    category: http_error
+    predicate: POST /portal/invoices answers 422 for an 11-character invoice number
+    http_status: 422
+    failed_check_ids: [invoice-accepted]
+  repetitions: 3

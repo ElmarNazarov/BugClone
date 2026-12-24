@@ -1,0 +1,209 @@
+# Fresh install from the public documentation on a clean runner (GA step "independent installation").
+#
+# The runner starts empty except for what GitHub preinstalls (Docker Engine with Compose v2 and Git). The
+# job does not check out the repository with actions/checkout and does not use any setup-* action: it follows
+# README.md "Quick start" and docs/getting-started.md as a new user would, copying the documented commands
+# literally:
+#
+#   1. prerequisites           docs/getting-started.md "Linux" (uv installer, just from the package manager)
+#   2. clone                   docs/getting-started.md "2. Install BugClone" (the public repository address)
+#   3. install                 uv sync --all-packages; just build-images
+#   4. start the stack         just up
+#   5. host check              uv run bugclone doctor
+#   6. demo                    just demo --yes
+#   7. offline replay          examples/sample-capsules/README.md "Replay", SOURCE_INCLUDED capsule
+#   8. stop                    just down --volumes
+#
+# The only deviation from the documents: after `git clone` the job checks out the revision under test (the pushed
+# commit or the pull request head), so a change to the docs is tested together with the code it describes. When a
+# documented step is missing or wrong, fix the documentation, not this workflow.
+#
+# The report (report.md, commands.log, versions, the demo summary and the replay result) goes to the job summary
+# and the fresh-install-report artifact.
+name: fresh-install
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 5 * * 2"
+  pull_request:
+    paths:
+      - .github/workflows/fresh-install.yml
+      - README.md
+      - docs/getting-started.md
+      - examples/sample-capsules/README.md
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fresh-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fresh-install:
+    name: Install from the public docs, run the demo, replay a sample capsule
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      REPO_URL: https://github.com/${{ github.repository }}.git
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      REPORT: ${{ github.workspace }}/fresh-install-report
+      NO_COLOR: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Report helpers
+        run: |
+          mkdir -p "$REPORT"
+          cat > "$RUNNER_TEMP/step.sh" <<'EOF'
+          # step NAME CMD...: run one documented command, log it with its exit code and duration.
+          step() {
+            local name="$1"; shift
+            local start end code
+            start=$(date +%s)
+            printf '$ %s\n' "$*" | tee -a "$REPORT/commands.log"
+            set +e
+            "$@" 2>&1 | tee "$REPORT/$name.log"
+            code=${PIPESTATUS[0]}
+            set -e
+            end=$(date +%s)
+            local cmd="$*"
+            printf '%s\t%s\t%ss\t%s\n' "$name" "$code" "$((end - start))" "${cmd//$'\n'/ }" >> "$REPORT/steps.tsv"
+            return "$code"
+          }
+          EOF
+          echo "STEP_SH=$RUNNER_TEMP/step.sh" >> "$GITHUB_ENV"
+          {
+            echo "runner: $RUNNER_NAME ($ImageOS $ImageVersion)"
+            echo "kernel: $(uname -sr)"
+            echo "cpu threads: $(nproc), memory: $(free -g | awk '/Mem:/ {print $2}') GiB, free disk: $(df -h --output=avail / | tail -1)"
+            docker version --format 'docker {{.Server.Version}}'
+            docker compose version
+            git --version
+            command -v uv >/dev/null && echo "uv preinstalled: $(uv --version)" || echo "uv: not installed (expected)"
+            command -v just >/dev/null && echo "just preinstalled: $(just --version)" || echo "just: not installed (expected)"
+            test ! -e "$HOME/.bugclone" && echo "BUGCLONE_HOME (~/.bugclone) does not exist"
+          } | tee "$REPORT/host.txt"
+
+      - name: 1. Prerequisites (docs/getting-started.md, Linux)
+        run: |
+          set -euo pipefail
+          source "$STEP_SH"
+          cd "$RUNNER_TEMP"
+          step prereq-uv sh -c 'curl -LsSf https://astral.sh/uv/install.sh | sh'
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          step prereq-just sh -c 'sudo apt-get update -q && sudo apt-get install -y -q just'
+          { uv --version; just --version; } | tee -a "$REPORT/host.txt"
+
+      - name: 2. Clone (docs/getting-started.md, Install BugClone)
+        run: |
+          set -euo pipefail
+          source "$STEP_SH"
+          cd "$RUNNER_TEMP"
+          step clone git clone "$REPO_URL" bugclone
+          git -C bugclone fetch -q origin "$REVISION"
+          git -C bugclone checkout -q "$REVISION"
+          echo "revision under test: $(git -C bugclone rev-parse HEAD)" | tee -a "$REPORT/host.txt"
+          echo "BC=$RUNNER_TEMP/bugclone" >> "$GITHUB_ENV"
+
+      - name: 3. Install (uv sync --all-packages, just build-images)
+        working-directory: ${{ runner.temp }}/bugclone
+        run: |
+          set -euo pipefail
+          source "$STEP_SH"
+          step install-uv-sync uv sync --all-packages
+          step install-build-images just build-images
+
+      - name: 4. Start the stack (just up)
+        working-directory: ${{ runner.temp }}/bugclone
+        run: |
+          set -euo pipefail
+          source "$STEP_SH"
+          step up just up
+          test -s "$HOME/.bugclone/token" && echo "operator token written to ~/.bugclone/token (not printed)"
+
+      - name: 5. Host check (uv run bugclone doctor)
+        working-directory: ${{ runner.temp }}/bugclone
+        run: |
+          set -euo pipefail
+          source "$STEP_SH"
+          # doctor reports warnings (for example a host below the recommended profile) without failing.
+          step doctor uv run bugclone doctor || echo "doctor exited non-zero; see doctor.log"
+
+      - name: 6. Demo (just demo --yes)
+        working-directory: ${{ runner.temp }}/bugclone
+        run: |
+          set -euo pipefail
+          source "$STEP_SH"
+          step demo just demo --yes
+          grep -q VERIFIED_REPRODUCTION "$REPORT/demo.log"
+          grep -q VERIFIED_ON_PATCH "$REPORT/demo.log"
+
+      - name: 7. Offline replay of a sample capsule (examples/sample-capsules/README.md)
+        working-directory: ${{ runner.temp }}/bugclone
+        run: |
+          set -euo pipefail
+          source "$STEP_SH"
+          cd examples/sample-capsules/source-included
+          # --json writes the result to stdout and progress to stderr; keep them apart.
+          step replay-sample sh -c 'uv run bugclone replay capsule.bcz --public-key capsule-ed25519.pub.pem --require-signature \
+            --allow-dependency-egress --expect defect --json > "$REPORT/replay-sample.json"'
+          jq '{exit_code, outcome, verdict: .result.verdict, matches_capsule: .result.matches_capsule,
+               source: .result.source, negative_control: .result.negative_control.outcome}' "$REPORT/replay-sample.json"
+          jq -e '.exit_code == 0 and .result.verdict == "VERIFIED_REPRODUCTION" and .result.matches_capsule == true
+                 and .result.source == "capsule-source-archive" and .result.negative_control.outcome == "PASS"' \
+            "$REPORT/replay-sample.json"
+
+      - name: Stack logs on failure
+        if: failure() && env.BC != ''
+        working-directory: ${{ runner.temp }}/bugclone
+        run: docker compose -p bugclone logs --no-color --tail 300 > "$REPORT/stack.log" 2>&1 || true
+
+      - name: 8. Stop (just down --volumes)
+        if: always() && env.BC != ''
+        working-directory: ${{ runner.temp }}/bugclone
+        run: |
+          set -euo pipefail
+          source "$STEP_SH"
+          step down just down --volumes
+          left="$(docker ps -aq --filter label=com.docker.compose.project=bugclone | wc -l)"
+          echo "containers left in compose project bugclone: $left" | tee -a "$REPORT/host.txt"
+          test "$left" -eq 0
+
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "# Fresh install from the public documentation"
+            echo
+            echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT)"
+            echo
+            echo '```'
+            cat "$REPORT/host.txt" 2>/dev/null
+            echo '```'
+            echo
+            echo "| Step | Exit | Duration | Command |"
+            echo "|---|---|---|---|"
+            while IFS=$'\t' read -r name code took cmd; do
+              echo "| $name | $code | $took | \`$cmd\` |"
+            done < "$REPORT/steps.tsv" 2>/dev/null
+            echo
+            if [ -f "$REPORT/demo.log" ]; then
+              echo "## Demo summary (end of \`just demo --yes\`)"
+              echo '```'
+              tail -n 40 "$REPORT/demo.log"
+              echo '```'
+            fi
+          } > "$REPORT/report.md"
+          cat "$REPORT/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fresh-install-report
+          path: fresh-install-report/
+          if-no-files-found: warn
+          retention-days: 30

@@ -1,0 +1,10 @@
+Bug report (synthetic, written for the BugClone external validation)
+
+Service: warehouse orders API (FastAPI)
+Since the last deploy, opening some old orders fails.
+
+GET /orders/4242 -> HTTP 500 Internal Server Error
+GET /orders/4243 -> HTTP 200 {"id": 4243, "sku": "SKU-0001", "qty": 2, "status": "new"}
+
+Order 4242 was created before the status column was required; its status is empty (NULL) in the
+database. Expected: the API returns the order with "status": null instead of failing.

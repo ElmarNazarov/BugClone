@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -320,6 +321,101 @@ def test_source_add_sends_absolute_repo_path(
     assert Path(body["repo_path"]) == repo.resolve()
     assert cli("source", "add", "--project", "demo").exit_code == ExitCode.INFRA_OR_CONFIG
     assert cli("source", "add", "--repo", "./missing", "--project", "demo").exit_code == ExitCode.INFRA_OR_CONFIG
+
+
+def _git_repo_with_commit(root: Path) -> tuple[Path, str]:
+    import shutil
+    import subprocess
+
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("git is not installed")
+    repo = root / "own-app"
+    (repo / "service").mkdir(parents=True)
+    (repo / "service" / "app.py").write_text("print('synthetic')\n", encoding="utf-8")
+    env = {"GIT_CONFIG_GLOBAL": str(root / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "PATH": os.environ.get("PATH", "")}
+    for argv in (
+        ["init", "-q", "-b", "main"],
+        ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "add", "-A"],
+        ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "synthetic"],
+    ):
+        subprocess.run([git, "-C", str(repo), *argv], check=True, env=env, capture_output=True)
+    sha = subprocess.run(
+        [git, "-C", str(repo), "rev-parse", "HEAD"], check=True, env=env, capture_output=True, text=True
+    ).stdout.strip()
+    return repo, sha
+
+
+@pytest.mark.req("FR-04", "FR-40")
+def test_source_add_upload_packs_the_commit_and_registers_a_snapshot(
+    cli: Any, api: respx.MockRouter, payloads: Any, tmp_path: Path
+) -> None:
+    # The Docker stack's API runs in a container: it cannot read a host checkout (and the request does not come
+    # from loopback), so --upload packs the commit on the client and registers it as a workspace snapshot.
+    repo, sha = _git_repo_with_commit(tmp_path)
+    api.get("/projects/demo").mock(return_value=httpx.Response(200, json=payloads.project))
+    quarantined = {**payloads.artifact, "role": "source_snapshot", "media_type": "application/x-tar"}
+    upload = api.post("/projects/p1/artifacts").mock(
+        return_value=httpx.Response(201, json={**quarantined, "status": "QUARANTINED"})
+    )
+    api.get("/artifacts/a1").mock(return_value=httpx.Response(200, json={**quarantined, "status": "VALIDATED"}))
+    route = api.post("/projects/p1/sources").mock(
+        return_value=httpx.Response(
+            201,
+            json={
+                "id": "s1",
+                "project_id": "p1",
+                "kind": "workspace_snapshot",
+                "commit_sha": sha,
+                "created_at": "2026-12-20T00:00:00Z",
+            },
+        )
+    )
+    result = cli(
+        "source", "add", "--project", "demo", "--repo", str(repo), "--commit", "HEAD", "--subdir", "service", "--upload"
+    )
+    assert result.exit_code == 0, result.stderr
+    content = upload.calls.last.request.content
+    assert b"source_snapshot" in content
+    assert b"service/app.py" in content  # a tar of the whole commit; the subdir is applied by the worker
+    body = json.loads(route.calls.last.request.content)
+    assert body["kind"] == "workspace_snapshot"
+    assert body["snapshot_artifact_id"] == "a1"
+    assert body["commit"] == sha
+    assert body["subdir"] == "service"
+    assert "repo_path" not in body
+
+
+@pytest.mark.req("FR-04", "FR-40")
+def test_source_add_upload_refuses_what_it_cannot_pack(cli: Any, tmp_path: Path) -> None:
+    repo, _sha = _git_repo_with_commit(tmp_path)
+    no_repo = cli("source", "add", "--project", "demo", "--repo-uri", "https://example.invalid/x.git", "--upload")
+    assert no_repo.exit_code == ExitCode.INFRA_OR_CONFIG
+    assert "--repo" in no_repo.stderr
+    dirty = cli("source", "add", "--project", "demo", "--repo", str(repo), "--upload", "--include-uncommitted")
+    assert dirty.exit_code == ExitCode.INFRA_OR_CONFIG
+    unknown = cli("source", "add", "--project", "demo", "--repo", str(repo), "--commit", "f" * 40, "--upload")
+    assert unknown.exit_code == ExitCode.INFRA_OR_CONFIG
+    assert "not a commit" in unknown.stderr
+
+
+@pytest.mark.req("FR-04", "FR-40")
+def test_source_add_local_path_denied_suggests_upload(
+    cli: Any, api: respx.MockRouter, payloads: Any, tmp_path: Path
+) -> None:
+    repo, sha = _git_repo_with_commit(tmp_path)
+    api.get("/projects/demo").mock(return_value=httpx.Response(200, json=payloads.project))
+    api.post("/projects/p1/sources").mock(
+        return_value=httpx.Response(
+            403,
+            json=envelope(
+                "POLICY_DENIED", "local repository paths are only accepted from loopback clients in local mode"
+            ),
+        )
+    )
+    result = cli("source", "add", "--project", "demo", "--repo", str(repo), "--commit", sha)
+    assert result.exit_code == ExitCode.DENIED
+    assert "--upload" in result.stderr
 
 
 @pytest.mark.req("FR-04", "T-25")

@@ -168,6 +168,8 @@ def test_export_pending_approval_is_denied(
     data = as_json(result)
     assert data["exported"] is False and data["approval"]["status"] == "PENDING"
     assert "bugclone approval review ap7" in result.stderr
+    # Running export again requests a new capsule (and a new approval): the hint names the download of this one.
+    assert f"bugclone capsule download {payloads.capsule['id']}" in result.stderr
     assert not (tmp_path / "x.bcz").exists()
     assert not link.called
 
