@@ -16,7 +16,9 @@
 ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.32
 ARG RUST_IMAGE=rust:1.92-slim-trixie
-ARG DOCKER_CLI_IMAGE=docker:29.10.2-cli
+# docker:29.10.2-cli bundles the newest released plugins (Compose v5.8.1, Buildx v0.39.1); pinned by the
+# multi-arch index digest so that a rebuilt tag cannot change the binaries silently.
+ARG DOCKER_CLI_IMAGE=docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
 
 FROM ${UV_IMAGE} AS uv
 FROM ${DOCKER_CLI_IMAGE} AS dockercli
@@ -75,8 +77,8 @@ COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/l
 # kubectl (pinned, checksum verified at build time): the Kubernetes sandbox mode of the Helm chart
 # (worker.runner.mode=kubernetes) drives KubernetesRunner through it with the worker's projected
 # service account token. linux/amd64 build; another architecture needs its own URL and checksum.
-ADD --checksum=sha256:8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a --chmod=0755 \
-    https://dl.k8s.io/release/v1.36.4/bin/linux/amd64/kubectl /usr/local/bin/kubectl
+ADD --checksum=sha256:ce77dd448bc306a1dee7b5913fa805b2dd1d6039340b8032b17be1b1c0c79f4d --chmod=0755 \
+    https://dl.k8s.io/release/v1.36.8/bin/linux/amd64/kubectl /usr/local/bin/kubectl
 COPY --from=engine /out/bugclone-engine /usr/local/bin/bugclone-engine
 COPY --from=build --chown=root:root /opt/venv /opt/venv
 COPY --chown=root:root infrastructure/docker/healthcheck.py /usr/local/lib/bugclone/healthcheck.py
