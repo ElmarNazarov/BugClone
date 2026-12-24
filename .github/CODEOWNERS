@@ -4,9 +4,7 @@
 *                                   @ElmarNazarov
 
 # Requirements, specifications and governance
-/docs/specifications/               @ElmarNazarov
 /specs/                             @ElmarNazarov
-/.specify/                          @ElmarNazarov
 /scripts/spec/                      @ElmarNazarov
 
 # Public contracts
