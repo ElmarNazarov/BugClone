@@ -190,11 +190,15 @@ Then follow the main scenario (replace `<…>` with the values printed by each c
 
 ```sh
 bugclone project create --name demo
-bugclone source add --project demo --repo ~/.bugclone/demo-repos/demo-order-system --commit <bugged-sha>
+bugclone source add --project demo --repo ~/.bugclone/demo-repos/demo-order-system --commit <bugged-sha> --upload
 bugclone case create --project demo --title "Overshipment" --expected "shipped <= ordered"
 bugclone case attach <case-id> ./order-service.log --role log
 bugclone plan <case-id> --json
 ```
+
+`--upload` packs the commit with `git archive` on your machine and uploads it as a source snapshot: the
+API of the Docker stack runs in a container and cannot read a checkout on your disk (without
+`--upload` it answers `POLICY_DENIED`). Lite mode (`just up-lite`) can also read the path directly.
 
 `plan` returns the observations BugClone extracted, the matched API operation and, when the report is
 specific enough, a test plan; otherwise it lists the missing inputs. Launching a plan needs your
@@ -225,7 +229,7 @@ file.
 ```sh
 bugclone capsule inspect ./bugclone-demo.bcz      # JSON summary, nothing is executed
 bugclone replay ./bugclone-demo.bcz               # exit code 10: defect reproduced
-bugclone source add --project demo --repo ~/.bugclone/demo-repos/demo-order-system --commit <fixed-sha>
+bugclone source add --project demo --repo ~/.bugclone/demo-repos/demo-order-system --commit <fixed-sha> --upload
 bugclone verify-fix ./bugclone-demo.bcz --source <fixed-source-id>   # exit code 0: fix verified
 ```
 
