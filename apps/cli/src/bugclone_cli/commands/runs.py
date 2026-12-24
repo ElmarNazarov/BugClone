@@ -416,6 +416,11 @@ def export(
     if path is None:
         if approval is not None:
             st.progress(f"export needs approval: bugclone approval review {approval.id}")
+            st.progress(
+                f"after the approval, download this capsule with: bugclone capsule download {capsule.id} "
+                f"--output {output} (running export again requests a new capsule and a new approval; "
+                "--wait-approval waits for the decision instead)"
+            )
         else:
             st.progress(
                 f"export blocked: verification {capsule.verification_state.value}, gate {capsule.export_gate.value}"
