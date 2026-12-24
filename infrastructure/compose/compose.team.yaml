@@ -16,8 +16,10 @@
 #   (ADR 0003). Two one-shot `temporalio/admin-tools` jobs of the same release take over what the
 #   discontinued `temporalio/auto-setup` image (last release 1.29.7) did at start: `temporal-schema`
 #   creates and upgrades the PostgreSQL schemas, `temporal-namespace` registers the namespace.
-#   Upgrading an existing Temporal database: move one minor release at a time (1.29 -> 1.30 -> ...);
-#   `temporal-schema` applies the versioned schema updates of the pinned release on every start.
+#   Both images are pinned to 1.31.7 by tag and index digest. Upgrading an existing Temporal
+#   database: move one minor release at a time (1.30 -> 1.31 -> ...); `temporal-schema` applies the
+#   versioned schema updates of the pinned release on every start. No BugClone release shipped a 1.29
+#   database; one created from an unreleased checkout must run 1.30.10 once before 1.31.7.
 # * Authentication uses OIDC; every secret comes from the environment, never from this file.
 # * The worker still drives a Docker daemon. For shared servers point DOCKER_HOST at a dedicated
 #   runner host over TLS instead of mounting the local socket (docs/operator-guide.md).
@@ -95,7 +97,7 @@ services:
   # `temporal` is created by the PostgreSQL image for POSTGRES_USER) and applies the versioned schemas
   # of the pinned release; an up-to-date schema is left unchanged.
   temporal-schema:
-    image: temporalio/admin-tools:1.30.10
+    image: temporalio/admin-tools:1.31.7@sha256:83afd6bfb3169aac3ede212906262b4c992ed551aa69f662966b37900853e70e
     entrypoint: ["sh", "-ec"]
     command:
       - |
@@ -117,7 +119,7 @@ services:
     restart: "no"
 
   temporal:
-    image: temporalio/server:1.30.10
+    image: temporalio/server:1.31.7@sha256:ea78970b567ac8afa847e7ae3dc7fac8a3cc12b8b886af78c45131c761304d9b
     environment:
       DB: postgres12
       DB_PORT: "5432"
@@ -146,7 +148,7 @@ services:
   # One-shot and idempotent: waits until the frontend serves, then registers the namespace the worker
   # polls (72 h retention) unless it exists. API, worker and Temporal UI start after it succeeded.
   temporal-namespace:
-    image: temporalio/admin-tools:1.30.10
+    image: temporalio/admin-tools:1.31.7@sha256:83afd6bfb3169aac3ede212906262b4c992ed551aa69f662966b37900853e70e
     entrypoint: ["sh", "-ec"]
     command:
       - |
