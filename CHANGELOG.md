@@ -238,7 +238,8 @@ Release candidate of the Core product (Master §16, stage 16).
   and upgrades the PostgreSQL schemas, `temporal-namespace` registers the `bugclone` namespace; API,
   worker and Temporal UI start after it. The server reads an empty dynamic configuration from
   `infrastructure/compose/temporal-dynamicconfig.yaml`. Both Temporal images are pinned by tag and index
-  digest; 1.31.7 brings Go 1.26.12 and `golang.org/x/net` 0.64.0 (HIGH findings of 1.30.10 fixed) and
+  digest; 1.31.7 brings Go 1.26.12 and `golang.org/x/net` 0.64.0 (the 42 HIGH findings of the 1.30.10
+  server and admin-tools images fixed, 0 left; `docs/evidence/nfr-26-temporal-1-31-2026-12-24.md`) and
   core schema 1.19 / visibility schema 1.14, which `temporal-schema` applies. No released version
   shipped a Temporal 1.29 database, so the overlay skips 1.30 (proposed decision DEC-027, pending); a
   database created from an unreleased checkout runs once with the 1.30.10 images first. The remaining HIGH and CRITICAL image findings are triaged

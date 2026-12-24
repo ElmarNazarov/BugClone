@@ -1,0 +1,6067 @@
+{
+  "accepted": [
+    {
+      "expired_at": "2027-01-22",
+      "id": "CVE-2026-115490",
+      "purls": [
+        "pkg:deb/debian/libmbedcrypto16@3.6.6-0.1~deb13u1?arch=amd64&distro=debian-13.8"
+      ]
+    },
+    {
+      "expired_at": "2027-01-22",
+      "id": "CVE-2026-116375",
+      "purls": [
+        "pkg:deb/debian/libmbedcrypto16@3.6.6-0.1~deb13u1?arch=amd64&distro=debian-13.8"
+      ]
+    },
+    {
+      "expired_at": "2027-01-22",
+      "id": "CVE-2026-6653",
+      "purls": [
+        "pkg:deb/debian/libxml2@2.12.7%2Bdfsg%2Breally2.9.14-2.1%2Bdeb13u3?arch=amd64&distro=debian-13.8"
+      ]
+    }
+  ],
+  "blocked": [],
+  "gate": "fail on any CRITICAL finding in a product image (NFR-26)",
+  "images": [
+    {
+      "artifact": "/work/archives/api.tar",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 81,
+        "LOW": 139,
+        "MEDIUM": 174,
+        "UNKNOWN": 19
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libncursesw6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libtinfo6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-base",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-105437",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-105437",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git-man",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-111760",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-111760",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git-man",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-113351",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-114466",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-114466",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git-man",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-115506",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-117610",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-118370",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119373",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119374",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119379",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119586",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-12064",
+          "installed": "8.14.1-2+deb13u7",
+          "package": "libcurl3t64-gnutls",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libgssapi-krb5-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libk5crypto3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5-3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5support0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137992",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libgssapi-krb5-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libk5crypto3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5-3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5support0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libgssapi-krb5-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libk5crypto3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5-3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5support0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154739",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154740",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libsystemd0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libudev1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-54369",
+          "installed": "2.3.2-2+b1",
+          "package": "libacl1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-8458",
+          "installed": "8.14.1-2+deb13u7",
+          "package": "libcurl3t64-gnutls",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-91094",
+          "installed": "1.22.22",
+          "package": "dpkg",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "libperl5.40",
+          "status": "fix_deferred"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl",
+          "status": "fix_deferred"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl-base",
+          "status": "fix_deferred"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl-modules-5.40",
+          "status": "fix_deferred"
+        }
+      ],
+      "kind": "product",
+      "name": "api",
+      "os": "debian 13.8"
+    },
+    {
+      "artifact": "/work/archives/browser-runner.tar",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 2,
+        "LOW": 51,
+        "MEDIUM": 926,
+        "UNKNOWN": 0
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "",
+          "id": "CVE-2025-3887",
+          "installed": "1.24.2-1ubuntu4",
+          "package": "gstreamer1.0-plugins-bad",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-3887",
+          "installed": "1.24.2-1ubuntu4",
+          "package": "libgstreamer-plugins-bad1.0-0",
+          "status": "affected"
+        }
+      ],
+      "kind": "product",
+      "name": "browser-runner",
+      "os": "ubuntu 24.04"
+    },
+    {
+      "artifact": "/work/archives/engine.tar",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 52,
+        "LOW": 66,
+        "MEDIUM": 72,
+        "UNKNOWN": 19
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libtinfo6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-base",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119373",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119374",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119379",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119586",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154739",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154740",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libsystemd0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libudev1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-54369",
+          "installed": "2.3.2-2+b1",
+          "package": "libacl1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-91094",
+          "installed": "1.22.22",
+          "package": "dpkg",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl-base",
+          "status": "fix_deferred"
+        }
+      ],
+      "kind": "product",
+      "name": "engine",
+      "os": "debian 13.8"
+    },
+    {
+      "artifact": "/work/archives/fault-proxy.tar",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 53,
+        "LOW": 69,
+        "MEDIUM": 79,
+        "UNKNOWN": 19
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libncursesw6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libtinfo6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-base",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119373",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119374",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119379",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119586",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154739",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154740",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libsystemd0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libudev1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-54369",
+          "installed": "2.3.2-2+b1",
+          "package": "libacl1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-91094",
+          "installed": "1.22.22",
+          "package": "dpkg",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl-base",
+          "status": "fix_deferred"
+        }
+      ],
+      "kind": "product",
+      "name": "fault-proxy",
+      "os": "debian 13.8"
+    },
+    {
+      "artifact": "/work/archives/mcp.tar",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 53,
+        "LOW": 69,
+        "MEDIUM": 79,
+        "UNKNOWN": 19
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libncursesw6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libtinfo6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-base",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119373",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119374",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119379",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119586",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154739",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154740",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libsystemd0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libudev1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-54369",
+          "installed": "2.3.2-2+b1",
+          "package": "libacl1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-91094",
+          "installed": "1.22.22",
+          "package": "dpkg",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl-base",
+          "status": "fix_deferred"
+        }
+      ],
+      "kind": "product",
+      "name": "mcp",
+      "os": "debian 13.8"
+    },
+    {
+      "artifact": "/work/archives/media-tools.tar",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 103,
+        "LOW": 276,
+        "MEDIUM": 501,
+        "UNKNOWN": 454
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libncursesw6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libtinfo6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-base",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-109089",
+          "installed": "2:1.8.2-1",
+          "package": "libxi6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-109090",
+          "installed": "2:1.8.2-1",
+          "package": "libxi6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-113351",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-115506",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-117610",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-118370",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119373",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119374",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119379",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119586",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-12064",
+          "installed": "8.14.1-2+deb13u7",
+          "package": "libcurl4t64",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libgssapi-krb5-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libk5crypto3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5-3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5support0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137992",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libgssapi-krb5-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libk5crypto3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5-3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5support0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libgssapi-krb5-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libk5crypto3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5-3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5support0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154739",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154740",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16554",
+          "installed": "1.7.18-3.1+deb13u1",
+          "package": "libcjson1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libsystemd0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libudev1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-29036",
+          "installed": "1.7.18-3.1+deb13u1",
+          "package": "libcjson1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-37555",
+          "installed": "1.2.2-2+deb13u1",
+          "package": "libsndfile1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-52490",
+          "installed": "4.7.0-3+deb13u3",
+          "package": "libtiff6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-54369",
+          "installed": "2.3.2-2+b1",
+          "package": "libacl1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-67215",
+          "installed": "1.7.18-3.1+deb13u1",
+          "package": "libcjson1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-67216",
+          "installed": "1.7.18-3.1+deb13u1",
+          "package": "libcjson1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-73066",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-73066",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-74860",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-8458",
+          "installed": "8.14.1-2+deb13u7",
+          "package": "libcurl4t64",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-86138",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-86140",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-86142",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-86143",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-86144",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-87933",
+          "installed": "1.7.18-3.1+deb13u1",
+          "package": "libcjson1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88047",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88047",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88048",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88048",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88051",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88051",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88052",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88052",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88053",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88053",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88806",
+          "installed": "2:1.8.12-1",
+          "package": "libx11-6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88806",
+          "installed": "2:1.8.12-1",
+          "package": "libx11-data",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88806",
+          "installed": "2:1.8.12-1",
+          "package": "libx11-xcb1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88807",
+          "installed": "1:0.9.12-1",
+          "package": "libxrender1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-91094",
+          "installed": "1.22.22",
+          "package": "dpkg",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl-base",
+          "status": "fix_deferred"
+        }
+      ],
+      "kind": "product",
+      "name": "media-tools",
+      "os": "debian 13.8"
+    },
+    {
+      "artifact": "/work/archives/runner.tar",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 53,
+        "LOW": 70,
+        "MEDIUM": 84,
+        "UNKNOWN": 19
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libncursesw6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libtinfo6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-base",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119373",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119374",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119379",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119586",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154739",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154740",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libsystemd0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libudev1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-54369",
+          "installed": "2.3.2-2+b1",
+          "package": "libacl1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-91094",
+          "installed": "1.22.22",
+          "package": "dpkg",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl-base",
+          "status": "fix_deferred"
+        }
+      ],
+      "kind": "product",
+      "name": "runner",
+      "os": "debian 13.8"
+    },
+    {
+      "artifact": "caddy:2.11.9",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 22,
+        "LOW": 13,
+        "MEDIUM": 26,
+        "UNKNOWN": 1
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "3.5.10-r0",
+          "id": "CVE-2026-107494",
+          "installed": "3.5.9-r0",
+          "package": "libcrypto3",
+          "status": "fixed"
+        },
+        {
+          "fixed": "3.5.10-r0",
+          "id": "CVE-2026-107494",
+          "installed": "3.5.9-r0",
+          "package": "libssl3",
+          "status": "fixed"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-116587",
+          "installed": "v3.0.5",
+          "package": "github.com/go-jose/go-jose/v3",
+          "status": "affected"
+        },
+        {
+          "fixed": "1.20.2",
+          "id": "CVE-2026-116591",
+          "installed": "v1.20.1",
+          "package": "github.com/klauspost/compress",
+          "status": "fixed"
+        },
+        {
+          "fixed": "3.5.9-r2",
+          "id": "CVE-2026-124709",
+          "installed": "3.5.9-r0",
+          "package": "libcrypto3",
+          "status": "fixed"
+        },
+        {
+          "fixed": "3.5.9-r2",
+          "id": "CVE-2026-124709",
+          "installed": "3.5.9-r0",
+          "package": "libssl3",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r35",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r35",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r35",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-140044",
+          "installed": "1.37.0-r31",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-140044",
+          "installed": "1.37.0-r31",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-140044",
+          "installed": "1.37.0-r31",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r33",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r33",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r33",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.62.0",
+          "id": "CVE-2026-78661",
+          "installed": "v0.60.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.60.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        }
+      ],
+      "kind": "third-party",
+      "name": "third-party--caddy-2.11.9",
+      "os": "alpine 3.24.4"
+    },
+    {
+      "artifact": "grafana/grafana:13.4.0",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 111,
+        "LOW": 13,
+        "MEDIUM": 65,
+        "UNKNOWN": 1
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "3.5.10-r0",
+          "id": "CVE-2026-107494",
+          "installed": "3.5.9-r0",
+          "package": "libcrypto3",
+          "status": "fixed"
+        },
+        {
+          "fixed": "3.5.10-r0",
+          "id": "CVE-2026-107494",
+          "installed": "3.5.9-r0",
+          "package": "libssl3",
+          "status": "fixed"
+        },
+        {
+          "fixed": "3.5.9-r2",
+          "id": "CVE-2026-124709",
+          "installed": "3.5.9-r0",
+          "package": "libcrypto3",
+          "status": "fixed"
+        },
+        {
+          "fixed": "3.5.9-r2",
+          "id": "CVE-2026-124709",
+          "installed": "3.5.9-r0",
+          "package": "libssl3",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r35",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r35",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r35",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-140044",
+          "installed": "1.37.0-r31",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-140044",
+          "installed": "1.37.0-r31",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-140044",
+          "installed": "1.37.0-r31",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "2.8.4, 2.9.2, 2.10.2",
+          "id": "CVE-2026-21728",
+          "installed": "v1.5.1-0.20260910130453-bcfe9f230c1d",
+          "package": "github.com/grafana/tempo",
+          "status": "fixed"
+        },
+        {
+          "fixed": "2.10.3",
+          "id": "CVE-2026-28377",
+          "installed": "v1.5.1-0.20260910130453-bcfe9f230c1d",
+          "package": "github.com/grafana/tempo",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r33",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r33",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r33",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.63.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.63.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.63.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.63.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.63.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.63.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        }
+      ],
+      "kind": "third-party",
+      "name": "third-party--grafana-grafana-13.4.0",
+      "os": "alpine 3.24.4"
+    },
+    {
+      "artifact": "otel/opentelemetry-collector-contrib:0.167.0",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "critical": [],
+      "high": [],
+      "kind": "third-party",
+      "name": "third-party--otel-opentelemetry-collector-contrib-0.167.0",
+      "os": ""
+    },
+    {
+      "artifact": "postgres:16.16-alpine",
+      "counts": {
+        "CRITICAL": 1,
+        "HIGH": 32,
+        "LOW": 7,
+        "MEDIUM": 38,
+        "UNKNOWN": 1
+      },
+      "critical": [
+        {
+          "fixed": "1.24.13, 1.25.7, 1.26.0-rc.3",
+          "id": "CVE-2025-68121",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        }
+      ],
+      "high": [
+        {
+          "fixed": "1.24.12, 1.25.6",
+          "id": "CVE-2025-61726",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.24.11, 1.25.5",
+          "id": "CVE-2025-61729",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.10, 1.27.3",
+          "id": "CVE-2026-111943",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.38.0-r12",
+          "id": "CVE-2026-124747",
+          "installed": "1.38.0-r9",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.38.0-r12",
+          "id": "CVE-2026-124747",
+          "installed": "1.38.0-r9",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.38.0-r12",
+          "id": "CVE-2026-124747",
+          "installed": "1.38.0-r9",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.8, 1.26.1",
+          "id": "CVE-2026-25679",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.11, 1.26.4",
+          "id": "CVE-2026-27145",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.9, 1.26.2",
+          "id": "CVE-2026-32280",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.9, 1.26.2",
+          "id": "CVE-2026-32281",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.9, 1.26.2",
+          "id": "CVE-2026-32283",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.10, 1.26.3",
+          "id": "CVE-2026-33811",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.10, 1.26.3",
+          "id": "CVE-2026-33814",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+          "id": "CVE-2026-33818",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.10, 1.26.3",
+          "id": "CVE-2026-39820",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+          "id": "CVE-2026-39821",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.12, 1.26.5, 1.27.0-rc.2",
+          "id": "CVE-2026-39822",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.10, 1.26.3",
+          "id": "CVE-2026-39836",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.10, 1.26.3",
+          "id": "CVE-2026-42499",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.11, 1.26.4",
+          "id": "CVE-2026-42504",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+          "id": "CVE-2026-56853",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+          "id": "CVE-2026-56858",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+          "id": "CVE-2026-56859",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+          "id": "CVE-2026-56860",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+          "id": "CVE-2026-56862",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.9, 1.27.2",
+          "id": "CVE-2026-78667",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.9, 1.27.2",
+          "id": "CVE-2026-78669",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.9, 1.27.2",
+          "id": "CVE-2026-97031",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.24.6",
+          "package": "stdlib",
+          "status": "fixed"
+        }
+      ],
+      "kind": "third-party",
+      "name": "third-party--postgres-16.16-alpine",
+      "os": "alpine 3.25.1"
+    },
+    {
+      "artifact": "prom/prometheus:v3.17.0",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 12,
+        "LOW": 0,
+        "MEDIUM": 4,
+        "UNKNOWN": 0
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.63.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.63.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        }
+      ],
+      "kind": "third-party",
+      "name": "third-party--prom-prometheus-v3.17.0",
+      "os": ""
+    },
+    {
+      "artifact": "temporalio/admin-tools:1.30.10",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 31,
+        "LOW": 4,
+        "MEDIUM": 16,
+        "UNKNOWN": 0
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "1.37.0-r34",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r34",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r34",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        }
+      ],
+      "kind": "third-party",
+      "name": "third-party--temporalio-admin-tools-1.30.10",
+      "os": "alpine 3.23.8"
+    },
+    {
+      "artifact": "temporalio/server:1.30.10",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 11,
+        "LOW": 4,
+        "MEDIUM": 8,
+        "UNKNOWN": 0
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "1.37.0-r34",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r34",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r34",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r31",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r32",
+          "id": "CVE-2026-38754",
+          "installed": "1.37.0-r31",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        }
+      ],
+      "kind": "third-party",
+      "name": "third-party--temporalio-server-1.30.10",
+      "os": "alpine 3.23.8"
+    },
+    {
+      "artifact": "temporalio/ui:2.61.0",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 15,
+        "LOW": 3,
+        "MEDIUM": 9,
+        "UNKNOWN": 2
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "1.37.0-r35",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r34",
+          "package": "busybox",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r35",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r34",
+          "package": "busybox-binsh",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.37.0-r35",
+          "id": "CVE-2026-124747",
+          "installed": "1.37.0-r34",
+          "package": "ssl_client",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.62.0",
+          "id": "CVE-2026-78661",
+          "installed": "v0.60.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.60.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.3",
+          "package": "stdlib",
+          "status": "fixed"
+        }
+      ],
+      "kind": "third-party",
+      "name": "third-party--temporalio-ui-2.61.0",
+      "os": "alpine 3.24.4"
+    },
+    {
+      "artifact": "/work/archives/web.tar",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 52,
+        "LOW": 66,
+        "MEDIUM": 72,
+        "UNKNOWN": 19
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libtinfo6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-base",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119373",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119374",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119379",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119586",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154739",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154740",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libsystemd0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libudev1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-54369",
+          "installed": "2.3.2-2+b1",
+          "package": "libacl1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-91094",
+          "installed": "1.22.22",
+          "package": "dpkg",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl-base",
+          "status": "fix_deferred"
+        }
+      ],
+      "kind": "product",
+      "name": "web",
+      "os": "debian 13.8"
+    },
+    {
+      "artifact": "/work/archives/worker.tar",
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 136,
+        "LOW": 323,
+        "MEDIUM": 573,
+        "UNKNOWN": 456
+      },
+      "critical": [],
+      "high": [
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libncursesw6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "libtinfo6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-base",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2025-69720",
+          "installed": "6.5+20250216-2",
+          "package": "ncurses-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-105437",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-105437",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git-man",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-109089",
+          "installed": "2:1.8.2-1",
+          "package": "libxi6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-109090",
+          "installed": "2:1.8.2-1",
+          "package": "libxi6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-111760",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-111760",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git-man",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-113351",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-114466",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-114466",
+          "installed": "1:2.47.3-0+deb13u1",
+          "package": "git-man",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-115506",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-117610",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-118370",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119373",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119374",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119379",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-119586",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-12064",
+          "installed": "8.14.1-2+deb13u7",
+          "package": "libcurl3t64-gnutls",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-12064",
+          "installed": "8.14.1-2+deb13u7",
+          "package": "libcurl4t64",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libgssapi-krb5-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libk5crypto3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5-3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137717",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5support0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-137992",
+          "installed": "2.9.0-1~deb13u1",
+          "package": "libexpat1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libgssapi-krb5-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libk5crypto3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5-3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144713",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5support0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libgssapi-krb5-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libk5crypto3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5-3",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-144715",
+          "installed": "1.21.3-5+deb13u2",
+          "package": "libkrb5support0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc-bin",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-146838",
+          "installed": "2.41-12+deb13u6",
+          "package": "libc6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154739",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-154740",
+          "installed": "3.46.1-7+deb13u2",
+          "package": "libsqlite3-0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16554",
+          "installed": "1.7.18-3.1+deb13u1",
+          "package": "libcjson1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libsystemd0",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-16742",
+          "installed": "257.13-1~deb13u1",
+          "package": "libudev1",
+          "status": "affected"
+        },
+        {
+          "fixed": "0.3.0",
+          "id": "CVE-2026-17106",
+          "installed": "v0.2.0",
+          "package": "github.com/moby/go-archive",
+          "status": "fixed"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-29036",
+          "installed": "1.7.18-3.1+deb13u1",
+          "package": "libcjson1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-37555",
+          "installed": "1.2.2-2+deb13u1",
+          "package": "libsndfile1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-41567",
+          "installed": "v28.5.2+incompatible",
+          "package": "github.com/docker/docker",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-42306",
+          "installed": "v28.5.2+incompatible",
+          "package": "github.com/docker/docker",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-52490",
+          "installed": "4.7.0-3+deb13u3",
+          "package": "libtiff6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-54369",
+          "installed": "2.3.2-2+b1",
+          "package": "libacl1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-67215",
+          "installed": "1.7.18-3.1+deb13u1",
+          "package": "libcjson1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-67216",
+          "installed": "1.7.18-3.1+deb13u1",
+          "package": "libcjson1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-73066",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-73066",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-74860",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-76642",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78408",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78409",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:2.41.5-0+deb13u1",
+          "package": "bsdutils",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libblkid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "liblastlog2-2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libmount1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libsmartcols1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "libuuid1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "package": "login",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "mount",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-78410",
+          "installed": "2.41.5-0+deb13u1",
+          "package": "util-linux",
+          "status": "affected"
+        },
+        {
+          "fixed": "0.62.0",
+          "id": "CVE-2026-78661",
+          "installed": "v0.60.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-8458",
+          "installed": "8.14.1-2+deb13u7",
+          "package": "libcurl3t64-gnutls",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-8458",
+          "installed": "8.14.1-2+deb13u7",
+          "package": "libcurl4t64",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-86138",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-86140",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-86142",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-86143",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-86144",
+          "installed": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+          "package": "libxml2",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-87933",
+          "installed": "1.7.18-3.1+deb13u1",
+          "package": "libcjson1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88047",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88047",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88048",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88048",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88051",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88051",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88052",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88052",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88053",
+          "installed": "5.5.0-1+b1",
+          "package": "libtesseract5",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88053",
+          "installed": "5.5.0-1+b1",
+          "package": "tesseract-ocr",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88806",
+          "installed": "2:1.8.12-1",
+          "package": "libx11-6",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88806",
+          "installed": "2:1.8.12-1",
+          "package": "libx11-data",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88806",
+          "installed": "2:1.8.12-1",
+          "package": "libx11-xcb1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-88807",
+          "installed": "1:0.9.12-1",
+          "package": "libxrender1",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-91094",
+          "installed": "1.22.22",
+          "package": "dpkg",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-92543",
+          "installed": "v28.5.2+incompatible",
+          "package": "github.com/docker/docker",
+          "status": "affected"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "libperl5.40",
+          "status": "fix_deferred"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl",
+          "status": "fix_deferred"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl-base",
+          "status": "fix_deferred"
+        },
+        {
+          "fixed": "",
+          "id": "CVE-2026-9538",
+          "installed": "5.40.1-6+deb13u1",
+          "package": "perl-modules-5.40",
+          "status": "fix_deferred"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.62.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "0.64.0",
+          "id": "CVE-2026-97044",
+          "installed": "v0.60.0",
+          "package": "golang.org/x/net",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97044",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97048",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97049",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.27.5",
+          "id": "CVE-2026-97050",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.26.11",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        },
+        {
+          "fixed": "1.26.12, 1.27.5",
+          "id": "CVE-2026-97053",
+          "installed": "v1.27.4",
+          "package": "stdlib",
+          "status": "fixed"
+        }
+      ],
+      "kind": "product",
+      "name": "worker",
+      "os": "debian 13.8"
+    }
+  ],
+  "notes": [],
+  "scanner": {
+    "db_updated_at": "2026-12-24T13:16:52.923147631Z",
+    "db_version": 2,
+    "image": "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36",
+    "version": "0.77.0"
+  },
+  "status": "pass",
+  "tag": "scan",
+  "third_party_totals": {
+    "CRITICAL": 1,
+    "HIGH": 234,
+    "LOW": 44,
+    "MEDIUM": 166,
+    "UNKNOWN": 5
+  },
+  "totals": {
+    "CRITICAL": 0,
+    "HIGH": 585,
+    "LOW": 1129,
+    "MEDIUM": 2560,
+    "UNKNOWN": 1024
+  },
+  "warnings": [
+    "third-party--postgres-16.16-alpine: 1 CRITICAL finding(s) in a third-party image (report-only; bump the pin or record a maintainer risk decision)"
+  ]
+}
