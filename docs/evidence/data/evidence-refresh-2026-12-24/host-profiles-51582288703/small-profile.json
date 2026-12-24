@@ -1,0 +1,135 @@
+{
+  "cases": {
+    "demo-api": {
+      "fix_verdict": "VERIFIED_ON_PATCH",
+      "offline_replay": "VERIFIED_REPRODUCTION",
+      "seconds": 73.3,
+      "status": "passed",
+      "timings_s": {
+        "analyze": 1.03,
+        "approve plan": 0.02,
+        "choose plan": 0.03,
+        "connect": 0.01,
+        "create case": 0.6,
+        "create project": 0.01,
+        "export capsule": 2.07,
+        "offline replay": 9.7,
+        "prepare demo sources": 0.06,
+        "reproduce": 33.21,
+        "total": 73.26,
+        "upload bugged snapshot": 0.9,
+        "upload fixed snapshot": 0.91,
+        "verify capsule": 0.5,
+        "verify fix": 24.15
+      },
+      "verdict": "VERIFIED_REPRODUCTION"
+    },
+    "demo-data-only": {
+      "fix_verdict": "VERIFIED_ON_PATCH",
+      "offline_replay": "VERIFIED_REPRODUCTION",
+      "seconds": 117.0,
+      "status": "passed",
+      "timings_s": {
+        "analyze": 1.03,
+        "approve plan": 0.02,
+        "choose plan": 0.03,
+        "connect": 0.01,
+        "create case": 0.61,
+        "create project": 0.02,
+        "export capsule": 2.08,
+        "offline replay": 14.46,
+        "prepare demo sources": 0.06,
+        "reproduce": 60.33,
+        "total": 117.02,
+        "upload bugged snapshot": 0.78,
+        "upload fixed snapshot": 0.82,
+        "verify capsule": 0.51,
+        "verify fix": 36.2
+      },
+      "verdict": "VERIFIED_REPRODUCTION"
+    },
+    "demo-order-system": {
+      "fix_verdict": "VERIFIED_ON_PATCH",
+      "offline_replay": "VERIFIED_REPRODUCTION",
+      "seconds": 82.5,
+      "status": "passed",
+      "timings_s": {
+        "analyze": 1.03,
+        "approve plan": 0.02,
+        "choose plan": 0.0,
+        "connect": 0.03,
+        "create case": 0.62,
+        "create project": 0.01,
+        "export capsule": 2.08,
+        "offline replay": 10.03,
+        "prepare demo sources": 0.07,
+        "reproduce": 36.22,
+        "total": 82.52,
+        "upload bugged snapshot": 0.8,
+        "upload fixed snapshot": 0.79,
+        "verify capsule": 0.49,
+        "verify fix": 30.23
+      },
+      "verdict": "VERIFIED_REPRODUCTION"
+    },
+    "warehouse-crm": {
+      "fix_verdict": "VERIFIED_ON_PATCH",
+      "offline_replay": "VERIFIED_REPRODUCTION",
+      "seconds": 108.8,
+      "status": "passed",
+      "timings_s": {
+        "analyze": 1.02,
+        "approve plan": 0.01,
+        "choose plan": 0.02,
+        "connect": 0.01,
+        "create case": 0.59,
+        "create project": 0.01,
+        "export capsule": 2.07,
+        "offline replay": 12.24,
+        "prepare demo sources": 0.06,
+        "reproduce": 54.28,
+        "total": 108.81,
+        "upload bugged snapshot": 0.86,
+        "upload fixed snapshot": 0.86,
+        "verify capsule": 0.51,
+        "verify fix": 36.19
+      },
+      "verdict": "VERIFIED_REPRODUCTION"
+    }
+  },
+  "compose_up_wait_s": 22.81,
+  "finished_at": "2026-12-24T12:22:53+00:00",
+  "host": {
+    "docker_cpus": 4,
+    "docker_memory_gib": 15.33,
+    "docker_server": "29.4.2",
+    "logical_cpus_host": 4,
+    "os": "Linux-7.0.0-1021-aws-x86_64-with-glibc2.43"
+  },
+  "leftovers": {
+    "containers": [],
+    "networks": [],
+    "volumes": []
+  },
+  "profile": {
+    "compose_overlay": "infrastructure/compose/compose.small.yaml",
+    "cpuset": "0-3",
+    "memory_budget_gib": 16.0,
+    "worker_concurrency": 1
+  },
+  "project": "bctest-small-8d5da388",
+  "resources": {
+    "interval_s": 2.0,
+    "mean_cpu_threads": 0.309,
+    "mean_memory_gib": 0.413,
+    "peak_containers": 8,
+    "peak_cpu_threads": 1.487,
+    "peak_memory_bytes": 694041965,
+    "peak_memory_gib": 0.646,
+    "pin_failures": 1,
+    "samples": 94,
+    "sandbox_containers_pinned": 52
+  },
+  "started_at": "2026-12-24T12:16:07+00:00",
+  "within_memory_budget": true
+}

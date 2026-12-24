@@ -483,6 +483,7 @@ requirements:
     stages: [15]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-nfr-01.md", sha256: "bb4a21fdc23b37e03235edc7c71a72963d2a4a873086e437ef8550ca4aedca1c", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "docs state both profiles; doctor checks no CPU or memory; 4-thread/16 GiB profile not run"}
+      - {kind: "measurement", ref: "docs/evidence/nfr-01-host-profiles-2026-12-24.md", sha256: "b7f035bef052e2c780be7e91f272b276deab7af504ec43a23b0134a933beea5b", recorded: "2026-12-24", result: "pass", by: "automated agent", accepted: false, note: "host-profiles run 51582288703 on main: 4 demos VERIFIED/fix VERIFIED_ON_PATCH/offline replay on 4 threads, 15.3 GiB (below the 16 GiB minimum), peak 0.65 GiB and 1.5 threads; docs and doctor state both profiles; 8-thread/32 GiB host not run"}
   NFR-02:
     title: "API metadata read latency p95 <= 300 ms at 10 concurrent clients and 100 cases"
     section: "13.1"
@@ -636,6 +637,7 @@ requirements:
     stages: [15]
     evidence:
       - {kind: "drill", ref: "docs/evidence/api-governance-backup-restore-drill.md", sha256: "d1b3dafc750ed9fe1ee6f5c65972d567ef8d78f48238077b1a6b7f12065ed59d", recorded: "2026-12-16", result: "partial", by: "automated agent", accepted: false, note: "6/6 drill runs passed on SQLite + filesystem CAS: RPO gap 0.81-1.12 s (no committed write lost), RTO 2.30-3.29 s vs 2 h target; same-host restore only, S3 backend not drilled, cross-host restore not run"}
+      - {kind: "drill", ref: "docs/evidence/nfr-19-backup-restore-drills-2026-12-24.md", sha256: "d0c928f0a5eea2c73b910b30f7e17a869ae67bdf856a9c15010677af1deb5341", recorded: "2026-12-24", result: "pass", by: "automated agent", accepted: false, note: "host-profiles 51582288703 and ops-targets 51582288769 on main: PostgreSQL restore on a separate runner RTO 4.6 s/2.4 s, RPO gap 0.39 s/0.29 s; production backup profile crash drill RTO 22.8 s, loss window 281 s; targets 2 h/24 h"}
   NFR-20:
     title: "Fixture, plan or version mismatch prevents silent verified replay"
     section: "13.2"
@@ -694,6 +696,7 @@ requirements:
     stages: [1, 14, 15, 17]
     evidence:
       - {kind: "inspection", ref: "docs/evidence/evidence-cve-scan.md", sha256: "c03ff1fd8c7b5299eb736542b4806778655930eae448836a6c8064d0a74be0b5", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "pillow 12.3.0 runtime: 5 critical and 24 high advisories, fixed in 13.0.0 (upgrade proposed); npm 3 moderate dev-only; cargo 0"}
+      - {kind: "inspection", ref: "docs/evidence/nfr-26-vulnerability-scans-2026-12-24.md", sha256: "89fb0fa26ee4caae66c07af4544c64f83fa1c8fa27f83c4233bb21b0a57722fb", recorded: "2026-12-24", result: "partial", by: "automated agent", accepted: false, note: "image-scan 51582288513/51585484931, security-audit 51582288686: 0 unmitigated CRITICAL, lockfiles clean; 624 HIGH in product images without risk approval/schedule (57 with fixes: worker Go tools, browser-runner npm tar); CVE exception DEC-023 pending; third-party CRITICAL 10"}
   NFR-27:
     title: "Accessible UI (keyboard, focus, labels, status, contrast) targeting WCAG 2.2 AA, tested with axe"
     section: "13.3"
@@ -734,6 +737,7 @@ requirements:
     stages: [0, 1, 10, 15, 17]
     evidence:
       - {kind: "inspection", ref: "docs/evidence/evidence-license-audit.md", sha256: "b45324ba894b231eea251f463d271965ef88845ac48224088d1292a8be371b3b", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "all first-party manifests Apache-2.0; runtime LGPL (psycopg, sharp-libvips) and MPL-2.0 (certifi) need review; NOTICE proposed; 0 SPDX headers"}
+      - {kind: "inspection", ref: "docs/evidence/nfr-30-license-audit-2026-12-24.md", sha256: "3a44ae5e46f7228381306c169c7450334d3e002dd4b9fff003c9720f30df6c94", recorded: "2026-12-24", result: "partial", by: "automated agent", accepted: false, note: "Apache-2.0, 0 missing SPDX headers, NOTICE, audit exit 0; web image no longer ships sharp/libvips (LGPL); psycopg LGPL-3.0 in the runner image needs the D2 decision DEC-024"}
   # ---- T: acceptance test groups
   T-01:
     title: "Cross-project access (guessed ID, download, SSE, MCP) returns 404/403 without disclosure"
@@ -1975,6 +1979,7 @@ requirements:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "no analyze record; 104 of 156 checklist items unchecked; 110 of 121 tasks planned"}
       - {kind: "review", ref: "docs/evidence/wave4-bench-docs-sdd-review.md", sha256: "abba70a1961d528403a901d9a37e282ea079ffb70e7f05e09ec97bebad68659e", recorded: "2026-12-17", result: "fail", by: "automated agent", accepted: false, note: "26 analyze records, 0 findings; tasks 61 done/59 in_progress/1 planned from a passing test run; produced after implementation, so not before it"}
       - {kind: "review", ref: "docs/evidence/sdd-03-05-12-workflow-review-2026-12-21.md", sha256: "a2828d108282f4ded9e90a50ee6417f88e969f4e11430f60bc4ae340cadc4be7", recorded: "2026-12-21", result: "fail", by: "automated agent", accepted: false, note: "workflow guard enforces spec-before-code on every PR; 26/26 features with consistent analyze, 693/693 source files owned by tasks; but features were specified after implementation and 104 checklist items lack a recorded review"}
+      - {kind: "review", ref: "docs/evidence/sdd-workflow-review-2026-12-24.md", sha256: "9c2a5c739322d6e0dae2474ab672f4c059fbef9712d94bae131a778852056c40", recorded: "2026-12-24", result: "fail", by: "automated agent", accepted: false, note: "26/26 features with spec/plan/tasks/analyze, guard enforces spec-before-code (0 SDD-03 violations since); features were specified after implementation and 104 checklist items lack a recorded review"}
   SDD-04:
     title: "Contracts-first API/MCP/SDK/schema changes with generation and drift checks"
     section: "20.6"
@@ -1993,6 +1998,7 @@ requirements:
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "63 of 245 behaviour commits carry tests in the same commit; 1627 tests carry IDs"}
       - {kind: "review", ref: "docs/evidence/sdd-03-05-12-workflow-review-2026-12-21.md", sha256: "a2828d108282f4ded9e90a50ee6417f88e969f4e11430f60bc4ae340cadc4be7", recorded: "2026-12-21", result: "partial", by: "automated agent", accepted: false, note: "guard enforces test-in-same-or-earlier-commit per PR; history replay: 272 of 387 behaviour commits follow the order, 115 in 28 units do not; red-before-green not demonstrable from git"}
+      - {kind: "review", ref: "docs/evidence/sdd-workflow-review-2026-12-24.md", sha256: "9c2a5c739322d6e0dae2474ab672f4c059fbef9712d94bae131a778852056c40", recorded: "2026-12-24", result: "partial", by: "automated agent", accepted: false, note: "guard replay over 163 units: 115 historical behaviour commits in 28 units without a preceding test, last at 4d24aff; all 32 later units pass"}
   SDD-06:
     title: "AGENTS.md forbids silent requirement changes and fabricated tests"
     section: "20.6"
@@ -2028,6 +2034,7 @@ requirements:
     stages: [29]
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "Master changed in one commit; revision 2.2-draft not approved; 20 decisions, 14 ADRs"}
+      - {kind: "review", ref: "docs/evidence/sdd-workflow-review-2026-12-24.md", sha256: "9c2a5c739322d6e0dae2474ab672f4c059fbef9712d94bae131a778852056c40", recorded: "2026-12-24", result: "partial", by: "automated agent", accepted: false, note: "Master unchanged since baseline and approved, DEC-001-022/ADRs confirmed, 0 unregistered breaking contract changes; D2 items without a recorded decision: CVE security exception (DEC-023), LGPL licence (DEC-024)"}
   SDD-10:
     title: "Independent code/spec review and convergence report with evidence for every claimed function"
     section: "20.6"
@@ -2039,6 +2046,7 @@ requirements:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-02", result: "fail", by: "automated agent", accepted: false, note: "no independent review or convergence report"}
       - {kind: "review", ref: "docs/evidence/wave4-bench-docs-sdd-review.md", sha256: "abba70a1961d528403a901d9a37e282ea079ffb70e7f05e09ec97bebad68659e", recorded: "2026-12-17", result: "partial", by: "automated agent", accepted: false, note: "task states follow passing tests, not file presence; no independent review or convergence report"}
       - {kind: "review", ref: "docs/evidence/sdd-10-convergence-review-2026-12-21.md", sha256: "e7bb210edeab44fa634576cf3c27d77e8ece00e291494072481ce33ec9049acc", recorded: "2026-12-21", result: "partial", by: "automated agent", accepted: false, note: "convergence report: 68 claims, 68 supported by the 2026-12-21 run (3132 passed); task states from evidence; no independent code/spec review"}
+      - {kind: "review", ref: "docs/evidence/sdd-10-convergence-review-2026-12-24.md", sha256: "c9a672e1986363a125d0fe21f917eaa624026025dccd1977224a23d95d74c265", recorded: "2026-12-24", result: "partial", by: "automated agent", accepted: false, note: "convergence report 2026-12-24: 145 of 145 claims supported (3865 unit/contract tests passed plus recorded TS/Docker runs); no independent code/spec review"}
   SDD-11:
     title: "Stage 29 traceability shows 100% of mandatory requirements accepted with evidence"
     section: "20.6"
@@ -2058,3 +2066,4 @@ requirements:
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "13 of 51 fix commits carry tests"}
       - {kind: "review", ref: "docs/evidence/sdd-03-05-12-workflow-review-2026-12-21.md", sha256: "a2828d108282f4ded9e90a50ee6417f88e969f4e11430f60bc4ae340cadc4be7", recorded: "2026-12-21", result: "partial", by: "automated agent", accepted: false, note: "guard requires a marked regression test for every fix; history replay: 72 of 98 fix commits have one in their unit, 26 in 11 units do not"}
+      - {kind: "review", ref: "docs/evidence/sdd-workflow-review-2026-12-24.md", sha256: "9c2a5c739322d6e0dae2474ab672f4c059fbef9712d94bae131a778852056c40", recorded: "2026-12-24", result: "pass", by: "automated agent", accepted: false, note: "every fix on main has a marked regression test: 26 historical fixes covered by the 2026-12-21 backfill (tests present and passing), all later fix units pass the guard; Master unchanged so no behaviour-changing fix"}
