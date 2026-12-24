@@ -4,7 +4,7 @@ feature: 005-oracle-verification
 
 # Implementation plan: Failure oracle, reference reproduction and verification gate
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

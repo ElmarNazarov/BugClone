@@ -4,7 +4,7 @@ feature: 009-mcp-server
 
 # Implementation plan: MCP server over stdio and Streamable HTTP
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

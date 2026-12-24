@@ -11,7 +11,7 @@ stages: [1, 2, 11, 15, 17, 29]
 
 # Feature specification: Spec-Driven Development governance and spec guard
 
-Master sources: §13.2, §20.6. Code: `.specify`, `specs`, `scripts/spec`, `.github`, `docs`.
+Master sources: §13.2, §20.6. Code: `specs`, `scripts/spec`, `.github`, `docs` (and the internal specification checkout).
 
 ## Summary
 
@@ -22,8 +22,8 @@ Establishes the Spec-Driven Development (SDD) control system of Master §20: the
 **In scope**
 
 - Revision manifest with commit and normalized SHA-256 of the Master (§20.1)
-- Constitution with principles I-X and governance (§20.2) in `.specify/memory/constitution.md`
-- Templates for spec, plan, tasks and ADR in `.specify/templates/`
+- Constitution with principles I-X and governance (§20.2) in `.specify/memory/constitution.md` of the internal specification
+- Templates for spec, plan, tasks and ADR in `.specify/templates/` of the internal specification
 - `specs/requirements.yaml` and `specs/traceability.yaml` covering every Master ID (§20.4)
 - Spec guard (`just spec-check`, `spec-trace`, `spec-release-check`, `spec-contract-check`) (§20.6)
 - PR template, issue forms, CODEOWNERS and CI wiring of the guards (§20.7)
@@ -119,8 +119,15 @@ for non-test verification methods, by evidence recorded in `specs/requirements.y
 ## Clarifications
 
 - **Q:** Where do the requirement and traceability indexes live?
-  **A:** In `specs/` next to the feature specs (the guide's alternative `docs/specifications/` location is reserved for the Master and its manifest); recorded in `docs/specifications/decisions.md`.
+  **A:** In `specs/` next to the feature specs (the guide's alternative `docs/specifications/` location is reserved for the Master); recorded in the decision register.
 - **Q:** How is "before production implementation" (SDD-03) and "test first" (SDD-05) enforced for new work?
   **A:** Per pull request by `scripts/spec/workflow_guard.py` in CI: the test change must be in the same or an earlier commit of the PR than the behaviour change, and the changed source must belong to an unblocked task of a feature with a consistent analyze record. It cannot prove that a test failed before the implementation; the PR template asks the author to state it. History before the guard is reported by `--units`, not rewritten.
 - **Q:** The Master is revision 2.2-draft. Is it approved?
   **A:** No. The manifest records `approved: false`; `spec-release-check` fails until a maintainer approves (SDD-01).
+- **Q:** Where do the Master, the Constitution, the templates, the decision register and the agent rules live?
+  **A:** In the internal specification checkout, which is not published (`<repo>/internal`, git-ignored, or
+  `BUGCLONE_INTERNAL_DIR`), under their original relative paths. The approval records the release gate needs
+  stay public: `specs/revision-manifest.json` (Master revision, digest and approval) and
+  `specs/decision-confirmations.json` (confirmations of the decisions and ADRs). Without the internal
+  checkout the spec tooling reports the checks that need its text as SKIPPED with the reason and runs every
+  other check unchanged.

@@ -1,7 +1,7 @@
 ---
 feature: 013-web-ui-capture
 generated_by: scripts/spec/analyze.py
-inputs_sha256: a9a5c5b0fdee1a96c819718a7782a73d377d8fa63986ce1ce394a54aa02bbba2
+inputs_sha256: 316a829e074e190290d5354c7fd143c7e4a1756d94d26623c3a803b58d611ffb
 result: consistent
 ---
 

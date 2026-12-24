@@ -1,7 +1,7 @@
 ---
 feature: 011-operations-llm-admin
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 107af0a03497485448c3acd2b43b8137f2a0c48ab99372d0d58a840d31387b48
+inputs_sha256: 20b7429e2000e6b5ec918fa26132320e0c81041db80041f6297bb9cbeed3fc82
 result: consistent
 ---
 

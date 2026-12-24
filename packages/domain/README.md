@@ -178,7 +178,7 @@ route and consumer.
     while empty, so every existing oracle keeps its hash (the test pins one). It is an additive change of the
     v1 baseline (`check_contract_freeze.py` reported it as additive; the baseline now includes it);
     `CONTRACTS_VERSION` stays 0.13 until the 1.0.0 release commit sets it to 1.0
-    (`docs/operations/release.md`, clarification DEC-016 in `docs/specifications/decisions.md`).
+    (`docs/operations/release.md`, clarification DEC-016 in the internal decision register).
 
 ## Contract gaps
 

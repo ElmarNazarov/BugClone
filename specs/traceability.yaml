@@ -1195,17 +1195,17 @@ trace:
     acceptance: []
   SDD-01:
     features: [001-sdd-governance]
-    code_paths: [.specify, specs, scripts/spec, .github, docs]
+    code_paths: [specs, scripts/spec, .github, docs]
     test_selectors: [tests/contract]
     acceptance: []
   SDD-02:
     features: [001-sdd-governance]
-    code_paths: [.specify, specs, scripts/spec, .github, docs]
+    code_paths: [specs, scripts/spec, .github, docs]
     test_selectors: [tests/contract]
     acceptance: []
   SDD-03:
     features: [001-sdd-governance]
-    code_paths: [.specify, specs, scripts/spec, .github, docs]
+    code_paths: [specs, scripts/spec, .github, docs]
     test_selectors: [tests/contract]
     acceptance: []
   SDD-04:
@@ -1215,12 +1215,12 @@ trace:
     acceptance: []
   SDD-05:
     features: [001-sdd-governance]
-    code_paths: [.specify, specs, scripts/spec, .github, docs]
+    code_paths: [specs, scripts/spec, .github, docs]
     test_selectors: [tests/contract]
     acceptance: []
   SDD-06:
     features: [001-sdd-governance]
-    code_paths: [.specify, docs]
+    code_paths: [docs]
     test_selectors: [tests/contract]
     acceptance: []
   SDD-07:
@@ -1230,26 +1230,26 @@ trace:
     acceptance: []
   SDD-08:
     features: [001-sdd-governance]
-    code_paths: [.specify, specs, scripts/spec, .github, docs]
+    code_paths: [specs, scripts/spec, .github, docs]
     test_selectors: [tests/contract]
     acceptance: []
   SDD-09:
     features: [001-sdd-governance]
-    code_paths: [.specify, specs, scripts/spec, .github, docs]
+    code_paths: [specs, scripts/spec, .github, docs]
     test_selectors: [tests/contract]
     acceptance: []
   SDD-10:
     features: [001-sdd-governance]
-    code_paths: [.specify, specs, scripts/spec, .github, docs]
+    code_paths: [specs, scripts/spec, .github, docs]
     test_selectors: [tests/contract]
     acceptance: []
   SDD-11:
     features: [001-sdd-governance]
-    code_paths: [.specify, specs, scripts/spec, .github, docs]
+    code_paths: [specs, scripts/spec, .github, docs]
     test_selectors: [tests/contract]
     acceptance: []
   SDD-12:
     features: [001-sdd-governance]
-    code_paths: [.specify, specs, scripts/spec, .github, docs]
+    code_paths: [specs, scripts/spec, .github, docs]
     test_selectors: [tests/contract]
     acceptance: []

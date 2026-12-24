@@ -8,11 +8,37 @@ implements the automation commands of Master spec §20.6. Run them through `uv r
 |---|---|---|
 | `just spec-check` | `validate.py` | SDD artifacts exist; revision manifest digest matches the Master; `specs/requirements.yaml` lists **every** ID of the Master (extracted programmatically, ranges such as `FR-10–17` expanded), IDs unique, English titles, valid scope/verification/status, sections match the Master; `specs/traceability.yaml` maps 100% of IDs to existing feature specs, repository-map code paths and test selectors that exist on disk; feature specs have front matter, required sections, valid IDs, well-formed tasks and no orphan requirements |
 | `just spec-trace` | `check_traceability.py` | collects IDs from `@pytest.mark.req(...)` (AST scan of every test file), Rust `// req: ID` comments and `[ID]` in TypeScript test titles; prints coverage per kind; fails on unknown/malformed IDs |
-| `just spec-release-check` | `check_traceability.py --release [--scope core\|full]` | fails when an in-scope requirement verified by tests has no test (directly or through its acceptance groups), when a requirement verified by review/benchmark/drill has no passing evidence accepted by a maintainer, when a requirement is `blocked`/`stale`, or when the Master revision is not approved |
+| `just spec-release-check` | `check_traceability.py --release [--scope core\|full]` | fails when an in-scope requirement verified by tests has no test (directly or through its acceptance groups), when a requirement verified by review/benchmark/drill has no passing evidence accepted by a maintainer, when a requirement is `blocked`/`stale`, when the Master revision is not approved (or, with the internal checkout, its text no longer has the approved digest), or when a decision or ADR is not confirmed by the maintainer |
 | `just spec-contract-check` | `check_contract_drift.py` | regenerates JSON Schemas from `bugclone_domain` in check mode (`python -m bugclone_domain.schemas --out schemas --check`, equivalent to `bugclone-export-schemas`), reports orphan schema files, validates example documents (`examples/**/oracle.yaml`, sample capsule manifests, discovery specs, invariants, evidence bundles, and the benchmark oracles and invariant lists under `benchmarks/suites`) with the domain model and the exported schema |
 
 All scripts accept `--json` for machine-readable output and `--root` to run against another tree.
 Exit status is `0` on success and `1` on any error.
+
+## Internal specification (public and maintainer mode)
+
+The Master specification, the decision register, the Constitution, the spec templates and the agent
+rules are internal and not part of this repository. The scripts read them from a separate checkout
+that keeps their relative paths (`docs/specifications/technical-specification.md`,
+`docs/specifications/decisions.md`, `.specify/...`, `AGENTS.md`): `$BUGCLONE_INTERNAL_DIR` (absolute,
+or relative to the repository root), otherwise `<repo>/internal` (git-ignored).
+
+* **Internal checkout present** (maintainers): every check runs, including the Master checks.
+* **Internal checkout absent** (public CI, outside contributors): the checks that need its text print
+  a `SKIPPED: <check>: internal specification not available ...` line (and list it under `skipped`
+  in `--json` output); they never count as passed. Everything else runs unchanged and must pass.
+
+| Script | Skipped without the internal checkout |
+|---|---|
+| `validate.py` | Master digest against the revision manifest; Master IDs and sections against `requirements.yaml`; presence of the internal artifacts |
+| `check_traceability.py --release` | Master digest against the approved manifest; decision register against the confirmation record |
+| `review_scan.py` (`workflow`) | agent rules, decision ids, commits that touched the Master |
+| `maintainer.py approve-revision`, `confirm-decisions` | refuse to run (they need the internal text) |
+
+The maintainer's approvals that the release gate needs stay public in `specs/`:
+`specs/revision-manifest.json` (Master revision, commit, normalized SHA-256 and its approval) and
+`specs/decision-confirmations.json` (every confirmation of the decision register and the ADRs, with the
+change-log row it copies). `check_traceability.py --release` therefore knows without the Master text
+whether the revision is approved and whether every public ADR is confirmed.
 
 ## Evidence (SDD-11)
 
@@ -36,16 +62,15 @@ evidence as a gap.
 
 ## Maintainer decisions (SDD-01, SDD-09, SDD-11)
 
-`scripts/spec/maintainer.py` records the decisions only the maintainer takes; agents never run it
-(AGENTS.md). What to read before each command is listed in
-[docs/specifications/maintainer-approval.md](../../docs/specifications/maintainer-approval.md).
+`scripts/spec/maintainer.py` records the decisions only the maintainer takes; automated agents never run
+it. The maintainer's approval checklist is part of the internal specification.
 
 | Command | What it records |
 |---|---|
 | `pending` | Lists evidence with result `pass` that waits for acceptance, with the command for each. |
-| `approve-revision --maintainer <name>` | Refuses if the Master differs from the manifest digest; otherwise sets `approved`, `approved_by: maintainer:<name>`, `approved_at`, stores the Constitution digest and writes the maintainer's SDD-01 evidence. |
+| `approve-revision --maintainer <name>` | Refuses if the Master differs from the manifest digest; otherwise sets `approved`, `approved_by: maintainer:<name>`, `approved_at` in `specs/revision-manifest.json`, stores the Constitution digest and writes the maintainer's SDD-01 evidence. |
 | `accept --maintainer <name> --id ID --ref FILE [--note ...]` | Adds a maintainer item next to the agent's item. Only `pass` evidence whose file still has the recorded digest is accepted; partial or failed evidence is fixed and recorded again. |
-| `confirm-decisions --maintainer <name>` | Appends the confirmation of every `DEC-*` decision and every ADR to the change log of `docs/specifications/decisions.md`. |
+| `confirm-decisions --maintainer <name>` | Appends the confirmation of every `DEC-*` decision and every ADR to the change log of the internal decision register and copies it to `specs/decision-confirmations.json`. |
 
 ## Workflow guard (SDD-03, SDD-05, SDD-12)
 
@@ -173,7 +198,7 @@ collects facts for the automated review documents in `docs/evidence/`; it decide
 exits `0` (`2` when the tree is not a git repository).
 
 * `language` — root `README.md` present; Cyrillic lines in English Markdown (everything except
-  `docs/ru/`, `docs/specifications/` and `.specify/`); Cyrillic string literals in first-party Python
+  `docs/ru/`); Cyrillic string literals in first-party Python
   sources; key counts of the Web UI `en`/`ru` message catalogs.
 * `demo-data` — in `examples/`, `benchmarks/suites/`, `tests/` and every `tests`, `fixtures`,
   `testdata`, `golden` directory: e-mail domains (addresses outside reserved example domains are
@@ -181,10 +206,11 @@ exits `0` (`2` when the tree is not a git repository).
   cloud/VCS/chat tokens, JWTs, connection strings with an inline password), mentions of the
   proprietary organisation named by NFR-29, and binary files that need a manual look. Matched
   values are never printed: a finding names the file, line and kind only.
-* `workflow` — artifacts and front-matter status of every feature spec, required AGENTS.md rules,
-  decision ids and ADRs, and from `git log`: commits by Conventional Commit type, `feat`/`fix`
-  commits that touch source with and without test changes in the same commit, `fix` commits with
-  tests, and commits that changed the Master.
+* `workflow` — artifacts and front-matter status of every feature spec, required agent rules
+  (internal `AGENTS.md`), decision ids (internal register) and ADRs, and from `git log`: commits by
+  Conventional Commit type, `feat`/`fix` commits that touch source with and without test changes in
+  the same commit, `fix` commits with tests, and commits that changed the Master (from the internal
+  checkout's history when it is a git checkout).
 
 Decisions: a commit counts as "with tests" only when the same commit changes a test path, so a
 change whose tests landed in a neighbouring `test:` commit is counted without tests — the number is
@@ -195,7 +221,8 @@ are RFC 2606/6761 names (`example.*`, `.test`, `.invalid`, `.localhost`, `.local
 
 * `specs/requirements.yaml` — canonical requirement index (`bugclone.requirements.v1`).
 * `specs/traceability.yaml` — requirement → features, code paths, test selectors, acceptance groups.
-* `docs/specifications/revision-manifest.json` — Master revision, commit and normalized SHA-256.
+* `specs/revision-manifest.json` — Master revision, commit, normalized SHA-256 and the maintainer's approval.
+* `specs/decision-confirmations.json` — the maintainer's confirmations of the decisions and ADRs.
 * `specs/NNN-slug/{spec,plan,tasks}.md` — feature specifications with YAML front matter.
 
 ## Linking tests to requirements
@@ -221,7 +248,7 @@ Marker arguments must be string literals so they can be traced statically.
 
 | Decision | Reason |
 |---|---|
-| Benchmark ground truth lives in `benchmarks/suites/<suite>/` (DEC-014 in `docs/specifications/decisions.md`, pending maintainer confirmation); `speclib.REPO_MAP`, the drift check, the review scan and the trace use that path instead of the `benchmarks/cases` of Master §14.2. | The locked suites, their oracles and invariants have been there since wave 2; a map entry naming a directory that never existed hid them from every check. |
+| Benchmark ground truth lives in `benchmarks/suites/<suite>/` (DEC-014 in the internal decision register); `speclib.REPO_MAP`, the drift check, the review scan and the trace use that path instead of the `benchmarks/cases` of Master §14.2. | The locked suites, their oracles and invariants have been there since wave 2; a map entry naming a directory that never existed hid them from every check. |
 | `validate.py` fails when a trace `code_paths` or `test_selectors` entry does not exist on disk; the never-created `tests/integration`, `tests/security` and `tests/reliability` selectors were removed from the trace and the task file lists. | A selector that names nothing looks like coverage and proves none (SDD-02). |
 | `analyze.py` derives a task's state only from test results given to it (pytest JUnit XML or its own saved list) or from recorded evidence with result `pass`; a test that exists but did not run in the given results does not count. Rust and TypeScript tests count only when their results are given in the same format. | SDD-10 forbids marking work done by file presence; a traced test is not a passing test. |
 | `analyze.py` may set a feature to `in_progress` or `implemented`, never to `verified` or `accepted`, and leaves `blocked` alone; it ticks no checklist item and annotates only the two items it can decide. | Verification and acceptance are maintainer decisions (Master §20.6, Constitution I). |
@@ -231,6 +258,6 @@ Marker arguments must be string literals so they can be traced statically.
 ## When the Master changes
 
 `validate.py` fails as soon as the Master digest no longer matches the revision manifest. Re-baseline
-by writing a new manifest (revision, commit, digest, approval state), updating
+by writing a new `specs/revision-manifest.json` (revision, commit, digest, approval state), updating
 `requirements.yaml` (`master.sha256`, new or changed IDs) and setting affected requirements to
 `stale` until their acceptance evidence is re-run (Master §20.5, §20.7).

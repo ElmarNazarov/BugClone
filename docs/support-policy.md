@@ -2,9 +2,10 @@
 
 Status: release 1.0 is **not published**. The current line is 0.9.0, a release candidate. Each rule
 names the Master section it follows. Rules marked *clarification* fill a gap the Master leaves open:
-they are derived from the cited sections, listed in
-[decisions.md](specifications/decisions.md) as agent-recorded clarifications pending the maintainer's
-confirmation, and apply until the maintainer confirms or changes them.
+they are derived from the cited sections, listed in the internal decision register as agent-recorded
+clarifications (confirmed by the maintainer on 2026-12-24, see
+[`specs/decision-confirmations.json`](../specs/decision-confirmations.json)), and apply until the
+maintainer changes them.
 
 ## Versioning
 

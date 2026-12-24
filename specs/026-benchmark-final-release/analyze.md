@@ -1,7 +1,7 @@
 ---
 feature: 026-benchmark-final-release
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 4020a2f84d8c49ffebc006b65e0b3db0633544f837e04839b41151ce38a54a7c
+inputs_sha256: 1aa41803cd61b07352a601b0e9d1f748e71b244a909168d037509f48f4c6940f
 result: consistent
 ---
 

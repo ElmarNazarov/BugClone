@@ -1,7 +1,7 @@
 ---
 feature: 025-discovery-verification-platform
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 757e53471c0ffe768427e9cba6bb1fcdfbd477be8ceca69ca67a389e9255e4c3
+inputs_sha256: df2fd3d1a9965a3c7dbd619a762d8d8f35537689fb62dc6a64738df355e140d8
 result: consistent
 ---
 

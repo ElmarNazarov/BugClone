@@ -4,7 +4,7 @@ feature: 002-projects-access-audit
 
 # Implementation plan: Projects, roles, cases, sources, interface parity and audit
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

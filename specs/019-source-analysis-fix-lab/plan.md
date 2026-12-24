@@ -4,7 +4,7 @@ feature: 019-source-analysis-fix-lab
 
 # Implementation plan: Source investigation, fix laboratory and model ecosystem
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

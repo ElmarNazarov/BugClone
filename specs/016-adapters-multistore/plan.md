@@ -4,7 +4,7 @@ feature: 016-adapters-multistore
 
 # Implementation plan: Generalized adapter system and multi-store reconstruction
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

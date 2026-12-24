@@ -1,7 +1,7 @@
 ---
 feature: 012-release-docs-extensibility
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 08589589f2c23d2686c4caee97feb89e865d34804993174b3bf5d5c8ead7f170
+inputs_sha256: bba9084684c681e10f9005a2dcd5d25905ac55ad4d6c58e2e1a179af24a9c6f6
 result: consistent
 ---
 

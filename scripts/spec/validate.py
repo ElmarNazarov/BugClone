@@ -8,8 +8,9 @@ Usage::
 
 Checks (SDD-01, SDD-02, SDD-03, SDD-08):
 
-* required SDD artifacts exist (constitution, templates, requirements, traceability, revision
-  manifest, PR template, AGENTS.md);
+* required SDD artifacts exist: public ones (requirements, traceability, revision manifest, decision
+  confirmations, PR template) always; internal ones (constitution, templates, decision register, agent
+  rules) when the internal specification is available;
 * the revision manifest digest matches the Master spec (a changed Master must be re-baselined);
 * ``specs/requirements.yaml``: structure, unique IDs, English titles, valid scope / verification /
   status, section matches the Master, and **every ID found in the Master is present** (no orphan
@@ -19,6 +20,10 @@ Checks (SDD-01, SDD-02, SDD-03, SDD-08):
 * feature specs ``specs/NNN-slug/{spec,plan,tasks}.md``: front matter, required sections, every
   referenced ID exists, front matter and traceability agree, tasks are well formed and every
   feature requirement is covered by at least one task (analyze step).
+
+The Master, the Constitution, the decision register and the agent rules are internal: they are read from
+the internal specification directory (``speclib.internal_dir``). Without it, every check that needs their
+text is listed under SKIPPED with the reason, and all other checks run unchanged.
 
 The checks are structural; they do not replace semantic human review (SDD-08).
 """
@@ -35,18 +40,22 @@ from typing import Any
 
 import speclib
 
-REQUIRED_ARTIFACTS: tuple[tuple[str, str], ...] = (
-    (".specify/memory/constitution.md", "error"),
+REQUIRED_ARTIFACTS: tuple[str, ...] = (
+    speclib.REQUIREMENTS_FILE.as_posix(),
+    speclib.TRACEABILITY_FILE.as_posix(),
+    speclib.REVISION_MANIFEST.as_posix(),
+    speclib.DECISION_CONFIRMATIONS.as_posix(),
+    ".github/pull_request_template.md",
+)
+#: Artifacts of the internal specification directory (same relative paths inside it).
+INTERNAL_ARTIFACTS: tuple[tuple[str, str], ...] = (
+    (speclib.CONSTITUTION.as_posix(), "error"),
     (".specify/templates/spec-template.md", "error"),
     (".specify/templates/plan-template.md", "error"),
     (".specify/templates/tasks-template.md", "error"),
     (".specify/templates/adr-template.md", "error"),
-    ("specs/requirements.yaml", "error"),
-    ("specs/traceability.yaml", "error"),
-    ("docs/specifications/revision-manifest.json", "error"),
-    ("docs/specifications/decisions.md", "error"),
-    (".github/pull_request_template.md", "error"),
-    ("AGENTS.md", "warning"),  # root file owned by the integrator (SDD-06)
+    (speclib.DECISIONS.as_posix(), "error"),
+    (speclib.AGENT_RULES.as_posix(), "warning"),  # agent rules owned by the integrator (SDD-06)
 )
 
 SPEC_SECTIONS = ("Summary", "Scope", "Requirements", "Scenarios", "Acceptance criteria", "Non-goals", "Clarifications")
@@ -71,6 +80,7 @@ _CYRILLIC = re.compile(r"[Ѐ-ӿ]")
 class Report:
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
     summary: dict[str, Any] = field(default_factory=dict)
     features: dict[str, Any] = field(default_factory=dict)
 
@@ -79,6 +89,9 @@ class Report:
 
     def warn(self, message: str) -> None:
         self.warnings.append(message)
+
+    def skip(self, check: str) -> None:
+        self.skipped.append(f"{check}: {speclib.INTERNAL_SKIP_REASON}")
 
     @property
     def ok(self) -> bool:
@@ -89,6 +102,7 @@ class Report:
             "ok": self.ok,
             "errors": self.errors,
             "warnings": self.warnings,
+            "skipped": self.skipped,
             "summary": self.summary,
             "features": self.features,
         }
@@ -97,17 +111,23 @@ class Report:
 # ----------------------------------------------------------------------------- artifacts & manifest
 
 
-def check_artifacts(root: Path, report: Report) -> None:
-    for rel, severity in REQUIRED_ARTIFACTS:
+def check_artifacts(root: Path, internal: Path | None, report: Report) -> None:
+    for rel in REQUIRED_ARTIFACTS:
         if not (root / rel).is_file():
-            message = f"required SDD artifact missing: {rel}"
+            report.error(f"required SDD artifact missing: {rel}")
+    if internal is None:
+        report.skip("internal SDD artifacts (constitution, templates, decision register, agent rules)")
+        return
+    for rel, severity in INTERNAL_ARTIFACTS:
+        if not (internal / rel).is_file():
+            message = f"required SDD artifact missing: {rel} (internal specification)"
             if severity == "error":
                 report.error(message)
             else:
-                report.warn(message + " (owned by the integrator; see .specify/memory/agents.md)")
+                report.warn(message + " (owned by the integrator)")
 
 
-def check_manifest(root: Path, master: speclib.MasterIndex, report: Report) -> dict[str, Any]:
+def check_manifest(root: Path, master: speclib.MasterIndex | None, report: Report) -> dict[str, Any]:
     path = root / speclib.REVISION_MANIFEST
     if not path.is_file():
         return {}
@@ -125,7 +145,9 @@ def check_manifest(root: Path, master: speclib.MasterIndex, report: Report) -> d
             report.error(f"{speclib.REVISION_MANIFEST}: missing key {key!r}")
     if manifest.get("document") != speclib.MASTER_SPEC.as_posix():
         report.error(f"{speclib.REVISION_MANIFEST}: document must be {speclib.MASTER_SPEC.as_posix()}")
-    if manifest.get("sha256") != master.sha256:
+    if master is None:
+        report.skip("Master digest against the revision manifest")
+    elif manifest.get("sha256") != master.sha256:
         report.error(
             "Master spec digest differs from the revision manifest: re-baseline the revision "
             "(new revision-manifest.json, update requirements.yaml master.sha256) and mark dependent "
@@ -142,7 +164,7 @@ def check_manifest(root: Path, master: speclib.MasterIndex, report: Report) -> d
 
 
 def check_requirements(
-    data: dict[str, Any], master: speclib.MasterIndex, manifest: dict[str, Any], report: Report
+    data: dict[str, Any], master: speclib.MasterIndex | None, manifest: dict[str, Any], report: Report
 ) -> dict[str, dict[str, Any]]:
     if data.get("schema_version") != "bugclone.requirements.v1":
         report.error("requirements.yaml: schema_version must be 'bugclone.requirements.v1'")
@@ -182,7 +204,7 @@ def check_requirements(
         section = entry.get("section")
         if not isinstance(section, str):
             report.error(f'{where}: section must be a quoted string such as "4.3"')
-        elif req_id in master.definitions and master.definitions[req_id].section != section:
+        elif master is not None and req_id in master.definitions and master.definitions[req_id].section != section:
             report.error(
                 f"{where}: section {section!r} differs from the Master definition "
                 f"({master.definitions[req_id].section!r}, line {master.definitions[req_id].line})"
@@ -212,6 +234,9 @@ def check_requirements(
             if status in ("verified", "accepted") and not evidence:
                 report.error(f"{where}: status {status!r} requires immutable evidence (§20.5)")
         valid[req_id] = entry
+    if master is None:
+        report.skip("Master IDs and sections against requirements.yaml")
+        return valid
     master_ids = master.all_ids
     missing_ids = speclib.sort_ids(master_ids - set(valid))
     unknown_ids = speclib.sort_ids(set(valid) - master_ids)
@@ -461,12 +486,15 @@ def check_evidence(root: Path, requirements: dict[str, dict[str, Any]], report: 
 
 def validate(root: Path) -> Report:
     report = Report()
-    master_path = root / speclib.MASTER_SPEC
-    if not master_path.is_file():
-        report.error(f"Master spec not found: {speclib.MASTER_SPEC.as_posix()}")
-        return report
-    master = speclib.parse_master(master_path)
-    check_artifacts(root, report)
+    internal = speclib.internal_dir(root)
+    master: speclib.MasterIndex | None = None
+    if internal is not None:
+        master_path = internal / speclib.MASTER_SPEC
+        if not master_path.is_file():
+            report.error(f"Master spec not found: {speclib.MASTER_SPEC.as_posix()} in {internal}")
+            return report
+        master = speclib.parse_master(master_path)
+    check_artifacts(root, internal, report)
     manifest = check_manifest(root, master, report)
     requirements: dict[str, dict[str, Any]] = {}
     trace: dict[str, dict[str, Any]] = {}
@@ -486,8 +514,8 @@ def validate(root: Path) -> Report:
     for req_id in requirements:
         kinds[speclib.id_kind(req_id)] += 1
     report.summary = {
-        "master_sha256": master.sha256,
-        "master_ids": len(master.all_ids),
+        "master_sha256": master.sha256 if master is not None else manifest.get("sha256"),
+        "master_ids": len(master.all_ids) if master is not None else None,
         "requirements": len(requirements),
         "by_kind": kinds,
         "traced": len(trace),
@@ -500,8 +528,9 @@ def render(report: Report) -> str:
     lines = ["BugClone spec guard (validate)"]
     summary = report.summary
     if summary:
+        master_ids = summary["master_ids"] if summary["master_ids"] is not None else "n/a"
         lines.append(
-            f"  master IDs: {summary['master_ids']}  requirements: {summary['requirements']}  "
+            f"  master IDs: {master_ids}  requirements: {summary['requirements']}  "
             f"traced: {summary['traced']}  feature specs: {summary['features']}"
         )
         lines.append("  by kind: " + ", ".join(f"{k}={v}" for k, v in summary["by_kind"].items()))
@@ -512,6 +541,8 @@ def render(report: Report) -> str:
         )
     for warning in report.warnings:
         lines.append(f"WARNING: {warning}")
+    for skipped in report.skipped:
+        lines.append(f"SKIPPED: {skipped}")
     for error in report.errors:
         lines.append(f"ERROR: {error}")
     lines.append("OK" if report.ok else f"FAILED with {len(report.errors)} error(s)")

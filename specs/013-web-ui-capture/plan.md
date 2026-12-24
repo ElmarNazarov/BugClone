@@ -4,7 +4,7 @@ feature: 013-web-ui-capture
 
 # Implementation plan: Web UI and browser capture extension
 
-Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: [constitution](../../.specify/memory/constitution.md).
+Specification: [spec.md](spec.md). Tasks: [tasks.md](tasks.md). Constitution: internal (not public).
 
 ## Architecture
 

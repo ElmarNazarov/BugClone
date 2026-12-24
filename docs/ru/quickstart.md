@@ -8,7 +8,8 @@ BugClone превращает баг-репорт — скриншоты, лог
 
 Подробная документация на английском: [Getting started](../getting-started.md),
 [Concepts](../concepts.md), [CLI](../cli.md), [Security model](../security-model.md).
-Нормативная спецификация — [Master spec](../specifications/technical-specification.md).
+Нормативная спецификация (Master spec) ведётся внутренне и не публикуется; индекс требований —
+[specs/requirements.yaml](../../specs/requirements.yaml).
 
 ## 1. Что нужно
 

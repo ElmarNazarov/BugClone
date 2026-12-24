@@ -223,7 +223,7 @@ was not.
 | Pull request template | yes | `.github/pull_request_template.md` |
 | Known limitations | **added** | [`docs/known-limitations.md`](../known-limitations.md), linked from `README.md` and `docs/index.md` |
 | `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `SECURITY.md`, `LICENSE` (Apache-2.0) | yes | |
-| Maintainer documentation | yes | [maintainer approval](../specifications/maintainer-approval.md), `scripts/spec/README.md`, `AGENTS.md` |
+| Maintainer documentation | yes | maintainer approval checklist and `AGENTS.md` (both moved to the internal specification later), `scripts/spec/README.md` |
 
 `scripts/dev/docs_check.py` now requires `docs/known-limitations.md` and the bug-report template.
 

@@ -1,8 +1,8 @@
 # Concepts
 
 This page defines the vocabulary used across the CLI, API, Web UI and MCP tools. The normative
-definitions are in the [Master specification](specifications/technical-specification.md) (§3, §6,
-§7, §21); the shared types live in the `bugclone_domain` package and are exported as JSON Schema
+definitions are in the Master specification (§3, §6, §7, §21; maintained internally, not published;
+its requirement IDs are indexed in [`specs/requirements.yaml`](../specs/requirements.yaml)); the shared types live in the `bugclone_domain` package and are exported as JSON Schema
 under `schemas/`.
 
 ## Project, members and roles

@@ -1,7 +1,7 @@
 ---
 feature: 019-source-analysis-fix-lab
 generated_by: scripts/spec/analyze.py
-inputs_sha256: 30fc6b41e817b80fef591c5c65b0b60321cdf3a4afef7b6a91730cae86fa2820
+inputs_sha256: 712769147c0f3eecd3faef7729f19da96ff2e9d4049add9f035e39ca67013f06
 result: consistent
 ---
 

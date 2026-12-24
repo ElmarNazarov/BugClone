@@ -34,6 +34,12 @@ ANALYZE = "scripts/spec/analyze.py"
 
 RunJson = Callable[..., tuple[int, dict[str, Any]]]
 
+INTERNAL = "internal"
+MASTER_PATH = f"{INTERNAL}/docs/specifications/technical-specification.md"
+DECISIONS_PATH = f"{INTERNAL}/docs/specifications/decisions.md"
+MANIFEST = "specs/revision-manifest.json"
+CONFIRMATIONS = "specs/decision-confirmations.json"
+
 MASTER = """# Mini Master specification
 
 Fictional requirements used by the BugClone contract tests.
@@ -219,9 +225,10 @@ class MiniRepo:
 
     def build(self) -> MiniRepo:
         digest = _digest(MASTER)
-        self.write("docs/specifications/technical-specification.md", MASTER)
+        # The internal specification set lives in the git-ignored internal/ checkout (same relative paths).
+        self.write(f"{INTERNAL}/docs/specifications/technical-specification.md", MASTER)
         self.write_json(
-            "docs/specifications/revision-manifest.json",
+            MANIFEST,
             {
                 "document": "docs/specifications/technical-specification.md",
                 "revision": "mini-1",
@@ -230,12 +237,13 @@ class MiniRepo:
                 "approved": True,
             },
         )
-        self.write("docs/specifications/decisions.md", "# Decisions\n\nNone yet.\n")
-        self.write(".specify/memory/constitution.md", "# Constitution\n\nTests first.\n")
+        self.write_json(CONFIRMATIONS, {"schema_version": "bugclone.decision-confirmations.v1", "confirmations": []})
+        self.write(f"{INTERNAL}/docs/specifications/decisions.md", "# Decisions\n\nNone yet.\n")
+        self.write(f"{INTERNAL}/.specify/memory/constitution.md", "# Constitution\n\nTests first.\n")
         for name in ("spec", "plan", "tasks", "adr"):
-            self.write(f".specify/templates/{name}-template.md", f"# {name} template\n")
+            self.write(f"{INTERNAL}/.specify/templates/{name}-template.md", f"# {name} template\n")
         self.write(".github/pull_request_template.md", "## Requirements\n\nIDs:\n")
-        self.write("AGENTS.md", "# Agent rules\n\nNever change requirements silently.\n")
+        self.write(f"{INTERNAL}/AGENTS.md", "# Agent rules\n\nNever change requirements silently.\n")
         self.write_yaml(
             "specs/requirements.yaml",
             {
@@ -282,6 +290,16 @@ class MiniRepo:
         change(data)
         self.write_yaml("specs/traceability.yaml", data)
 
+    def drop_internal(self) -> None:
+        """Public mode: the internal specification set is not available."""
+        shutil.rmtree(self.root / INTERNAL)
+
+
+@pytest.fixture(autouse=True)
+def _no_configured_internal_dir(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Each test decides where the internal specification set is; a developer's setting must not leak in.
+    monkeypatch.delenv("BUGCLONE_INTERNAL_DIR", raising=False)
+
 
 @pytest.fixture
 def mini(tmp_path: Path) -> MiniRepo:
@@ -308,7 +326,10 @@ def test_repository_spec_guard_passes(run_json: RunJson) -> None:
     code, report = run_json(VALIDATE)
     assert code == 0, report["errors"]
     summary = report["summary"]
-    assert summary["master_ids"] == summary["requirements"] == summary["traced"]
+    if report["skipped"]:  # public checkout: the Master is not available, its checks are reported as skipped
+        assert summary["master_ids"] is None and summary["requirements"] == summary["traced"]
+    else:
+        assert summary["master_ids"] == summary["requirements"] == summary["traced"]
     assert summary["features"] >= 26
     assert all(info["uncovered_by_tasks"] == [] for info in report["features"].values())
 
@@ -379,7 +400,7 @@ def test_duplicate_requirement_key_is_reported(mini: MiniRepo, run_json: RunJson
 @pytest.mark.req("SDD-08")
 def test_duplicate_master_definition_is_reported(mini: MiniRepo, run_json: RunJson) -> None:
     master = MASTER.replace("| T-01 | Cross-project", "| FR-01 | Again |\n| T-01 | Cross-project")
-    mini.write("docs/specifications/technical-specification.md", master)
+    mini.write(MASTER_PATH, master)
     code, report = run_json(VALIDATE, "--root", str(mini.root))
     assert code == 1
     assert _has(report["errors"], "defines FR-01 twice")
@@ -387,7 +408,7 @@ def test_duplicate_master_definition_is_reported(mini: MiniRepo, run_json: RunJs
 
 @pytest.mark.req("SDD-01", "SDD-09")
 def test_changed_master_requires_rebaseline(mini: MiniRepo, run_json: RunJson) -> None:
-    mini.write("docs/specifications/technical-specification.md", MASTER + "\nA silent edit.\n")
+    mini.write(MASTER_PATH, MASTER + "\nA silent edit.\n")
     code, report = run_json(VALIDATE, "--root", str(mini.root))
     assert code == 1
     assert _has(report["errors"], "digest differs from the revision manifest")
@@ -395,9 +416,9 @@ def test_changed_master_requires_rebaseline(mini: MiniRepo, run_json: RunJson) -
 
 @pytest.mark.req("SDD-01")
 def test_unapproved_master_is_a_warning(mini: MiniRepo, run_json: RunJson) -> None:
-    manifest = json.loads(mini.read("docs/specifications/revision-manifest.json"))
+    manifest = json.loads(mini.read(MANIFEST))
     manifest["approved"] = False
-    mini.write_json("docs/specifications/revision-manifest.json", manifest)
+    mini.write_json(MANIFEST, manifest)
     code, report = run_json(VALIDATE, "--root", str(mini.root))
     assert code == 0
     assert _has(report["warnings"], "not approved")
@@ -405,7 +426,7 @@ def test_unapproved_master_is_a_warning(mini: MiniRepo, run_json: RunJson) -> No
 
 @pytest.mark.req("SDD-01")
 def test_revision_manifest_must_be_a_json_object(mini: MiniRepo, run_json: RunJson) -> None:
-    mini.write_json("docs/specifications/revision-manifest.json", ["not", "an", "object"])
+    mini.write_json(MANIFEST, ["not", "an", "object"])
     code, report = run_json(VALIDATE, "--root", str(mini.root))
     assert code == 1
     assert _has(report["errors"], "revision-manifest.json", "must be a JSON object")
@@ -513,7 +534,7 @@ def test_unknown_id_in_feature_text_is_reported(mini: MiniRepo, run_json: RunJso
 @pytest.mark.req("SDD-06", "SDD-07")
 def test_missing_governance_artifacts_are_reported(mini: MiniRepo, run_json: RunJson) -> None:
     (mini.root / ".github/pull_request_template.md").unlink()
-    (mini.root / "AGENTS.md").unlink()
+    (mini.root / INTERNAL / "AGENTS.md").unlink()
     code, report = run_json(VALIDATE, "--root", str(mini.root))
     assert code == 1
     assert _has(report["errors"], "required SDD artifact missing: .github/pull_request_template.md")
@@ -560,8 +581,11 @@ def test_repository_map_rejects_paths_outside_the_guide(speclib: ModuleType) -> 
 
 @pytest.mark.req("SDD-01")
 def test_master_parser_counts_real_master(speclib: ModuleType) -> None:
-    index = speclib.parse_master(REPO_ROOT / "docs/specifications/technical-specification.md")
-    manifest = json.loads((REPO_ROOT / "docs/specifications/revision-manifest.json").read_text(encoding="utf-8"))
+    master = speclib.internal_path(REPO_ROOT, speclib.MASTER_SPEC)
+    if master is None:
+        pytest.skip(speclib.INTERNAL_SKIP_REASON)
+    index = speclib.parse_master(master)
+    manifest = json.loads((REPO_ROOT / speclib.REVISION_MANIFEST).read_text(encoding="utf-8"))
     assert index.sha256 == manifest["sha256"]
     assert len(index.all_ids) == sum(manifest["ids"].values())
     assert index.duplicate_definitions == []
@@ -666,9 +690,9 @@ def test_release_gate_respects_scope(mini: MiniRepo, run_json: RunJson) -> None:
 
 @pytest.mark.req("SDD-01", "SDD-11")
 def test_release_gate_requires_approved_master(mini: MiniRepo, run_json: RunJson) -> None:
-    manifest = json.loads(mini.read("docs/specifications/revision-manifest.json"))
+    manifest = json.loads(mini.read(MANIFEST))
     manifest["approved"] = False
-    mini.write_json("docs/specifications/revision-manifest.json", manifest)
+    mini.write_json(MANIFEST, manifest)
     code, report = run_json(TRACE, "--root", str(mini.root), "--release")
     assert code == 1
     assert _has(report["release_gaps"], "Master revision is not approved")
@@ -1113,9 +1137,9 @@ MAINTAINER = "scripts/spec/maintainer.py"
 
 @pytest.mark.req("SDD-01")
 def test_maintainer_approves_the_revision_and_records_sdd01(mini: MiniRepo, run_script: Any, run_json: RunJson) -> None:
-    manifest = json.loads(mini.read("docs/specifications/revision-manifest.json"))
+    manifest = json.loads(mini.read(MANIFEST))
     manifest["approved"] = False
-    mini.write_json("docs/specifications/revision-manifest.json", manifest)
+    mini.write_json(MANIFEST, manifest)
     mini.edit_requirements(
         lambda d: d["requirements"].update(
             {"SDD-01": {**d["requirements"]["FR-01"], "verification": ["inspection", "review"]}}
@@ -1128,7 +1152,7 @@ def test_maintainer_approves_the_revision_and_records_sdd01(mini: MiniRepo, run_
         MAINTAINER, "approve-revision", "--root", str(mini.root), "--maintainer", "alex", "--date", "2026-12-21"
     )
     assert proc.returncode == 0, proc.stderr
-    approved = json.loads(mini.read("docs/specifications/revision-manifest.json"))
+    approved = json.loads(mini.read(MANIFEST))
     assert approved["approved"] is True
     assert approved["approved_by"] == "maintainer:alex"
     assert approved["approved_at"] == "2026-12-21"
@@ -1137,18 +1161,18 @@ def test_maintainer_approves_the_revision_and_records_sdd01(mini: MiniRepo, run_
         "sha256": _digest("# Constitution\n\nTests first.\n"),
     }
     (item,) = mini.load_yaml("specs/requirements.yaml")["requirements"]["SDD-01"]["evidence"]
-    assert item["ref"] == "docs/specifications/revision-manifest.json"
+    assert item["ref"] == MANIFEST
     assert item["by"] == "maintainer:alex" and item["accepted"] is True and item["result"] == "pass"
-    assert item["sha256"] == _digest(mini.read("docs/specifications/revision-manifest.json"))
+    assert item["sha256"] == _digest(mini.read(MANIFEST))
 
 
 @pytest.mark.req("SDD-01", "SDD-09")
 def test_maintainer_cannot_approve_a_changed_master(mini: MiniRepo, run_script: Any) -> None:
-    mini.write("docs/specifications/technical-specification.md", MASTER + "\nA silent edit.\n")
+    mini.write(MASTER_PATH, MASTER + "\nA silent edit.\n")
     proc = run_script(MAINTAINER, "approve-revision", "--root", str(mini.root), "--maintainer", "alex")
     assert proc.returncode == 2
     assert "re-baseline" in proc.stderr
-    assert json.loads(mini.read("docs/specifications/revision-manifest.json"))["approved"] is True  # untouched
+    assert json.loads(mini.read(MANIFEST))["approved"] is True  # untouched
 
 
 @pytest.mark.req("SDD-11")
@@ -1198,7 +1222,7 @@ def test_maintainer_accepts_only_current_passing_evidence(mini: MiniRepo, run_sc
 @pytest.mark.req("SDD-09")
 def test_maintainer_confirms_the_decision_register(mini: MiniRepo, run_script: Any) -> None:
     mini.write(
-        "docs/specifications/decisions.md",
+        DECISIONS_PATH,
         "# Decisions\n\n| ID | Level | Decision |\n|---|---|---|\n| DEC-001 | D1 | One. |\n| DEC-002 | D1 | Two. |\n\n"
         "## Change log\n\n| Date | Change |\n|---|---|\n| 2026-12-20 | Initial register. |\n",
     )
@@ -1207,7 +1231,129 @@ def test_maintainer_confirms_the_decision_register(mini: MiniRepo, run_script: A
         MAINTAINER, "confirm-decisions", "--root", str(mini.root), "--maintainer", "alex", "--date", "2026-12-21"
     )
     assert proc.returncode == 0, proc.stderr
-    text = mini.read("docs/specifications/decisions.md")
+    text = mini.read(DECISIONS_PATH)
     assert text.endswith(
         "| 2026-12-21 | Maintainer alex confirmed decisions DEC-001, DEC-002 and ADRs 0001 (SDD-09, Master §20.7). |\n"
     )
+    record = json.loads(mini.read(CONFIRMATIONS))
+    assert record["confirmations"] == [
+        {
+            "date": "2026-12-21",
+            "maintainer": "alex",
+            "decisions": ["DEC-001", "DEC-002"],
+            "adrs": ["0001"],
+            "change_log": text.rstrip("\n").rsplit("\n", 1)[-1],
+        }
+    ]
+    again = run_script(
+        MAINTAINER, "confirm-decisions", "--root", str(mini.root), "--maintainer", "alex", "--date", "2026-12-21"
+    )
+    assert again.returncode == 0 and len(json.loads(mini.read(CONFIRMATIONS))["confirmations"]) == 1
+
+
+@pytest.mark.req("SDD-01", "SDD-09")
+def test_maintainer_needs_the_internal_specification(mini: MiniRepo, run_script: Any) -> None:
+    mini.drop_internal()
+    for command in ("approve-revision", "confirm-decisions"):
+        proc = run_script(MAINTAINER, command, "--root", str(mini.root), "--maintainer", "alex")
+        assert proc.returncode == 2, (command, proc.stdout)
+        assert "internal specification not available" in proc.stderr
+    assert json.loads(mini.read(MANIFEST))["approved"] is True  # untouched
+    assert json.loads(mini.read(CONFIRMATIONS))["confirmations"] == []
+
+
+# ----------------------------------------------------------------------------- public mode (no internal specification)
+
+
+@pytest.mark.req("SDD-01", "SDD-02", "SDD-08")
+def test_validate_without_internal_skips_master_checks_and_runs_the_rest(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.drop_internal()
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 0, report["errors"]
+    assert report["skipped"] and all("internal specification not available" in s for s in report["skipped"])
+    assert _has(report["skipped"], "Master")
+    assert report["summary"]["master_ids"] is None
+    assert report["summary"]["requirements"] == 3 and report["summary"]["traced"] == 3
+
+    mini.edit_trace(lambda d: d["trace"].pop("T-01"))  # structural checks still run without the Master
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "T-01 has no trace entry")
+
+
+@pytest.mark.req("SDD-01", "SDD-08")
+def test_validate_compares_the_public_manifest_with_requirements_without_internal(
+    mini: MiniRepo, run_json: RunJson
+) -> None:
+    mini.drop_internal()
+    manifest = json.loads(mini.read(MANIFEST))
+    manifest["sha256"] = "0" * 64
+    mini.write_json(MANIFEST, manifest)
+    code, report = run_json(VALIDATE, "--root", str(mini.root))
+    assert code == 1
+    assert _has(report["errors"], "master.sha256 differs from the revision manifest")
+
+
+@pytest.mark.req("SDD-01", "SDD-08")
+def test_validate_finds_the_internal_specification_through_the_environment(
+    mini: MiniRepo, run_json: RunJson, tmp_path: Path
+) -> None:
+    elsewhere = tmp_path / "kitchen"
+    shutil.move(str(mini.root / INTERNAL), str(elsewhere))
+    mini.edit_requirements(lambda d: d["requirements"].pop("FR-02"))
+    _, skipped = run_json(VALIDATE, "--root", str(mini.root))
+    assert _has(skipped["skipped"], "Master")
+    assert not _has(skipped["errors"], "Master ID FR-02")
+    code, report = run_json(VALIDATE, "--root", str(mini.root), env={"BUGCLONE_INTERNAL_DIR": str(elsewhere)})
+    assert code == 1 and report["skipped"] == []
+    assert _has(report["errors"], "Master ID FR-02", "is missing")
+
+
+@pytest.mark.req("SDD-01", "SDD-11")
+def test_release_gate_without_internal_uses_the_public_approval_records(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.drop_internal()
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 0, report["release_gaps"]
+    assert _has(report["skipped"], "Master digest", "internal specification not available")
+    manifest = json.loads(mini.read(MANIFEST))
+    manifest["approved"] = False
+    mini.write_json(MANIFEST, manifest)
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1
+    assert _has(report["release_gaps"], "Master revision is not approved", MANIFEST)
+
+
+@pytest.mark.req("SDD-01", "SDD-11")
+def test_release_gate_verifies_the_master_digest_when_internal_is_present(mini: MiniRepo, run_json: RunJson) -> None:
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 0 and report["skipped"] == []
+    mini.write(MASTER_PATH, MASTER + "\nA silent edit.\n")
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1
+    assert _has(report["release_gaps"], "Master", "differs from the approved revision manifest")
+
+
+@pytest.mark.req("SDD-09", "SDD-11")
+def test_release_gate_requires_confirmed_decisions_and_adrs(mini: MiniRepo, run_json: RunJson) -> None:
+    mini.write("docs/adr/0001-first.md", "# ADR 0001\n")
+    mini.write(DECISIONS_PATH, "# Decisions\n\n| ID | Level | Decision |\n|---|---|---|\n| DEC-001 | D1 | One. |\n")
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1
+    assert _has(report["release_gaps"], "ADR 0001", "not confirmed")
+    assert _has(report["release_gaps"], "DEC-001", "not confirmed")
+
+    record = {"date": "2026-12-21", "maintainer": "alex", "decisions": [], "adrs": ["0001"], "change_log": "row"}
+    mini.write_json(CONFIRMATIONS, {"schema_version": "bugclone.decision-confirmations.v1", "confirmations": [record]})
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1 and not _has(report["release_gaps"], "ADR 0001")
+    assert _has(report["release_gaps"], "DEC-001", "not confirmed")
+    assert _has(report["release_gaps"], "2026-12-21", "not found in the change log")
+    mini.drop_internal()  # public mode: the ADRs are checked, the register is not available
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 0, report["release_gaps"]
+    assert _has(report["skipped"], "decision register")
+
+    (mini.root / CONFIRMATIONS).unlink()
+    code, report = run_json(TRACE, "--root", str(mini.root), "--release")
+    assert code == 1
+    assert _has(report["release_gaps"], CONFIRMATIONS)
