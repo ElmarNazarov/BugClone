@@ -12,6 +12,16 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Added
 
+- `bugclone source add --upload` registers a local commit with the Docker stack: it packs the commit with
+  `git archive`, uploads it as a scanned source snapshot and registers a `workspace_snapshot` source with
+  the commit and subdir. A plain `--repo` that the stack refuses (`POLICY_DENIED`, non-loopback client)
+  now suggests `--upload`. A non-interactive `bugclone export` that stops at the export approval names
+  `bugclone capsule download <capsule-id>` for the waiting capsule; running `export` again requested a
+  new capsule and a new approval.
+- `fresh-install` and `external-validation` workflows and the
+  [external validation procedure](docs/operations/external-validation.md): install from the public
+  documentation on a clean runner, and use BugClone through the public CLI on services of other
+  projects.
 - The discovery demo runs against a running stack (`discovery_demo.py --api-url`): the benchmark's
   stack backend can upload each demo revision as a scanned `source_snapshot` artifact and register it as
   a `workspace_snapshot` source (`StackOptions.upload_snapshots`), because the stack API refuses local
