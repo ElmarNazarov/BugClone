@@ -113,3 +113,77 @@ are what I observed.
   normal pull request process and record the report as evidence for FP-30 and FT-26 with
   `scripts/spec/record_evidence.py`. Accepting it is the maintainer's step.
 * A failed or blocked step is not overwritten. A new run after the fix gets a new, dated report.
+
+## Automated variant: other projects and a clean host
+
+On 2026-12-24 the maintainer decided that steps 8.3 and 8.4 may also run as an automated validation on the
+maintainer's own other projects and on clean CI hosts, with an agent acting as an external user. This
+section is that procedure. Two workflows automate it; each run leaves a report artifact. It does not
+replace a report by a person (the checklist above): its results are recorded as automated agent records
+pending maintainer acceptance.
+
+| Part | Workflow | What it proves |
+|---|---|---|
+| Clean-host install | [fresh-install](../../.github/workflows/fresh-install.yml) (weekly, on documentation changes, on demand) | The commands of README and [Getting started](../getting-started.md), copied literally, install BugClone on an empty runner, run the demo and replay a sample capsule offline |
+| Other projects | [external-validation](../../.github/workflows/external-validation.yml) (on its own changes, on demand) | BugClone onboards a service it has never seen, reproduces a defect to `VERIFIED_REPRODUCTION` with a negative control, exports, verifies and replays the capsule offline and verifies the fix |
+
+### Rules
+
+* **Public documentation only.** The workflows run the documented commands. When a documented step is
+  missing or wrong, fix the documentation (and the product, test first), never the workflow.
+* **Other projects are read only.** Clone them at a pinned commit; onboarding files, the defect and the
+  fix live on a throwaway local branch of the clone and are never pushed. Never write into another
+  project's working directory or repository.
+* **Synthetic defects, clearly marked.** Every planted defect carries the marker
+  `BUGCLONE-EXTERNAL-VALIDATION` in a comment. Synthetic data only: the dataset engine generates the rows.
+* **Approvals are printed before they are decided.** The driver shows each approval's type, action,
+  materials, destinations and scope hash, then decides it with the operator token through
+  `POST /approvals/{id}/decide` ([REST API](../api.md)): the operator's decision for that run, like
+  `just demo --yes`.
+* **Facts, not verdicts.** Every step is recorded with its exit code; a case that stops early is
+  reported where and why. A case is allowed to expect `not-verified` only for a documented limitation,
+  and the check then fails on a `VERIFIED_REPRODUCTION`.
+* **No local Docker on shared hosts with little disk.** Use GitHub-hosted runners; they are clean hosts.
+
+### Checklist
+
+#### Clean-host install
+
+1. Dispatch `fresh-install` on the revision to check (`gh workflow run fresh-install.yml --ref <branch>`), or
+   let the pull request run it.
+2. In the `fresh-install-report` artifact check `report.md`: every step exit 0, demo summary with
+   `VERIFIED_REPRODUCTION` (3/3, negative control `PASS`), a verified capsule, offline replay
+   `VERIFIED_REPRODUCTION` and `VERIFIED_ON_PATCH`; `replay-sample.json` with `VERIFIED_REPRODUCTION`; no
+   container left after `just down --volumes`.
+3. Note the runner image, the tool versions (`host.txt`) and the run URL in the evidence record.
+
+#### A new project case
+
+1. Pick a small HTTP service of another project you may test, with a public repository. Prefer one with a
+   PostgreSQL database: stateless services cannot get a dataset negative control
+   ([known limitations](../known-limitations.md#reproduction-and-verification)).
+2. Create `scripts/external-validation/cases/<case>/` ([format](../../scripts/external-validation/README.md)):
+   `case.env` (repository, pinned commit, application directory, case text, `EXPECT`), `onboarding/`
+   (`bugclone.app.yaml`, a `Dockerfile` if the project has none), an optional `onboarding.patch`, a
+   `defect.patch` with the marker, `report.log` and `plan.yaml`
+   ([Getting started §7](../getting-started.md#7-your-own-application)).
+3. Check the patches apply on a fresh clone (`git apply --check`) and add the case to the workflow matrix.
+4. Run `external-validation`. For each case read `steps.tsv` and `summary.json` in its artifact: verdict,
+   verification (matched replays, negative control), minimal dataset, capsule, replay verdict and fix
+   verdict.
+5. For every problem: fix the documentation or the product (test first), or add it to
+   [Known limitations](../known-limitations.md). Run the workflow again on the fixed revision.
+
+#### The record
+
+Write `docs/evidence/external-validation-YYYY-MM-DD.md`: who ran it (automated agent or person), on which
+hosts, the exact commands (the workflows' `commands.log`), versions, run IDs and URLs, verdicts per case,
+problems found and how each was handled. An agent's record says it is an automated agent record pending
+maintainer acceptance; only the maintainer accepts it.
+
+### A person instead of a runner
+
+The same checklist works by hand: follow [Getting started](../getting-started.md) on your own machine,
+then run `scripts/external-validation/validate_case.sh CASE_DIR OUT_DIR` against your stack (it needs
+`git`, `jq` and `curl`), or type the commands from `commands.log` yourself. Record help you needed and
+every place where the documentation was wrong.
