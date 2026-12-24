@@ -8,7 +8,7 @@ the report they hand back. It covers two GA steps:
   task completes"): install BugClone on a clean machine by following the documentation, without help
   from the authors.
 * **8.4 Independent demo run**: on that installation, run the documented demos and compare what
-  happens with what the documentation promises. The discovery gate of Master §21.11 (an independent
+  happens with what the documentation promises. The discovery gate of internal specification §21.11 (an independent
   user brings an allowed sample project of their own) is a separate step and is not covered here.
 
 No external report exists yet. Agents never write, edit or complete one: the report is written by the

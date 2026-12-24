@@ -9,10 +9,10 @@
 
 | Field | Value |
 |---|---|
-| Requirement | NFR-30 (Master §13.3): Apache-2.0, SPDX tags, third-party NOTICE and a dependency/licence audit; no redistribution of private code or data; dataset licence separate; all demo fixtures synthetic |
+| Requirement | NFR-30 (internal specification §13.3): Apache-2.0, SPDX tags, third-party NOTICE and a dependency/licence audit; no redistribution of private code or data; dataset licence separate; all demo fixtures synthetic |
 | Earlier records | [evidence-license-audit.md](evidence-license-audit.md) (2026-12-02, partial), [nfr-30-license-audit-2026-12-21.md](nfr-30-license-audit-2026-12-21.md) (2026-12-21: SPDX headers added, LGPL/MPL review open) |
 | Policy | [ADR 0014](../adr/0014-apache-2-licensing.md) (confirmed by the maintainer on 2026-12-24) |
-| Command | `python scripts/spec/license_audit.py --registry-metadata --json … --markdown … --notices …` on `main` `ea871a15`, 2026-12-24T12:12:51Z, exit 0 |
+| Command | `python scripts/spec/license_audit.py --registry-metadata --json … --markdown … --notices …` on `main` `b2c92213` (pre-rewrite ID `ea871a15`), 2026-12-24T12:12:51Z, exit 0 |
 | Image check | `image-scan` runs [51582288513](https://github.com/ElmarNazarov/BugClone/actions/runs/51582288513) (`main`) and [51585484931](https://github.com/ElmarNazarov/BugClone/actions/runs/51585484931) (this branch): Trivy package inventory of `bugclone/web` |
 | Executed by | automated agent; not a maintainer review |
 | Host | Windows 11 Pro 10.0.26300, Python 3.12 from the repository `.venv` |

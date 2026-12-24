@@ -2,8 +2,8 @@
   "schema_version": "bugclone.workflow-guard.v1",
   "mode": "units",
   "base": "d2d19f2f246dc25bcb2aa997b18eccc1fe4461b6",
-  "head": "HEAD",
-  "units": 163,
+  "head": "origin/main",
+  "units": 165,
   "units_changing_source": 92,
   "units_with_violations": 28,
   "units_by_rule": {
@@ -13,7 +13,7 @@
   "ok": false,
   "unit_reports": [
     {
-      "unit": "c48fbf418745",
+      "unit": "1354e1ccfc1d",
       "kind": "commit",
       "subject": "docs: add BugClone technical specification v1.0",
       "commits_checked": 0,
@@ -21,14 +21,14 @@
       "exemptions": []
     },
     {
-      "unit": "363c88fe7efc",
+      "unit": "63287abbfb77",
       "kind": "commit",
       "subject": "feat(domain): add package skeleton with ids, canonical hashing and enums",
       "commits_checked": 1,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "363c88fe7efc",
+          "commit": "63287abbfb77",
           "subject": "feat(domain): add package skeleton with ids, canonical hashing and enums",
           "file": "packages/domain/src/bugclone_domain/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -37,14 +37,14 @@
       "exemptions": []
     },
     {
-      "unit": "5293a56c3709",
+      "unit": "59375d27dfce",
       "kind": "commit",
       "subject": "feat(domain): add error envelope and run/campaign state machines",
       "commits_checked": 1,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "5293a56c3709",
+          "commit": "59375d27dfce",
           "subject": "feat(domain): add error envelope and run/campaign state machines",
           "file": "packages/domain/src/bugclone_domain/errors.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -53,14 +53,14 @@
       "exemptions": []
     },
     {
-      "unit": "97708e818078",
+      "unit": "c862b8581bab",
       "kind": "commit",
       "subject": "feat(domain): add case, app and launch manifest contracts",
       "commits_checked": 1,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "97708e818078",
+          "commit": "c862b8581bab",
           "subject": "feat(domain): add case, app and launch manifest contracts",
           "file": "packages/domain/src/bugclone_domain/models/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -69,14 +69,14 @@
       "exemptions": []
     },
     {
-      "unit": "b79db9735ca5",
+      "unit": "d11b47553ccd",
       "kind": "commit",
       "subject": "feat(domain): add oracle, test plan and verification contracts",
       "commits_checked": 1,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "b79db9735ca5",
+          "commit": "d11b47553ccd",
           "subject": "feat(domain): add oracle, test plan and verification contracts",
           "file": "packages/domain/src/bugclone_domain/models/oracle.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -85,14 +85,14 @@
       "exemptions": []
     },
     {
-      "unit": "ad408fe32779",
+      "unit": "3ed428fd1946",
       "kind": "commit",
       "subject": "feat(domain): add dataset IR, predicate DSL and engine protocol",
       "commits_checked": 1,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "ad408fe32779",
+          "commit": "3ed428fd1946",
           "subject": "feat(domain): add dataset IR, predicate DSL and engine protocol",
           "file": "packages/domain/src/bugclone_domain/models/dataset.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -101,14 +101,14 @@
       "exemptions": []
     },
     {
-      "unit": "294e8cde6cd0",
+      "unit": "c75e52d406e6",
       "kind": "commit",
       "subject": "feat(domain): add capsule, approval and evidence contracts",
       "commits_checked": 1,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "294e8cde6cd0",
+          "commit": "c75e52d406e6",
           "subject": "feat(domain): add capsule, approval and evidence contracts",
           "file": "packages/domain/src/bugclone_domain/models/approvals.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -117,14 +117,14 @@
       "exemptions": []
     },
     {
-      "unit": "ddd32c1965fc",
+      "unit": "00b6701c1d21",
       "kind": "commit",
       "subject": "feat(domain): add discovery, platform, model provider and policy contracts",
       "commits_checked": 1,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "ddd32c1965fc",
+          "commit": "00b6701c1d21",
           "subject": "feat(domain): add discovery, platform, model provider and policy contracts",
           "file": "packages/domain/src/bugclone_domain/models/discovery.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -133,14 +133,14 @@
       "exemptions": []
     },
     {
-      "unit": "d2f0616d4cb5",
+      "unit": "f54649e02f13",
       "kind": "commit",
       "subject": "feat(domain): add REST API DTOs",
       "commits_checked": 1,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "d2f0616d4cb5",
+          "commit": "f54649e02f13",
           "subject": "feat(domain): add REST API DTOs",
           "file": "packages/domain/src/bugclone_domain/models/api.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -149,7 +149,7 @@
       "exemptions": []
     },
     {
-      "unit": "e8287d55e845",
+      "unit": "c7383015262e",
       "kind": "commit",
       "subject": "feat(domain): add component protocols and executable plan compiler",
       "commits_checked": 1,
@@ -157,7 +157,7 @@
       "exemptions": []
     },
     {
-      "unit": "8ee1812650db",
+      "unit": "1ad2eb9b6599",
       "kind": "commit",
       "subject": "feat(domain): add JSON schema export with drift check",
       "commits_checked": 1,
@@ -165,7 +165,7 @@
       "exemptions": []
     },
     {
-      "unit": "4f9b73724be6",
+      "unit": "1735667cf23d",
       "kind": "commit",
       "subject": "chore(schemas): generate contract and API JSON schemas",
       "commits_checked": 0,
@@ -173,7 +173,7 @@
       "exemptions": []
     },
     {
-      "unit": "1fe542c2a9cd",
+      "unit": "0ba69c9ec155",
       "kind": "commit",
       "subject": "docs(architecture): add implementation guide for component builders",
       "commits_checked": 0,
@@ -181,7 +181,7 @@
       "exemptions": []
     },
     {
-      "unit": "fa9a9d19d7c9",
+      "unit": "9277f9336b65",
       "kind": "commit",
       "subject": "chore: allow build scripts for known native JS dependencies",
       "commits_checked": 0,
@@ -189,7 +189,7 @@
       "exemptions": []
     },
     {
-      "unit": "72649f128306",
+      "unit": "fa6468d6db39",
       "kind": "commit",
       "subject": "docs(architecture): record host native library constraints",
       "commits_checked": 0,
@@ -197,7 +197,7 @@
       "exemptions": []
     },
     {
-      "unit": "7c360ae9776b",
+      "unit": "028bd72e854c",
       "kind": "commit",
       "subject": "docs: add Russian progress log",
       "commits_checked": 0,
@@ -205,14 +205,14 @@
       "exemptions": []
     },
     {
-      "unit": "9269482f4c77",
+      "unit": "b8fe244a8ab7",
       "kind": "merge",
       "subject": "merge: wave 1 engine component",
       "commits_checked": 18,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "775a4f4728e1",
+          "commit": "29bc59dbff4c",
           "subject": "feat(engine): add Rust workspace and protocol crate mirroring engine/dataset contracts",
           "file": "packages/engine-rs/crates/protocol/src/canonical.rs",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -221,14 +221,14 @@
       "exemptions": []
     },
     {
-      "unit": "7a228250ab8b",
+      "unit": "67663f1478bc",
       "kind": "merge",
       "subject": "merge: wave 1 data-intake component",
       "commits_checked": 8,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "b5df8b2d1af8",
+          "commit": "791bd1ef11dc",
           "subject": "feat(privacy): add secret/PII detectors, typed redaction, canaries, leak gate and log filter",
           "file": "packages/privacy/src/bugclone_privacy/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -237,7 +237,7 @@
       "exemptions": []
     },
     {
-      "unit": "a2a91802bf9b",
+      "unit": "48043a0aef9c",
       "kind": "merge",
       "subject": "merge: wave 1 oracle component",
       "commits_checked": 8,
@@ -245,7 +245,7 @@
       "exemptions": []
     },
     {
-      "unit": "acfdda580c5e",
+      "unit": "ca0c9339b00e",
       "kind": "merge",
       "subject": "merge: wave 1 runner component",
       "commits_checked": 10,
@@ -253,91 +253,91 @@
       "exemptions": []
     },
     {
-      "unit": "4f6cbe49af7c",
+      "unit": "5da61dd2c7c5",
       "kind": "merge",
       "subject": "merge: wave 1 api component",
       "commits_checked": 14,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "78db802f2abf",
+          "commit": "b8a278803f7b",
           "subject": "feat(api): add metadata database models for all control-plane tables",
           "file": "apps/api/src/bugclone_api/db/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "5375615f2a6b",
+          "commit": "25ff40205a5e",
           "subject": "feat(api): add request context, API errors, RBAC role mapping and principal model",
           "file": "apps/api/src/bugclone_api/context.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "70032f472810",
+          "commit": "fbc2fdc2c99b",
           "subject": "feat(api): track the store-assigned artifact id on artifact metadata",
           "file": "apps/api/src/bugclone_api/db/models/cases.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "a065b9f0d411",
+          "commit": "caaee4d7a64b",
           "subject": "feat(api): add run lifecycle, activity, outbox and audit hash-chain services",
           "file": "apps/api/src/bugclone_api/services/_common.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "e6509fafa9b1",
+          "commit": "f3614b585b42",
           "subject": "feat(api): add typed approvals and project access services",
           "file": "apps/api/src/bugclone_api/services/access.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "549c0fca9846",
+          "commit": "e5612ca64ab0",
           "subject": "feat(api): add sibling-package ports, download signing, git snapshots and artifact/source services",
           "file": "apps/api/src/bugclone_api/ports.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "d6565f49d71f",
+          "commit": "407a7760df50",
           "subject": "feat(api): add project, token, case, analysis, capsule, worker and deletion services",
           "file": "apps/api/src/bugclone_api/services/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "9958b4415f0c",
+          "commit": "ed58151ee426",
           "subject": "feat(api): add authentication, request middleware, pagination, rate limiting and metrics",
           "file": "apps/api/src/bugclone_api/auth.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "669c2b5400ea",
+          "commit": "33e92910366e",
           "subject": "feat(api): add application factory with router auto-discovery and REST v1 routes",
           "file": "apps/api/src/bugclone_api/app.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "c3cca12fd28c",
+          "commit": "f709183ff413",
           "subject": "feat(api): add idempotent bootstrap and serve command line",
           "file": "apps/api/src/bugclone_api/__main__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "ad5592222392",
+          "commit": "e082d0aa421d",
           "subject": "fix(api): read idempotency replays from columns and hash all run request inputs",
           "file": "apps/api/src/bugclone_api/middleware.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "ad5592222392",
+          "commit": "e082d0aa421d",
           "subject": "fix(api): read idempotency replays from columns and hash all run request inputs",
           "file": "apps/api/src/bugclone_api/middleware.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
@@ -346,14 +346,14 @@
       "exemptions": []
     },
     {
-      "unit": "c98454b791eb",
+      "unit": "a2e46d187d3c",
       "kind": "merge",
       "subject": "merge: wave 1 adapters-demos component",
       "commits_checked": 3,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "954359309458",
+          "commit": "d23a81f4c83e",
           "subject": "feat(adapter-sdk): add AdapterProtocol v1 lifecycle, app manifest format, registry and trust checks",
           "file": "packages/adapter-sdk/src/bugclone_adapter_sdk/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -362,35 +362,35 @@
       "exemptions": []
     },
     {
-      "unit": "1a6e9ab51fa5",
+      "unit": "3a1ccf587a6f",
       "kind": "merge",
       "subject": "merge: wave 1 ai component",
       "commits_checked": 10,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "bac4c87626a1",
+          "commit": "7873918779cd",
           "subject": "feat(llm): add provider config, typed model errors and api key refs",
           "file": "adapters/llm/src/bugclone_llm/config.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "9a2081a905cb",
+          "commit": "6e4e99684243",
           "subject": "feat(llm): add schema validation, request fingerprints, budget leases and egress scanner",
           "file": "adapters/llm/src/bugclone_llm/budget.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "b82019c62f93",
+          "commit": "f507303b902b",
           "subject": "feat(llm): add mock/replay, ollama, openai-compatible, openai and anthropic providers",
           "file": "adapters/llm/src/bugclone_llm/providers/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "46e50e614207",
+          "commit": "4e029e460ed3",
           "subject": "feat(llm): add guarded structured caller and provider factory",
           "file": "adapters/llm/src/bugclone_llm/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -399,119 +399,119 @@
       "exemptions": []
     },
     {
-      "unit": "67033e0dd448",
+      "unit": "f069a375bec2",
       "kind": "merge",
       "subject": "merge: wave 1 web component",
       "commits_checked": 15,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "b419c9e42af7",
+          "commit": "58505f0a09cf",
           "subject": "feat(web): generate API DTO types from schemas/api",
           "file": "apps/web/src/lib/api/types.gen.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "1db4b2621d41",
+          "commit": "401c6702c638",
           "subject": "feat(web): add same-origin API proxy, token session and OIDC login routes",
           "file": "apps/web/src/app/api/auth/login/route.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "1a4127bb4070",
+          "commit": "df70085ee206",
           "subject": "feat(web): add typed API client with SSE, pagination and approval errors",
           "file": "apps/web/src/lib/api/client.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "1143905e72c6",
+          "commit": "49f2b0be8e45",
           "subject": "feat(web): add English and Russian message catalogs",
           "file": "apps/web/src/i18n/core.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "212a9132a9d0",
+          "commit": "2a7254cd53fa",
           "subject": "feat(web): add app shell, themes and accessible UI primitives",
           "file": "apps/web/src/app/(app)/layout.tsx",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "d8a6989312c4",
+          "commit": "6bf61d9c4cfd",
           "subject": "feat(web): add token and single sign-on login page",
           "file": "apps/web/src/app/login/page.tsx",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "a4f510acf7e8",
+          "commit": "283aa6f792fa",
           "subject": "feat(web): add projects, overview, sources and artifact upload screens",
           "file": "apps/web/src/app/(app)/projects/[projectId]/artifacts/page.tsx",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "2dce9cac40ea",
+          "commit": "efca46f96ef2",
           "subject": "feat(web): add case wizard, case detail, plan review and approvals inbox",
           "file": "apps/web/src/app/(app)/approvals/[approvalId]/page.tsx",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "197518daf2e5",
+          "commit": "d1eb0158c3e3",
           "subject": "feat(web): add live run timeline, dataset, verification and capsule export",
           "file": "apps/web/src/app/(app)/capsules/[capsuleId]/page.tsx",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "d73991505706",
+          "commit": "bdd5ee9e93db",
           "subject": "feat(web): add audit log, project settings, tokens, workers and capabilities",
           "file": "apps/web/src/app/(app)/admin/workers/page.tsx",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "20b16d80b121",
+          "commit": "3b144b22d416",
           "subject": "feat(web): add discovery campaigns, findings, invariants and schedules",
           "file": "apps/web/src/app/(app)/discovery/campaigns/[campaignId]/page.tsx",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "0e211c64eda6",
+          "commit": "9b9bb2ba586b",
           "subject": "fix(web): treat cross-realm abort errors as aborts in the API client",
           "file": "apps/web/src/lib/api/client.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "0e211c64eda6",
+          "commit": "9b9bb2ba586b",
           "subject": "fix(web): treat cross-realm abort errors as aborts in the API client",
           "file": "apps/web/src/lib/api/client.ts",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-12",
-          "commit": "07f258a02078",
+          "commit": "2811f4378e88",
           "subject": "fix(web): keep the approval decision confirmation visible after the status changes",
           "file": "apps/web/src/features/approvals/approval-review.tsx",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-12",
-          "commit": "d21cef546990",
+          "commit": "a5fccecf2445",
           "subject": "fix(web): move focus into the run cancel confirmation and back to its trigger",
           "file": "apps/web/src/components/ui.tsx",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-12",
-          "commit": "4e0e8d995171",
+          "commit": "6e4f6b4e9d87",
           "subject": "fix(web): explain invalid commit SHAs when registering a source",
           "file": "apps/web/src/features/sources/sources-view.tsx",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
@@ -520,14 +520,14 @@
       "exemptions": []
     },
     {
-      "unit": "4a2295da43ee",
+      "unit": "49e2fca9cb16",
       "kind": "merge",
       "subject": "merge: wave 1 clients component",
       "commits_checked": 9,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "3917ab36225f",
+          "commit": "9727f1b8e006",
           "subject": "feat(capsule): add deterministic capsule build, inspection, verification and safe extraction",
           "file": "packages/capsule/src/bugclone_capsule/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -536,63 +536,63 @@
       "exemptions": []
     },
     {
-      "unit": "c2e85b65325e",
+      "unit": "57d88e30e63b",
       "kind": "merge",
       "subject": "merge: wave 1 browser component",
       "commits_checked": 23,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "2ca89e9a3862",
+          "commit": "fc47228be57f",
           "subject": "feat(browser-runner): add package skeleton and ui-plan/ui-result contract mirrors",
           "file": "packages/browser-runner/src/contract.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "0f91501aa3db",
+          "commit": "284b5e47bad9",
           "subject": "feat(browser-runner): add URL/text redaction and atomic artifact writers",
           "file": "packages/browser-runner/src/io.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "7199ebf9f026",
+          "commit": "e252109be224",
           "subject": "feat(browser-runner): add selector fallback resolution, deterministic profiles and browser probe",
           "file": "packages/browser-runner/src/launcher.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "c37045d8535e",
+          "commit": "105c55b7e0a7",
           "subject": "feat(browser-runner): add UiAction executor with egress guard and bounded evidence",
           "file": "packages/browser-runner/src/executor.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "fefb1dae8846",
+          "commit": "2a0c57cf78a4",
           "subject": "feat(browser-runner): add CLI that always writes ui-result.json",
           "file": "packages/browser-runner/src/cli.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "04b59b7c24a8",
+          "commit": "4ccb1ce4a1cd",
           "subject": "fix(browser-runner): summarize browser launch failures with actionable remediation",
           "file": "packages/browser-runner/src/contract.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "04b59b7c24a8",
+          "commit": "4ccb1ce4a1cd",
           "subject": "fix(browser-runner): summarize browser launch failures with actionable remediation",
           "file": "packages/browser-runner/src/contract.ts",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-12",
-          "commit": "cb0326843551",
+          "commit": "1fc8fd928140",
           "subject": "fix(browser-runner): keep single-label sandbox hosts on plain HTTP despite HSTS-preloaded TLDs",
           "file": "packages/browser-runner/src/executor.ts",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
@@ -601,7 +601,7 @@
       "exemptions": []
     },
     {
-      "unit": "1c4c7e7577bb",
+      "unit": "61b2135ce5f5",
       "kind": "merge",
       "subject": "merge: wave 1 platform component",
       "commits_checked": 0,
@@ -609,91 +609,91 @@
       "exemptions": []
     },
     {
-      "unit": "e4a80be2c9df",
+      "unit": "3238978f8746",
       "kind": "merge",
       "subject": "merge: wave 1 integrations component",
       "commits_checked": 13,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "a0276cbacb9b",
+          "commit": "c33f7108692f",
           "subject": "feat(integrations): add typed integration errors and secret references",
           "file": "adapters/integrations/src/bugclone_integrations/errors.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "9bdabe6b6337",
+          "commit": "7e6562c0ad6e",
           "subject": "feat(integrations): add conservative injectable redaction gate",
           "file": "adapters/integrations/src/bugclone_integrations/redaction.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "5e98ff97ccd6",
+          "commit": "55a98e710fe2",
           "subject": "feat(integrations): add retrying rate-limit aware provider HTTP client",
           "file": "adapters/integrations/src/bugclone_integrations/http.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "a6cb9f1405b9",
+          "commit": "e8d554c1f402",
           "subject": "feat(integrations): add import models, evidence extraction and provider settings",
           "file": "adapters/integrations/src/bugclone_integrations/importing.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "55097e7c1797",
+          "commit": "3c832098d8dd",
           "subject": "feat(integrations): render sanitized reports as Markdown, ADF and Slack blocks",
           "file": "adapters/integrations/src/bugclone_integrations/rendering.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "d19bf3d267b3",
+          "commit": "1b7127ad81f3",
           "subject": "feat(integrations): gate outbound publishing on bound single-use approvals",
           "file": "adapters/integrations/src/bugclone_integrations/approvals.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "566b1eb3aa16",
+          "commit": "71229e2a482f",
           "subject": "feat(integrations): add GitHub issue import, comment, check run and draft PR client",
           "file": "adapters/integrations/src/bugclone_integrations/providers/_util.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "c3ab5d25d79b",
+          "commit": "2b8b8260771e",
           "subject": "feat(integrations): add GitLab, Jira Cloud and Linear clients",
           "file": "adapters/integrations/src/bugclone_integrations/providers/gitlab.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "d8005ccd59a1",
+          "commit": "a9253526278e",
           "subject": "feat(integrations): add opt-in Slack notifications",
           "file": "adapters/integrations/src/bugclone_integrations/providers/slack.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "c82c791e73df",
+          "commit": "e58f216942c0",
           "subject": "feat(integrations): import Sentry events and Jaeger/Tempo/OTLP traces as observations",
           "file": "adapters/integrations/src/bugclone_integrations/providers/sentry.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "768348c4e06c",
+          "commit": "9761020e26fc",
           "subject": "feat(integrations): add signed webhook verification and replay-safe dispatcher",
           "file": "adapters/integrations/src/bugclone_integrations/webhooks/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "d1e5d2a12812",
+          "commit": "3d5a1f52b17f",
           "subject": "feat(integrations): add provider registry and public API",
           "file": "adapters/integrations/src/bugclone_integrations/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -702,98 +702,98 @@
       "exemptions": []
     },
     {
-      "unit": "ba046e242d61",
+      "unit": "2a7bc22cc639",
       "kind": "merge",
       "subject": "merge: wave 1 datastores component",
       "commits_checked": 16,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "1789bc19e72f",
+          "commit": "7ef3658d97bb",
           "subject": "feat(datastores): add dialect-aware SQL expression tokenizer and parser",
           "file": "adapters/datastores/src/bugclone_datastores/naming.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "619f304e7164",
+          "commit": "b2b95e832d6c",
           "subject": "feat(datastores): translate CHECK constraints into the predicate DSL",
           "file": "adapters/datastores/src/bugclone_datastores/checks.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "18edef777d6e",
+          "commit": "6fed722be2ed",
           "subject": "feat(datastores): add FK dependency groups and constraint-safe load planner",
           "file": "adapters/datastores/src/bugclone_datastores/graph.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "db35fb14836f",
+          "commit": "64d8bd5a3afd",
           "subject": "feat(datastores): add type-aware literal validation and SQL fixture script renderer",
           "file": "adapters/datastores/src/bugclone_datastores/introspection.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "1d06a40d510c",
+          "commit": "3788607826dc",
           "subject": "feat(datastores): add PostgreSQL adapter with single catalog introspection query",
           "file": "adapters/datastores/src/bugclone_datastores/postgres.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "ce96dea27f25",
+          "commit": "3e1c0c8379c9",
           "subject": "feat(datastores): add MySQL 8 adapter with FK-check fallback and orphan verification",
           "file": "adapters/datastores/src/bugclone_datastores/mysql.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "2bbb2a2a512b",
+          "commit": "dd283359f55d",
           "subject": "feat(datastores): add SQLite adapter with PRAGMA introspection and read-only source cloning",
           "file": "adapters/datastores/src/bugclone_datastores/sqlite.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "b910c443a51a",
+          "commit": "2ce22fdd7912",
           "subject": "feat(datastores): add MongoDB adapter with sampled inference, insertMany fixtures and reset",
           "file": "adapters/datastores/src/bugclone_datastores/ejson.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "183e953d8dd9",
+          "commit": "1b43167f3046",
           "subject": "feat(datastores): add engine registry and lazy live-driver helpers",
           "file": "adapters/datastores/src/bugclone_datastores/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "02c1f4ad763e",
+          "commit": "50acde226497",
           "subject": "fix(datastores): reject sub-microsecond timestamps instead of truncating them",
           "file": "adapters/datastores/src/bugclone_datastores/literals.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "02c1f4ad763e",
+          "commit": "50acde226497",
           "subject": "fix(datastores): reject sub-microsecond timestamps instead of truncating them",
           "file": "adapters/datastores/src/bugclone_datastores/literals.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-05",
-          "commit": "0bfd6f61133f",
+          "commit": "dc6c83f1c47f",
           "subject": "fix(datastores): do not emit a trailing comment-only statement when splitting scripts",
           "file": "adapters/datastores/src/bugclone_datastores/live.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "0bfd6f61133f",
+          "commit": "dc6c83f1c47f",
           "subject": "fix(datastores): do not emit a trailing comment-only statement when splitting scripts",
           "file": "adapters/datastores/src/bugclone_datastores/live.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
@@ -802,7 +802,7 @@
       "exemptions": []
     },
     {
-      "unit": "c4f9d13fb674",
+      "unit": "c8d869c8066b",
       "kind": "merge",
       "subject": "merge: wave 1 deps-devices component",
       "commits_checked": 18,
@@ -810,7 +810,7 @@
       "exemptions": []
     },
     {
-      "unit": "aaeba0ef38c3",
+      "unit": "cc53d79302f7",
       "kind": "commit",
       "subject": "build: lock wave 1 workspace packages and wire the API to intake packages",
       "commits_checked": 0,
@@ -818,7 +818,7 @@
       "exemptions": []
     },
     {
-      "unit": "a890b0e17bdf",
+      "unit": "81faa5e2f756",
       "kind": "commit",
       "subject": "chore: ignore hypothesis state and keep the frozen spec out of ruff",
       "commits_checked": 0,
@@ -826,7 +826,7 @@
       "exemptions": []
     },
     {
-      "unit": "4780a247bcd1",
+      "unit": "f14fcfa28bdf",
       "kind": "commit",
       "subject": "build(just): call tools through python -m for Application Control hosts",
       "commits_checked": 0,
@@ -834,7 +834,7 @@
       "exemptions": []
     },
     {
-      "unit": "7292a9ff21fc",
+      "unit": "67eb4ea6bfaf",
       "kind": "commit",
       "subject": "docs: add root AGENTS.md from the SDD agent rules",
       "commits_checked": 0,
@@ -842,7 +842,7 @@
       "exemptions": []
     },
     {
-      "unit": "100e58d62fb4",
+      "unit": "31552590ba0a",
       "kind": "commit",
       "subject": "build(js): add the pnpm workspace lockfile",
       "commits_checked": 0,
@@ -850,7 +850,7 @@
       "exemptions": []
     },
     {
-      "unit": "b938f9d5cc6e",
+      "unit": "b0f18b82a10d",
       "kind": "commit",
       "subject": "build(dev): run Rust tests in a container when Application Control blocks cargo",
       "commits_checked": 0,
@@ -858,7 +858,7 @@
       "exemptions": []
     },
     {
-      "unit": "7ba7f0b8a0eb",
+      "unit": "e67bb0f1648b",
       "kind": "commit",
       "subject": "build(just): build the engine through bugclone_engine.build with a Docker fallback",
       "commits_checked": 0,
@@ -866,7 +866,7 @@
       "exemptions": []
     },
     {
-      "unit": "47afb6ab9121",
+      "unit": "4f0459eb42ed",
       "kind": "commit",
       "subject": "docs: log the wave 1 merge and the wave 2 launch",
       "commits_checked": 0,
@@ -874,49 +874,49 @@
       "exemptions": []
     },
     {
-      "unit": "4990cf9ec1d0",
+      "unit": "e604a97d0c55",
       "kind": "merge",
       "subject": "merge: wave 2 contracts component",
       "commits_checked": 9,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "02d26e1b30f0",
+          "commit": "1541beeec653",
           "subject": "feat(domain): add artifact roles, privacy finding kinds, integration approvals and UnsupportedConstraintError",
           "file": "packages/domain/src/bugclone_domain/enums.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "5d6c618b305c",
+          "commit": "2ddf08f8a65a",
           "subject": "feat(domain): add wire-additive dataset metadata and PDF page limit",
           "file": "packages/domain/src/bugclone_domain/models/common.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "6407763f8e4f",
+          "commit": "d88b067297be",
           "subject": "feat(domain): add AppSpec auth, shared env keys and event plan bindings",
           "file": "packages/domain/src/bugclone_domain/models/app.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "52c08929cf39",
+          "commit": "3499b6f716ab",
           "subject": "feat(domain): add browser runner file contract and capture event fields",
           "file": "packages/domain/src/bugclone_domain/models/browser.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "0b80152ea2b6",
+          "commit": "3ea226847472",
           "subject": "feat(domain): add UploadValidation and InternalArtifactStore protocol",
           "file": "packages/domain/src/bugclone_domain/models/media.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "69f40aa82775",
+          "commit": "1311c0c05d48",
           "subject": "feat(domain): publish MeOut, AuditExportOut, FindingReproduceOut, WebhookAck and shared API schemas",
           "file": "packages/domain/src/bugclone_domain/models/api.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -925,21 +925,21 @@
       "exemptions": []
     },
     {
-      "unit": "51544c4c75e0",
+      "unit": "e0fa86e4d7b5",
       "kind": "merge",
       "subject": "merge: wave 2 api-ext component",
       "commits_checked": 14,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "bbfefc56cb18",
+          "commit": "2bfa0aceecaf",
           "subject": "fix(api): build sibling ports lazily so importing the app has no side effects",
           "file": "apps/api/src/bugclone_api/app.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "bbfefc56cb18",
+          "commit": "2bfa0aceecaf",
           "subject": "fix(api): build sibling ports lazily so importing the app has no side effects",
           "file": "apps/api/src/bugclone_api/app.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
@@ -948,56 +948,56 @@
       "exemptions": []
     },
     {
-      "unit": "23183a9db94a",
+      "unit": "735278d42e0a",
       "kind": "merge",
       "subject": "merge: wave 2 discovery component",
       "commits_checked": 18,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "7ae3609eee59",
+          "commit": "a377878f7a58",
           "subject": "feat(discovery): add application model, schema values, store predicate compiler and state abstraction",
           "file": "packages/discovery/src/bugclone_discovery/appmodel.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "ef0faca441a3",
+          "commit": "2d0d4797507b",
           "subject": "feat(discovery): add invariants, finding dedup, coverage, budgets and action policy",
           "file": "packages/discovery/src/bugclone_discovery/actions.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "c46315603332",
+          "commit": "f27dd2bc0e21",
           "subject": "feat(discovery): add sandboxed exploration engine and reproduction handoff",
           "file": "packages/discovery/src/bugclone_discovery/engine.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "501a310cb3c7",
+          "commit": "1a8ffd3b7faa",
           "subject": "feat(discovery): add in-process sandbox, bench scoring and cron schedules",
           "file": "packages/discovery/src/bugclone_discovery/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "40a6bd2c9a2c",
+          "commit": "b215b5864cdb",
           "subject": "feat(discovery): report exploration phases and per-episode checkpoints to the recorder",
           "file": "packages/discovery/src/bugclone_discovery/engine.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "cb636e94dd72",
+          "commit": "ee2fa37acaff",
           "subject": "feat(api): add discovery campaign, finding, invariant and schedule services",
           "file": "apps/api/src/bugclone_api/services/discovery.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "64d48d19a7b6",
+          "commit": "beccbc38aff8",
           "subject": "feat(discovery): add outbox worker handlers for campaigns, control and reproduction",
           "file": "packages/discovery/src/bugclone_discovery/worker.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -1006,119 +1006,119 @@
       "exemptions": []
     },
     {
-      "unit": "f9b0dccc7b93",
+      "unit": "deff5a7d61c3",
       "kind": "merge",
       "subject": "merge: wave 2 orchestrator component",
       "commits_checked": 13,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "253177792c67",
+          "commit": "9f47260951f2",
           "subject": "feat(orchestrator): package skeleton, config, logging and metrics",
           "file": "workers/orchestrator/src/bugclone_orchestrator/config.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "edaa0dbe634f",
+          "commit": "b281a4b3a303",
           "subject": "feat(orchestrator): worker context with idempotent activities and run handle",
           "file": "workers/orchestrator/src/bugclone_orchestrator/context.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "3f03353f961e",
+          "commit": "47c55c5e48d3",
           "subject": "feat(orchestrator): sandbox lifecycle, source snapshots and capsule signing key",
           "file": "workers/orchestrator/src/bugclone_orchestrator/sandbox.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "39fb17f25c7c",
+          "commit": "e7ec78f30c2d",
           "subject": "feat(orchestrator): dataset helpers and oracle-backed evaluator",
           "file": "workers/orchestrator/src/bugclone_orchestrator/datasets.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "78a02b3db57f",
+          "commit": "e4e79e24bdb0",
           "subject": "feat(orchestrator): ReproduceWorkflow with approvals, synthesis, reduction, verification and packaging",
           "file": "workers/orchestrator/src/bugclone_orchestrator/workflow/gates.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "06e7045d9454",
+          "commit": "c3dce2c42f00",
           "subject": "feat(orchestrator): capsule replay and fix verification (standalone and queued runs)",
           "file": "workers/orchestrator/src/bugclone_orchestrator/models.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "087784e367a3",
+          "commit": "22085893b63a",
           "subject": "feat(orchestrator): run driver, outbox handlers, plug-ins and local executor",
           "file": "workers/orchestrator/src/bugclone_orchestrator/executor.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "f13958fdc334",
+          "commit": "ab5e4a901778",
           "subject": "feat(orchestrator): Temporal backend and command line",
           "file": "workers/orchestrator/src/bugclone_orchestrator/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "1f64975e9498",
+          "commit": "6beaed202aa6",
           "subject": "fix(orchestrator): keep hand-written plans bound to their reviewed approval",
           "file": "workers/orchestrator/src/bugclone_orchestrator/workflow/gates.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "1f64975e9498",
+          "commit": "6beaed202aa6",
           "subject": "fix(orchestrator): keep hand-written plans bound to their reviewed approval",
           "file": "workers/orchestrator/src/bugclone_orchestrator/workflow/gates.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-05",
-          "commit": "c690b3e6a793",
+          "commit": "dfba24b89da5",
           "subject": "fix(orchestrator): leak-gate generated tests by provenance and report gate findings",
           "file": "workers/orchestrator/src/bugclone_orchestrator/workflow/packaging.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "c690b3e6a793",
+          "commit": "dfba24b89da5",
           "subject": "fix(orchestrator): leak-gate generated tests by provenance and report gate findings",
           "file": "workers/orchestrator/src/bugclone_orchestrator/workflow/packaging.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-05",
-          "commit": "1a98133daed1",
+          "commit": "ba7267609241",
           "subject": "fix(orchestrator): redact error text stored on activities and outbox messages",
           "file": "workers/orchestrator/src/bugclone_orchestrator/context.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "1a98133daed1",
+          "commit": "ba7267609241",
           "subject": "fix(orchestrator): redact error text stored on activities and outbox messages",
           "file": "workers/orchestrator/src/bugclone_orchestrator/context.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-05",
-          "commit": "87abd481cb6c",
+          "commit": "a82eac017b56",
           "subject": "fix(orchestrator): retry infrastructure failures and charge candidate budgets once",
           "file": "workers/orchestrator/src/bugclone_orchestrator/config.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "87abd481cb6c",
+          "commit": "a82eac017b56",
           "subject": "fix(orchestrator): retry infrastructure failures and charge candidate budgets once",
           "file": "workers/orchestrator/src/bugclone_orchestrator/config.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
@@ -1127,7 +1127,7 @@
       "exemptions": []
     },
     {
-      "unit": "62fb357a4455",
+      "unit": "da90aee7bba5",
       "kind": "merge",
       "subject": "merge: wave 2 runner-integration component",
       "commits_checked": 8,
@@ -1135,70 +1135,70 @@
       "exemptions": []
     },
     {
-      "unit": "9ed59d41292f",
+      "unit": "96fd5a62cddd",
       "kind": "merge",
       "subject": "merge: wave 2 mcp component",
       "commits_checked": 8,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "b3c589a9b071",
+          "commit": "21bb3579a882",
           "subject": "feat(mcp): add bugclone-mcp package with config, typed errors and bounded output",
           "file": "mcp/server/src/bugclone_mcp/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "241f41e0105f",
+          "commit": "4fb47ddb4771",
           "subject": "feat(mcp): add per-caller REST bridge, strict tool schemas and DTO views",
           "file": "mcp/server/src/bugclone_mcp/backend.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "290ef299cc5b",
+          "commit": "bb023a08cc24",
           "subject": "feat(mcp): add case, run, capsule, approval and discovery tools",
           "file": "mcp/server/src/bugclone_mcp/tools.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "e1b34e2dd145",
+          "commit": "8a58b631423f",
           "subject": "feat(mcp): add bounded resources, prompts and MCP Apps views",
           "file": "mcp/server/src/bugclone_mcp/prompts.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "e4bf1134d146",
+          "commit": "b85c177d0e88",
           "subject": "feat(mcp): add stdio and Streamable HTTP transports with bearer auth and origin checks",
           "file": "mcp/server/src/bugclone_mcp/__main__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "e7f32ce3725c",
+          "commit": "d48fa11c4920",
           "subject": "fix(mcp): store the resolved principal without shadowing Starlette's user identity",
           "file": "mcp/server/src/bugclone_mcp/http_transport.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "e7f32ce3725c",
+          "commit": "d48fa11c4920",
           "subject": "fix(mcp): store the resolved principal without shadowing Starlette's user identity",
           "file": "mcp/server/src/bugclone_mcp/http_transport.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-05",
-          "commit": "ef8fcbda7138",
+          "commit": "b670c00e8a61",
           "subject": "fix(mcp): read capsule manifests from the dedicated manifest endpoint",
           "file": "mcp/server/src/bugclone_mcp/resources.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "ef8fcbda7138",
+          "commit": "b670c00e8a61",
           "subject": "fix(mcp): read capsule manifests from the dedicated manifest endpoint",
           "file": "mcp/server/src/bugclone_mcp/resources.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
@@ -1207,98 +1207,98 @@
       "exemptions": []
     },
     {
-      "unit": "4170176cc366",
+      "unit": "8acb0d0c6a18",
       "kind": "merge",
       "subject": "merge: wave 2 bench component",
       "commits_checked": 11,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "29504564a6d1",
+          "commit": "41728ccbbc85",
           "subject": "feat(bench): add suite models, loader and synthetic dataset materializer",
           "file": "benchmarks/runner/src/bugclone_bench/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "ccb0724d867b",
+          "commit": "6220f89538c0",
           "subject": "feat(bench): add result models, metrics, release gates, baseline comparison and reports",
           "file": "benchmarks/runner/src/bugclone_bench/baseline.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "c2ff888389a5",
+          "commit": "08f363440cc1",
           "subject": "feat(bench): allow per-variant budgets and evidence overrides",
           "file": "benchmarks/runner/src/bugclone_bench/suite.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "ad24c02cf78c",
+          "commit": "aae638e16724",
           "subject": "fix(bench): keep trigger predicates out of data-decoy plans",
           "file": "benchmarks/runner/src/bugclone_bench/suite.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "ad24c02cf78c",
+          "commit": "aae638e16724",
           "subject": "fix(bench): keep trigger predicates out of data-decoy plans",
           "file": "benchmarks/runner/src/bugclone_bench/suite.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-05",
-          "commit": "8fb521cc5eb7",
+          "commit": "af719075addc",
           "subject": "feat(bench): add SDK stack and in-process backends with case inputs",
           "file": "benchmarks/runner/src/bugclone_bench/backends/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "f00f57e5eb72",
+          "commit": "e6a7f150e085",
           "subject": "feat(bench): add stack-free engine, oracle, capsule and privacy micro-benchmarks",
           "file": "benchmarks/runner/src/bugclone_bench/micro/__init__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "822e94eb94eb",
+          "commit": "f78ca0feff64",
           "subject": "feat(bench): add benchmark runner, CLI and committed report schemas",
           "file": "benchmarks/runner/src/bugclone_bench/__main__.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "1dab9f36d0dd",
+          "commit": "91a48688e4c0",
           "subject": "fix(bench): do not count container-mode engine timings as an NFR-11 measurement",
           "file": "benchmarks/runner/src/bugclone_bench/gates.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "1dab9f36d0dd",
+          "commit": "91a48688e4c0",
           "subject": "fix(bench): do not count container-mode engine timings as an NFR-11 measurement",
           "file": "benchmarks/runner/src/bugclone_bench/gates.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-05",
-          "commit": "3d19f0ec5e8a",
+          "commit": "c7701a6b0ee8",
           "subject": "feat(bench): add fault-induced flaky DiscoveryBench fixtures",
           "file": "benchmarks/runner/src/bugclone_bench/gates.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-05",
-          "commit": "11660b40f94f",
+          "commit": "32d35b40296d",
           "subject": "fix(bench): keep the false-VERIFIED breakdown out of the metrics table",
           "file": "benchmarks/runner/src/bugclone_bench/report.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "11660b40f94f",
+          "commit": "32d35b40296d",
           "subject": "fix(bench): keep the false-VERIFIED breakdown out of the metrics table",
           "file": "benchmarks/runner/src/bugclone_bench/report.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
@@ -1307,7 +1307,7 @@
       "exemptions": []
     },
     {
-      "unit": "0eb384aa9829",
+      "unit": "16d8a7ca300a",
       "kind": "commit",
       "subject": "build: lock the wave 2 workspace packages",
       "commits_checked": 0,
@@ -1315,7 +1315,7 @@
       "exemptions": []
     },
     {
-      "unit": "c7d14001c12b",
+      "unit": "dba4ef2b80e3",
       "kind": "commit",
       "subject": "fix(dev): name rustup when neither cargo nor docker can run the Rust tests",
       "commits_checked": 0,
@@ -1323,14 +1323,14 @@
       "exemptions": []
     },
     {
-      "unit": "87dee9c53236",
+      "unit": "b883e1576e51",
       "kind": "commit",
       "subject": "feat(browser-runner): report value, count and selector on UI observations (contracts 0.9)",
       "commits_checked": 1,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "87dee9c53236",
+          "commit": "b883e1576e51",
           "subject": "feat(browser-runner): report value, count and selector on UI observations (contracts 0.9)",
           "file": "packages/browser-runner/src/contract.ts",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
@@ -1339,7 +1339,7 @@
       "exemptions": []
     },
     {
-      "unit": "25c1a77c8edd",
+      "unit": "c7da0a1618ec",
       "kind": "commit",
       "subject": "test(cli): mock the audit export with the domain AuditExportOut shape",
       "commits_checked": 0,
@@ -1347,7 +1347,7 @@
       "exemptions": []
     },
     {
-      "unit": "853604da7542",
+      "unit": "f63b32c88bb8",
       "kind": "commit",
       "subject": "build(web): regenerate API types from the 0.9 schemas",
       "commits_checked": 1,
@@ -1355,7 +1355,7 @@
       "exemptions": []
     },
     {
-      "unit": "c8a9e2fd4875",
+      "unit": "b8caf774cb37",
       "kind": "commit",
       "subject": "docs: log the wave 2 merge and the wave 3 launch",
       "commits_checked": 0,
@@ -1363,7 +1363,7 @@
       "exemptions": []
     },
     {
-      "unit": "5231d848a1f6",
+      "unit": "92300aee953a",
       "kind": "merge",
       "subject": "merge: wave 3 api-governance component",
       "commits_checked": 17,
@@ -1371,7 +1371,7 @@
       "exemptions": []
     },
     {
-      "unit": "f638ac4dc046",
+      "unit": "d873ccfe590e",
       "kind": "merge",
       "subject": "merge: wave 3 orchestration component",
       "commits_checked": 16,
@@ -1379,7 +1379,7 @@
       "exemptions": []
     },
     {
-      "unit": "bdf920e462eb",
+      "unit": "fa0e8fb76f7c",
       "kind": "merge",
       "subject": "merge: wave 3 analysis-media component",
       "commits_checked": 6,
@@ -1387,7 +1387,7 @@
       "exemptions": []
     },
     {
-      "unit": "e0c84cf87eb8",
+      "unit": "6f3341a64dbd",
       "kind": "merge",
       "subject": "merge: wave 3 clients component",
       "commits_checked": 6,
@@ -1395,49 +1395,49 @@
       "exemptions": []
     },
     {
-      "unit": "d381823c3e27",
+      "unit": "701cd6ec304f",
       "kind": "merge",
       "subject": "merge: wave 3 web component",
       "commits_checked": 16,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "ce1b37713209",
+          "commit": "6d8b1dd3c851",
           "subject": "feat(web): add API client routes for wave-3 workflows and typed blocked guidance",
           "file": "apps/web/src/components/artifact-download.tsx",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "c27dabaec319",
+          "commit": "ea234e8cce5b",
           "subject": "fix(web): compare the default visual pair on open and keep manual re-comparison",
           "file": "apps/web/src/features/cases/visual-comparison.tsx",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-12",
-          "commit": "584e4d015a4e",
+          "commit": "24ab2ded8eb7",
           "subject": "fix(web): type reproduction hand-off status as an open string",
           "file": "apps/web/src/lib/api/endpoints.ts",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-12",
-          "commit": "0b27aea12da5",
+          "commit": "63873bffac50",
           "subject": "fix(web): use the established Russian terms for cases, approvals and evidence",
           "file": "apps/web/src/i18n/messages/ru-workflows.ts",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-12",
-          "commit": "ef4cbe7e4492",
+          "commit": "897469befcb9",
           "subject": "fix(web): parse list filters in a server-safe module so filtered project pages render",
           "file": "apps/web/src/app/(app)/projects/[projectId]/approvals/page.tsx",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
         },
         {
           "rule": "SDD-12",
-          "commit": "2d6767e95011",
+          "commit": "36d86b9dcf63",
           "subject": "fix(web): meet label-in-name, reflow and target-size rules found by the axe gate",
           "file": "apps/web/src/components/breadcrumbs.tsx",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
@@ -1446,7 +1446,7 @@
       "exemptions": []
     },
     {
-      "unit": "565aed29cdbf",
+      "unit": "ee72ed85b986",
       "kind": "merge",
       "subject": "merge: wave 3 stack component",
       "commits_checked": 1,
@@ -1454,7 +1454,7 @@
       "exemptions": []
     },
     {
-      "unit": "4b11125cda06",
+      "unit": "32c7b06a76fe",
       "kind": "merge",
       "subject": "merge: wave 3 evidence component",
       "commits_checked": 11,
@@ -1462,7 +1462,7 @@
       "exemptions": []
     },
     {
-      "unit": "5ca33474e18a",
+      "unit": "1119ede1512b",
       "kind": "commit",
       "subject": "build(web): lock the Playwright and axe-core e2e dependencies",
       "commits_checked": 0,
@@ -1470,7 +1470,7 @@
       "exemptions": []
     },
     {
-      "unit": "0c96bc4189ea",
+      "unit": "85563316ad39",
       "kind": "commit",
       "subject": "fix(media): upgrade pillow to 13 and let only the allowed decoders parse uploads",
       "commits_checked": 1,
@@ -1478,7 +1478,7 @@
       "exemptions": []
     },
     {
-      "unit": "03230f2de844",
+      "unit": "ca46a7fd6b38",
       "kind": "commit",
       "subject": "build(sdk,web): regenerate API types from the 0.10 schemas",
       "commits_checked": 1,
@@ -1486,7 +1486,7 @@
       "exemptions": []
     },
     {
-      "unit": "4983a833b6cc",
+      "unit": "ef2336fc3511",
       "kind": "commit",
       "subject": "test(web): bracket requirement ids in the e2e test titles so traceability sees them",
       "commits_checked": 0,
@@ -1494,7 +1494,7 @@
       "exemptions": []
     },
     {
-      "unit": "2ce0301d0db1",
+      "unit": "877bb58e4d3b",
       "kind": "commit",
       "subject": "build(sdk,cli): declare the real-API test dependencies in the dev groups",
       "commits_checked": 0,
@@ -1502,7 +1502,7 @@
       "exemptions": []
     },
     {
-      "unit": "ffad3cd871df",
+      "unit": "b63c88a2a113",
       "kind": "commit",
       "subject": "docs: log the wave 3 merge and the wave 4 plan",
       "commits_checked": 0,
@@ -1510,7 +1510,7 @@
       "exemptions": []
     },
     {
-      "unit": "87a4b585ffa2",
+      "unit": "d7abb1276331",
       "kind": "commit",
       "subject": "feat(domain): add contracts 0.11 for the wave 4 builders",
       "commits_checked": 1,
@@ -1518,7 +1518,7 @@
       "exemptions": []
     },
     {
-      "unit": "88f3cb22f744",
+      "unit": "862120371b01",
       "kind": "commit",
       "subject": "refactor: import the visual lab and publish target models from the domain",
       "commits_checked": 1,
@@ -1526,7 +1526,7 @@
       "exemptions": []
     },
     {
-      "unit": "25e2f59fffaa",
+      "unit": "a556260fb263",
       "kind": "commit",
       "subject": "chore(schemas): regenerate JSON schemas for contracts 0.11",
       "commits_checked": 0,
@@ -1534,7 +1534,7 @@
       "exemptions": []
     },
     {
-      "unit": "20fec4b476f1",
+      "unit": "b7359e5692c9",
       "kind": "commit",
       "subject": "chore(sdk,web): regenerate API types for contracts 0.11",
       "commits_checked": 1,
@@ -1542,7 +1542,7 @@
       "exemptions": []
     },
     {
-      "unit": "dd982b5a41ef",
+      "unit": "5deb5917e6d5",
       "kind": "commit",
       "subject": "docs(architecture): describe the wave 4 contracts and routes",
       "commits_checked": 0,
@@ -1550,7 +1550,7 @@
       "exemptions": []
     },
     {
-      "unit": "e964485ce2b2",
+      "unit": "9eb178ccff45",
       "kind": "merge",
       "subject": "merge: wave 4 orchestrator component",
       "commits_checked": 15,
@@ -1558,7 +1558,7 @@
       "exemptions": []
     },
     {
-      "unit": "ef1191a2afdd",
+      "unit": "76b620d5ebd3",
       "kind": "merge",
       "subject": "merge: wave 4 api component",
       "commits_checked": 13,
@@ -1566,7 +1566,7 @@
       "exemptions": []
     },
     {
-      "unit": "b947016b4174",
+      "unit": "1d24971d5aba",
       "kind": "merge",
       "subject": "merge: wave 4 runner component",
       "commits_checked": 11,
@@ -1574,21 +1574,21 @@
       "exemptions": []
     },
     {
-      "unit": "cf20389ec9a6",
+      "unit": "d723aae4cc0b",
       "kind": "merge",
       "subject": "merge: wave 4 clients component",
       "commits_checked": 13,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "5f2fcffda0e5",
+          "commit": "86f936cd7e76",
           "subject": "fix(sdk-python): type ApprovalRequired.approval_id as str like the domain error",
           "file": "packages/sdk-python/src/bugclone_sdk/errors.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "5f2fcffda0e5",
+          "commit": "86f936cd7e76",
           "subject": "fix(sdk-python): type ApprovalRequired.approval_id as str like the domain error",
           "file": "packages/sdk-python/src/bugclone_sdk/errors.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
@@ -1597,7 +1597,7 @@
       "exemptions": []
     },
     {
-      "unit": "6d9788ed5bbe",
+      "unit": "9f0c31ee3fc6",
       "kind": "merge",
       "subject": "merge: wave 4 web component",
       "commits_checked": 10,
@@ -1605,7 +1605,7 @@
       "exemptions": []
     },
     {
-      "unit": "ecaf5950b115",
+      "unit": "fd0df9caf213",
       "kind": "merge",
       "subject": "merge: wave 4 stack component",
       "commits_checked": 0,
@@ -1613,7 +1613,7 @@
       "exemptions": []
     },
     {
-      "unit": "4bd46300db8b",
+      "unit": "db2184015c25",
       "kind": "merge",
       "subject": "merge: wave 4 bench-docs component",
       "commits_checked": 1,
@@ -1621,7 +1621,7 @@
       "exemptions": []
     },
     {
-      "unit": "8c92d45297eb",
+      "unit": "07a4664ef05c",
       "kind": "commit",
       "subject": "fix(sdk-ts): let the API decide capsule downloads once the export approval is decided",
       "commits_checked": 1,
@@ -1629,7 +1629,7 @@
       "exemptions": []
     },
     {
-      "unit": "f17e1a4ea4c9",
+      "unit": "89c9eb9f61af",
       "kind": "commit",
       "subject": "fix(apps): enrich the SDK's typed AppSpec.auth instead of replacing its note",
       "commits_checked": 1,
@@ -1637,7 +1637,7 @@
       "exemptions": []
     },
     {
-      "unit": "0d03601078e9",
+      "unit": "a2dfcb91d78e",
       "kind": "commit",
       "subject": "test(orchestrator): follow the neutral adapter note and the API's FaultProfile check",
       "commits_checked": 0,
@@ -1645,7 +1645,7 @@
       "exemptions": []
     },
     {
-      "unit": "c185dee7da5f",
+      "unit": "d55e1af68b95",
       "kind": "commit",
       "subject": "fix(sdk,cli): follow the 0.11 capsule export state in download and export",
       "commits_checked": 1,
@@ -1653,7 +1653,7 @@
       "exemptions": []
     },
     {
-      "unit": "af94c14458a2",
+      "unit": "32d8691f6aaf",
       "kind": "commit",
       "subject": "test: accept the activity scope and publish a capsule signing key in the real-API stands",
       "commits_checked": 0,
@@ -1661,7 +1661,7 @@
       "exemptions": []
     },
     {
-      "unit": "41d4dbd6d7af",
+      "unit": "9c09494bcb70",
       "kind": "commit",
       "subject": "feat(spec): let analyze derive task states from Vitest JUnit and cargo test output",
       "commits_checked": 0,
@@ -1669,7 +1669,7 @@
       "exemptions": []
     },
     {
-      "unit": "7875c7fa7894",
+      "unit": "3052bf0e6968",
       "kind": "commit",
       "subject": "fix(dev): fall back to the Rust container when the host gnu toolchain lacks dlltool",
       "commits_checked": 0,
@@ -1677,7 +1677,7 @@
       "exemptions": []
     },
     {
-      "unit": "09ef99c224c2",
+      "unit": "1dc7f6fd410a",
       "kind": "commit",
       "subject": "feat(domain): publish the oracle compare shorthand in the input schema (GAP-01)",
       "commits_checked": 1,
@@ -1685,7 +1685,7 @@
       "exemptions": []
     },
     {
-      "unit": "4f85d8579117",
+      "unit": "d61bed13d819",
       "kind": "commit",
       "subject": "chore(sdk,web): regenerate API types for the oracle shorthand and accept it in the viewer",
       "commits_checked": 1,
@@ -1693,7 +1693,7 @@
       "exemptions": []
     },
     {
-      "unit": "b8947c8c0bb6",
+      "unit": "a4d9feba1f16",
       "kind": "commit",
       "subject": "docs: add the root README with quick start, map and decisions; close GAP-01..07",
       "commits_checked": 0,
@@ -1701,7 +1701,7 @@
       "exemptions": []
     },
     {
-      "unit": "7c9f06f5d438",
+      "unit": "ca04ff792cd4",
       "kind": "commit",
       "subject": "fix(api): keep findings of unapproved rules out of VERIFIED_DEFECT (DT-07)",
       "commits_checked": 1,
@@ -1709,7 +1709,7 @@
       "exemptions": []
     },
     {
-      "unit": "28ba699bb167",
+      "unit": "6eb58ab8efe2",
       "kind": "commit",
       "subject": "fix(discovery): mint campaign tokens with the issue command env and token table",
       "commits_checked": 1,
@@ -1717,7 +1717,7 @@
       "exemptions": []
     },
     {
-      "unit": "2d5f388a358d",
+      "unit": "96acde325890",
       "kind": "commit",
       "subject": "fix(api): bind the capsule export approval scope to its capsule",
       "commits_checked": 1,
@@ -1725,7 +1725,7 @@
       "exemptions": []
     },
     {
-      "unit": "f621c2abc804",
+      "unit": "14b29724d02c",
       "kind": "commit",
       "subject": "fix(api,orchestrator): name a pause by the status change that started it",
       "commits_checked": 1,
@@ -1733,21 +1733,21 @@
       "exemptions": []
     },
     {
-      "unit": "4d24affc4156",
+      "unit": "d8b3064d664e",
       "kind": "commit",
       "subject": "fix(runner): repeat the fault proxy duplicate check under the sandbox lock",
       "commits_checked": 1,
       "violations": [
         {
           "rule": "SDD-05",
-          "commit": "4d24affc4156",
+          "commit": "d8b3064d664e",
           "subject": "fix(runner): repeat the fault proxy duplicate check under the sandbox lock",
           "file": "workers/runner-launcher/src/bugclone_runner/fault_proxies.py",
           "message": "behaviour changed without a test change in this or an earlier commit of the range"
         },
         {
           "rule": "SDD-12",
-          "commit": "4d24affc4156",
+          "commit": "d8b3064d664e",
           "subject": "fix(runner): repeat the fault proxy duplicate check under the sandbox lock",
           "file": "workers/runner-launcher/src/bugclone_runner/fault_proxies.py",
           "message": "no changed test file with a requirement marker (regression test linked to the spec)"
@@ -1756,7 +1756,7 @@
       "exemptions": []
     },
     {
-      "unit": "6969cdcd2d35",
+      "unit": "7e0bd0061f71",
       "kind": "commit",
       "subject": "docs: log the wave 4 merge, the integration fixes and the review",
       "commits_checked": 0,
@@ -1764,7 +1764,7 @@
       "exemptions": []
     },
     {
-      "unit": "496f45e63504",
+      "unit": "b30868bc21b3",
       "kind": "commit",
       "subject": "docs: correct the wave 4 commit count",
       "commits_checked": 0,
@@ -1772,7 +1772,7 @@
       "exemptions": []
     },
     {
-      "unit": "592c8438b2fe",
+      "unit": "5822aa19b004",
       "kind": "commit",
       "subject": "fix(privacy): read a declared token table name as metadata, not a secret",
       "commits_checked": 1,
@@ -1780,7 +1780,7 @@
       "exemptions": []
     },
     {
-      "unit": "d8ba84fbb612",
+      "unit": "40e565af0a76",
       "kind": "commit",
       "subject": "test(orchestrator): expect an off-contract fault profile to be refused in the flaky e2e",
       "commits_checked": 0,
@@ -1788,7 +1788,7 @@
       "exemptions": []
     },
     {
-      "unit": "fb5aa17c8e3d",
+      "unit": "e650c3ca6148",
       "kind": "commit",
       "subject": "chore: keep the local work journal out of the repository",
       "commits_checked": 0,
@@ -1796,7 +1796,7 @@
       "exemptions": []
     },
     {
-      "unit": "5d13e4a93633",
+      "unit": "71a6981a35c1",
       "kind": "commit",
       "subject": "docs(evidence): describe who ran each check without internal tooling details",
       "commits_checked": 0,
@@ -1804,7 +1804,7 @@
       "exemptions": []
     },
     {
-      "unit": "3acdf101ac11",
+      "unit": "f2613890ef1c",
       "kind": "commit",
       "subject": "chore: stop tracking the local work journal",
       "commits_checked": 0,
@@ -1812,7 +1812,7 @@
       "exemptions": []
     },
     {
-      "unit": "86c3a755031b",
+      "unit": "06744825e31d",
       "kind": "merge",
       "subject": "Merge pull request #1 from ElmarNazarov/fix/evidence-references",
       "commits_checked": 2,
@@ -1820,7 +1820,7 @@
       "exemptions": []
     },
     {
-      "unit": "ff875378938c",
+      "unit": "4d76ca9587fa",
       "kind": "merge",
       "subject": "Merge pull request #3 from ElmarNazarov/chore/codeowners",
       "commits_checked": 0,
@@ -1828,7 +1828,7 @@
       "exemptions": []
     },
     {
-      "unit": "38998b71cc6c",
+      "unit": "35f091fb3202",
       "kind": "merge",
       "subject": "Merge pull request #2 from ElmarNazarov/docs/readme-showcase",
       "commits_checked": 0,
@@ -1836,7 +1836,7 @@
       "exemptions": []
     },
     {
-      "unit": "cddc56b60300",
+      "unit": "444bb926d99d",
       "kind": "merge",
       "subject": "Merge pull request #17 from ElmarNazarov/fix/linux-stack-permissions",
       "commits_checked": 0,
@@ -1844,7 +1844,7 @@
       "exemptions": []
     },
     {
-      "unit": "1c194f345954",
+      "unit": "09bee06fc631",
       "kind": "merge",
       "subject": "Merge pull request #18 from ElmarNazarov/fix/demo-failure-reasons",
       "commits_checked": 2,
@@ -1852,7 +1852,7 @@
       "exemptions": []
     },
     {
-      "unit": "2c1e8a5ccffa",
+      "unit": "ddf1c251c522",
       "kind": "merge",
       "subject": "Merge pull request #19 from ElmarNazarov/fix/nfr-29-reserved-test-emails",
       "commits_checked": 0,
@@ -1860,7 +1860,7 @@
       "exemptions": []
     },
     {
-      "unit": "8d1e9e2a0bf0",
+      "unit": "087951a9eaa9",
       "kind": "merge",
       "subject": "Merge pull request #20 from ElmarNazarov/docs/nfr-28-recheck",
       "commits_checked": 0,
@@ -1868,7 +1868,7 @@
       "exemptions": []
     },
     {
-      "unit": "6a3844523a4e",
+      "unit": "ba46a1a63398",
       "kind": "merge",
       "subject": "Merge pull request #21 from ElmarNazarov/feat/maintainer-approval-tool",
       "commits_checked": 0,
@@ -1876,7 +1876,7 @@
       "exemptions": []
     },
     {
-      "unit": "e27a62ea1538",
+      "unit": "87afbc69ac52",
       "kind": "commit",
       "subject": "chore(deps): bump pypdf from 6.21.4 to 7.4.1 (#15)",
       "commits_checked": 0,
@@ -1884,7 +1884,7 @@
       "exemptions": []
     },
     {
-      "unit": "98a31daeae30",
+      "unit": "367f18333ea1",
       "kind": "commit",
       "subject": "chore(infra): bump caddy in /infrastructure/compose (#4)",
       "commits_checked": 0,
@@ -1892,7 +1892,7 @@
       "exemptions": []
     },
     {
-      "unit": "0def7d01cef2",
+      "unit": "d71c2f845059",
       "kind": "commit",
       "subject": "chore(deps): bump sha2 from 0.10.9 to 0.11.3 in /packages/engine-rs (#6)",
       "commits_checked": 0,
@@ -1900,7 +1900,7 @@
       "exemptions": []
     },
     {
-      "unit": "c5b4619a1fd4",
+      "unit": "63f4e7b46aa4",
       "kind": "commit",
       "subject": "chore(deps): bump websockets from 15.0.1 to 17.4 (#13)",
       "commits_checked": 0,
@@ -1908,7 +1908,7 @@
       "exemptions": []
     },
     {
-      "unit": "4521ac0d005a",
+      "unit": "8dae9b38c1ec",
       "kind": "merge",
       "subject": "Merge pull request #22 from ElmarNazarov/fix/nfr-26-cve-rescan",
       "commits_checked": 0,
@@ -1916,7 +1916,7 @@
       "exemptions": []
     },
     {
-      "unit": "27793383e510",
+      "unit": "d69924f525a3",
       "kind": "merge",
       "subject": "Merge pull request #11 from ElmarNazarov/dependabot/uv/redis-8.2.1",
       "commits_checked": 0,
@@ -1924,7 +1924,7 @@
       "exemptions": []
     },
     {
-      "unit": "c45bb88ce6b1",
+      "unit": "afe9042495ed",
       "kind": "merge",
       "subject": "Merge pull request #24 from ElmarNazarov/chore/nfr-30-spdx-notice",
       "commits_checked": 1,
@@ -1932,7 +1932,7 @@
       "exemptions": []
     },
     {
-      "unit": "7f3fe4d0af1a",
+      "unit": "59304bfe5e78",
       "kind": "merge",
       "subject": "Merge pull request #8 from ElmarNazarov/dependabot/docker_compose/infrastructure/compose/grafana/grafana-13.4.0",
       "commits_checked": 0,
@@ -1940,7 +1940,7 @@
       "exemptions": []
     },
     {
-      "unit": "9859e2ee867d",
+      "unit": "057878ff18e4",
       "kind": "merge",
       "subject": "Merge pull request #12 from ElmarNazarov/dependabot/uv/sse-starlette-4.0.1",
       "commits_checked": 0,
@@ -1948,7 +1948,7 @@
       "exemptions": []
     },
     {
-      "unit": "320282d4cc62",
+      "unit": "e312a75e5eaa",
       "kind": "merge",
       "subject": "Merge pull request #9 from ElmarNazarov/dependabot/uv/python-minor-patch-f02435b989",
       "commits_checked": 0,
@@ -1956,7 +1956,7 @@
       "exemptions": []
     },
     {
-      "unit": "beadc49268d2",
+      "unit": "3492563fdaf5",
       "kind": "merge",
       "subject": "Merge pull request #26 from ElmarNazarov/chore/dependabot-ignore-mcp-major",
       "commits_checked": 0,
@@ -1964,7 +1964,7 @@
       "exemptions": []
     },
     {
-      "unit": "cd6296bc210a",
+      "unit": "38f4f35f6933",
       "kind": "merge",
       "subject": "Merge pull request #10 from ElmarNazarov/dependabot/uv/aio-pika-10.2.7",
       "commits_checked": 0,
@@ -1972,7 +1972,7 @@
       "exemptions": []
     },
     {
-      "unit": "d8cb84942b49",
+      "unit": "9b22ae1a9532",
       "kind": "merge",
       "subject": "Merge pull request #23 from ElmarNazarov/feat/nfr-01-19-host-checks-drill",
       "commits_checked": 3,
@@ -1980,7 +1980,7 @@
       "exemptions": []
     },
     {
-      "unit": "ee4b8a4e47d0",
+      "unit": "fbbaa9c2a46c",
       "kind": "merge",
       "subject": "Merge pull request #29 from ElmarNazarov/fix/sdd-gaps",
       "commits_checked": 0,
@@ -1988,7 +1988,7 @@
       "exemptions": []
     },
     {
-      "unit": "494afc9eef30",
+      "unit": "758e8f4deb06",
       "kind": "merge",
       "subject": "Merge pull request #30 from ElmarNazarov/fix/warehouse-crm-negative-control",
       "commits_checked": 0,
@@ -1996,7 +1996,7 @@
       "exemptions": []
     },
     {
-      "unit": "24463082e0c7",
+      "unit": "837aa8f98e0c",
       "kind": "merge",
       "subject": "Merge pull request #27 from ElmarNazarov/fix/codeql-alerts",
       "commits_checked": 6,
@@ -2004,7 +2004,7 @@
       "exemptions": []
     },
     {
-      "unit": "1910781c3f4c",
+      "unit": "b00740ed6343",
       "kind": "merge",
       "subject": "Merge pull request #31 from ElmarNazarov/fix/minimizer-budget",
       "commits_checked": 2,
@@ -2012,7 +2012,7 @@
       "exemptions": []
     },
     {
-      "unit": "c7c1a890f2d7",
+      "unit": "42f9b711d3f1",
       "kind": "merge",
       "subject": "Merge pull request #32 from ElmarNazarov/fix/version-conflict-race",
       "commits_checked": 1,
@@ -2020,7 +2020,7 @@
       "exemptions": []
     },
     {
-      "unit": "86abe01110ed",
+      "unit": "adb89d876b3c",
       "kind": "merge",
       "subject": "Merge pull request #34 from ElmarNazarov/fix/open-tasks-013-022",
       "commits_checked": 0,
@@ -2028,7 +2028,7 @@
       "exemptions": []
     },
     {
-      "unit": "3c4dfad99b43",
+      "unit": "e63e6181d8d1",
       "kind": "merge",
       "subject": "Merge pull request #35 from ElmarNazarov/test/sdd-12-regression-backfill",
       "commits_checked": 0,
@@ -2036,7 +2036,7 @@
       "exemptions": []
     },
     {
-      "unit": "a633e45374c7",
+      "unit": "5f12624a3a6b",
       "kind": "merge",
       "subject": "Merge pull request #33 from ElmarNazarov/feat/bench-full-runs",
       "commits_checked": 3,
@@ -2044,7 +2044,7 @@
       "exemptions": []
     },
     {
-      "unit": "3322af80397f",
+      "unit": "946a90a8261d",
       "kind": "merge",
       "subject": "Merge pull request #36 from ElmarNazarov/fix/open-tasks-006-012",
       "commits_checked": 1,
@@ -2052,7 +2052,7 @@
       "exemptions": []
     },
     {
-      "unit": "75aec14cd3dc",
+      "unit": "3e1c502a394d",
       "kind": "merge",
       "subject": "Merge pull request #37 from ElmarNazarov/feat/fp-06-logical-entity-map",
       "commits_checked": 2,
@@ -2060,7 +2060,7 @@
       "exemptions": []
     },
     {
-      "unit": "1f12cdc60241",
+      "unit": "125b01bac4da",
       "kind": "merge",
       "subject": "Merge pull request #39 from ElmarNazarov/fix/open-tasks-001-005",
       "commits_checked": 0,
@@ -2068,7 +2068,7 @@
       "exemptions": []
     },
     {
-      "unit": "9e9870b1c27e",
+      "unit": "b3d1f12a4569",
       "kind": "merge",
       "subject": "Merge pull request #38 from ElmarNazarov/fix/discovery-handoff",
       "commits_checked": 5,
@@ -2076,7 +2076,7 @@
       "exemptions": []
     },
     {
-      "unit": "d0868420c127",
+      "unit": "b1b659aa3bad",
       "kind": "merge",
       "subject": "Merge pull request #40 from ElmarNazarov/feat/fp-06-orchestrator-barrier",
       "commits_checked": 6,
@@ -2084,7 +2084,7 @@
       "exemptions": []
     },
     {
-      "unit": "a7948af6c376",
+      "unit": "8a703439a48d",
       "kind": "merge",
       "subject": "Merge pull request #41 from ElmarNazarov/fix/discovery-recall",
       "commits_checked": 4,
@@ -2092,7 +2092,7 @@
       "exemptions": []
     },
     {
-      "unit": "3b4ad65efb71",
+      "unit": "5627ea369ed1",
       "kind": "merge",
       "subject": "Merge pull request #42 from ElmarNazarov/fix/bugclone-bench-fp29",
       "commits_checked": 12,
@@ -2100,7 +2100,7 @@
       "exemptions": []
     },
     {
-      "unit": "4c519b0d08b1",
+      "unit": "1cc31b0dbb5a",
       "kind": "merge",
       "subject": "Merge pull request #43 from ElmarNazarov/chore/final-task-derivation",
       "commits_checked": 0,
@@ -2108,7 +2108,7 @@
       "exemptions": []
     },
     {
-      "unit": "826a0e798b61",
+      "unit": "0b1a7a48bbc6",
       "kind": "merge",
       "subject": "Merge pull request #44 from ElmarNazarov/fix/parse5-advisory",
       "commits_checked": 0,
@@ -2116,7 +2116,7 @@
       "exemptions": []
     },
     {
-      "unit": "00ab3b03c728",
+      "unit": "f9be83f3c3f8",
       "kind": "merge",
       "subject": "Merge pull request #45 from ElmarNazarov/fix/ffmpeg-input-policy",
       "commits_checked": 1,
@@ -2124,7 +2124,7 @@
       "exemptions": []
     },
     {
-      "unit": "3777004ee358",
+      "unit": "0d3c1e9b742c",
       "kind": "merge",
       "subject": "Merge pull request #47 from ElmarNazarov/feat/stage22-native-android-electron",
       "commits_checked": 6,
@@ -2132,7 +2132,7 @@
       "exemptions": []
     },
     {
-      "unit": "f76187269cbc",
+      "unit": "57aecec00430",
       "kind": "merge",
       "subject": "Merge pull request #48 from ElmarNazarov/chore/section-17-checks",
       "commits_checked": 1,
@@ -2140,7 +2140,7 @@
       "exemptions": []
     },
     {
-      "unit": "ecc28a78a363",
+      "unit": "ab45f236f5e5",
       "kind": "merge",
       "subject": "Merge pull request #46 from ElmarNazarov/feat/stage-28-ops-targets",
       "commits_checked": 4,
@@ -2148,7 +2148,7 @@
       "exemptions": []
     },
     {
-      "unit": "bd3e61548a5a",
+      "unit": "ba352165c591",
       "kind": "merge",
       "subject": "Merge pull request #50 from ElmarNazarov/feat/stage-24-cluster-live",
       "commits_checked": 3,
@@ -2156,7 +2156,7 @@
       "exemptions": []
     },
     {
-      "unit": "3c73111b70ce",
+      "unit": "43d652c9d861",
       "kind": "merge",
       "subject": "Merge pull request #51 from ElmarNazarov/feat/ops-targets-strict",
       "commits_checked": 3,
@@ -2164,7 +2164,7 @@
       "exemptions": []
     },
     {
-      "unit": "ca15d0c15ce1",
+      "unit": "ab13e251e337",
       "kind": "merge",
       "subject": "Merge pull request #49 from ElmarNazarov/fix/section-17-open-problems",
       "commits_checked": 2,
@@ -2172,7 +2172,7 @@
       "exemptions": []
     },
     {
-      "unit": "350fdfe98655",
+      "unit": "e5140b289924",
       "kind": "merge",
       "subject": "Merge pull request #53 from ElmarNazarov/feat/cluster-api-runs",
       "commits_checked": 3,
@@ -2180,7 +2180,7 @@
       "exemptions": []
     },
     {
-      "unit": "b75fc4c27905",
+      "unit": "453187c01a3d",
       "kind": "merge",
       "subject": "Merge pull request #52 from ElmarNazarov/feat/native-ios-windows-gate",
       "commits_checked": 4,
@@ -2188,7 +2188,7 @@
       "exemptions": []
     },
     {
-      "unit": "709f7198a785",
+      "unit": "b89195873217",
       "kind": "merge",
       "subject": "Merge pull request #54 from ElmarNazarov/docs/stage22-ios-evidence-fix",
       "commits_checked": 0,
@@ -2196,7 +2196,7 @@
       "exemptions": []
     },
     {
-      "unit": "b2c2348f257e",
+      "unit": "6efc6c08c175",
       "kind": "merge",
       "subject": "Merge pull request #55 from ElmarNazarov/feat/ga-docs-freeze",
       "commits_checked": 0,
@@ -2204,7 +2204,7 @@
       "exemptions": []
     },
     {
-      "unit": "2ac2343216ea",
+      "unit": "8a75e1e7e64e",
       "kind": "merge",
       "subject": "Merge pull request #56 from ElmarNazarov/feat/demo-fix-compare",
       "commits_checked": 2,
@@ -2212,7 +2212,7 @@
       "exemptions": []
     },
     {
-      "unit": "10146623e9dd",
+      "unit": "1cbcdf19eb2a",
       "kind": "merge",
       "subject": "Merge pull request #57 from ElmarNazarov/feat/demo-19-8-events",
       "commits_checked": 0,
@@ -2220,7 +2220,7 @@
       "exemptions": []
     },
     {
-      "unit": "3945f75aec34",
+      "unit": "44705a58f602",
       "kind": "merge",
       "subject": "Merge pull request #61 from ElmarNazarov/fix/rendered-runtime-fresh-connection",
       "commits_checked": 1,
@@ -2228,7 +2228,7 @@
       "exemptions": []
     },
     {
-      "unit": "ebf78e1deef0",
+      "unit": "2818ce7b5b0f",
       "kind": "merge",
       "subject": "Merge pull request #58 from ElmarNazarov/feat/demo-discovery-verified",
       "commits_checked": 0,
@@ -2236,7 +2236,7 @@
       "exemptions": []
     },
     {
-      "unit": "457ea785bad2",
+      "unit": "e013db597a8c",
       "kind": "merge",
       "subject": "Merge pull request #59 from ElmarNazarov/feat/ga-release-pipeline",
       "commits_checked": 0,
@@ -2244,7 +2244,7 @@
       "exemptions": []
     },
     {
-      "unit": "9e0bd23d8aed",
+      "unit": "326138b760c0",
       "kind": "merge",
       "subject": "Merge pull request #62 from ElmarNazarov/feat/demo-19-8-browser",
       "commits_checked": 2,
@@ -2252,7 +2252,7 @@
       "exemptions": []
     },
     {
-      "unit": "b09921e7a785",
+      "unit": "ba81f68a2970",
       "kind": "merge",
       "subject": "Merge pull request #63 from ElmarNazarov/feat/demo-events-fault-proxy",
       "commits_checked": 4,
@@ -2260,7 +2260,7 @@
       "exemptions": []
     },
     {
-      "unit": "a4eaeb1c751e",
+      "unit": "9ab8369850c4",
       "kind": "merge",
       "subject": "Merge pull request #64 from ElmarNazarov/docs/v1-freeze-finalize",
       "commits_checked": 0,
@@ -2268,7 +2268,7 @@
       "exemptions": []
     },
     {
-      "unit": "942c55bd143c",
+      "unit": "1c3d8b51ecaa",
       "kind": "merge",
       "subject": "Merge pull request #67 from ElmarNazarov/docs/readme-redesign",
       "commits_checked": 0,
@@ -2276,7 +2276,7 @@
       "exemptions": []
     },
     {
-      "unit": "d77be0cf13af",
+      "unit": "6138af76e708",
       "kind": "merge",
       "subject": "Merge pull request #68 from ElmarNazarov/feat/readme-media",
       "commits_checked": 2,
@@ -2284,7 +2284,7 @@
       "exemptions": []
     },
     {
-      "unit": "47352773a784",
+      "unit": "892c821f6c51",
       "kind": "merge",
       "subject": "Merge pull request #60 from ElmarNazarov/feat/demo-native-capsules",
       "commits_checked": 10,
@@ -2292,7 +2292,7 @@
       "exemptions": []
     },
     {
-      "unit": "0ed83501bab8",
+      "unit": "6eb53b454e0b",
       "kind": "merge",
       "subject": "Merge pull request #65 from ElmarNazarov/fix/pip-audit-pillow-exception",
       "commits_checked": 0,
@@ -2300,7 +2300,7 @@
       "exemptions": []
     },
     {
-      "unit": "1e8aabc1c407",
+      "unit": "29ffa0c9bad8",
       "kind": "merge",
       "subject": "Merge pull request #66 from ElmarNazarov/fix/oracle-docker-pg-readiness",
       "commits_checked": 0,
@@ -2308,7 +2308,7 @@
       "exemptions": []
     },
     {
-      "unit": "bd40ae229a0c",
+      "unit": "62690fafbbde",
       "kind": "merge",
       "subject": "Merge pull request #69 from ElmarNazarov/fix/ios-xcuitest-ui-query-infra",
       "commits_checked": 2,
@@ -2316,7 +2316,7 @@
       "exemptions": []
     },
     {
-      "unit": "039c406a6c3e",
+      "unit": "05638dc00e4a",
       "kind": "merge",
       "subject": "Merge pull request #28 from ElmarNazarov/feat/nfr-26-image-scan-sbom",
       "commits_checked": 1,
@@ -2324,9 +2324,25 @@
       "exemptions": []
     },
     {
-      "unit": "ea871a15d257",
+      "unit": "b2c922132a5f",
       "kind": "merge",
       "subject": "Merge pull request #70 from ElmarNazarov/fix/traceability-test-selectors",
+      "commits_checked": 0,
+      "violations": [],
+      "exemptions": []
+    },
+    {
+      "unit": "650e676e3932",
+      "kind": "merge",
+      "subject": "Merge pull request #71 from ElmarNazarov/chore/maintainer-decisions-1.0",
+      "commits_checked": 0,
+      "violations": [],
+      "exemptions": []
+    },
+    {
+      "unit": "d7adf3024635",
+      "kind": "merge",
+      "subject": "Merge pull request #73 from ElmarNazarov/chore/internal-specification-split",
       "commits_checked": 0,
       "violations": [],
       "exemptions": []

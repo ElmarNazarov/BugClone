@@ -9,9 +9,9 @@ Test results: `junit-unit.xml` (2026-12-24T16:13:03.837279+04:00: 3865 passed of
 | Measure | Value |
 |---|---|
 | Features | 26 |
-| Tasks (recorded state) | 131 ({'done': 122, 'in_progress': 9, 'planned': 0, 'blocked': 0}) |
-| Claims | 145 |
-| Supported by evidence | 145 |
+| Tasks (recorded state) | 131 ({'done': 123, 'in_progress': 8, 'planned': 0, 'blocked': 0}) |
+| Claims | 146 |
+| Supported by evidence | 146 |
 | Unsupported | 0 |
 | Converged | yes |
 
@@ -114,6 +114,7 @@ Test results: `junit-unit.xml` (2026-12-24T16:13:03.837279+04:00: 3865 passed of
 | task | NATIVE-02 | 020-native-adapters | yes | FP-19: `adapters/devices/tests/test_devices_ios.py::test_non_macos_host_is_blocked_with_remediation`; FT-15: `adapters/devices/tests/test_devices_ios.py::test_non_macos_host_is_blocked_with_remediation` | - |
 | task | NATIVE-03 | 020-native-adapters | yes | FP-20: `adapters/devices/tests/test_devices_electron.py::test_preflight_reports_node_binary_display_and_mode`; FT-16: `adapters/devices/tests/test_devices_electron.py::test_preflight_reports_node_binary_display_and_mode` | - |
 | task | NATIVE-04 | 020-native-adapters | yes | FP-28: `packages/capsule/tests/test_manifest_extensions.py::test_the_manifest_carries_portability_the_negative_oracle_and_experiments`; FT-24: `packages/capsule/tests/test_portability.py::test_the_document_is_listed_hashed_and_its_files_resolved` | - |
+| task | NATIVE-05 | 020-native-adapters | yes | FP-18: `workers/orchestrator/tests/test_device_runs.py::test_device_case_is_verified_packaged_and_replayed_offline`; FP-19: `adapters/devices/tests/test_devices_ios.py::test_non_macos_host_is_blocked_with_remediation`; FP-20: `adapters/devices/tests/test_devices_electron.py::test_preflight_reports_node_binary_display_and_mode`; +4 more | - |
 | task | ECO-01 | 021-integrations-ecosystem | yes | FP-21: `adapters/integrations/tests/test_github.py::test_issue_import_produces_case_draft_with_evidence_and_no_downloads`; FT-17: `adapters/integrations/tests/test_github.py::test_import_outside_allowlist_is_denied_without_network` | - |
 | task | ECO-02 | 021-integrations-ecosystem | yes | FP-22: `adapters/integrations/tests/test_registry.py::test_registry_lists_every_provider_with_manifest`; FT-17: `adapters/integrations/tests/test_github.py::test_import_outside_allowlist_is_denied_without_network` | - |
 | task | ECO-03 | 021-integrations-ecosystem | yes | FP-23: `packages/sdk-python/tests/test_contract_dtos.py::test_public_dtos_are_the_domain_contracts`; FT-19: `packages/sdk-python/tests/test_sync.py::test_sync_client_mirrors_every_async_method_signature` | - |

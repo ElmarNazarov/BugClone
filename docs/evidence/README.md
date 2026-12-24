@@ -78,7 +78,7 @@ The evidence registry uses the updated SHA-256 values. Measurements and results 
 | [nfr-26-vulnerability-scans-2026-12-24.md](nfr-26-vulnerability-scans-2026-12-24.md) | NFR-26 | image and lockfile scans on main and on the web image fix: 0 unmitigated CRITICAL, 624 HIGH without an approval; result partial |
 | [nfr-30-license-audit-2026-12-24.md](nfr-30-license-audit-2026-12-24.md) | NFR-30 | licence audit re-run; web image without sharp/libvips; psycopg (LGPL) decision open; result partial |
 | [sdd-workflow-review-2026-12-24.md](sdd-workflow-review-2026-12-24.md) | SDD-03, SDD-05, SDD-09, SDD-12 | workflow guard replay over all of main, decision register after PR #71; SDD-12 pass, SDD-09 and SDD-05 partial, SDD-03 fail |
-| [sdd-10-convergence-review-2026-12-24.md](sdd-10-convergence-review-2026-12-24.md) | SDD-10 | convergence report refreshed (145 of 145 claims supported); independent review still missing; result partial |
+| [sdd-10-convergence-review-2026-12-24.md](sdd-10-convergence-review-2026-12-24.md) | SDD-10 | convergence report refreshed (146 of 146 claims supported); independent review still missing; result partial |
 | [convergence-report-2026-12-24.md](convergence-report-2026-12-24.md) | SDD-10 | generated convergence report (`scripts/spec/convergence.py`) |
 
 Benchmark reports themselves are committed under [`benchmarks/results/`](../../benchmarks/results/).

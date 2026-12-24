@@ -10,10 +10,10 @@
 
 | Field | Value |
 |---|---|
-| Requirement | NFR-19 (Master §13.2): RPO target 24 h for metadata backups, restore walkthrough RTO target 2 h on the local reference dataset; test the restore on a separate environment; raw/restricted backup policy is the user's decision, privacy and retention risks documented |
+| Requirement | NFR-19 (internal specification §13.2): RPO target 24 h for metadata backups, restore walkthrough RTO target 2 h on the local reference dataset; test the restore on a separate environment; raw/restricted backup policy is the user's decision, privacy and retention risks documented |
 | Earlier records | [api-governance-backup-restore-drill.md](api-governance-backup-restore-drill.md) (2026-12-16, partial: SQLite, same host only), [nfr-01-19-host-profiles-2026-12-21.md](nfr-01-19-host-profiles-2026-12-21.md) (2026-12-21, pass on PostgreSQL with a separate runner; not linked in `requirements.yaml` until now) |
 | Workflow runs | `host-profiles` [51582288703](https://github.com/ElmarNazarov/BugClone/actions/runs/51582288703) (jobs 159427073906 backup, 159427888944 restore); `ops-targets` [51582288769](https://github.com/ElmarNazarov/BugClone/actions/runs/51582288769) (jobs 159427074095 backup, 159429382699 restore, 159427073640 production-grade backup profile); all success |
-| Tree | `main` at `ea871a15` (PR #71, merged after it, changes no code) |
+| Tree | `main` at `b2c92213` (recorded by the runs as `ea871a15`; commit IDs follow the public history rewritten on 2026-12-24 (internal specification removed); the workflow runs record the pre-rewrite IDs); PRs #71 and #73, merged after it, change no product code |
 | Runners | GitHub-hosted Ubuntu 26.04.1, 4 vCPU; every half of a two-runner drill ran on a different runner (runner IDs in the raw data) |
 | Executed by | automated agent; not a maintainer review |
 | Raw data | [data/evidence-refresh-2026-12-24/host-profiles-51582288703/](data/evidence-refresh-2026-12-24/host-profiles-51582288703/) (`backup.json`, `restore.json`), [data/evidence-refresh-2026-12-24/ops-targets-51582288769/](data/evidence-refresh-2026-12-24/ops-targets-51582288769/) (`restore.json`, `backup-drill.json`) |
@@ -60,7 +60,7 @@ volumes deleted. The newest backup was then restored.
   describe `bugclone backup`/`restore`, scheduling at least every 24 h, restoring onto another host,
   and `--exclude-restricted` for leaving raw and restricted objects out. They warn that backups contain
   restricted artifacts and private keys and must be stored like the BugClone home.
-* [Data governance](../data-governance.md) covers retention. Per the Master, backups are the owner's
+* [Data governance](../data-governance.md) covers retention. Per the internal specification, backups are the owner's
   policy, and the docs leave them to the owner.
 
 ## Result

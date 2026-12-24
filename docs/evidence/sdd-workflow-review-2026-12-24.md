@@ -4,14 +4,15 @@
 
 > **Automated agent review, pending maintainer acceptance.** An automated agent replayed the workflow
 > guard over the whole history of `main`, re-ran the review scan and the spec checks, and compared the
-> results with the Master. It is not the independent review of SDD-10 and accepts nothing.
+> results with the internal specification. It is not the independent review of SDD-10 and accepts nothing.
 > Results: **SDD-12 pass**, **SDD-09 partial**, **SDD-05 partial**, **SDD-03 fail**.
 
 | Field | Value |
 |---|---|
-| Requirements | Master §20.6: SDD-03, SDD-05, SDD-09, SDD-12 |
+| Requirements | internal specification §20.6: SDD-03, SDD-05, SDD-09, SDD-12 |
 | Earlier records | [evidence-review-sdd.md](evidence-review-sdd.md) (2026-12-02), [wave4-bench-docs-sdd-review.md](wave4-bench-docs-sdd-review.md) (2026-12-17), [sdd-03-05-12-workflow-review-2026-12-21.md](sdd-03-05-12-workflow-review-2026-12-21.md), [sdd-12-regression-backfill-2026-12-21.md](sdd-12-regression-backfill-2026-12-21.md) (2026-12-21) |
-| Reviewed tree | `main` at `ea871a15` for the replay and scans; `0d5ed525` (after PR #71, maintainer decisions) for the decision register, the revision manifest and the release gate |
+| Reviewed tree | `main` at `d7adf302` (after PR #71, maintainer decisions, and PR #73, internal specification moved out of the public repository) for the replay, the revision manifest and the release gate; the review scan and the unit run used `main` at `b2c92213` (same product code) |
+| Commit references | The public history was rewritten on 2026-12-24 to remove the internal specification; commit IDs here are those of the rewritten history. The test run and the review scan ran before the rewrite, on the commit now named `b2c92213`. The backfilled regression tests still name the fix commits by their pre-rewrite IDs (for example `4d24affc4156` is now `d8b3064d`); the commit subjects are unchanged |
 | Executed by | automated agent; not a maintainer review |
 | Host | Windows 11 Pro 10.0.26300, Python 3.12 from the repository `.venv` with `PYTHONPATH` set to the worktree sources (Application Control) |
 | Raw data | [data/evidence-refresh-2026-12-24/workflow-guard-units-2026-12-24.json](data/evidence-refresh-2026-12-24/workflow-guard-units-2026-12-24.json) |
@@ -20,29 +21,39 @@
 
 | # | Command | Result |
 |---|---|---|
-| 1 | `python scripts/spec/workflow_guard.py --base <root commit d2d19f2> --units --json` | exit 1 (historical violations, below); output in the raw data |
-| 2 | `python scripts/spec/review_scan.py --only workflow --json` | 1148 commits; 475 behaviour commits (`feat`/`fix`/`perf`) touch source, 266 of them with a test in the same commit; 150 `fix` commits touch source, 101 with a test in the same commit; Master changed in 1 commit (`c48fbf41`, 2026-09-21) |
+| 1 | `python scripts/spec/workflow_guard.py --base <root commit d2d19f2> --head origin/main --units --json` (after the rewrite, with the 020 re-derivation below in the tree) | exit 1 (historical violations, below); output in the raw data |
+| 2 | `python scripts/spec/review_scan.py --only workflow --json` | 1148 commits; 475 behaviour commits (`feat`/`fix`/`perf`) touch source, 266 of them with a test in the same commit; 150 `fix` commits touch source, 101 with a test in the same commit; the internal specification changed in 1 commit (its baseline of 2026-09-21) |
 | 3 | `python -m pytest -q -p no:cacheprovider -m "not integration and not docker and not e2e and not slow" --junitxml …` (2026-12-24, 12:13–12:28Z) | 3865 passed, 0 failed, 24 skipped (engine binary not built on this host, no symlink privilege, no POSIX permission bits), 203 deselected |
 | 4 | `python scripts/spec/analyze.py --check` | OK: 26 analyze records current, 0 errors |
 | 5 | `python scripts/spec/check_contract_freeze.py` | 0 unregistered breaking, 0 registered, 0 version bumps, 21 additive changes |
-| 6 | `python scripts/spec/validate.py` on `0d5ed525` | OK, no warning (the Master revision is approved) |
+| 6 | `python scripts/spec/validate.py` on `d7adf302` in public mode (no internal specification checkout) | OK |
 | 7 | `grep -c` of checklist items in `specs/*/plan.md` | 52 checked, 104 unchecked |
 
 ## Replay of the workflow guard (integration units on the first-parent line of `main`)
 
 | Measure | Value |
 |---|---|
-| Integration units | 163 (96 merges, 67 direct commits) |
+| Integration units | 165 (98 merges, 67 direct commits) |
 | Units changing production source | 92 |
 | Units with a violation | 28: SDD-05 in 28, SDD-12 in 11, SDD-03 in 0 |
 | Behaviour commits without a test in the same or an earlier commit of their unit (SDD-05) | 115 |
 | `fix` commits without a marked regression test in their unit (SDD-12) | 26 |
 | `TDD-Exempt` exemptions | 0 |
-| Last unit with a violation | `4d24aff` fix(runner): repeat the fault proxy duplicate check under the sandbox lock (wave 4) |
-| Units after it that change source | 32 (`592c843` and PRs #1, #18, #23–#69, #28): **all pass** |
+| Last unit with a violation | `d8b3064d` fix(runner): repeat the fault proxy duplicate check under the sandbox lock (wave 4) |
+| Units after it that change source | 32 (`5822aa19` and PRs #1, #18, #23–#69, #28): **all pass**; PRs #70, #71 and #73 change no production source |
 
 The counts of violating units and commits are the same as on 2026-12-21. Everything merged since the
 guard was introduced passes it.
+
+**Re-derivation of feature 020 in this change.** On `main` after PR #73, `specs/020-native-adapters/analyze.md`
+had the result `findings`: NATIVE-05 was recorded `in_progress` although the recorded evidence derives it
+`done`. Because the guard reads today's feature records, the replay then also reported SDD-03 in 6 units
+that touch `adapters/devices/`, and any new pull request there would fail. This change re-derives the
+feature with `python scripts/spec/analyze.py --results <every docs/evidence/data/*results*.json up to
+2026-12-23> --results-ref docs/evidence/sdd-workflow-review-2026-12-24.md --update-tasks --write`, keeping
+only the changes to feature 020: NATIVE-05 becomes `done` (proof in `adapters/devices/tests`,
+`workers/orchestrator/tests` and the [native demo record](demo-19-8-native-2026-12-23.md)), and the record
+is `consistent` again. With it, the replay reports SDD-03 in 0 units.
 
 ## SDD-12: bug fixes are spec-driven with regression tests — **pass**
 
@@ -53,7 +64,7 @@ guard was introduced passes it.
   TypeScript tests passed in the `ci` run of `main` [51583714904](https://github.com/ElmarNazarov/BugClone/actions/runs/51583714904) (TypeScript packages job).
 * All other `fix` commits that touch source have a marked regression test in their own unit, and the
   guard now fails a pull request where one is missing.
-* Behaviour-changing fixes need a change request first. The Master has not changed since its baseline
+* Behaviour-changing fixes need a change request first. The internal specification has not changed since its baseline
   (1 commit). Each backfilled test is linked to an existing requirement whose expected behaviour the fix
   restored, so no fix changed specified behaviour.
 * Result: every bug fix on `main` is linked to the spec through a passing, marked regression test.
@@ -64,8 +75,8 @@ guard was introduced passes it.
 
 What holds:
 
-* The Master has one commit (the baseline). Revision 2.2-draft was approved by the maintainer on
-  2026-12-24 (PR #71, `revision-manifest.json`). No scope, threshold or privacy text of the Master was
+* The internal specification has one commit (the baseline). Revision 2.2-draft was approved by the maintainer on
+  2026-12-24 (PR #71; public record `specs/revision-manifest.json`). No scope, threshold or privacy text of the internal specification was
   changed by an implementation PR.
 * DEC-001 to DEC-022 and ADRs 0001–0015 were confirmed by the maintainer on 2026-12-24 (PR #71).
 * Public contracts: `check_contract_freeze.py` reports 0 unregistered breaking changes against the v1
