@@ -1,0 +1,15 @@
+diff --git a/examples/odata-mock/gateway/gateway.py b/examples/odata-mock/gateway/gateway.py
+index bda187f..065d3bd 100644
+--- a/examples/odata-mock/gateway/gateway.py
++++ b/examples/odata-mock/gateway/gateway.py
+@@ -63,7 +63,9 @@ def validate(value: Any, schema: dict[str, Any], at: str = "") -> list[str]:
+     if "enum" in schema and value not in schema["enum"]:
+         errs.append(f"{where}: {value!r} is not one of {schema['enum']}")
+     if isinstance(value, str):
+-        if "maxLength" in schema and len(value) > schema["maxLength"]:
++        # BUGCLONE-EXTERNAL-VALIDATION synthetic defect (not part of ContractLens): off-by-one, a string of
++        # exactly maxLength characters is rejected.
++        if "maxLength" in schema and len(value) >= schema["maxLength"]:
+             errs.append(f"{where}: longer than {schema['maxLength']}")
+         if schema.get("format") == "date":
+             try:

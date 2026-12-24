@@ -1,0 +1,128 @@
+# External validation on the maintainer's other projects (GA "real-world validation").
+#
+# Each matrix case (scripts/external-validation/cases/*) is a small HTTP service of another public project of the
+# maintainer, cloned at a pinned commit. On a clean runner the job installs BugClone as docs/getting-started.md
+# says, starts the local stack (`just up`) and runs scripts/external-validation/validate_case.sh: it adds the
+# BugClone onboarding files and a clearly marked synthetic defect on a throwaway local branch of the clone (never
+# pushed), then uses only the public CLI and REST API to reproduce the defect, export, verify and replay the
+# capsule offline and verify the fixed commit. Each case declares what it expects (case.env EXPECT):
+#
+#   verified       VERIFIED_REPRODUCTION, a passing offline replay and VERIFIED_ON_PATCH for the fixed commit
+#   not-verified   the run ends without VERIFIED_REPRODUCTION (a documented limitation), never with a false VERIFIED
+#
+# The results of every step go to the job summary and the external-validation-<case> artifact.
+name: external-validation
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/external-validation.yml
+      - scripts/external-validation/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: external-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  case:
+    name: ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [rolloutlab-warehouse-fastapi, rolloutlab-warehouse-go, contractlens-odata-gateway]
+    env:
+      OUT: ${{ github.workspace }}/build/external-validation/${{ matrix.case }}
+      NO_COLOR: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prerequisites (docs/getting-started.md, Linux)
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          sudo apt-get update -q && sudo apt-get install -y -q just
+      - name: Install BugClone (uv sync --all-packages, just build-images)
+        run: |
+          uv sync --all-packages
+          just build-images
+      - name: Start the stack (just up)
+        run: just up
+      - name: Validate the case
+        id: validate
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT"
+          {
+            echo "runner: $RUNNER_NAME ($ImageOS $ImageVersion); bugclone revision $(git rev-parse HEAD)"
+            docker version --format 'docker {{.Server.Version}}'; uv --version; just --version; git --version
+          } | tee "$OUT/host.txt"
+          code=0
+          RUN_TIMEOUT_S=3000 bash scripts/external-validation/validate_case.sh \
+            "scripts/external-validation/cases/${{ matrix.case }}" "$OUT" || code=$?
+          echo "driver exit code $code" | tee -a "$OUT/host.txt"
+      - name: Check the expected outcome
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1090
+          source "scripts/external-validation/cases/${{ matrix.case }}/case.env"
+          s="$OUT/summary.json"
+          test -s "$s"
+          jq . "$s"
+          verdict="$(jq -r .verdict "$s")"
+          case "$EXPECT" in
+            verified)
+              test "$verdict" = VERIFIED_REPRODUCTION
+              test "$(jq -r .replay_verdict "$s")" = VERIFIED_REPRODUCTION
+              test "$(jq -r .fix_verdict "$s")" = VERIFIED_ON_PATCH ;;
+            not-verified)
+              test -n "$(jq -r .run_id "$s")"
+              test "$verdict" != VERIFIED_REPRODUCTION ;;
+            *) echo "unknown EXPECT=$EXPECT"; exit 1 ;;
+          esac
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## External validation: ${{ matrix.case }}"
+            echo '```'
+            cat "$OUT/host.txt" 2>/dev/null
+            echo '```'
+            echo "| Step | Result | Detail |"
+            echo "|---|---|---|"
+            while IFS=$'\t' read -r step result detail; do
+              echo "| $step | $result | \`${detail//|/\\|}\` |"
+            done < "$OUT/steps.tsv" 2>/dev/null
+            echo
+            echo '```json'
+            cat "$OUT/summary.json" 2>/dev/null
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose -p bugclone logs --no-color --tail 400 worker api > "$OUT/stack.log" 2>&1 || true
+      - name: Stop the stack (just down --volumes)
+        if: always()
+        run: just down --volumes
+      - name: Keep the capsule, drop the work tree and the token header
+        if: always()
+        run: |
+          mkdir -p "$OUT/capsule"
+          cp "$OUT"/work/*.bcz "$OUT/work/capsule-ed25519.pub.pem" "$OUT/capsule/" 2>/dev/null || true
+          rm -rf "$OUT/work"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: external-validation-${{ matrix.case }}
+          path: build/external-validation/${{ matrix.case }}/
+          if-no-files-found: warn
+          retention-days: 30

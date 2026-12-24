@@ -1,0 +1,59 @@
+# Human-written test plan (TestPlan) submitted with `bugclone plan submit`. __CASE_ID__ is replaced
+# by the case id. All data is synthetic: the dataset engine generates the orders rows.
+plan_id: warehouse-go-null-status-v1
+case_id: __CASE_ID__
+provenance:
+  planner: human
+fixture_strategy:
+  data_mode: synthetic_only
+  root_tables: [public.orders]
+  predicates:
+    - id: legacy-null-status
+      scope_table: public.orders
+      quantifier: exists
+      description: an order whose status is NULL (written before the status column was required)
+      predicate:
+        kind: is_null
+        expr: {kind: col, table: public.orders, column: status}
+      negate: false
+oracle:
+  schema_version: bugclone.oracle.v1
+  oracle_id: warehouse-go-null-status
+  description: >-
+    GET /orders/{order_id} answers 200 for an existing order, also when its legacy status is NULL.
+  requests:
+    get_order:
+      method: GET
+      service: api
+      path: /orders/{order_id}
+  sql_observations:
+    order_row:
+      service: db
+      sql: SELECT count(*)::int AS n FROM orders WHERE id = 4242
+  variables:
+    order_id: 4242
+  preconditions:
+    - id: order-exists
+      kind: compare
+      description: the order the request reads exists in the dataset
+      left: sql.order_row.$[0].n
+      operator: eq
+      right: 1
+  actions:
+    - kind: http
+      request: get_order
+  expected:
+    - id: order-readable
+      kind: http_status
+      description: reading an existing order succeeds
+      request: get_order
+      equals: 200
+  reference_failure:
+    category: http_error
+    predicate: GET /orders/{id} answers 500 for an order whose status is NULL
+    http_status: 500
+    failed_check_ids: [order-readable]
+  negative_control:
+    fixture_ref: generated:negative
+    description: the same order with a status present
+  repetitions: 3

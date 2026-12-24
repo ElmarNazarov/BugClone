@@ -1,0 +1,12 @@
+diff --git a/examples/warehouse/app/v1/app.py b/examples/warehouse/app/v1/app.py
+index afe515f..bf3ad33 100644
+--- a/examples/warehouse/app/v1/app.py
++++ b/examples/warehouse/app/v1/app.py
+@@ -44,4 +44,6 @@ def get_order(order_id: int) -> dict:
+         row = c.execute("SELECT id, sku, qty, status FROM orders WHERE id = %s", (order_id,)).fetchone()
+     if row is None:
+         raise HTTPException(status_code=404, detail="not found")
+-    return {"id": row[0], "sku": row[1], "qty": row[2], "status": row[3], "version": VERSION}
++    # BUGCLONE-EXTERNAL-VALIDATION synthetic defect (not part of RolloutLab): legacy rows written before
++    # status was required have a NULL status, and normalizing it crashes the handler with HTTP 500.
++    return {"id": row[0], "sku": row[1], "qty": row[2], "status": row[3].lower(), "version": VERSION}
