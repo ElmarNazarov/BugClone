@@ -492,6 +492,7 @@ requirements:
     stages: [11, 15]
     evidence:
       - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "5a3596a394b242b12c38b8d27dc2dfb6832c9d8baad04ca3c0539140f3a3ab28", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "SQLite p95 193 ms (worst endpoint 277 ms), PostgreSQL 16.16 p95 59 ms; 10 clients, 100 cases, 0 errors; loaded host"}
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "5a3596a394b242b12c38b8d27dc2dfb6832c9d8baad04ca3c0539140f3a3ab28", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
   NFR-03:
     title: "95% of queued runs receive a persisted job handle within 2 s"
     section: "13.1"
@@ -501,6 +502,7 @@ requirements:
     stages: [11, 15]
     evidence:
       - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "5a3596a394b242b12c38b8d27dc2dfb6832c9d8baad04ca3c0539140f3a3ab28", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "21/21 queued runs got a job handle within 2 s (max 0.029 s) on the 22-case BugCloneBench subset"}
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "5a3596a394b242b12c38b8d27dc2dfb6832c9d8baad04ca3c0539140f3a3ab28", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
   NFR-04:
     title: "SSE progress propagation p95 <= 2 s; reconnect without missing available sequences"
     section: "13.1"
@@ -550,6 +552,7 @@ requirements:
     stages: [6, 7, 15]
     evidence:
       - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "5a3596a394b242b12c38b8d27dc2dfb6832c9d8baad04ca3c0539140f3a3ab28", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "small 50k/10 and medium 1M/100 profiles complete in container mode, results agree, over-limit request refused"}
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "5a3596a394b242b12c38b8d27dc2dfb6832c9d8baad04ca3c0539140f3a3ab28", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
   NFR-10:
     title: "Capsule non-source payload cap of 250 MiB by default"
     section: "13.1"
@@ -567,6 +570,7 @@ requirements:
     stages: [6, 7, 15]
     evidence:
       - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "5a3596a394b242b12c38b8d27dc2dfb6832c9d8baad04ca3c0539140f3a3ab28", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "native Linux container: >= 2.26x at 1M rows for all operations; reduce.next_candidate 1.72x at 10k rows"}
+      - {kind: "benchmark", ref: "docs/evidence/evidence-benchmarks.md", sha256: "5a3596a394b242b12c38b8d27dc2dfb6832c9d8baad04ca3c0539140f3a3ab28", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
   NFR-12:
     title: "Resume after worker interruption within 2 min without losing accepted candidates"
     section: "13.1"
@@ -708,6 +712,7 @@ requirements:
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-nfr-28.md", sha256: "bda7d3751f5a5037bd0ae7bda417150ea59f26d6822f0c166088fd3423ae7bb4", recorded: "2026-12-02", result: "partial", by: "automated agent", accepted: false, note: "English docs and catalogs complete (1008 keys en/ru); root README.md missing"}
       - {kind: "review", ref: "docs/evidence/nfr-28-language-review-2026-12-21.md", sha256: "5dfdd5fbfe9f4470b4c5a8d9e87678343881ff1a9d2032f75d8a75f47844093d", recorded: "2026-12-21", result: "pass", by: "automated agent", accepted: false, note: "re-run at 1c194f3: root README present and English; 1008 en/ru keys; 26 NFR-28 vitest tests pass; Cyrillic only in intended places"}
+      - {kind: "review", ref: "docs/evidence/nfr-28-language-review-2026-12-21.md", sha256: "5dfdd5fbfe9f4470b4c5a8d9e87678343881ff1a9d2032f75d8a75f47844093d", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
   NFR-29:
     title: "Public demo uses fictional data only; no proprietary information or credentials"
     section: "13.3"
@@ -718,6 +723,8 @@ requirements:
     evidence:
       - {kind: "review", ref: "docs/evidence/evidence-review-nfr-29.md", sha256: "aaa42f95a0a86f216f8a0970e437084b50b3b1377bbb452cb7ceb86cc7db554e", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "no proprietary names, binaries or real credentials; 19 test e-mails outside reserved domains (recommendation)"}
       - {kind: "review", ref: "docs/evidence/nfr-29-demo-data-review-2026-12-21.md", sha256: "7dea7ed47317bb50b15305e6b836603aac1f881c18c187691176feb9bb6b5047", recorded: "2026-12-21", result: "pass", by: "automated agent", accepted: false, note: "re-run at 1c194f3: 0 e-mails outside reserved domains (4 domains of 2026-12-01 gone), 0 proprietary mentions, 77 credential-shaped strings all test placeholders"}
+      - {kind: "review", ref: "docs/evidence/evidence-review-nfr-29.md", sha256: "aaa42f95a0a86f216f8a0970e437084b50b3b1377bbb452cb7ceb86cc7db554e", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
+      - {kind: "review", ref: "docs/evidence/nfr-29-demo-data-review-2026-12-21.md", sha256: "7dea7ed47317bb50b15305e6b836603aac1f881c18c187691176feb9bb6b5047", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
   NFR-30:
     title: "Apache-2.0 licensing, SPDX tags, NOTICE and dependency/license audit; synthetic demo data"
     section: "13.3"
@@ -1945,7 +1952,8 @@ requirements:
     verification: [inspection, review]
     status: specified
     stages: [29]
-    evidence: []
+    evidence:
+      - {kind: "review", ref: "docs/specifications/revision-manifest.json", sha256: "671173e20076e4dfeba24665fba272dd60011551b7e95c0785593fd0bc5a72b9", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true, note: "Master revision 2.2-draft and the Constitution approved by the maintainer"}
   SDD-02:
     title: "100% of mandatory IDs mapped to a feature spec and an acceptance test group or review criterion"
     section: "20.6"
@@ -1955,6 +1963,7 @@ requirements:
     stages: [29]
     evidence:
       - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "fd0fb9f1abdf8bc4a4a7882110a63afb56d05833fcab55fb6e004f25a8b80ea5", recorded: "2026-12-18", result: "pass", by: "automated agent", accepted: false, note: "regenerated in wave 4: every ID maps to a feature spec and to trace paths that exist (validate.py); 0 requirements without tests or acceptance links; 0 errors, 0 warnings"}
+      - {kind: "inspection", ref: "docs/evidence/evidence-traceability-report.md", sha256: "fd0fb9f1abdf8bc4a4a7882110a63afb56d05833fcab55fb6e004f25a8b80ea5", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
   SDD-03:
     title: "specify/clarify/plan/checklist/tasks/analyze completed before production implementation"
     section: "20.6"
@@ -1993,6 +2002,7 @@ requirements:
     stages: [29]
     evidence:
       - {kind: "inspection", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-02", result: "pass", by: "automated agent", accepted: false, note: "AGENTS.md carries all six rules"}
+      - {kind: "inspection", ref: "docs/evidence/evidence-review-sdd.md", sha256: "edda78bd6a9456590b3764fc50da4006df969a5397a5cfbf9799fbb5ef7e0a33", recorded: "2026-12-24", result: "pass", by: "maintainer:Elmar Nazarov", accepted: true}
   SDD-07:
     title: "PR template requires requirement IDs, spec links, tests, contract diff, security notes and evidence"
     section: "20.6"
