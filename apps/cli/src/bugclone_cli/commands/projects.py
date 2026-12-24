@@ -3,9 +3,14 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import tempfile
+import time
 from pathlib import Path
 from typing import Annotated, Any
 
+import anyio
 import typer
 
 from bugclone_cli.core import AllOpt, CursorOpt, JsonFlag, LimitOpt, sub_app
@@ -23,6 +28,7 @@ from bugclone_domain.enums import (
 )
 from bugclone_domain.models.api import MemberSet, ProjectPatch, SourceCreate, TokenCreate
 from bugclone_sdk import BugCloneClient
+from bugclone_sdk.errors import BugCloneAPIError
 
 ProjectArg = Annotated[str, typer.Argument(help="Project id, slug or name.")]
 ProjectOpt = Annotated[str, typer.Option("--project", "-p", help="Project id, slug or name.")]
@@ -172,6 +178,13 @@ def member_remove(
 
 
 # ------------------------------------------------------------------------------------------- sources
+UPLOAD_HELP = (
+    "Pack the commit with `git archive` on this machine and upload it as a source snapshot. Use it when the "
+    "API cannot read your checkout, as with the Docker stack (`just up`)."
+)
+SNAPSHOT_VALIDATION_S = 300.0
+
+
 @source_app.command("add", help="Register a git revision (local repository path or remote URI).")
 def source_add(
     ctx: typer.Context,
@@ -186,6 +199,7 @@ def source_add(
     ] = "git-revision",
     include_uncommitted: Annotated[bool, typer.Option("--include-uncommitted")] = False,
     license_note: Annotated[str | None, typer.Option("--license-note")] = None,
+    upload: Annotated[bool, typer.Option("--upload", help=UPLOAD_HELP)] = False,
     json_: JsonFlag = False,
 ) -> None:
     st = get_state(ctx, json_)
@@ -193,6 +207,16 @@ def source_add(
         fail("pass --repo or --repo-uri", exit_code=ExitCode.INFRA_OR_CONFIG)
     if repo is not None and not repo.is_dir():
         fail(f"{repo} is not a directory", exit_code=ExitCode.INFRA_OR_CONFIG)
+    if upload:
+        if repo is None:
+            fail("--upload packs a local checkout: pass --repo", exit_code=ExitCode.INFRA_OR_CONFIG)
+        if include_uncommitted:
+            fail(
+                "--upload packs a commit; commit your changes first (--include-uncommitted is not supported)",
+                exit_code=ExitCode.INFRA_OR_CONFIG,
+            )
+        st.emit(_upload_source(st, project, repo, commit or ref or "HEAD", subdir, license_note))
+        return
     body = SourceCreate(
         kind=parse_enum(SourceKind, kind, "source kind"),
         repo_path=str(repo.resolve()) if repo is not None else None,
@@ -205,9 +229,85 @@ def source_add(
     )
 
     async def run(c: BugCloneClient) -> Any:
-        return await c.create_source((await resolve_project(c, project)).id, body)
+        try:
+            return await c.create_source((await resolve_project(c, project)).id, body)
+        except BugCloneAPIError as exc:
+            if repo is not None and exc.raw_code == "POLICY_DENIED":
+                fail(
+                    exc.message,
+                    exit_code=ExitCode.DENIED,
+                    code="POLICY_DENIED",
+                    remediation="the API cannot read this checkout (for example the Docker stack's API runs in a "
+                    "container); add --upload to pack the commit here and upload it as a source snapshot",
+                )
+            raise
 
     st.emit(st.call(run))
+
+
+def _git_commit_archive(repo: Path, rev: str, out: Path) -> str:
+    """Resolve ``rev`` to a full commit SHA of ``repo`` and write ``git archive`` of it to ``out``."""
+    git = shutil.which("git")
+    if git is None:
+        fail("git is not installed", exit_code=ExitCode.INFRA_OR_CONFIG, remediation="install Git 2.40 or newer")
+    resolved = subprocess.run(
+        [git, "-C", str(repo), "rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    sha = resolved.stdout.strip()
+    if resolved.returncode != 0 or len(sha) != 40:
+        fail(f"{rev} is not a commit of {repo}", exit_code=ExitCode.INFRA_OR_CONFIG)
+    archived = subprocess.run(
+        [git, "-C", str(repo), "archive", "--format=tar", f"--output={out}", sha],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    if archived.returncode != 0:
+        fail(f"git archive of {sha} failed", exit_code=ExitCode.INFRA_OR_CONFIG)
+    return sha
+
+
+def _upload_source(st: Any, project: str, repo: Path, rev: str, subdir: str | None, license_note: str | None) -> Any:
+    with tempfile.TemporaryDirectory(prefix="bugclone-source-") as tmp:
+        tar_path = Path(tmp) / f"{repo.resolve().name or 'source'}.tar"
+        sha = _git_commit_archive(repo, rev, tar_path)
+        st.progress(f"packed {sha} ({tar_path.stat().st_size} bytes); uploading the source snapshot")
+
+        async def run(c: BugCloneClient) -> Any:
+            pid = (await resolve_project(c, project)).id
+            artifact = await c.upload_artifact(
+                pid, tar_path, role=ArtifactRole.SOURCE_SNAPSHOT, media_type="application/x-tar"
+            )
+            deadline = time.monotonic() + SNAPSHOT_VALIDATION_S
+            while artifact.status == ArtifactStatus.QUARANTINED:
+                if time.monotonic() > deadline:
+                    fail(
+                        f"the source snapshot {artifact.id} is still being scanned",
+                        exit_code=ExitCode.TIMEOUT_OR_CANCELLED,
+                    )
+                await anyio.sleep(1.0)
+                artifact = await c.get_artifact(artifact.id)
+            if artifact.status not in (ArtifactStatus.VALIDATED, ArtifactStatus.PUBLISHED):
+                fail(
+                    f"the source snapshot {artifact.id} was {artifact.status.value}",
+                    exit_code=ExitCode.DENIED,
+                    code="SNAPSHOT_REJECTED",
+                )
+            body = SourceCreate(
+                kind=SourceKind.WORKSPACE_SNAPSHOT,
+                snapshot_artifact_id=artifact.id,
+                commit=sha,
+                subdir=subdir,
+                license_note=license_note,
+            )
+            return await c.create_source(pid, body)
+
+        return st.call(run)
 
 
 @source_app.command("list", help="List sources of a project.")
