@@ -39,6 +39,13 @@ RUN set -eu; \
     cp -a apps/web/.next/static "/out/$app/.next/static"; \
     if [ -d apps/web/public ]; then cp -a apps/web/public "/out/$app/public"; fi; \
     ln -s "$app/server.js" /out/bugclone-web-server.js
+# sharp and its prebuilt libvips (LGPL-3.0-or-later) are traced in as an optional dependency of
+# next. Image optimisation is off (images.unoptimized), so they are removed, and the build fails if
+# a libvips package is still there (NFR-30).
+RUN set -eu; \
+    find /out \( -name 'sharp@*' -o -name '@img+sharp*' \) -prune -exec rm -rf {} +; \
+    find /out -xtype l -delete; \
+    if find /out -name 'sharp-libvips*' | grep -q .; then echo "libvips left in the standalone output" >&2; exit 1; fi
 
 # ---------------------------------------------------------------------------- runtime
 FROM ${NODE_IMAGE} AS runtime
@@ -46,10 +53,12 @@ LABEL org.opencontainers.image.title="bugclone-web" \
       org.opencontainers.image.description="BugClone Web UI" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="0.9.0"
-# Pending Debian security updates (NFR-26 image scan gate).
+# Pending Debian security updates (NFR-26 image scan gate). The server runs `node` only, so the npm
+# CLI and corepack of the base image are removed with their bundled packages (NFR-26).
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=7461 \
