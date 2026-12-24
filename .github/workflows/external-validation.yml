@@ -37,6 +37,7 @@ jobs:
       matrix:
         case: [rolloutlab-warehouse-fastapi, rolloutlab-warehouse-go, contractlens-odata-gateway]
     env:
+      CASE: ${{ matrix.case }}
       OUT: ${{ github.workspace }}/build/external-validation/${{ matrix.case }}
       NO_COLOR: "1"
     defaults:
@@ -68,13 +69,13 @@ jobs:
           } | tee "$OUT/host.txt"
           code=0
           RUN_TIMEOUT_S=3000 bash scripts/external-validation/validate_case.sh \
-            "scripts/external-validation/cases/${{ matrix.case }}" "$OUT" || code=$?
+            "scripts/external-validation/cases/$CASE" "$OUT" || code=$?
           echo "driver exit code $code" | tee -a "$OUT/host.txt"
       - name: Check the expected outcome
         run: |
           set -euo pipefail
           # shellcheck disable=SC1090
-          source "scripts/external-validation/cases/${{ matrix.case }}/case.env"
+          source "scripts/external-validation/cases/$CASE/case.env"
           s="$OUT/summary.json"
           test -s "$s"
           jq . "$s"
@@ -93,7 +94,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## External validation: ${{ matrix.case }}"
+            echo "## External validation: $CASE"
             echo '```'
             cat "$OUT/host.txt" 2>/dev/null
             echo '```'

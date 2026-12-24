@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # External validation of one case: use BugClone as an external user would, through the public CLI and REST
 # API only, against a running local stack (`just up`). Usage:
 #
