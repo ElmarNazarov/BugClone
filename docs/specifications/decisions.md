@@ -58,3 +58,4 @@ Gaps are requests to the owning package; they are not resolved here.
 | 2026-12-20 | Status column for the contract gaps; GAP-01 to GAP-07 resolved (integration after wave 4). |
 | 2026-12-22 | DEC-015 (Kubernetes sandbox mode of the Helm worker, ADR 0015 proposed) added by an automated agent; awaiting maintainer confirmation. |
 | 2026-12-23 | DEC-016 to DEC-022 (v1 contract freeze and support policy: clarifications derived from the Master where it is silent) added by an automated agent; awaiting maintainer confirmation. |
+| 2026-12-24 | Maintainer Elmar Nazarov confirmed decisions DEC-001, DEC-002, DEC-003, DEC-004, DEC-005, DEC-006, DEC-007, DEC-008, DEC-009, DEC-010, DEC-011, DEC-012, DEC-013, DEC-014, DEC-015, DEC-016, DEC-017, DEC-018, DEC-019, DEC-020, DEC-021, DEC-022 and ADRs 0001, 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0014, 0015 (SDD-09, Master §20.7). |
