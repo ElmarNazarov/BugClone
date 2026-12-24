@@ -130,8 +130,12 @@ Behaviour of the `hardened` (gVisor) profile that operators see:
 With `BUGCLONE_WORKFLOW_BACKEND=temporal` the worker runs
 `python -m bugclone_orchestrator temporal-worker` against `BUGCLONE_TEMPORAL_ADDRESS`.
 
-* The team Compose overlay uses `temporalio/auto-setup` with its own PostgreSQL database on an
-  internal network — suitable for small teams.
+* The team Compose overlay runs a single-node `temporalio/server` with its own PostgreSQL database
+  on an internal network — suitable for small teams. Two one-shot `temporalio/admin-tools` jobs of
+  the same release create and upgrade the schemas (`temporal-schema`) and register the namespace
+  (`temporal-namespace`) on every start. When you raise the pinned Temporal version of an existing
+  installation, move one minor release at a time (for example 1.29 to 1.30); the schema job applies
+  the versioned schema updates of the pinned release.
 * For production clusters run Temporal with its official Helm chart or a managed service, and set
   `config.workflowBackend=temporal` and `config.temporalAddress` in the BugClone chart.
 * Workflows are idempotent and survive worker restarts; activities record receipts, so a retried

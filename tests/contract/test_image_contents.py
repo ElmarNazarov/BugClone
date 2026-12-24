@@ -64,3 +64,37 @@ def test_worker_go_tools_are_pinned_exactly() -> None:
     )
     assert kubectl, "kubectl must be downloaded from an exact release with a checksum"
 
+
+@pytest.mark.req("NFR-26", "FR-47")
+def test_team_overlay_runs_temporal_server_with_setup_jobs_of_the_same_release(load_yaml: LoadYaml) -> None:
+    team = load_yaml(COMPOSE_DIR / "compose.team.yaml")
+    services = team["services"]
+    images = {name: str(service.get("image", "")) for name, service in services.items()}
+    assert not [image for image in images.values() if "temporalio/auto-setup" in image]
+    server = re.fullmatch(r"temporalio/server:(\d+\.\d+\.\d+)", images["temporal"])
+    assert server, images["temporal"]
+    for job in ("temporal-schema", "temporal-namespace"):
+        assert images[job] == f"temporalio/admin-tools:{server.group(1)}", job
+        assert services[job]["restart"] == "no", job
+        assert services[job]["networks"] == ["temporal"], job
+
+    def after(name: str) -> dict[str, str]:
+        return {dep: spec["condition"] for dep, spec in services[name]["depends_on"].items()}
+
+    assert after("temporal-schema") == {"temporal-db": "service_healthy"}
+    assert after("temporal") == {"temporal-schema": "service_completed_successfully"}
+    assert after("temporal-namespace") == {"temporal": "service_healthy"}
+    for name in ("api", "worker", "temporal-ui"):
+        assert after(name).get("temporal-namespace") == "service_completed_successfully", name
+
+    schema = "\n".join(services["temporal-schema"]["command"])
+    for step in ("--db temporal setup-schema", "--db temporal update-schema", "--db temporal_visibility update-schema"):
+        assert step in schema, step
+    namespace = "\n".join(services["temporal-namespace"]["command"])
+    expected = team["x-team-env"]["BUGCLONE_TEMPORAL_NAMESPACE"]
+    assert f"namespace create --namespace {expected} " in namespace
+
+    volumes = services["temporal"]["volumes"]
+    assert volumes == ["./temporal-dynamicconfig.yaml:/etc/temporal/config/dynamicconfig/docker.yaml:ro"]
+    assert (COMPOSE_DIR / "temporal-dynamicconfig.yaml").is_file()
+    assert "TEMPORAL_DB_PASSWORD:?" in services["temporal-schema"]["environment"]["SQL_PASSWORD"]

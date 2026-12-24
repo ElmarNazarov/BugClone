@@ -53,7 +53,7 @@ Windows/WSL2 (local) have records. The minimum versions in [Getting started](get
 | Helm | 3.22.2 | tested (CI) | `cluster-live.yml` |
 | gVisor (`runsc`) | release 20261214.0 (Docker runtime and kind RuntimeClass) | tested (CI) | [stage 24 cluster/gVisor](evidence/stage-24-cluster-gvisor-2026-12-22.md) |
 | Multi-VM clusters, managed Kubernetes | none | not tested | [stage 24 cluster/gVisor](evidence/stage-24-cluster-gvisor-2026-12-22.md) |
-| Temporal (team workflow backend) | server `temporalio/auto-setup:1.29.7`, SDK temporalio 1.38.0 | server starts; the Temporal worker fails at start (known xfail) | [team and Helm record](evidence/wave4-stack-team-helm.md) |
+| Temporal (team workflow backend) | server `temporalio/server:1.30.10` with `temporalio/admin-tools:1.30.10` setup jobs (until 2026-12-24 `temporalio/auto-setup:1.29.7`, discontinued upstream), SDK temporalio 1.38.0 | server starts; the Temporal worker fails at start (known xfail) | [team and Helm record](evidence/wave4-stack-team-helm.md), [NFR-26 triage](evidence/nfr-26-triage-2026-12-24.md) |
 
 ## Browsers
 

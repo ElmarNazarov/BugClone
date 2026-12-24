@@ -95,8 +95,10 @@ skips that check with this reason).
 ## Team overlay
 
 `compose.team.yaml` needs an env file with the values `team.env.example` lists. The worker runs
-`temporal-worker` and polls the namespace `bugclone` that `temporalio/auto-setup` creates
-(`BUGCLONE_TEMPORAL_NAMESPACE`). `stack.py`'s `Stack(team=True, env_file=..., extra_files=...)`
+`temporal-worker` and polls the namespace `bugclone` (`BUGCLONE_TEMPORAL_NAMESPACE`). Temporal runs as
+`temporalio/server`; the one-shot `temporalio/admin-tools` jobs `temporal-schema` (schemas) and
+`temporal-namespace` (namespace registration) replace the discontinued `temporalio/auto-setup` image,
+and the server reads its empty dynamic configuration from `temporal-dynamicconfig.yaml`. `stack.py`'s `Stack(team=True, env_file=..., extra_files=...)`
 drives it from tests: `tests/e2e/test_team_e2e.py` runs the overlay live with a test-only override
 (ephemeral loopback ports for Caddy and the Temporal UI, a pinned Dex as OIDC provider).
 
