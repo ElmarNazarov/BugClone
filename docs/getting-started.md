@@ -64,17 +64,25 @@ If your organization enforces Windows Application Control and Python fails with
 1. Install Docker Engine and the Compose plugin from your distribution or Docker's repositories, and
    add your user to the `docker` group (log out and in again). Membership in the `docker` group is
    equivalent to root on that host.
-2. Install uv, just and Git with your package manager or the official installers.
+2. Install uv, just and Git with your package manager or the official installers. On Ubuntu 24.04 or
+   newer and Debian 13 or newer:
+
+   ```sh
+   curl -LsSf https://astral.sh/uv/install.sh | sh    # installs uv to ~/.local/bin
+   sudo apt-get install -y just git
+   ```
+
+   Open a new shell (or add `~/.local/bin` to `PATH`) so that `uv` is found. Older distributions
+   without a `just` package: see the [just installation guide](https://just.systems/man/en/packages.html).
 
 ## 2. Install BugClone
 
 Version 0.9.0 is a release candidate built from source. Released versions publish pinned packages
-and images; the release notes contain the exact install command for each version. The project has
-no public repository address yet: clone from the location your maintainer gives you (shown below as
-`<repository-url>`), or start from an unpacked source archive.
+and images; the release notes contain the exact install command for each version. Clone the public
+repository (or start from an unpacked source archive):
 
 ```sh
-git clone <repository-url> bugclone
+git clone https://github.com/ElmarNazarov/BugClone.git bugclone
 cd bugclone
 ```
 

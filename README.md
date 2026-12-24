@@ -169,11 +169,12 @@ You need Docker (Desktop or Engine with Compose v2), [uv](https://docs.astral.sh
 [just](https://just.systems/) and Git. Node.js 24 and pnpm 10 are needed only for Web UI or TypeScript SDK work.
 
 ```bash
-just setup          # install the Python and Node workspaces
-just build-images   # build the bugclone/*:dev images locally (nothing is pushed)
-just up             # start the local stack; every port is bound to 127.0.0.1
-just demo --yes     # report -> reproduction -> VERIFIED -> signed capsule -> verified fix
-just down           # stop the stack and keep the data volumes
+git clone https://github.com/ElmarNazarov/BugClone.git bugclone && cd bugclone
+uv sync --all-packages   # install the Python workspace and the bugclone CLI
+just build-images        # build the bugclone/*:dev images locally (nothing is pushed)
+just up                  # start the local stack; every port is bound to 127.0.0.1
+just demo --yes          # report -> reproduction -> VERIFIED -> signed capsule -> verified fix
+just down                # stop the stack and keep the data volumes
 ```
 
 Then open the web UI at <http://127.0.0.1:7461> (API 7460, MCP 7462). The step-by-step guide is
