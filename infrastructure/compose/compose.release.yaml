@@ -1,0 +1,238 @@
+# BugClone from the released, signed images (quick install, no source checkout).
+#
+#   curl -fsSLO https://raw.githubusercontent.com/ElmarNazarov/BugClone/main/infrastructure/compose/compose.release.yaml
+#   docker compose -f compose.release.yaml up -d --wait
+#
+# The same stack as compose.local.yaml (metadata-db, migrate, api, worker, web, mcp) with the same security
+# settings, but every BugClone image is the published one, pinned by version tag AND digest, and nothing
+# refers to the repository: no build contexts, no bind mounts except the Docker socket of the worker.
+# scripts/install/install.sh downloads this file, verifies the image signatures with cosign (when cosign is
+# installed), starts the stack and writes a personal operator token; docs/getting-started.md "Install from
+# the released images" documents the same steps by hand.
+#
+# Security model (docs/security-model.md, ADR 0004), unchanged from compose.local.yaml:
+# * every published port binds to 127.0.0.1 only; nothing is reachable from the network;
+# * the Docker socket is mounted into the `worker` service ONLY. Whoever controls the worker
+#   container controls the host Docker daemon (root-equivalent). This is acceptable only on a
+#   single-user workstation;
+# * sandboxes created by the worker run on internal networks without egress (FR-12, NFR-23) and get
+#   their inputs through `docker cp` (no bind mounts);
+# * the bootstrap token is accepted only from loopback clients, so it never leaves the API container:
+#   /usr/local/lib/bugclone/operator_token.py in the api image mints a revocable personal operator token
+#   over loopback (the installer runs it with `docker compose exec` and writes the token to
+#   {BUGCLONE_HOME}/token with mode 0600; it is never printed).
+#
+# Pins: x-bugclone-images holds the one pin per product image; every release updates it from the
+# release manifest (scripts/dev/pin_release_compose.py, docs/operations/release.md). The contract test
+# tests/contract/test_release_compose.py checks that it pins the product version and a digest for every
+# image of scripts/dev/build_images.py. Verify an image yourself with
+#   cosign verify --certificate-identity https://github.com/ElmarNazarov/BugClone/.github/workflows/release.yml@refs/tags/v1.0.0 \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com <image>
+#
+# Ports: BUGCLONE_API_PORT / BUGCLONE_WEB_PORT / BUGCLONE_MCP_PORT choose the host ports (default 7460,
+# 7461, 7462); an empty value publishes an ephemeral loopback port (`docker compose port <service> <port>`).
+# On Linux set BUGCLONE_DOCKER_GID to the group of /var/run/docker.sock (the installer does).
+
+name: bugclone
+
+# One pin per product image (scripts/dev/build_images.py). `engine` is not run by the stack (the worker
+# image contains the engine binary); host-side tools such as the demo's offline replay use it as
+# BUGCLONE_ENGINE_IMAGE.
+x-bugclone-images:
+  api: &api-image ghcr.io/elmarnazarov/bugclone/api:1.0.0@sha256:7ee2783bc7e1a1aeb6155452199e8b2fa84c6e7d4be4fbafb2156908e59b358b
+  worker: &worker-image ghcr.io/elmarnazarov/bugclone/worker:1.0.0@sha256:ee7025bd2d44e42cbc070fa2ada4d949f59eb28ab2a0c09442e59ba19e47b3ea
+  web: &web-image ghcr.io/elmarnazarov/bugclone/web:1.0.0@sha256:f42ca2822fe04c741e5f2f7b6305907e368958e4ab7f970d904dd802ac5b1d62
+  mcp: &mcp-image ghcr.io/elmarnazarov/bugclone/mcp:1.0.0@sha256:56d2fbd557d283e4592453c21ba2daaa24f20ef8b0cf6bb55b5bdbb7f8f9d9a2
+  runner: &runner-image ghcr.io/elmarnazarov/bugclone/runner:1.0.0@sha256:45624d6f100a714a3d6763e2c8c0b0c5b8dad54b1341edaaa444fcb2351dfbef
+  browser-runner: &browser-runner-image ghcr.io/elmarnazarov/bugclone/browser-runner:1.0.0@sha256:2be40685cadb0e5655d7d36ed7303a013ecbca050c94abe50d28f186ac04581e
+  media-tools: &media-tools-image ghcr.io/elmarnazarov/bugclone/media-tools:1.0.0@sha256:f196367a1735c042354936f5899fa0e6f8eb6b29fbe76c09d0bc12c36cfcbe9b
+  fault-proxy: &fault-proxy-image ghcr.io/elmarnazarov/bugclone/fault-proxy:1.0.0@sha256:e27aa495e17d9260e4429eebef4c283215f06184941354321b0af37ff7b4557c
+  engine: &engine-image ghcr.io/elmarnazarov/bugclone/engine:1.0.0@sha256:7842370df7a9c7a2cb7cb01905b575940b8e9ec004a4f6e9265ea40287590166
+
+x-bugclone-env: &bugclone-env
+  BUGCLONE_HOME: /var/lib/bugclone
+  BUGCLONE_DATABASE_URL: postgresql+asyncpg://bugclone:${BUGCLONE_DB_PASSWORD:-bugclone}@metadata-db:5432/bugclone
+  BUGCLONE_ARTIFACT_BACKEND: fs
+  BUGCLONE_WORKFLOW_BACKEND: local
+  BUGCLONE_LLM_PROVIDER: ${BUGCLONE_LLM_PROVIDER:-mock}
+  BUGCLONE_LLM_BASE_URL: ${BUGCLONE_LLM_BASE_URL:-}
+  BUGCLONE_LLM_MODEL: ${BUGCLONE_LLM_MODEL:-}
+  BUGCLONE_LLM_API_KEY_REF: ${BUGCLONE_LLM_API_KEY_REF:-}
+  BUGCLONE_RUNNER_IMAGE: *runner-image
+  BUGCLONE_BROWSER_IMAGE: *browser-runner-image
+  BUGCLONE_FAULT_PROXY_IMAGE: *fault-proxy-image
+  BUGCLONE_TELEMETRY: ${BUGCLONE_TELEMETRY:-off}
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=256m,mode=1777"]
+  restart: unless-stopped
+
+services:
+  metadata-db:
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_DB: bugclone
+      POSTGRES_USER: bugclone
+      POSTGRES_PASSWORD: ${BUGCLONE_DB_PASSWORD:-bugclone}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - metadata-db:/var/lib/postgresql/data
+    networks: [metadata]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bugclone", "-d", "bugclone"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 256m
+    restart: unless-stopped
+
+  migrate:
+    image: *api-image
+    # Idempotent: migrations, home layout, capsule signing key and the bootstrap token file (only the
+    # token hash is stored in the database; the summary printed here never contains the token).
+    command: ["python", "-m", "bugclone_api", "bootstrap", "--home", "/var/lib/bugclone"]
+    environment:
+      <<: *bugclone-env
+    volumes:
+      - bugclone-home:/var/lib/bugclone
+    networks: [metadata]
+    depends_on:
+      metadata-db:
+        condition: service_healthy
+    <<: *hardening
+    restart: "no"
+
+  api:
+    image: *api-image
+    # Two uvicorn worker processes by default (Master §19.7: read API p95 <= 500 ms at 50 concurrent
+    # clients; one process saturates first). Several workers share their rate-limit buckets through the
+    # metadata database (BUGCLONE_RATE_LIMIT_BACKEND=database; bugclone_api.ratelimit).
+    command:
+      - uvicorn
+      - bugclone_api.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "7460"
+      - --proxy-headers
+      - --no-server-header
+      - --workers
+      - ${BUGCLONE_API_WORKERS:-2}
+    environment:
+      <<: *bugclone-env
+      BUGCLONE_API_WORKERS: ${BUGCLONE_API_WORKERS:-2}
+      BUGCLONE_RATE_LIMIT_BACKEND: database
+    ports:
+      - "127.0.0.1:${BUGCLONE_API_PORT-7460}:7460"
+    volumes:
+      - bugclone-home:/var/lib/bugclone
+    networks: [default, metadata]
+    healthcheck:
+      test: ["CMD", "python", "/usr/local/lib/bugclone/healthcheck.py", "api"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    <<: *hardening
+
+  worker:
+    image: *worker-image
+    environment:
+      <<: *bugclone-env
+      DOCKER_CONFIG: /tmp/.docker
+      # Stable executor id: sandboxes are labelled with it and the orphan reaper is scoped to it.
+      BUGCLONE_WORKER_ID: ${BUGCLONE_WORKER_ID:-local-worker}
+      BUGCLONE_ORCHESTRATOR_CONCURRENCY: ${BUGCLONE_WORKER_CONCURRENCY:-2}
+      BUGCLONE_ORCHESTRATOR_METRICS_PORT: "9464"
+      # Media tools run natively in the worker image; the pinned image is the fallback (FR-06).
+      BUGCLONE_MEDIA_IMAGE: *media-tools-image
+    volumes:
+      - bugclone-home:/var/lib/bugclone
+      # Trusted-local only: the worker is the single component allowed to drive the Docker daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+    # Group owning the socket on the daemon host: 0 on Docker Desktop. install.sh detects it on Linux;
+    # with plain docker compose set
+    # BUGCLONE_DOCKER_GID=$(getent group docker | cut -d: -f3).
+    group_add:
+      - "${BUGCLONE_DOCKER_GID:-0}"
+    networks: [default, metadata]
+    healthcheck:
+      test: ["CMD", "python", "/usr/local/lib/bugclone/healthcheck.py", "worker"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # A run may still be cleaning up its sandboxes when the stack stops.
+    stop_grace_period: 90s
+    <<: *hardening
+
+  web:
+    image: *web-image
+    environment:
+      BUGCLONE_API_URL: http://api:7460
+    ports:
+      - "127.0.0.1:${BUGCLONE_WEB_PORT-7461}:7461"
+    networks: [default]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:7461/',{redirect:'manual'}).then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    depends_on:
+      api:
+        condition: service_healthy
+    <<: *hardening
+    # Next.js may write its fetch/image cache; the root filesystem stays read-only.
+    tmpfs:
+      - "/tmp:size=256m,mode=1777"
+      - "/app/.next/cache:size=256m,uid=1000,gid=1000"
+      - "/app/apps/web/.next/cache:size=256m,uid=1000,gid=1000"
+
+  mcp:
+    image: *mcp-image
+    # The image's CMD is the same command; explicit so that the transport cannot change silently.
+    command: ["python", "-m", "bugclone_mcp", "serve", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "7462"]
+    environment:
+      BUGCLONE_API_URL: http://api:7460
+      # Plain HTTP to the API stays inside the compose network (the API is not published beyond
+      # 127.0.0.1); every MCP client still presents its own scoped bearer token.
+      BUGCLONE_ALLOW_INSECURE_HTTP: "1"
+      BUGCLONE_MCP_ALLOWED_HOSTS: mcp:7462,localhost:7462,127.0.0.1:7462
+      BUGCLONE_TELEMETRY: ${BUGCLONE_TELEMETRY:-off}
+    ports:
+      - "127.0.0.1:${BUGCLONE_MCP_PORT-7462}:7462"
+    networks: [default]
+    healthcheck:
+      test: ["CMD", "python", "/usr/local/lib/bugclone/healthcheck.py", "mcp"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    depends_on:
+      api:
+        condition: service_healthy
+    <<: *hardening
+
+networks:
+  default: {}
+  metadata:
+    internal: true
+
+volumes:
+  metadata-db: {}
+  bugclone-home: {}
