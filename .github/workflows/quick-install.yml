@@ -1,0 +1,186 @@
+# Quick install from the released, signed images on a clean runner (README "Install", docs/getting-started.md
+# "Install from the released images").
+#
+# The job never checks out the repository and builds no image. It follows the documented quick path:
+#
+#   1. download            scripts/install/install.sh from the revision under test (raw.githubusercontent.com)
+#   2. install             sh install.sh --ref <revision> --require-signatures: downloads compose.release.yaml
+#                          at that revision, checks the pins, verifies every image keylessly with cosign
+#                          (release workflow identity of the tag), pulls the sandbox images, starts the stack
+#                          from ghcr.io and writes the operator token
+#   3. quick check         the documented curl checks of the API (/healthz, /readyz, /api/v1/me with the
+#                          token), the Web UI and the MCP endpoint
+#   4. CLI                 the bugclone CLI from the four release wheels (SHA256SUMS and its signature checked),
+#                          bugclone version and bugclone me against the stack
+#   5. demo                the documented demo path: the source archive of the release tag (demo apps and the
+#                          demo script; no image build) against the running release stack
+#   6. stop                docker compose down --volumes; nothing of the project is left
+#
+# Deviation from the documents: install.sh is downloaded at the revision under test and given --ref, so a
+# change to the installer or the compose file is tested before it reaches main.
+name: quick-install
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 3"
+  pull_request:
+    paths:
+      - .github/workflows/quick-install.yml
+      - infrastructure/compose/compose.release.yaml
+      - scripts/install/**
+      - README.md
+      - docs/getting-started.md
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick-install:
+    name: Install from the released images, check the endpoints, run the demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      REPO: ${{ github.repository }}
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      REPORT: ${{ github.workspace }}/quick-install-report
+      NO_COLOR: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Host
+        run: |
+          set -euo pipefail
+          mkdir -p "$REPORT"
+          {
+            echo "runner: $RUNNER_NAME ($ImageOS $ImageVersion)"
+            echo "revision under test: $REVISION"
+            docker version --format 'docker {{.Server.Version}}'
+            docker compose version
+            test ! -e "$HOME/.bugclone" && echo "BUGCLONE_HOME (~/.bugclone) does not exist"
+            echo "bugclone images before the install: $(docker image ls --format '{{.Repository}}' | grep -c 'bugclone' || true)"
+          } | tee "$REPORT/host.txt"
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: 1-2. Download install.sh and install (README "Install")
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          cosign version | tee -a "$REPORT/host.txt"
+          curl -fsSLO "https://raw.githubusercontent.com/$REPO/$REVISION/scripts/install/install.sh"
+          sh install.sh --ref "$REVISION" --require-signatures 2>&1 | tee "$REPORT/install.log"
+          test -s "$HOME/.bugclone/token" && echo "operator token written to ~/.bugclone/token (not printed)"
+          test "$(stat -c %a "$HOME/.bugclone/token")" = "600"
+          grep -q "OK: signature of ghcr.io/elmarnazarov/bugclone/worker:" "$REPORT/install.log"
+
+      - name: 3. Quick check (docs/getting-started.md, Install from the released images)
+        run: |
+          set -euo pipefail
+          curl -fsS http://127.0.0.1:7460/healthz
+          curl -fsS http://127.0.0.1:7460/readyz
+          printf 'Authorization: Bearer %s\n' "$(cat ~/.bugclone/token)" | curl -fsS -H @- http://127.0.0.1:7460/api/v1/me > "$RUNNER_TEMP/me.json"
+          # a personal operator token, not the bootstrap token
+          jq -e '.is_bootstrap_admin != true' "$RUNNER_TEMP/me.json"
+          curl -fsS -o /dev/null -w 'web %{http_code}\n' http://127.0.0.1:7461/
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7462/mcp)
+          echo "mcp $code"; test "$code" -ge 200 && test "$code" -lt 500
+          docker compose -p bugclone -f ~/.bugclone/release/compose.yaml ps | tee "$REPORT/ps.txt"
+
+      - name: uv (docs/getting-started.md, Linux)
+        run: |
+          set -euo pipefail
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: 4. CLI from the release wheels (no checkout)
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          version=$(grep -Eo 'ghcr.io/elmarnazarov/bugclone/api:[0-9.]+' ~/.bugclone/release/compose.yaml | cut -d: -f2)
+          mkdir bugclone-cli && cd bugclone-cli
+          base="https://github.com/ElmarNazarov/BugClone/releases/download/v$version"
+          for p in cli sdk capsule domain; do curl -fsSLO "$base/bugclone_$p-$version-py3-none-any.whl"; done
+          curl -fsSLO "$base/SHA256SUMS" && sha256sum --check --ignore-missing SHA256SUMS
+          curl -fsSLO "$base/SHA256SUMS.sigstore.json"
+          cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+            --certificate-identity "https://github.com/ElmarNazarov/BugClone/.github/workflows/release.yml@refs/tags/v$version" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+          uv tool install "./bugclone_cli-$version-py3-none-any.whl" --with "./bugclone_sdk-$version-py3-none-any.whl" \
+            --with "./bugclone_capsule-$version-py3-none-any.whl" --with "./bugclone_domain-$version-py3-none-any.whl"
+          bugclone version | tee "$REPORT/cli-version.txt"
+          bugclone me | tee "$REPORT/cli-me.txt"
+
+      - name: 5. Demo from the release source archive (no image build)
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          # The documented commands; the version is the one the compose file pins.
+          version=$(grep -Eo 'ghcr.io/elmarnazarov/bugclone/api:[0-9.]+' ~/.bugclone/release/compose.yaml | cut -d: -f2)
+          pin() { grep -Eo "ghcr.io/elmarnazarov/bugclone/$1:[^ ]+" ~/.bugclone/release/compose.yaml; }
+          export BUGCLONE_ENGINE_IMAGE=$(pin engine) BUGCLONE_RUNNER_IMAGE=$(pin runner) BUGCLONE_BROWSER_IMAGE=$(pin browser-runner)
+          curl -fsSL "https://github.com/ElmarNazarov/BugClone/archive/refs/tags/v$version.tar.gz" | tar -xz
+          cd "BugClone-$version"
+          uv sync --all-packages
+          uv run python scripts/demo/run_demo.py --yes 2>&1 | tee "$REPORT/demo.log"
+          grep -q VERIFIED_REPRODUCTION "$REPORT/demo.log"
+          grep -q VERIFIED_ON_PATCH "$REPORT/demo.log"
+
+      - name: No BugClone image was built
+        run: |
+          set -euo pipefail
+          docker image ls --format '{{.Repository}}:{{.Tag}}' | grep 'bugclone' | tee "$REPORT/images.txt" || true
+          test -z "$(docker image ls --format '{{.Repository}}' | grep -E '^bugclone/' || true)"
+
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose -p bugclone -f ~/.bugclone/release/compose.yaml logs --no-color --tail 300 > "$REPORT/stack.log" 2>&1 || true
+
+      - name: 6. Stop (docker compose down --volumes)
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -f ~/.bugclone/release/compose.yaml ]; then
+            docker compose -p bugclone -f ~/.bugclone/release/compose.yaml down --volumes
+          fi
+          left="$(docker ps -aq --filter label=com.docker.compose.project=bugclone | wc -l)"
+          echo "containers left in compose project bugclone: $left" | tee -a "$REPORT/host.txt"
+          test "$left" -eq 0
+
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "# Quick install from the released images"
+            echo
+            echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT)"
+            echo
+            echo '```'
+            cat "$REPORT/host.txt" 2>/dev/null
+            echo '```'
+            echo
+            echo "## install.sh"
+            echo '```'
+            grep -v '^ ' "$REPORT/install.log" 2>/dev/null | tail -n 40
+            echo '```'
+            if [ -f "$REPORT/demo.log" ]; then
+              echo "## Demo summary"
+              echo '```'
+              tail -n 25 "$REPORT/demo.log"
+              echo '```'
+            fi
+          } > "$REPORT/report.md"
+          cat "$REPORT/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: quick-install-report
+          path: quick-install-report/
+          if-no-files-found: warn
+          retention-days: 30
