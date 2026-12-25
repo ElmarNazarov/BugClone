@@ -46,7 +46,7 @@ Rekor transparency log. No long-lived signing key exists.
    fail the checksum check, and the signatures must fail under a wrong signer identity.
 5. **publish** — only on a tag push, and only after a required reviewer approves the `release`
    environment. It copies the signed image and chart digests with their signatures and attestations to
-   `ghcr.io/<owner>` (`cosign copy`, version tags only, never `latest`), verifies them there with
+   `ghcr.io/<owner>` (`oras cp -r`, which carries the signatures and attestations stored as OCI referrers; version tags only, never `latest`), verifies them there with
    `verify-release.py --registry ghcr.io/<owner>` and creates a **draft** GitHub release with every
    asset. PyPI (trusted publishing) and npm (provenance) run only when the repository variables
    `RELEASE_PUBLISH_PYPI` / `RELEASE_PUBLISH_NPM` are `true`. A signed rehearsal runs

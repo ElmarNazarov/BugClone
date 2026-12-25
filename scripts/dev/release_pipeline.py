@@ -326,7 +326,11 @@ def publish_plan(
     for entry in references:
         _check_reference("artefact", entry)
         repo, digest = entry["repository"], entry["digest"]
-        plan.append(["cosign", "copy", f"{source}/{repo}@{digest}", f"{target}/{repo}:{version}"])
+        # cosign v3 stores signatures and attestations as OCI referrers; oras cp -r copies them with the image
+        # (the deprecated cosign copy did not, so the published images carried no signatures).
+        plan.append(
+            ["oras", "cp", "-r", "--from-plain-http", f"{source}/{repo}@{digest}", f"{target}/{repo}:{version}"]
+        )
     verify = Path(__file__).with_name("release_verify.py")
     verify_argv = [sys.executable, str(verify), "--dir", str(release_dir), "--repo", repository, "--tag", tag]
     plan.append([*verify_argv, "--registry", target])
