@@ -1,22 +1,23 @@
 # Known limitations
 
-This page lists what BugClone 0.9.0 (release candidate) does **not** do yet, or does only partly, as
-of 2026-12-22. Every item links to the record that shows it. "Not performed" means no run was made,
+This page lists what BugClone 1.0.0 does **not** do yet, or does only partly, as
+of 2026-12-25. Every item links to the record that shows it. "Not performed" means no run was made,
 not that a run failed. The list is part of the release documentation required by Master §17; it is
 kept up to date with each change that adds or removes a limitation.
 
 ## Release status
 
-* **Release candidate, not accepted.** The Master specification revision is a draft that the
-  maintainer has not approved, and no evidence record is accepted yet. Eight tasks stay open
-  (governance, NFR-26 and NFR-30 acceptance, the final release): see
-  [final task derivation](evidence/final-task-derivation-2026-12-22.md).
-* **Independent human review** (SDD-10) has not taken place.
-* **No release has been published.** The GA release pipeline is verified only in rehearsals (built,
-  signed with a branch identity and verified as workflow artifacts); the publish job runs only after a
-  maintainer's signed tag and environment approval. Images are linux/amd64 only
-  ([release procedure](operations/release.md),
-  [pipeline record](evidence/ga-release-pipeline-2026-12-23.md)).
+* **Released with recorded deviations.** 1.0.0 passed the release gate on 2026-12-25. Parts of the
+  history were built before the spec-first and test-first guard existed; this is an accepted deviation
+  (DEC-025), see [SDD workflow review](evidence/sdd-workflow-review-2026-12-25.md).
+* **No third-party review.** The independent review and external validation behind 1.0 were done by
+  the project owner on other projects and a clean CI runner (DEC-026),
+  see [external validation](evidence/external-validation-2026-12-24.md).
+* **Time-limited security acceptances.** Findings without an upstream fix are accepted until
+  2027-01-22 (DEC-023) and 2027-03-24 (DEC-027, DEC-028), with a weekly re-scan:
+  see [NFR-26 review](evidence/nfr-26-review-2026-12-25-final.md) and
+  [third-party images](operations/third-party-images.md).
+* **Images are linux/amd64 only** ([release procedure](operations/release.md)).
 
 ## Reproduction and verification
 

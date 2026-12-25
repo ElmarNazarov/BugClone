@@ -10,7 +10,7 @@
   <a href="https://github.com/ElmarNazarov/BugClone/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/ElmarNazarov/BugClone/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/ElmarNazarov/BugClone/actions/workflows/spec-guard.yml"><img alt="Spec guard" src="https://github.com/ElmarNazarov/BugClone/actions/workflows/spec-guard.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="Apache 2.0 licence" src="https://img.shields.io/badge/licence-Apache_2.0-15803D?style=flat-square"></a>
-  <img alt="version 0.9.0 release candidate" src="https://img.shields.io/badge/version-0.9.0_release_candidate-D97706?style=flat-square">
+  <a href="https://github.com/ElmarNazarov/BugClone/releases/tag/v1.0.0"><img alt="release 1.0.0" src="https://img.shields.io/github/v/release/ElmarNazarov/BugClone?style=flat-square&label=release&color=15803D"></a>
 </p>
 
 <p align="center">
@@ -28,8 +28,8 @@
   <br><sub>A real run in the web UI, sped up: after a human approves it, BugClone builds the sandbox, shrinks the data, replays the bug in fresh runs and finishes with the verdict <b>Verified reproduction</b>. All data is synthetic.</sub>
 </p>
 
-> **Status: release candidate 0.9.0.** Release 1.0 waits for the maintainer's final approval and an
-> independent review. See [Project status](#project-status).
+> **Status: 1.0.0 released** on 2026-12-25: signed images, Helm chart, packages and SBOMs, see the
+> [release notes](https://github.com/ElmarNazarov/BugClone/releases/tag/v1.0.0) and [Project status](#project-status).
 
 ## What it does
 
@@ -244,11 +244,13 @@ Checks for contributors: `just check`, `just test-unit`, `just test-integration`
 
 ## Project status
 
-**Release candidate 0.9.0. Release 1.0 is not published:** it needs the maintainer's final approval, which
-comes after an independent person installs the project from the public documentation and reproduces the
-demo, and an independent user finds a new verified defect in their own project. Until then every
-evidence record in [docs/evidence](docs/evidence/README.md) is an automated agent's record, not an accepted
-result.
+**Release 1.0.0** was published on 2026-12-25 after the release gate passed: every core requirement is
+covered by tests or by evidence the maintainer accepted, and every decision and ADR is confirmed. The
+images (linux/amd64), the Helm chart and every release asset are signed keylessly with cosign and ship
+with SBOMs; `verify-release.py` in the release checks them. The fresh install from the public
+documentation and the reproductions on other projects are recorded in
+[external validation](docs/evidence/external-validation-2026-12-24.md); the review behind 1.0 is the
+project owner's, not a third party's.
 
 Android SDK, Xcode, MSVC, Kubernetes and gVisor profiles return a typed `BLOCKED` result on hosts that
 lack them, never a simulated success. What this release does not do yet is listed in
