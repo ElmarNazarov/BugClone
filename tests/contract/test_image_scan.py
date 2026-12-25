@@ -109,7 +109,7 @@ def test_scan_script_third_party_scans_compose_pins_remotely(run_script: Callabl
     proc = run_script(SCAN_SCRIPT, "--dry-run", "--only", "api", "--third-party")
     assert proc.returncode == 0, proc.stderr
     remote = [line for line in proc.stdout.splitlines() if "--image-src remote" in line]
-    assert any(line.endswith(" postgres:16.16-alpine") for line in remote), proc.stdout
+    assert any(re.search(r" postgres:16\.\d+-alpine@sha256:[0-9a-f]{64}$", line) for line in remote), proc.stdout
     assert any(" caddy:" in line for line in remote), "team overlay images (with !reset tags) are parsed"
     assert not any("bugclone/" in line for line in remote), "product images are scanned from the local build"
 
