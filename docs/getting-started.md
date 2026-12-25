@@ -77,9 +77,10 @@ If your organization enforces Windows Application Control and Python fails with
 
 ## 2. Install BugClone
 
-Version 0.9.0 is a release candidate built from source. Released versions publish pinned packages
-and images; the release notes contain the exact install command for each version. Clone the public
-repository (or start from an unpacked source archive):
+This guide builds BugClone from source. Release 1.0.0 also publishes signed images on
+`ghcr.io/elmarnazarov/bugclone/*`, a Helm chart and packages; the
+[release notes](https://github.com/ElmarNazarov/BugClone/releases/tag/v1.0.0) list them and explain how
+to verify them. Clone the public repository (or start from an unpacked source archive):
 
 ```sh
 git clone https://github.com/ElmarNazarov/BugClone.git bugclone
