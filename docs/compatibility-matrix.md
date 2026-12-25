@@ -54,6 +54,8 @@ Windows/WSL2 (local) have records. The minimum versions in [Getting started](get
 | gVisor (`runsc`) | release 20261214.0 (Docker runtime and kind RuntimeClass) | tested (CI) | [stage 24 cluster/gVisor](evidence/stage-24-cluster-gvisor-2026-12-22.md) |
 | Multi-VM clusters, managed Kubernetes | none | not tested | [stage 24 cluster/gVisor](evidence/stage-24-cluster-gvisor-2026-12-22.md) |
 | Temporal (team workflow backend) | server `temporalio/server:1.31.7` with `temporalio/admin-tools:1.31.7` setup jobs, both pinned by index digest (core schema 1.19, visibility schema 1.14; 1.30.10 and before it `temporalio/auto-setup:1.29.7`, discontinued upstream, only on unreleased checkouts of 2026-12-24), SDK temporalio 1.38.0 | server starts; the Temporal worker fails at start (known xfail) | [team and Helm record](evidence/wave4-stack-team-helm.md), [NFR-26 triage](evidence/nfr-26-triage-2026-12-24.md) |
+| Team TLS entry point, Temporal UI | `caddy:2.11.9`, `temporalio/ui:2.61.0`, both pinned by index digest | tested (CI): team e2e | `integration.yml`, [third-party images](operations/third-party-images.md) |
+| Observability overlay | `grafana/grafana:13.4.1` (13.4.0 before 2026-12-25), `prom/prometheus:v3.17.0`, `otel/opentelemetry-collector-contrib:0.167.0`, all pinned by index digest | tested (CI): observability e2e | `integration.yml`, [third-party images](operations/third-party-images.md) |
 
 ## Browsers
 
@@ -76,7 +78,7 @@ Windows/WSL2 (local) have records. The minimum versions in [Getting started](get
 
 | Store | Tested image | Status | Source |
 |---|---|---|---|
-| PostgreSQL 16 (product metadata) | `postgres:16.16-alpine` | tested (CI) | `compose.local.yaml`, `cluster-live.yml`, [NFR-01/19 record](evidence/nfr-01-19-host-profiles-2026-12-21.md) |
+| PostgreSQL 16 (product metadata) | `postgres:16.16-alpine` (Compose and Helm pinned by index digest) | tested (CI) | `compose.local.yaml`, `cluster-live.yml`, [NFR-01/19 record](evidence/nfr-01-19-host-profiles-2026-12-21.md) |
 | PostgreSQL 17 (application under test) | `postgres:17.5-alpine` | tested (CI) | `cluster-live.yml`, [browsers record](evidence/wave4-runner-faults-browsers.md) |
 | MongoDB | `mongo:7.0` | tested (local) | [FP-06 composite dataset](evidence/fp-06-composite-dataset-2026-12-21.md) |
 | MySQL | `mysql:8.4` | Docker test exists; no recorded run | `workers/runner-launcher/tests/test_docker_seeding.py` |

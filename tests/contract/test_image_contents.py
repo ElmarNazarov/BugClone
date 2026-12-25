@@ -14,6 +14,10 @@ findings that an upstream release fixes:
   schema and namespace setup with one-shot `temporalio/admin-tools` jobs of the same release. Both
   are pinned by index digest, so that a bump (1.30.10 -> 1.31.7 for the Go and x/net fixes of the
   image scan) is a reviewed change.
+* the third-party images that the Compose files pin but BugClone does not build (PostgreSQL, Caddy,
+  Temporal UI, Grafana, Prometheus, the OpenTelemetry Collector) carry a tag and an index digest, so a
+  rebuilt upstream tag cannot change what an installation runs and every re-pin is a reviewed change
+  (proposed decision DEC-028). The Helm chart and the Docker-marked tests use the same pins.
 """
 
 from __future__ import annotations
@@ -29,6 +33,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 BROWSER_RUNNER = REPO_ROOT / "infrastructure" / "runner-images" / "browser-runner" / "Dockerfile"
 WORKER = REPO_ROOT / "infrastructure" / "docker" / "worker.Dockerfile"
 COMPOSE_DIR = REPO_ROOT / "infrastructure" / "compose"
+HELM_VALUES = REPO_ROOT / "infrastructure" / "helm" / "bugclone" / "values.yaml"
+TOOL_IMAGE_FILES = (REPO_ROOT / "tests" / "contract" / "conftest.py", REPO_ROOT / "tests" / "e2e" / "test_team_e2e.py")
+PINNED_RE = re.compile(r"[a-z0-9][a-z0-9./-]*:[A-Za-z0-9][A-Za-z0-9._-]*@sha256:[0-9a-f]{64}")
 
 LoadYaml = Callable[[Path], Any]
 
@@ -102,3 +109,49 @@ def test_team_overlay_runs_temporal_server_with_setup_jobs_of_the_same_release(l
     assert volumes == ["./temporal-dynamicconfig.yaml:/etc/temporal/config/dynamicconfig/docker.yaml:ro"]
     assert (COMPOSE_DIR / "temporal-dynamicconfig.yaml").is_file()
     assert "TEMPORAL_DB_PASSWORD:?" in services["temporal-schema"]["environment"]["SQL_PASSWORD"]
+
+
+def _third_party_compose_images(load_yaml: LoadYaml) -> dict[str, str]:
+    """``<file>:<service>`` -> image of every Compose service that does not run a BugClone image."""
+    found: dict[str, str] = {}
+    for path in sorted(COMPOSE_DIR.glob("compose.*.yaml")):
+        for name, service in (load_yaml(path).get("services") or {}).items():
+            image = (service or {}).get("image") if isinstance(service, dict) else None
+            if isinstance(image, str) and "${" not in image and not image.startswith("bugclone/"):
+                found[f"{path.name}:{name}"] = image
+    return found
+
+
+@pytest.mark.req("NFR-26", "TH-10")
+def test_every_third_party_compose_image_is_pinned_by_tag_and_digest(load_yaml: LoadYaml) -> None:
+    images = _third_party_compose_images(load_yaml)
+    repos = {image.split(":", 1)[0] for image in images.values()}
+    expected = {
+        "postgres",
+        "caddy",
+        "temporalio/server",
+        "temporalio/admin-tools",
+        "temporalio/ui",
+        "grafana/grafana",
+        "prom/prometheus",
+        "otel/opentelemetry-collector-contrib",
+    }
+    assert expected <= repos, f"third-party images missing from the scan: {sorted(expected - repos)}"
+    unpinned = {where: image for where, image in images.items() if not PINNED_RE.fullmatch(image)}
+    assert not unpinned, f"third-party Compose images must be pinned by tag and index digest: {unpinned}"
+    by_repo: dict[str, set[str]] = {}
+    for image in images.values():
+        by_repo.setdefault(image.split(":", 1)[0], set()).add(image)
+    drift = {repo: sorted(refs) for repo, refs in by_repo.items() if len(refs) > 1 and repo != "temporalio/admin-tools"}
+    assert not drift, f"one pin per third-party image across the Compose files: {drift}"
+
+
+@pytest.mark.req("NFR-26", "TH-10")
+def test_helm_and_docker_tests_use_the_compose_pins(load_yaml: LoadYaml) -> None:
+    pins = {image.split(":", 1)[0]: image for image in _third_party_compose_images(load_yaml).values()}
+    assert load_yaml(HELM_VALUES)["postgresql"]["image"] == pins["postgres"]
+    for path in TOOL_IMAGE_FILES:
+        text = path.read_text(encoding="utf-8")
+        for repo in ("caddy", "prom/prometheus", "otel/opentelemetry-collector-contrib"):
+            for ref in re.findall(rf'"({re.escape(repo)}:[^"]+)"', text):
+                assert ref == pins[repo], f"{path.name}: {ref} differs from the Compose pin {pins[repo]}"

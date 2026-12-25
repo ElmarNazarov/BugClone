@@ -10,6 +10,7 @@ type, in order, and how to check that it worked.
 | [Upgrade and rollback](upgrade-rollback.md) | Moving to a new BugClone version, or back after a failed upgrade |
 | [Incident cleanup](incident-cleanup.md) | Stuck runs, leftover sandboxes, a worker that died, a leaked token, a full disk |
 | [Release procedure](release.md) | Maintainers: rehearsing and cutting a signed release; users: verifying downloads, images and the chart |
+| [Third-party images](third-party-images.md) | Before an upgrade, when a scan reports a finding in PostgreSQL, Caddy, Temporal, Grafana, Prometheus or the Collector, or before you replace one of them with your own build |
 | [External validation](external-validation.md) | Before GA: an outside person installs BugClone from the docs on a clean machine and runs the demos (GA steps 8.3, 8.4); checklist and report template; the automated variant installs from the docs on a clean runner and uses BugClone on other projects' services |
 
 Conventions used in every runbook:

@@ -49,7 +49,7 @@ KUBECONFORM_IMAGE = (
     "ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e"
 )
 HELM_IMAGE = "alpine/helm:3.22.2"
-CADDY_IMAGE = "caddy:2.10.2"
+CADDY_IMAGE = "caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7"
 DOMAIN = "bugclone.test"
 ISSUER = "http://dex:5556/dex"
 OIDC_CLIENT = "bugclone-e2e"

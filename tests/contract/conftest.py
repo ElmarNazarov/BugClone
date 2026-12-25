@@ -32,9 +32,9 @@ SAMPLES_DIR = Path(__file__).resolve().parent / "samples"
 
 #: Pinned tool images used by Docker-marked tests (never ``latest``).
 HELM_IMAGE = "alpine/helm:3.22.2"
-PROMETHEUS_IMAGE = "prom/prometheus:v3.17.0"
-CADDY_IMAGE = "caddy:2.10.2"
-OTELCOL_IMAGE = "otel/opentelemetry-collector-contrib:0.167.0"
+PROMETHEUS_IMAGE = "prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c"
+CADDY_IMAGE = "caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7"
+OTELCOL_IMAGE = "otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0"
 
 ScriptRunner = Callable[..., subprocess.CompletedProcess[str]]
 
