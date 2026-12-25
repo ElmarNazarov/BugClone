@@ -353,7 +353,8 @@ def publish_plan(
 
 
 def publish(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
-    release_dir: Path = args.dir
+    # Absolute: every command runs with cwd=release_dir, so a relative --dir would resolve twice.
+    release_dir: Path = args.dir.resolve()
     manifest = json.loads((release_dir / MANIFEST).read_text(encoding="utf-8"))
     try:
         plan = publish_plan(

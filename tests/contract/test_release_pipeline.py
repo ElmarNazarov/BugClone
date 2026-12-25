@@ -365,6 +365,37 @@ def test_publish_refuses_unsigned_releases_and_non_tag_refs(pipeline: ModuleType
     assert pipeline.main([*base, "--execute"], environ=env) == 1, "publishing runs only from the tag"
 
 
+@pytest.mark.req("FP-30", "TH-10")
+def test_publish_executes_with_paths_that_resolve_from_the_release_directory(
+    pipeline: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The tag build passes a relative --dir and every command runs with cwd=release dir (v1.0.0 regression)."""
+    work = tmp_path / "work"
+    signed, _ = _assemble(pipeline, work, signed=True)
+    _fake_bundles(signed)
+    monkeypatch.chdir(work)
+    relative = signed.relative_to(work).as_posix()
+    calls: list[tuple[list[str], Path]] = []
+
+    def fake_run(argv: list[str], cwd: Path | None = None, **_: Any) -> int:
+        calls.append((list(argv), Path(cwd) if cwd is not None else Path.cwd()))
+        return 0
+
+    monkeypatch.setattr(pipeline.devlib, "run", fake_run)
+    argv = ["publish", "--dir", relative, "--repository", "example/bugclone", "--tag", "v1.0.0"]
+    argv += ["--source", "localhost:5000", "--target", "ghcr.io/example", "--execute"]
+    env = {"GITHUB_REF": "refs/tags/v1.0.0", "GITHUB_REF_TYPE": "tag"}
+    assert pipeline.main(argv, environ=env) == 0
+    (verify,) = [(c, cwd) for c, cwd in calls if any("release_verify.py" in part for part in c)]
+    command, cwd = verify
+    directory = Path(command[command.index("--dir") + 1])
+    assert ((cwd / directory) / "SHA256SUMS").is_file(), "release_verify.py must find SHA256SUMS"
+    (release,) = [(c, cwd) for c, cwd in calls if c[:3] == ["gh", "release", "create"]]
+    command, cwd = release
+    assets = [Path(part) for part in command if part.endswith(("SHA256SUMS", ".sigstore.json"))]
+    assert assets and all((cwd / asset).is_file() for asset in assets), "release assets must resolve"
+
+
 # ----------------------------------------------------------------------------- python packages
 
 
