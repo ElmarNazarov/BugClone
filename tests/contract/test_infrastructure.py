@@ -121,11 +121,11 @@ def test_docker_socket_only_in_worker(load_yaml: LoadYaml) -> None:
             assert service.get("privileged") is not True, f"{path.name}:{name} is privileged"
             assert service.get("network_mode") != "host", f"{path.name}:{name} uses host networking"
             assert service.get("pid") != "host", f"{path.name}:{name} shares the host PID namespace"
-    assert mounted == ["compose.local.yaml:worker"]
+    assert mounted == ["compose.local.yaml:worker", "compose.release.yaml:worker"]
 
 
 @pytest.mark.req("NFR-25", "TH-15")
-@pytest.mark.parametrize("name", ["compose.local.yaml", "compose.observability.yaml"])
+@pytest.mark.parametrize("name", ["compose.local.yaml", "compose.observability.yaml", "compose.release.yaml"])
 def test_local_ports_bind_loopback_only(name: str, load_yaml: LoadYaml) -> None:
     for service_name, service in _compose(load_yaml, name)["services"].items():
         for port in service.get("ports") or []:
@@ -149,8 +149,9 @@ def test_team_overlay_exposes_only_the_tls_proxy(load_yaml: LoadYaml) -> None:
 
 
 @pytest.mark.req("TH-03", "TH-09", "NFR-25")
-def test_bugclone_services_are_hardened(load_yaml: LoadYaml) -> None:
-    services = _compose(load_yaml, "compose.local.yaml")["services"]
+@pytest.mark.parametrize("name", ["compose.local.yaml", "compose.release.yaml"])
+def test_bugclone_services_are_hardened(name: str, load_yaml: LoadYaml) -> None:
+    services = _compose(load_yaml, name)["services"]
     for name in BUGCLONE_SERVICES:
         service = services[name]
         assert service.get("cap_drop") == ["ALL"], name
@@ -494,8 +495,9 @@ def _compose_config(docker: Any, files: list[str], env: dict[str, str]) -> dict[
         ["compose.local.yaml", "compose.team.yaml"],
         ["compose.local.yaml", "compose.observability.yaml"],
         ["compose.local.yaml", "compose.team.yaml", "compose.observability.yaml"],
+        ["compose.release.yaml"],
     ],
-    ids=["local", "team", "observability", "team+observability"],
+    ids=["local", "team", "observability", "team+observability", "release"],
 )
 def test_compose_renders_with_socket_only_in_worker(files: list[str], docker: Any) -> None:
     config = _compose_config(docker, files, _random_env())

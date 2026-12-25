@@ -127,11 +127,36 @@ and needs the deprecation process of the [support policy](../support-policy.md#d
 - [ ] **Final approval:** approve the pending deployment to the `release` environment (Actions →
       the run → Review deployments). Only now is anything published.
 - [ ] Review the draft GitHub release and publish it; make the GHCR packages public.
+- [ ] Pin the quick install to the new release ([below](#after-the-release-pin-the-quick-install)) in a
+      pull request `chore(release): pin the quick install to X.Y.Z`.
 - [ ] Verify from the public copies (next section) and record your decision yourself
       (`scripts/spec/maintainer.py` is for the maintainer only).
 
 If anything fails before the approval, delete nothing: fix forward with a new patch version. A tag
 that was pushed but not approved publishes nothing; delete it only if no artefact was published.
+
+## After the release: pin the quick install
+
+`infrastructure/compose/compose.release.yaml` (the quick install of README "Install") pins every product
+image by version tag and digest, and `scripts/install/install.sh` installs that version by default. The
+digests exist only once the release is published, so the pins follow in a pull request after the
+publication (a commit on `main`; the installer takes the compose file from the tag when it pins the
+version and from `main` otherwise):
+
+```bash
+gh release download vX.Y.Z -R ElmarNazarov/BugClone -p release-manifest.json -D build/release-pins
+uv run python scripts/dev/pin_release_compose.py --manifest build/release-pins/release-manifest.json
+uv run python scripts/dev/pin_release_compose.py --manifest build/release-pins/release-manifest.json --check
+```
+
+The script takes the version and the digests from the manifest (an asset covered by the signed
+`SHA256SUMS`), rewrites `x-bugclone-images`, the signer identity in the compose file's comments and the
+installer's default version, and refuses a manifest whose images differ from the pinned ones. Then update
+the version that README "Install" and docs/getting-started.md "Install from the released images" name,
+and dispatch the `quick-install` workflow on the branch. `tests/contract/test_release_compose.py` checks
+that the compose file pins the product version and a digest for every image of
+`scripts/dev/build_images.py`; between the release commit and this pull request it reports a skip that
+names the missing pin, and any other mismatch fails.
 
 ## Verifying a release (users)
 

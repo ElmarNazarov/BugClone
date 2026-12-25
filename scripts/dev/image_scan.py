@@ -66,6 +66,8 @@ THIRD_PARTY_PREFIX = "third-party--"
 REPORT_SUFFIX = ".trivy.json"
 SUMMARY_NAME = "image-scan-summary.json"
 COMPOSE_GLOB = "infrastructure/compose/compose.*.yaml"
+#: Product images: local builds and the published copies that compose.release.yaml pins (scanned from the build).
+PRODUCT_PREFIXES = ("bugclone/", "ghcr.io/elmarnazarov/bugclone/")
 SCAN_TIMEOUT = 1800.0
 IGNORE_FILE = "security/trivyignore.yaml"
 IGNORE_MAX_DAYS = 45
@@ -175,7 +177,7 @@ def third_party_refs(root: Path) -> list[str]:
         data = yaml.load(text, Loader=_ComposeLoader) or {}  # noqa: S506 - SafeLoader subclass
         for service in (data.get("services") or {}).values():
             ref = (service or {}).get("image") if isinstance(service, dict) else None
-            if isinstance(ref, str) and "${" not in ref and not ref.startswith("bugclone/"):
+            if isinstance(ref, str) and "${" not in ref and not ref.startswith(PRODUCT_PREFIXES):
                 refs.add(ref)
     return sorted(refs)
 

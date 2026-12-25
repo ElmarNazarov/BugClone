@@ -35,6 +35,8 @@ WORKER = REPO_ROOT / "infrastructure" / "docker" / "worker.Dockerfile"
 COMPOSE_DIR = REPO_ROOT / "infrastructure" / "compose"
 HELM_VALUES = REPO_ROOT / "infrastructure" / "helm" / "bugclone" / "values.yaml"
 TOOL_IMAGE_FILES = (REPO_ROOT / "tests" / "contract" / "conftest.py", REPO_ROOT / "tests" / "e2e" / "test_team_e2e.py")
+#: BugClone's own images: local builds and the published copies that compose.release.yaml pins.
+BUGCLONE_IMAGE_PREFIXES = ("bugclone/", "ghcr.io/elmarnazarov/bugclone/")
 PINNED_RE = re.compile(r"[a-z0-9][a-z0-9./-]*:[A-Za-z0-9][A-Za-z0-9._-]*@sha256:[0-9a-f]{64}")
 
 LoadYaml = Callable[[Path], Any]
@@ -117,7 +119,7 @@ def _third_party_compose_images(load_yaml: LoadYaml) -> dict[str, str]:
     for path in sorted(COMPOSE_DIR.glob("compose.*.yaml")):
         for name, service in (load_yaml(path).get("services") or {}).items():
             image = (service or {}).get("image") if isinstance(service, dict) else None
-            if isinstance(image, str) and "${" not in image and not image.startswith("bugclone/"):
+            if isinstance(image, str) and "${" not in image and not image.startswith(BUGCLONE_IMAGE_PREFIXES):
                 found[f"{path.name}:{name}"] = image
     return found
 
