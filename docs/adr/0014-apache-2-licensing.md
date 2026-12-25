@@ -22,6 +22,16 @@ a patent grant; the release must include licence audits and an SBOM (NFR-26, NFR
   for licence review; CI dependency review blocks known-incompatible licences.
 * Demo and benchmark data are synthetic and released under the same licence.
 
+### Amendment: LGPL libraries (decision DEC-024, confirmed by the maintainer on 2026-12-24)
+
+* LGPL-2.1 and LGPL-3.0 libraries are allowed in shipped images when they are unmodified, separately
+  installed and dynamically loaded, with their licence texts kept and a source pointer in `NOTICE`
+  and `THIRD-PARTY-NOTICES.md`.
+* Today this covers only `psycopg`/`psycopg-binary` 3.3.10 (LGPL-3.0-only) in the runner image
+  (`sandbox` extra of `workers/runner-launcher`).
+* `scripts/spec/license_audit.py` still reports such packages as `weak-copyleft-review` findings, so
+  each new LGPL dependency gets a review against these conditions.
+
 ## Alternatives considered
 
 | Option | Why not chosen |
