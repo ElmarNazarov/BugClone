@@ -226,6 +226,15 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Security
 
+- Third-party Compose images (NFR-26, proposed decision DEC-028): every image BugClone does not build
+  is pinned by tag and index digest, one pin per image across the Compose files, the Helm chart's
+  `postgresql.image` and the Docker-marked tests, and a contract test fails on a tag without a digest.
+  Each sits on the newest upstream patch of its minor line: Grafana 13.4.0 to 13.4.1; `postgres:16.16-alpine`,
+  `caddy:2.11.9`, `temporalio/ui:2.61.0`, `prom/prometheus:v3.17.0` and
+  `otel/opentelemetry-collector-contrib:0.167.0` are already the newest patch and are now pinned to
+  the digest of their current upstream build. The tests' Caddy image moves from 2.10.2 to the Compose pin.
+  `docs/operations/third-party-images.md` lists the pins and says that an operator who replaces one of
+  these images takes over its patching.
 - Container image findings (NFR-26): the worker image ships kubectl v1.36.8 instead of v1.36.4 (16 of
   its 21 HIGH findings fixed) and pins the `docker:29.10.2-cli` image by index digest; the
   browser-runner runtime no longer ships the npm CLI and corepack of the Playwright base image (22 HIGH

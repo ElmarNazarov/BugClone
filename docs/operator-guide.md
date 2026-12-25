@@ -27,12 +27,16 @@ tag); never deploy `latest`. Build images from source with
 
 | Service | Image | Role |
 |---|---|---|
-| `metadata-db` | `postgres:16.16-alpine` | metadata database (volume-backed) |
+| `metadata-db` | `postgres:16.16-alpine`, pinned by index digest | metadata database (volume-backed) |
 | `migrate` | `bugclone/api:<version>` | one-shot `python -m bugclone_api bootstrap`: migrations, signing key, bootstrap token in the `bugclone-home` volume (never printed) |
 | `api` | `bugclone/api:<version>` | control-plane API on 127.0.0.1:7460 (`/healthz`) |
 | `worker` | `bugclone/worker:<version>` | orchestrator worker; the only service with the Docker socket (local trusted profile) |
 | `web` | `bugclone/web:<version>` | Web UI on 127.0.0.1:7461 |
 | `mcp` | `bugclone/mcp:<version>` | MCP server on 127.0.0.1:7462 (`/mcp`) |
+
+PostgreSQL, Caddy, Temporal, Grafana, Prometheus and the OpenTelemetry Collector are unmodified
+upstream images, pinned by tag and index digest and scanned weekly; if you replace one of them you
+take over its patching ([third-party images](operations/third-party-images.md)).
 
 ```sh
 just build-images      # or: uv run python scripts/dev/build_images.py --tag <version>
