@@ -6,6 +6,20 @@ All notable changes to BugClone are documented in this file. The format follows
 output and exit codes, capsule format, MCP tools, JSON schemas) follow the deprecation rules in the
 Master specification.
 
+## [Unreleased]
+
+### Added
+
+- Quick install from the released, signed images without a clone or an image build:
+  `infrastructure/compose/compose.release.yaml` runs the local stack from the ghcr.io 1.0.0 images pinned by
+  version tag and digest, and `scripts/install/install.sh` downloads it, checks the pins, verifies every image
+  signature with cosign when it is installed (`--require-signatures` to insist), pulls the sandbox images,
+  starts the stack on 127.0.0.1 and writes a personal operator token to `~/.bugclone/token`. README
+  "Install" and [Install from the released images](docs/getting-started.md#install-from-the-released-images)
+  document it, together with the CLI from the release wheels and the demo from the release source archive;
+  the `quick-install` workflow runs it on a clean runner. `scripts/dev/pin_release_compose.py` re-pins both
+  files from the release manifest after each release (docs/operations/release.md).
+
 ## [1.0.0] - 2026-12-25
 
 First GA release of BugClone (Master §16.1, stage 29). It contains everything developed as the 0.9.0

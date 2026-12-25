@@ -75,10 +75,132 @@ If your organization enforces Windows Application Control and Python fails with
    Open a new shell (or add `~/.local/bin` to `PATH`) so that `uv` is found. Older distributions
    without a `just` package: see the [just installation guide](https://just.systems/man/en/packages.html).
 
+## Install from the released images
+
+The quickest way to try BugClone: the stack runs from the signed 1.0.0 images on
+`ghcr.io/elmarnazarov/bugclone/*`, with no clone of the repository and no image build. You need Docker
+(see [Software](#software)) and `curl`. With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
+installed, every image signature is verified before anything starts. On Windows run the commands in Git
+Bash or WSL. The images are built for linux/amd64; on Apple silicon Docker Desktop runs them under
+emulation.
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/ElmarNazarov/BugClone/main/scripts/install/install.sh
+less install.sh     # a short POSIX script: read it before you run it
+sh install.sh       # add --require-signatures to refuse a start without cosign
+```
+
+`install.sh` (`--help` lists its options):
+
+1. downloads [`compose.release.yaml`](../infrastructure/compose/compose.release.yaml) at the release tag
+   (for 1.0.0 from `main`, because the file was added after the tag) to `~/.bugclone/release/compose.yaml`.
+   It runs the same services with the same settings as the local stack of this guide, but pins every
+   BugClone image by version tag and digest and needs no file of the repository;
+2. checks that every BugClone image in it is `ghcr.io/elmarnazarov/bugclone/<name>:1.0.0@sha256:<digest>`
+   and that it runs no other image than the pinned PostgreSQL;
+3. verifies each image with `cosign verify` against the identity of the release workflow of the tag
+   (`https://github.com/ElmarNazarov/BugClone/.github/workflows/release.yml@refs/tags/v1.0.0`, issuer
+   `https://token.actions.githubusercontent.com`), the check `verify-release.py` makes. Without cosign it
+   prints a warning and goes on;
+4. pulls the sandbox images (`runner`, `browser-runner`, `media-tools`, `fault-proxy`; about 1.3 GB
+   compressed) by digest, so the worker never runs an unpinned image;
+5. runs `docker compose up -d --wait` (every port on 127.0.0.1) and mints a personal operator token inside
+   the API container into `~/.bugclone/token` (mode 0600, never printed);
+6. checks the API, the Web UI and the MCP endpoint and prints them.
+
+Open the Web UI at <http://127.0.0.1:7461> and sign in with the token from `~/.bugclone/token`. The API
+is <http://127.0.0.1:7460>, the MCP server <http://127.0.0.1:7462/mcp> (bearer token). Stop the stack with
+`docker compose -p bugclone -f ~/.bugclone/release/compose.yaml down` (`--volumes` also deletes the
+data). The [quick-install workflow](../.github/workflows/quick-install.yml) runs exactly these steps on a
+clean runner.
+
+### The same steps by hand
+
+```sh
+mkdir -p ~/.bugclone/release && cd ~/.bugclone/release
+curl -fsSL -o compose.yaml https://raw.githubusercontent.com/ElmarNazarov/BugClone/main/infrastructure/compose/compose.release.yaml
+pin() { grep -Eo "ghcr.io/elmarnazarov/bugclone/$1:[^ ]+" compose.yaml; }
+for name in api worker web mcp runner browser-runner media-tools fault-proxy engine; do   # needs cosign
+  cosign verify --certificate-identity https://github.com/ElmarNazarov/BugClone/.github/workflows/release.yml@refs/tags/v1.0.0 \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com "$(pin $name)" > /dev/null && echo "OK $name"
+done
+for name in runner browser-runner media-tools fault-proxy; do docker pull -q "$(pin $name)"; done
+export BUGCLONE_DOCKER_GID=$(stat -c %g /var/run/docker.sock)   # Linux only; Docker Desktop uses 0
+docker compose -f compose.yaml up -d --wait
+(umask 077; docker compose -f compose.yaml exec -T api sh -c \
+  'python /usr/local/lib/bugclone/operator_token.py | python -c "import json, sys; print(json.load(sys.stdin)[\"token\"])"' \
+  > ~/.bugclone/token)
+```
+
+The bootstrap token never leaves the API container: `operator_token.py` calls the API over loopback and
+returns a revocable personal token (30 days) that is written straight to the file.
+
+### Quick check
+
+```sh
+curl -fsS http://127.0.0.1:7460/readyz
+printf 'Authorization: Bearer %s\n' "$(cat ~/.bugclone/token)" | curl -fsS -H @- http://127.0.0.1:7460/api/v1/me
+```
+
+The token goes to `curl` on standard input, so it does not appear in the process list.
+
+### The CLI without the repository
+
+The images contain the API, the worker, the Web UI and the MCP server, but not the `bugclone` CLI, and
+the 1.0.0 packages are not on PyPI. The CLI and its three BugClone dependencies are release assets; install
+those four files directly (a local file cannot be replaced by a package of the same name from an index):
+
+```sh
+mkdir bugclone-cli && cd bugclone-cli
+base=https://github.com/ElmarNazarov/BugClone/releases/download/v1.0.0
+for p in cli sdk capsule domain; do curl -fsSLO "$base/bugclone_$p-1.0.0-py3-none-any.whl"; done
+curl -fsSLO "$base/SHA256SUMS" && sha256sum --check --ignore-missing SHA256SUMS
+uv tool install ./bugclone_cli-1.0.0-py3-none-any.whl --with ./bugclone_sdk-1.0.0-py3-none-any.whl \
+  --with ./bugclone_capsule-1.0.0-py3-none-any.whl --with ./bugclone_domain-1.0.0-py3-none-any.whl
+bugclone me
+```
+
+`SHA256SUMS` itself is signed: `verify-release.py` from the same release checks it and every asset
+([Verifying a release](operations/release.md#verifying-a-release-users)). The CLI reads the token from
+`~/.bugclone/token`, so [section 4](#4-step-by-step-with-the-cli) and
+[section 7](#7-your-own-application) work against this stack without `uv run`.
+
+### The demo
+
+The demo apps (`examples/`) and the demo script are not in the images. They come from the source
+archive of the release, which needs [uv](#software) and Git but builds no image; the demo then runs
+against the stack you installed:
+
+```sh
+pin() { grep -Eo "ghcr.io/elmarnazarov/bugclone/$1:[^ ]+" ~/.bugclone/release/compose.yaml; }
+export BUGCLONE_ENGINE_IMAGE=$(pin engine) BUGCLONE_RUNNER_IMAGE=$(pin runner) BUGCLONE_BROWSER_IMAGE=$(pin browser-runner)
+curl -fsSL https://github.com/ElmarNazarov/BugClone/archive/refs/tags/v1.0.0.tar.gz | tar -xz
+cd BugClone-1.0.0
+uv sync --all-packages
+uv run python scripts/demo/run_demo.py --yes
+```
+
+The three variables point the host side of the demo (offline replay of the capsule) at the released
+images instead of locally built ones. `--case` picks another demo app (`--list-cases`).
+
+### What still needs the source
+
+* the demos, the benchmark and the `just` recipes (`examples/`, `scripts/`): the release source archive
+  as above;
+* replaying a `.bcz` file on the host (`bugclone replay capsule.bcz`) needs the `bugclone-orchestrator`
+  package and its dependencies, that is the Python workspace (`uv sync --all-packages`). The CLI from the
+  four wheels verifies capsules (`bugclone capsule verify`) and replays them on the stack
+  (`bugclone replay <capsule-id>`);
+* lite mode and the observability, team and small-profile overlays: they extend `compose.local.yaml` and
+  read files of the repository (see [infrastructure/compose](../infrastructure/compose/README.md)); the
+  team deployment with the published chart is described in the [operator guide](operator-guide.md);
+* building your own images or changing BugClone: the rest of this guide.
+
 ## 2. Install BugClone
 
 This guide builds BugClone from source. Release 1.0.0 also publishes signed images on
-`ghcr.io/elmarnazarov/bugclone/*`, a Helm chart and packages; the
+`ghcr.io/elmarnazarov/bugclone/*` (to run them without a checkout see
+[Install from the released images](#install-from-the-released-images)), a Helm chart and packages; the
 [release notes](https://github.com/ElmarNazarov/BugClone/releases/tag/v1.0.0) list them and explain how
 to verify them. Clone the public repository (or start from an unpacked source archive):
 

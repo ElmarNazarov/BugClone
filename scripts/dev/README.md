@@ -21,6 +21,7 @@ one of three outcomes:
 | `just install-smoke` | `install_smoke.py` | T-30: clones the current commit into a short temporary directory and runs the `sh` blocks of `docs/getting-started.md` marked `<!-- install-smoke: install/up/demo/down -->` exactly as written, with an isolated home, project and ephemeral ports; always runs the `down` block and checks for leftovers; `--image-tag` keeps the shared `:dev` tags, `--app-control-workaround` for Windows Application Control; JSON report (`--out`) |
 | `just docs-check` | `docs_check.py` | required documents, relative links and anchors, UTF-8 without BOM, LF |
 | (security-audit workflow) | `pip_audit_gate.py` | gate over a pip-audit JSON report: every advisory fails unless `security/pip-audit-exceptions.toml` accepts it for that exact package version, the entry has not expired and no fixed version is listed; stale entries are warnings; exit 2 on an unreadable report |
+| (after a release is published) | `pin_release_compose.py` | rewrites the image pins of `infrastructure/compose/compose.release.yaml` and the default version of `scripts/install/install.sh` from the release's `release-manifest.json` (`--manifest`); `--check` only reports; every manifest image must be pinned and every pin must be in the manifest |
 | `just release-dry-run` | `release_dry_run.py` | version consistency, CHANGELOG entry, contract drift, image pins, CycloneDX dependency inventory in `build/release/`; never publishes |
 
 All scripts accept `--root PATH` so they can be exercised against fixture trees in tests

@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="#install">Install</a> ·
   <a href="#what-it-does">What it does</a> ·
   <a href="#see-it-in-action">Screenshots</a> ·
   <a href="#demos-you-can-run">Demos</a> ·
@@ -30,6 +31,22 @@
 
 > **Status: 1.0.0 released** on 2026-12-25: signed images, Helm chart, packages and SBOMs, see the
 > [release notes](https://github.com/ElmarNazarov/BugClone/releases/tag/v1.0.0) and [Project status](#project-status).
+
+## Install
+
+BugClone 1.0.0 runs from its signed images on `ghcr.io`: no clone, no build. You need Docker (Desktop
+4.30+ or Engine 24+ with Compose v2.24+) and `curl`; with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
+installed the installer also verifies the signature of every image.
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/ElmarNazarov/BugClone/main/scripts/install/install.sh
+sh install.sh   # read it first; it checks the pinned images, starts the stack on 127.0.0.1 and writes ~/.bugclone/token
+```
+
+Then open the web UI at <http://127.0.0.1:7461> and sign in with the token from `~/.bugclone/token`
+(API 7460, MCP 7462). The steps by hand, the CLI and the demo without a checkout, and what still needs
+the source: [Install from the released images](docs/getting-started.md#install-from-the-released-images).
+To build from source, see [Quick start](#quick-start).
 
 ## What it does
 
@@ -165,7 +182,7 @@ by that workflow; see the [FP-29 record](docs/evidence/fp29-bugclone-bench-2026-
 
 ## Quick start
 
-You need Docker (Desktop or Engine with Compose v2), [uv](https://docs.astral.sh/uv/),
+From source (to run the released images without a checkout, see [Install](#install)). You need Docker (Desktop or Engine with Compose v2), [uv](https://docs.astral.sh/uv/),
 [just](https://just.systems/) and Git. Node.js 24 and pnpm 10 are needed only for Web UI or TypeScript SDK work.
 
 ```bash
