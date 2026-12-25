@@ -17,7 +17,7 @@ findings that an upstream release fixes:
 * the third-party images that the Compose files pin but BugClone does not build (PostgreSQL, Caddy,
   Temporal UI, Grafana, Prometheus, the OpenTelemetry Collector) carry a tag and an index digest, so a
   rebuilt upstream tag cannot change what an installation runs and every re-pin is a reviewed change
-  (proposed decision DEC-028). The Helm chart and the Docker-marked tests use the same pins.
+  (decision DEC-028). The Helm chart and the Docker-marked tests use the same pins.
 """
 
 from __future__ import annotations

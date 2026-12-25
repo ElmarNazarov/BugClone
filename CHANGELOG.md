@@ -228,7 +228,7 @@ baseline is frozen in this release.
 
 ### Security
 
-- Third-party Compose images (NFR-26, proposed decision DEC-028): every image BugClone does not build
+- Third-party Compose images (NFR-26, decision DEC-028, confirmed by the maintainer; risk approval until 2027-03-24): every image BugClone does not build
   is pinned by tag and index digest, one pin per image across the Compose files, the Helm chart's
   `postgresql.image` and the Docker-marked tests, and a contract test fails on a tag without a digest.
   Each sits on the newest upstream patch of its minor line: Grafana 13.4.0 to 13.4.1; `postgres:16.16-alpine`,
@@ -252,7 +252,7 @@ baseline is frozen in this release.
   digest; 1.31.7 brings Go 1.26.12 and `golang.org/x/net` 0.64.0 (the 42 HIGH findings of the 1.30.10
   server and admin-tools images fixed, 0 left; `docs/evidence/nfr-26-temporal-1-31-2026-12-24.md`) and
   core schema 1.19 / visibility schema 1.14, which `temporal-schema` applies. No released version
-  shipped a Temporal 1.29 database, so the overlay skips 1.30 (proposed decision DEC-027, pending); a
+  shipped a Temporal 1.29 database, so the overlay skips 1.30 (decision DEC-027, confirmed by the maintainer); a
   database created from an unreleased checkout runs once with the 1.30.10 images first. The remaining HIGH and CRITICAL image findings are triaged
   in `docs/evidence/nfr-26-triage-2026-12-24.md`; no new exception was added.
 - The Web UI image no longer ships `sharp` and its prebuilt libvips (LGPL-3.0-or-later), which were
