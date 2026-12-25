@@ -8,8 +8,6 @@ dependencies and their SPDX licence expressions are listed in THIRD-PARTY-NOTICE
 the lockfiles by `uv run python scripts/spec/license_audit.py --notices <file>`. Notable notices:
 
 * certifi (MPL-2.0), used unmodified; source: https://github.com/certifi/python-certifi
-* psycopg / psycopg-binary (LGPL-3.0-only), runner image only, used unmodified as a dynamically
-  loaded library; source: https://github.com/psycopg/psycopg (pending maintainer licence review)
-* libvips via @img/sharp-libvips-* (LGPL-3.0-or-later), web image only, used unmodified as a
-  dynamically loaded library; source: https://github.com/libvips/libvips (pending maintainer
-  licence review)
+* psycopg / psycopg-binary (LGPL-3.0-only), runner image only, used unmodified as a separately
+  installed, dynamically loaded library with its licence text kept in its package metadata
+  (allowed by the ADR 0014 amendment, decision DEC-024); source: https://github.com/psycopg/psycopg

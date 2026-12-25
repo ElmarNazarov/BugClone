@@ -248,6 +248,10 @@ Release candidate of the Core product (Master §16, stage 16).
   traced into the Next.js standalone output but never used (image optimisation is now off; the UI has no
   `next/image`), nor the npm CLI of the Node.js base image (22 HIGH findings with a fixed version in its
   bundled `tar`). The image build fails if a libvips package is left (NFR-30, NFR-26).
+- Licensing (NFR-30): ADR 0014 records the maintainer-confirmed amendment DEC-024 (unmodified,
+  dynamically loaded LGPL libraries with licence text and source pointer are allowed; today only
+  `psycopg` in the runner image). `NOTICE` and `THIRD-PARTY-NOTICES.md` no longer call it pending and
+  no longer list libvips as shipped, since the web image does not contain it.
 - The Python dependency audit runs through `scripts/dev/pip_audit_gate.py`: an advisory passes only
   while a time-limited entry of `security/pip-audit-exceptions.toml` accepts it for the exact package
   version and no fixed version exists. pillow 13.0.0 CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, no upstream

@@ -1,0 +1,40 @@
+{
+  "schema_version": "bugclone.cve-scan.v1",
+  "started_at": "2026-12-24T23:55:05+00:00",
+  "finished_at": "2026-12-24T23:56:11+00:00",
+  "exit_code": 0,
+  "results": [
+    {
+      "ecosystem": "cargo",
+      "status": "OK",
+      "tool": "cargo-audit 0.23.0 in rust:1.92-slim-trixie",
+      "database": "RustSec advisory-db (1691 advisories, last commit bc59f0e1a3b4, updated 2026-12-24T13:07:25+01:00)",
+      "packages_scanned": 67,
+      "raw_output": "cargo-audit.json",
+      "reason": "",
+      "advisories": [],
+      "counts": {
+        "CRITICAL": {
+          "runtime": 0,
+          "dev": 0
+        },
+        "HIGH": {
+          "runtime": 0,
+          "dev": 0
+        },
+        "MODERATE": {
+          "runtime": 0,
+          "dev": 0
+        },
+        "LOW": {
+          "runtime": 0,
+          "dev": 0
+        },
+        "UNRATED": {
+          "runtime": 0,
+          "dev": 0
+        }
+      }
+    }
+  ]
+}

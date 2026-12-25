@@ -10,19 +10,22 @@ Source of this list: [`docs/evidence/third-party-licenses.md`](docs/evidence/thi
 `uv.lock`, `pnpm-lock.yaml` and `Cargo.lock`. Regenerate both files at release time; the dependency
 audit and its findings are in [`docs/evidence/evidence-license-audit.md`](docs/evidence/evidence-license-audit.md).
 
-## Components flagged for maintainer licence review
+## LGPL components
 
-ADR 0014 names MPL-2.0 as the only allowed weak-copyleft licence. The licence audit (an automated
-agent review, not a maintainer decision) flags these runtime components; until a maintainer records
-a decision (a D2 licence decision in ADR 0014), their distribution terms are **pending review**:
+The licence audit flags runtime components under the LGPL for review (`weak-copyleft-review`).
+[ADR 0014](docs/adr/0014-apache-2-licensing.md), as amended by the maintainer-confirmed decision
+DEC-024, allows LGPL-2.1/LGPL-3.0 libraries in shipped images when they are unmodified, separately
+installed and dynamically loaded, with their licence texts kept and a source pointer here and in
+`NOTICE`.
 
 | Component | Licence | Shipped in | Use | Upstream source |
 |---|---|---|---|---|
-| `psycopg`, `psycopg-binary` 3.3.10 | LGPL-3.0-only | runner image only (`sandbox` extra of `workers/runner-launcher`) | unmodified, loaded dynamically | https://github.com/psycopg/psycopg |
-| libvips via `@img/sharp-libvips-*` 1.3.5 and `@img/sharp-*` 0.35.6 | LGPL-3.0-or-later (`@img/sharp-*`: Apache-2.0 AND LGPL-3.0-or-later) | web image only (optional dependency `sharp` of `next`) | unmodified, loaded dynamically | https://github.com/libvips/libvips |
+| `psycopg`, `psycopg-binary` 3.3.10 | LGPL-3.0-only | runner image only (`sandbox` extra of `workers/runner-launcher`) | unmodified wheels, loaded dynamically; licence text in the package's `dist-info/licenses` | https://github.com/psycopg/psycopg |
+| libvips via `@img/sharp-libvips-*` 1.3.5 and `@img/sharp-*` 0.35.6 | LGPL-3.0-or-later (`@img/sharp-*`: Apache-2.0 AND LGPL-3.0-or-later) | **not shipped**: optional dependency `sharp` of `next`, present in `pnpm-lock.yaml` only; the web image build removes it and fails if a libvips package remains | - | https://github.com/libvips/libvips |
 
-When images that contain these components are redistributed, the LGPL licence text and a source
-offer must accompany them. `certifi` (MPL-2.0) is used unmodified, which ADR 0014 allows; its source
+The lockfile tables below still list the `@img/sharp-*` packages because they are generated from
+the lockfiles. When an image that contains an LGPL component is redistributed, the LGPL licence text
+and the source pointer above must accompany it. `certifi` (MPL-2.0) is used unmodified, which ADR 0014 allows; its source
 is https://github.com/certifi/python-certifi.
 
 ## Python (uv.lock)
