@@ -1,6 +1,6 @@
 [project]
 name = "bugclone-devices"
-version = "0.9.0"
+version = "1.0.0"
 description = "BugClone device adapters: Android emulator, iOS simulator and Electron runtimes with honest host preflight"
 requires-python = ">=3.12"
 license = "Apache-2.0"

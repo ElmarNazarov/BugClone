@@ -21,8 +21,9 @@ How they are kept current:
   BugClone release; a minor version is raised only when its line has no supported patch any more.
 * The `image-scan` workflow scans them with Trivy every week (Wednesday 04:41 UTC) and on every
   change to `infrastructure/compose/`. Third-party findings are reported, not gating; the triage and
-  the time-limited risk approval for their HIGH findings are proposed decision DEC-028 (pending the
-  maintainer), with the evidence in `docs/evidence/nfr-26-review-2026-12-25.md`.
+  the time-limited risk approval for their HIGH findings are decision DEC-028, confirmed by the
+  maintainer on 2026-12-25 (risk approval until 2027-03-24), with the evidence in
+  `docs/evidence/nfr-26-review-2026-12-25.md`.
 * Check a digest yourself with `docker buildx imagetools inspect <image>:<tag>`.
 
 **If you replace an image** (a managed PostgreSQL, your own reverse proxy, a rebuilt or mirrored

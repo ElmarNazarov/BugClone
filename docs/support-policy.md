@@ -1,6 +1,7 @@
 # Support policy
 
-Status: release 1.0 is **not published**. The current line is 0.9.0, a release candidate. Each rule
+Status: the current line is 1.0.x (GA, Master §16.1); 1.0.0 is published only after the maintainer
+approves the release ([release procedure](operations/release.md)). Each rule
 names the Master section it follows. Rules marked *clarification* fill a gap the Master leaves open:
 they are derived from the cited sections, listed in the internal decision register as agent-recorded
 clarifications (confirmed by the maintainer on 2026-12-24, see
@@ -59,9 +60,9 @@ list of §10.1–10.4, §11 and §6).
 
 | Version | Status | Security fixes |
 |---|---|---|
-| 0.9.x (release candidate) | current | yes |
-| earlier pre-releases | unsupported | no; upgrade to 0.9.x |
-| 1.x (after release) | — | the latest minor release and the previous one ([SECURITY.md](../SECURITY.md)) |
+| 1.0.x | current | yes |
+| later 1.x | — | the latest minor release and the previous one ([SECURITY.md](../SECURITY.md)) |
+| 0.9.x (release candidate, never tagged) and earlier pre-releases | unsupported | no; upgrade to 1.0.x |
 
 Security fixes are released as patch versions of each supported line (Master §19.10: "Patch 1.0.x:
 исправления, security patches"). Stage 29 requires a supported-version policy but does not say how

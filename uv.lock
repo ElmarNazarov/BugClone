@@ -331,7 +331,7 @@ wheels = [
 
 [[package]]
 name = "bugclone-adapter-sdk"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "packages/adapter-sdk" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -350,7 +350,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-adapters-apps"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "adapters/apps" }
 dependencies = [
     { name = "bugclone-adapter-sdk" },
@@ -369,7 +369,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-analysis"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "packages/analysis" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -388,7 +388,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-api"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "aiosqlite" },
@@ -437,7 +437,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-artifacts"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "packages/artifact-store" }
 dependencies = [
     { name = "boto3" },
@@ -454,7 +454,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-bench"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "benchmarks/runner" }
 dependencies = [
     { name = "anyio" },
@@ -492,7 +492,7 @@ provides-extras = ["inprocess"]
 
 [[package]]
 name = "bugclone-capsule"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "packages/capsule" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -511,7 +511,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-cli"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "apps/cli" }
 dependencies = [
     { name = "anyio" },
@@ -548,7 +548,7 @@ dev = [
 
 [[package]]
 name = "bugclone-datastores"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "adapters/datastores" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -592,7 +592,7 @@ dev = [
 
 [[package]]
 name = "bugclone-dependencies"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "adapters/dependencies" }
 dependencies = [
     { name = "aio-pika" },
@@ -619,7 +619,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-devices"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "adapters/devices" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -636,7 +636,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-discovery"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "packages/discovery" }
 dependencies = [
     { name = "bugclone-adapter-sdk" },
@@ -663,7 +663,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-domain"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "packages/domain" }
 dependencies = [
     { name = "pydantic" },
@@ -678,7 +678,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-engine"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "packages/engine-bridge" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -693,7 +693,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-integrations"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "adapters/integrations" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -717,7 +717,7 @@ provides-extras = ["keyring"]
 
 [[package]]
 name = "bugclone-llm"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "adapters/llm" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -736,7 +736,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-mcp"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "mcp/server" }
 dependencies = [
     { name = "anyio" },
@@ -771,7 +771,7 @@ dev = [{ name = "bugclone-api", editable = "apps/api" }]
 
 [[package]]
 name = "bugclone-media"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "workers/media-worker" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -794,7 +794,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-oracle"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "packages/oracle" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -809,7 +809,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-orchestrator"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "workers/orchestrator" }
 dependencies = [
     { name = "bugclone-adapter-sdk" },
@@ -858,7 +858,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-privacy"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "packages/privacy" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -873,7 +873,7 @@ requires-dist = [
 
 [[package]]
 name = "bugclone-runner"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "workers/runner-launcher" }
 dependencies = [
     { name = "bugclone-domain" },
@@ -905,7 +905,7 @@ provides-extras = ["sandbox", "host"]
 
 [[package]]
 name = "bugclone-sdk"
-version = "0.9.0"
+version = "1.0.0"
 source = { editable = "packages/sdk-python" }
 dependencies = [
     { name = "anyio" },
@@ -938,7 +938,7 @@ dev = [
 
 [[package]]
 name = "bugclone-workspace"
-version = "0.9.0"
+version = "1.0.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]

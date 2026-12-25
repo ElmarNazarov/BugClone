@@ -7,10 +7,10 @@ secrets. We take vulnerabilities seriously and appreciate responsible disclosure
 
 | Version | Supported |
 |---|---|
-| 0.9.x (release candidate) | Yes |
-| Earlier pre-releases | No |
+| 1.0.x | Yes |
+| 0.9.x (release candidate) and earlier pre-releases | No |
 
-After 1.0, the latest minor release and the previous one receive security fixes. The
+From 1.0 on, the latest minor release and the previous one receive security fixes. The
 [support policy](docs/support-policy.md) describes versioning, deprecation and the
 [compatibility matrix](docs/compatibility-matrix.md) that a supported installation runs on.
 

@@ -1,6 +1,6 @@
 [project]
 name = "bugclone-orchestrator"
-version = "0.9.0"
+version = "1.0.0"
 description = "BugClone durable workflow worker: local outbox executor, reproduce/replay/verify-fix workflows, optional Temporal backend"
 requires-python = ">=3.12"
 license = "Apache-2.0"

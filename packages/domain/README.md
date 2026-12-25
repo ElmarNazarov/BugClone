@@ -32,7 +32,7 @@ uv run python -m pytest -q packages/domain tests/contract
 After a schema change, also regenerate the TypeScript SDK types
 (`pnpm --filter @bugclone/sdk generate:types`) and the web types (`pnpm --filter @bugclone/web gen:types`).
 
-The contract set is versioned by `version.CONTRACTS_VERSION` (currently `0.13`); the decisions below
+The contract set is versioned by `version.CONTRACTS_VERSION` (currently `1.0`); the decisions below
 say what each version added. `docs/architecture/wave4-contracts.md` documents the 0.11 additions per
 route and consumer.
 
@@ -179,6 +179,11 @@ route and consumer.
     v1 baseline (`check_contract_freeze.py` reported it as additive; the baseline now includes it);
     `CONTRACTS_VERSION` stays 0.13 until the 1.0.0 release commit sets it to 1.0
     (`docs/operations/release.md`, clarification DEC-016 in the internal decision register).
+25. **Contract set 1.0 (1.0.0 release commit, DEC-016).** `CONTRACTS_VERSION` becomes `1.0`: its major
+    version now equals the product major version and its minor version counts additive contract changes
+    from here on. No model, schema identifier (`bugclone.*.v1`), REST base path or MCP tool changes; the
+    v1 baseline (`specs/026-benchmark-final-release/contracts/v1/`) is refreshed with the 0.13 surface and
+    frozen in 1.0.0.
 
 ## Contract gaps
 

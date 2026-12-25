@@ -6,9 +6,11 @@ All notable changes to BugClone are documented in this file. The format follows
 output and exit codes, capsule format, MCP tools, JSON schemas) follow the deprecation rules in the
 Master specification.
 
-## [0.9.0] - Unreleased
+## [1.0.0] - 2026-12-25
 
-Release candidate of the Core product (Master §16, stage 16).
+First GA release of BugClone (Master §16.1, stage 29). It contains everything developed as the 0.9.0
+release candidate, which was never tagged. Contract set `CONTRACTS_VERSION` 1.0; the v1 contract
+baseline is frozen in this release.
 
 ### Added
 
@@ -226,7 +228,7 @@ Release candidate of the Core product (Master §16, stage 16).
 
 ### Security
 
-- Third-party Compose images (NFR-26, proposed decision DEC-028): every image BugClone does not build
+- Third-party Compose images (NFR-26, decision DEC-028, confirmed by the maintainer; risk approval until 2027-03-24): every image BugClone does not build
   is pinned by tag and index digest, one pin per image across the Compose files, the Helm chart's
   `postgresql.image` and the Docker-marked tests, and a contract test fails on a tag without a digest.
   Each sits on the newest upstream patch of its minor line: Grafana 13.4.0 to 13.4.1; `postgres:16.16-alpine`,
@@ -250,7 +252,7 @@ Release candidate of the Core product (Master §16, stage 16).
   digest; 1.31.7 brings Go 1.26.12 and `golang.org/x/net` 0.64.0 (the 42 HIGH findings of the 1.30.10
   server and admin-tools images fixed, 0 left; `docs/evidence/nfr-26-temporal-1-31-2026-12-24.md`) and
   core schema 1.19 / visibility schema 1.14, which `temporal-schema` applies. No released version
-  shipped a Temporal 1.29 database, so the overlay skips 1.30 (proposed decision DEC-027, pending); a
+  shipped a Temporal 1.29 database, so the overlay skips 1.30 (decision DEC-027, confirmed by the maintainer); a
   database created from an unreleased checkout runs once with the 1.30.10 images first. The remaining HIGH and CRITICAL image findings are triaged
   in `docs/evidence/nfr-26-triage-2026-12-24.md`; no new exception was added.
 - The Web UI image no longer ships `sharp` and its prebuilt libvips (LGPL-3.0-or-later), which were
@@ -293,4 +295,4 @@ Release candidate of the Core product (Master §16, stage 16).
 - A pnpm override pins parse5 to ^8.1.1 (GHSA-wp8c-jm64-5g84, NFR-26) for the dev-only
   `addons-linter > cheerio` chain of the capture extension; nothing shipped at runtime used parse5 7.
 
-[0.9.0]: https://github.com/bugclone/bugclone/releases/tag/v0.9.0
+[1.0.0]: https://github.com/ElmarNazarov/BugClone/releases/tag/v1.0.0

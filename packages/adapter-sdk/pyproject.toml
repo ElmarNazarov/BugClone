@@ -1,6 +1,6 @@
 [project]
 name = "bugclone-adapter-sdk"
-version = "0.9.0"
+version = "1.0.0"
 description = "BugClone AdapterProtocol v1: lifecycle driver, bugclone.app.yaml format, entry-point registry, contract kit and plugin trust checks"
 requires-python = ">=3.12"
 license = "Apache-2.0"

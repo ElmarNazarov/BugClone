@@ -26,7 +26,7 @@ helper only through environment variables; no `${{ }}` expression is interpolate
 | `mode` | `replay` | `replay` or `verify-fix` |
 | `source` | `""` | Approved BugClone source id of the patched revision (`verify-fix` only) |
 | `expect` | `auto` | `defect`, `fix`, `none` or `auto` (`replay` -> `defect`, `verify-fix` -> `fix`) |
-| `bugclone-version` | `0.9.0` | Exact CLI version from the package index |
+| `bugclone-version` | `1.0.0` | Exact CLI version from the package index |
 | `install-spec` | `""` | Exact `name==version` requirement or local `.whl` path (no pip options) |
 | `requirements-file` | `""` | Requirements file with hashes, installed with `--require-hashes --only-binary=:all:` |
 | `python-version` | `3.12` | Python used for the CLI |
@@ -90,7 +90,7 @@ jobs:
           capsule: capsules/checkout-overshipment.bcz
           mode: replay
           expect: defect
-          bugclone-version: "0.9.0"
+          bugclone-version: "1.0.0"
       - name: Show verdict
         if: always()
         env:

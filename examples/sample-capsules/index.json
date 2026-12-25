@@ -2,9 +2,9 @@
   "description": "Published synthetic sample capsules produced by the capsule-replay workflow (product run, signed export). Checked by tests/contract/test_sample_capsules.py and replayed by .github/workflows/sample-capsules.yml.",
   "produced_by": {
     "workflow": "capsule-replay",
-    "run_id": 51187302363,
-    "ref": "feat/demo-19-8-browser",
-    "base_commit": "dcc85aba"
+    "run_id": 51759294237,
+    "ref": "chore/release-1.0.0",
+    "base_commit": "ba3a0068"
   },
   "capsules": [
     {
@@ -13,9 +13,9 @@
       "variant": "SOURCE_REFERENCE",
       "file": "order-system-source-reference/capsule.bcz",
       "public_key": "order-system-source-reference/capsule-ed25519.pub.pem",
-      "sha256": "a9c4bae98d5a272501bbe6d7c8fe603714619db3e872f4b79ffdf9068e7906bd",
-      "manifest_hash": "sha256:ef02d28b4506354627b1e7812d3b661e0fccd06575b06af9e806e3d06014c87b",
-      "capsule_id": "01a29fe7-6178-72d8-b32a-19d6cb04edd1",
+      "sha256": "e8ca34ac14382e46f87a48ff270ec08c25197188b825930dc8021f2cc89885e6",
+      "manifest_hash": "sha256:583de0c32d7942d76adba27b9858efdf5bd8472b7b0c92b8677e8e48f032b9cf",
+      "capsule_id": "01a2ac72-dfc5-71a2-8c8c-11ed71a96530",
       "source_commit": "151ef0987955e72ea55a9e01d56d0063f904c1af",
       "verdict": "VERIFIED_REPRODUCTION",
       "replay_needs_source": true
@@ -26,9 +26,9 @@
       "variant": "SOURCE_INCLUDED",
       "file": "source-included/capsule.bcz",
       "public_key": "source-included/capsule-ed25519.pub.pem",
-      "sha256": "66d988e9ed4a3b178dde9f80bcfaaf869da538b4f91d72a1f1fe9f86f4b835c1",
-      "manifest_hash": "sha256:a2f6b92fbdc22e54161ad67649f9c39f9411373c7188590a45909adc68a11da6",
-      "capsule_id": "01a29fe7-a68f-703a-aa86-fa2af40da511",
+      "sha256": "7bb72f448ad64b2cb44f99d2927b384ea5466fe78b29b28ee178274e2d978ca2",
+      "manifest_hash": "sha256:a6ec933fbdcec5f0038990b005e626906000c9130bbab96504ff51e8392eb73e",
+      "capsule_id": "01a2ac72-9142-73a6-95e6-30d555c82cb5",
       "source_commit": "44e53ba1a60469867f9009f25bf79c3a198c7b2c",
       "verdict": "VERIFIED_REPRODUCTION",
       "replay_needs_source": false

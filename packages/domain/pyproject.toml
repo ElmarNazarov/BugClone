@@ -1,6 +1,6 @@
 [project]
 name = "bugclone-domain"
-version = "0.9.0"
+version = "1.0.0"
 description = "BugClone shared domain contracts: enums, typed DTOs, state machines, protocols and JSON schemas"
 requires-python = ">=3.12"
 license = "Apache-2.0"

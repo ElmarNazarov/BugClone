@@ -1,9 +1,8 @@
 # Upgrade guide: pre-release (0.x) to 1.0
 
-Status: release 1.0 is **not published** and no 0.x version was tagged; pre-release installs are
-source checkouts and locally built images (product version 0.9.0). This guide describes the procedure
-and what is known to stay compatible. It will be completed with the release notes of 1.0; an upgrade
-from 0.9.0 to a 1.0 build has not been performed yet.
+Status: for release 1.0.0. No 0.x version was tagged; pre-release installs are source checkouts and
+locally built images (product version 0.9.0). This guide describes the procedure and what is known to
+stay compatible; an upgrade from 0.9.0 to a 1.0 build has not been performed yet.
 
 ## What changes and what does not
 
@@ -12,7 +11,7 @@ from 0.9.0 to a 1.0 build has not been performed yet.
 | REST API | `/api/v1` | `/api/v1`, frozen v1 surface ([baseline](../specs/026-benchmark-final-release/contracts/v1/README.md)) | none for clients built against 0.9.0 |
 | CLI | exit codes 0, 10–15, `--json` | unchanged, frozen | none |
 | MCP | tool contract `1` | unchanged, frozen | none |
-| Capsules | `bugclone.capsule.v1` | `bugclone.capsule.v1` | none: 0.9.0 capsules stay replayable |
+| Capsules | `bugclone.capsule.v1` | `bugclone.capsule.v1` | 0.9.0 capsules verify; their replay needs the 0.9.0 adapters (below) |
 | JSON schemas | `bugclone.*.v1` | unchanged identifiers | none |
 | Database | Alembic revisions 0001–0005 | revisions added by 1.0, if any, are listed in its release notes | migrate (below) |
 | Contract set | `CONTRACTS_VERSION` 0.13 | 1.0, set by the 1.0.0 release commit ([release procedure](operations/release.md#version-bumps-of-the-release-commit); clarification DEC-016) | none: identifiers of individual schemas do not change |
@@ -77,7 +76,11 @@ Settings introduced during 0.9.0 development, for example `BUGCLONE_RATE_LIMIT_B
 
 ## Capsules
 
-* Capsules exported by 0.9.0 use `bugclone.capsule.v1` and replay with 1.0 without conversion.
+* Capsules exported by 0.9.0 use `bugclone.capsule.v1` and still verify with 1.0
+  (`bugclone capsule verify`). Replay checks the exact adapter versions a capsule records (FT-24), and
+  the built-in datastore adapters carry the product version, so 1.0 blocks the replay of a 0.9.0
+  capsule with the remediation `install the datastore adapter <name> version 0.9.0`. Replay such a
+  capsule from a 0.9.0 checkout, or reproduce the case on 1.0 and export a new capsule.
 * Replay refuses a capsule with another `schema_version` before running anything
   (`UNSUPPORTED_SCHEMA_VERSION`).
 * A capsule produced by a newer major version than the replaying tool gets the warning
@@ -85,8 +88,8 @@ Settings introduced during 0.9.0 development, for example `BUGCLONE_RATE_LIMIT_B
 * Signatures stay valid: keep the public key of the signing key that exported the capsule
   ([offline replay](offline-replay.md)).
 
-The [sample capsules](../examples/sample-capsules/README.md) are 0.9.0 capsules; CI verifies and
-replays them, so they also check that capsule compatibility holds.
+The [sample capsules](../examples/sample-capsules/README.md) were re-exported with 1.0.0 for that
+reason; CI verifies and replays them.
 
 ## After the upgrade
 

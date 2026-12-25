@@ -1,6 +1,6 @@
 {
   "name": "@bugclone/capture-extension",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "private": true,
   "description": "BugClone Capture: opt-in MV3 browser extension (Chromium + Firefox) that records redacted evidence bundles",
   "license": "Apache-2.0",

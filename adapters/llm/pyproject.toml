@@ -1,6 +1,6 @@
 [project]
 name = "bugclone-llm"
-version = "0.9.0"
+version = "1.0.0"
 description = "BugClone model providers (mock/replay, Ollama, OpenAI-compatible, OpenAI, Anthropic), structured caller and egress guard"
 requires-python = ">=3.12"
 license = "Apache-2.0"

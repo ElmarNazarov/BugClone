@@ -30,7 +30,7 @@ inputs:
   bugclone-version:
     description: Exact BugClone CLI version installed from the package index (bugclone-cli==VERSION).
     required: false
-    default: "0.9.0"
+    default: "1.0.0"
   install-spec:
     description: Optional exact requirement ('name==version') or local .whl path that replaces bugclone-cli==VERSION.
     required: false

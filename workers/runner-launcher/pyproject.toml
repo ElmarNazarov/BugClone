@@ -1,6 +1,6 @@
 [project]
 name = "bugclone-runner"
-version = "0.9.0"
+version = "1.0.0"
 description = "BugClone runner launcher: compose policy compiler, Docker/Kubernetes sandbox runners, in-sandbox plan executor"
 requires-python = ">=3.12"
 license = "Apache-2.0"

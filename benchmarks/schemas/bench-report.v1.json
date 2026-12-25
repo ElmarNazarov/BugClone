@@ -1091,7 +1091,7 @@
           "type": "string"
         },
         "bench_version": {
-          "default": "0.9.0",
+          "default": "1.0.0",
           "title": "Bench Version",
           "type": "string"
         },

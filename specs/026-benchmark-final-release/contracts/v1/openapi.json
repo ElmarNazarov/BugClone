@@ -425,6 +425,24 @@
    "required": ["delay_ms"],
    "types": ["object"]
   },
+  "DeviceBuild": {
+   "closed": true,
+   "properties": {"app_bundle": {"types": ["null", "string"]}, "path": {"types": ["string"]}, "sha256": {"types": ["string"]}, "xctestrun": {"types": ["null", "string"]}},
+   "required": ["path", "sha256"],
+   "types": ["object"]
+  },
+  "DeviceProfile": {
+   "closed": true,
+   "properties": {"app_identifier": {"types": ["string"]}, "architecture": {"types": ["string"]}, "automation_driver": {"enum": ["appium", "playwright-electron", "uiautomator2", "xcuitest"], "types": ["string"]}, "build_recipe": {"types": ["array<string>"]}, "image_ref": {"types": ["null", "string"]}, "locale": {"types": ["string"]}, "os_version": {"types": ["string"]}, "platform": {"enum": ["android", "electron", "ios"], "types": ["string"]}, "prerequisites": {"types": ["array<string>"]}, "profile_id": {"types": ["string"]}, "reset_policy": {"enum": ["fresh_snapshot", "reinstall", "wipe_data"], "types": ["string"]}, "timezone": {"types": ["string"]}, "viewport": {"types": ["array<any>", "null"]}},
+   "required": ["app_identifier", "automation_driver", "os_version", "platform", "profile_id"],
+   "types": ["object"]
+  },
+  "DeviceTarget": {
+   "closed": true,
+   "properties": {"case_build": {"types": ["ref:DeviceBuild"]}, "control_build": {"types": ["ref:DeviceBuild"]}, "driver": {"enum": ["oracle_ui", "xcuitest"], "types": ["string"]}, "profile": {"types": ["ref:DeviceProfile"]}},
+   "required": ["case_build", "control_build", "profile"],
+   "types": ["object"]
+  },
   "DiffSide": {
    "properties": {"checks": {"types": ["array<ref:PredicateCheck>"]}, "modality": {"enum": ["machine", "reported", "visual"], "types": ["string"]}, "statuses": {"types": ["array<integer>"]}, "values": {"types": ["map<array<number>>"]}},
    "required": ["modality"],
@@ -1336,13 +1354,13 @@
   },
   "TestPlan-Input": {
    "closed": true,
-   "properties": {"app_spec_hash": {"types": ["null", "string"]}, "case_id": {"types": ["string"]}, "fixture_strategy": {"types": ["ref:FixtureStrategy"]}, "hypothesis_ids": {"types": ["array<string>"]}, "missing_inputs": {"types": ["array<string>"]}, "oracle": {"types": ["ref:OracleSpec-Input"]}, "plan_id": {"types": ["string"]}, "provenance": {"types": ["ref:PlanProvenance"]}},
+   "properties": {"app_spec_hash": {"types": ["null", "string"]}, "case_id": {"types": ["string"]}, "device": {"types": ["null", "ref:DeviceTarget"]}, "fixture_strategy": {"types": ["ref:FixtureStrategy"]}, "hypothesis_ids": {"types": ["array<string>"]}, "missing_inputs": {"types": ["array<string>"]}, "oracle": {"types": ["ref:OracleSpec-Input"]}, "plan_id": {"types": ["string"]}, "provenance": {"types": ["ref:PlanProvenance"]}},
    "required": ["case_id", "oracle", "plan_id"],
    "types": ["object"]
   },
   "TestPlan-Output": {
    "closed": true,
-   "properties": {"app_spec_hash": {"types": ["null", "string"]}, "case_id": {"types": ["string"]}, "fixture_strategy": {"types": ["ref:FixtureStrategy"]}, "hypothesis_ids": {"types": ["array<string>"]}, "missing_inputs": {"types": ["array<string>"]}, "oracle": {"types": ["ref:OracleSpec-Output"]}, "plan_id": {"types": ["string"]}, "provenance": {"types": ["ref:PlanProvenance"]}},
+   "properties": {"app_spec_hash": {"types": ["null", "string"]}, "case_id": {"types": ["string"]}, "device": {"types": ["null", "ref:DeviceTarget"]}, "fixture_strategy": {"types": ["ref:FixtureStrategy"]}, "hypothesis_ids": {"types": ["array<string>"]}, "missing_inputs": {"types": ["array<string>"]}, "oracle": {"types": ["ref:OracleSpec-Output"]}, "plan_id": {"types": ["string"]}, "provenance": {"types": ["ref:PlanProvenance"]}},
    "required": ["case_id", "oracle", "plan_id"],
    "types": ["object"]
   },

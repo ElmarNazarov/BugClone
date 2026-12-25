@@ -20,7 +20,7 @@ from bugclone_discovery.recorder import MemoryRecorder, Progress, Recorder
 from bugclone_discovery.sandbox import DockerSandbox, Sandbox
 from bugclone_discovery.schedules import CronSchedule, next_run
 
-__version__ = "0.9.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "AppModel",

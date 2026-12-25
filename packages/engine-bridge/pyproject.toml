@@ -1,6 +1,6 @@
 [project]
 name = "bugclone-engine"
-version = "0.9.0"
+version = "1.0.0"
 description = "BugClone engine bridge: async JSONL client for the Rust constraint engine and a pure-Python reference for NFR-11"
 requires-python = ">=3.12"
 license = "Apache-2.0"

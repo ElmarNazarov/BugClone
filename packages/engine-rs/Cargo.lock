@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "bugclone-engine"
-version = "0.9.0"
+version = "1.0.0"
 dependencies = [
  "clap",
  "constraints",
@@ -167,7 +167,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "constraints"
-version = "0.9.0"
+version = "1.0.0"
 dependencies = [
  "proptest",
  "protocol",
@@ -313,7 +313,7 @@ dependencies = [
 
 [[package]]
 name = "protocol"
-version = "0.9.0"
+version = "1.0.0"
 dependencies = [
  "proptest",
  "serde",
@@ -380,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "reducer"
-version = "0.9.0"
+version = "1.0.0"
 dependencies = [
  "constraints",
  "proptest",
@@ -504,7 +504,7 @@ dependencies = [
 
 [[package]]
 name = "synthesis"
-version = "0.9.0"
+version = "1.0.0"
 dependencies = [
  "constraints",
  "proptest",

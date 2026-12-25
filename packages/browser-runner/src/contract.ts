@@ -313,7 +313,7 @@ export interface UiResult {
 
 export const RESULT_SCHEMA_VERSION = "bugclone.ui-result.v1" as const;
 export const RUNNER_NAME = "@bugclone/browser-runner";
-export const RUNNER_VERSION = "0.9.0";
+export const RUNNER_VERSION = "1.0.0";
 export const PLAYWRIGHT_VERSION = "1.66.1";
 
 /** Bounded collections so a misbehaving page cannot blow up the result file. */
