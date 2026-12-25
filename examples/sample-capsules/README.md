@@ -20,7 +20,7 @@ Each directory holds:
 * `run.json`: the summary of the producing run (verdict, replays, negative control, commits).
 
 [index.json](index.json) lists the SHA-256 of every capsule file, its manifest hash and the workflow
-run that produced it (`capsule-replay`, run 51187302363). All data is synthetic.
+run that produced it (`capsule-replay`, run 51759294237). All data is synthetic.
 
 ## Verify
 
@@ -29,7 +29,7 @@ Verification needs only the repository's Python environment (`uv sync --all-pack
 ```sh
 cd examples/sample-capsules/order-system-source-reference
 uv run bugclone capsule verify capsule.bcz --public-key capsule-ed25519.pub.pem --require-signature \
-  --manifest-hash sha256:ef02d28b4506354627b1e7812d3b661e0fccd06575b06af9e806e3d06014c87b --json
+  --manifest-hash sha256:583de0c32d7942d76adba27b9858efdf5bd8472b7b0c92b8677e8e48f032b9cf --json
 ```
 
 The report shows `"valid": true` and `"signature_verified": true`. It carries one warning,
