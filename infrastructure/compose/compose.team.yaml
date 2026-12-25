@@ -77,7 +77,7 @@ services:
     ports: !reset []
 
   temporal-db:
-    image: postgres:16.16-alpine
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     environment:
       POSTGRES_USER: temporal
       POSTGRES_PASSWORD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD}
@@ -170,7 +170,7 @@ services:
     restart: "no"
 
   temporal-ui:
-    image: temporalio/ui:2.61.0
+    image: temporalio/ui:2.61.0@sha256:182cf87609221e4629beb63e81642c04933b4527681f2ac0a669188e4cd2901a
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       TEMPORAL_DEFAULT_NAMESPACE: bugclone
@@ -186,7 +186,7 @@ services:
     restart: unless-stopped
 
   caddy:
-    image: caddy:2.11.9
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     environment:
       BUGCLONE_DOMAIN: ${BUGCLONE_DOMAIN:?set BUGCLONE_DOMAIN}
       BUGCLONE_TLS: ${BUGCLONE_TLS:-internal}

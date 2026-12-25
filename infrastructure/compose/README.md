@@ -102,6 +102,15 @@ and the server reads its empty dynamic configuration from `temporal-dynamicconfi
 drives it from tests: `tests/e2e/test_team_e2e.py` runs the overlay live with a test-only override
 (ephemeral loopback ports for Caddy and the Temporal UI, a pinned Dex as OIDC provider).
 
+## Third-party images
+
+Every image that BugClone does not build (`postgres`, `caddy`, `temporalio/*`, `grafana/grafana`,
+`prom/prometheus`, `otel/opentelemetry-collector-contrib`) is pinned by tag and index digest, one pin
+per image across the Compose files; the Helm chart's `postgresql.image` and the Docker-marked tests use
+the same pins (`tests/contract/test_image_contents.py`). Re-pin with
+`docker buildx imagetools inspect <image>:<tag>`; the policy and the current pins are in
+[docs/operations/third-party-images.md](../../docs/operations/third-party-images.md).
+
 ## Decisions
 
 1. **Small profile as an overlay.** NFR-01's small host (4 threads, 16 GiB) is emulated with
