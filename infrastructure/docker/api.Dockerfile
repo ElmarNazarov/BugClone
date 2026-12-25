@@ -37,7 +37,7 @@ FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="bugclone-api" \
       org.opencontainers.image.description="BugClone control-plane API" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.version="0.9.0"
+      org.opencontainers.image.version="1.0.0"
 # git is required to snapshot registered sources with `git archive` (no repository code is executed).
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade --no-install-recommends \

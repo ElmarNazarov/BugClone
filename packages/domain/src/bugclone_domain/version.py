@@ -3,10 +3,10 @@
 
 from typing import Final
 
-TOOL_VERSION: Final = "0.9.0"
+TOOL_VERSION: Final = "1.0.0"
 #: Version of the shared contract set (models, enums, schemas). Additive changes bump the minor version;
 #: ``packages/domain/README.md`` ("Decisions") lists what each contract version added.
-CONTRACTS_VERSION: Final = "0.13"
+CONTRACTS_VERSION: Final = "1.0"
 
 CASE_SCHEMA: Final = "bugclone.case.v1"
 APP_SCHEMA: Final = "bugclone.app.v1"

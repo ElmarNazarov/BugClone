@@ -276,7 +276,7 @@ def run_cli(argv: list[str], *, timeout_s: float, cwd: str | None) -> tuple[int,
 
 # ------------------------------------------------------------------------------------- install
 def plan_install(python: str, venv: Path) -> list[list[str]]:
-    version = env("BUGCLONE_VERSION", "0.9.0")
+    version = env("BUGCLONE_VERSION", "1.0.0")
     spec = env("BUGCLONE_INSTALL_SPEC")
     requirements = env("BUGCLONE_REQUIREMENTS_FILE")
     venv_python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
@@ -299,7 +299,7 @@ def plan_install(python: str, venv: Path) -> list[list[str]]:
         commands.append([*pip, spec])
         return commands
     if not _VERSION_RE.match(version):
-        raise SystemExit("bugclone-version must be an exact version such as 0.9.0")
+        raise SystemExit("bugclone-version must be an exact version such as 1.0.0")
     commands.append([*pip, f"bugclone-cli=={version}"])
     return commands
 

@@ -12,8 +12,8 @@ Status values:
 * **BLOCKED**: the product returns a typed `BLOCKED` result with remediation on this host.
 * **not tested**: no run exists; nothing is claimed.
 
-Product version: 0.9.0 (release candidate). Contract set `CONTRACTS_VERSION` 0.13. Release 1.0 is not
-published; see the [support policy](support-policy.md).
+Product version: 1.0.0. Contract set `CONTRACTS_VERSION` 1.0. Rows marked tested cite the runs that
+produced them, most of them on the 0.9.0 release candidate; see the [support policy](support-policy.md).
 
 ## Host profiles
 

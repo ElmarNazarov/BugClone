@@ -1,9 +1,9 @@
 # Public contract baseline v1
 
-Status: **baseline, not yet frozen**. This directory is the v1 baseline of BugClone's public contracts
-and the tool that keeps them backward compatible. It becomes the frozen v1 surface in the release
-commit of 1.0.0 (Master stage 29: "Freeze API/schema v1"), which exists only after the maintainer's
-final approval of stage 29. Nothing here records that approval.
+Status: **frozen in 1.0.0**. This directory is the v1 surface of BugClone's public contracts, refreshed
+in the release commit of 1.0.0 (Master stage 29: "Freeze API/schema v1"), and the tool that keeps it
+backward compatible. The release is published only after the maintainer's final approval of stage 29;
+nothing here records that approval.
 
 ## What is already fixed by the Master and the specs
 

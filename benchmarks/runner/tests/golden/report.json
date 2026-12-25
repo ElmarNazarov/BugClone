@@ -21,7 +21,7 @@
     "git_commit": "0000000000000000000000000000000000000000",
     "docker_server": null,
     "tool_version": "0.9.0",
-    "bench_version": "0.9.0"
+    "bench_version": "1.0.0"
   },
   "selection": {
     "suites": [

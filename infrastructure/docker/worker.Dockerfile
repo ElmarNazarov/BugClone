@@ -60,7 +60,7 @@ FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="bugclone-worker" \
       org.opencontainers.image.description="BugClone durable workflow worker (trusted local worker)" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.version="0.9.0"
+      org.opencontainers.image.version="1.0.0"
 # git: `git apply --check` for review-only fix proposals; ffmpeg and tesseract: native video
 # keyframes and OCR for evidence (bugclone_media runs them natively when present).
 RUN apt-get update \

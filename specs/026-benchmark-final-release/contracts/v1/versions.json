@@ -1,5 +1,5 @@
 {
- "contracts_version": "0.13",
+ "contracts_version": "1.0",
  "protocols": {
   "adapter": "bugclone.adapter.v1",
   "app": "bugclone.app.v1",

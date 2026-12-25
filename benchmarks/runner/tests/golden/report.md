@@ -13,7 +13,7 @@ Generated 2026-12-01T09:00:00+00:00 (run 2026-12-01T09:00:00+00:00 to 2026-12-01
 | OS / platform | TestOS 1 / TestOS-1 |
 | Machine / CPUs / memory | x86_64 / 4 / 8.0 GiB |
 | Python | 3.12.0 |
-| BugClone tool / bench version | 0.9.0 / 0.9.0 |
+| BugClone tool / bench version | 0.9.0 / 1.0.0 |
 | Git commit | 0000000000000000000000000000000000000000 |
 | Docker server | - |
 | API | - |

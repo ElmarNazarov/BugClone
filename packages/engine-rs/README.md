@@ -42,7 +42,7 @@ Docker; the bridge reports the block as `BackendUnavailableError` with that reme
 ```
 bugclone-engine serve [--max-input-bytes N] [--time-budget-ms N]    # JSONL loop until EOF
 bugclone-engine once  [--max-input-bytes N] [--time-budget-ms N]    # one request from stdin, exit 0 ok / 1 failed
-bugclone-engine --version                                            # "bugclone-engine 0.9.0"
+bugclone-engine --version                                            # "bugclone-engine 1.0.0"
 ```
 
 One request object per line, one response line per request with the same `request_id`:

@@ -19,7 +19,7 @@ FROM ${DEBIAN_IMAGE}
 LABEL org.opencontainers.image.title="bugclone-media-tools" \
       org.opencontainers.image.description="FFmpeg and Tesseract OCR (eng, rus) for BugClone evidence processing" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.version="0.9.0" \
+      org.opencontainers.image.version="1.0.0" \
       org.bugclone.component="media-tools"
 
 ARG DEBIAN_FRONTEND=noninteractive

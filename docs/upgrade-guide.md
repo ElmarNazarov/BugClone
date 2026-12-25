@@ -1,9 +1,8 @@
 # Upgrade guide: pre-release (0.x) to 1.0
 
-Status: release 1.0 is **not published** and no 0.x version was tagged; pre-release installs are
-source checkouts and locally built images (product version 0.9.0). This guide describes the procedure
-and what is known to stay compatible. It will be completed with the release notes of 1.0; an upgrade
-from 0.9.0 to a 1.0 build has not been performed yet.
+Status: for release 1.0.0. No 0.x version was tagged; pre-release installs are source checkouts and
+locally built images (product version 0.9.0). This guide describes the procedure and what is known to
+stay compatible; an upgrade from 0.9.0 to a 1.0 build has not been performed yet.
 
 ## What changes and what does not
 

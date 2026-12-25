@@ -3,7 +3,7 @@
 import { BudgetExhaustedError, BugCloneApiError, ConnectionFailedError, errorFromResponse } from "./errors.js";
 import { isBrowserRuntime } from "./config.js";
 
-export const SDK_VERSION = "0.9.0";
+export const SDK_VERSION = "1.0.0";
 export const USER_AGENT = `bugclone-sdk-typescript/${SDK_VERSION}`;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const IDEMPOTENT_METHODS = new Set([...SAFE_METHODS, "PUT", "DELETE"]);

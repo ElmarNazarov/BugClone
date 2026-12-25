@@ -241,7 +241,7 @@ def test_install_plan_pins_versions_and_rejects_option_injection(action, workspa
     assert action.main(["install", "--dry-run", "--venv", str(venv)]) == 0
     commands = json.loads(capsys.readouterr().out)
     assert commands[0][1:3] == ["-m", "venv"]
-    assert commands[-1][-1] == "bugclone-cli==0.9.0"
+    assert commands[-1][-1] == "bugclone-cli==1.0.0"
 
     requirements = workspace["root"] / "req.txt"
     requirements.write_text("bugclone-cli==0.9.0 --hash=sha256:" + "0" * 64 + "\n", encoding="utf-8")

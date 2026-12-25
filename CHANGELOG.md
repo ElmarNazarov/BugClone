@@ -6,9 +6,11 @@ All notable changes to BugClone are documented in this file. The format follows
 output and exit codes, capsule format, MCP tools, JSON schemas) follow the deprecation rules in the
 Master specification.
 
-## [0.9.0] - Unreleased
+## [1.0.0] - 2026-12-25
 
-Release candidate of the Core product (Master §16, stage 16).
+First GA release of BugClone (Master §16.1, stage 29). It contains everything developed as the 0.9.0
+release candidate, which was never tagged. Contract set `CONTRACTS_VERSION` 1.0; the v1 contract
+baseline is frozen in this release.
 
 ### Added
 
@@ -293,4 +295,4 @@ Release candidate of the Core product (Master §16, stage 16).
 - A pnpm override pins parse5 to ^8.1.1 (GHSA-wp8c-jm64-5g84, NFR-26) for the dev-only
   `addons-linter > cheerio` chain of the capture extension; nothing shipped at runtime used parse5 7.
 
-[0.9.0]: https://github.com/bugclone/bugclone/releases/tag/v0.9.0
+[1.0.0]: https://github.com/ElmarNazarov/BugClone/releases/tag/v1.0.0

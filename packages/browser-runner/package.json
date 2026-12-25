@@ -1,6 +1,6 @@
 {
   "name": "@bugclone/browser-runner",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Playwright executor for BugClone UiActions; runs inside the bugclone/browser-runner Docker image",
   "license": "Apache-2.0",

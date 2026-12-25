@@ -52,7 +52,7 @@ FROM ${NODE_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="bugclone-web" \
       org.opencontainers.image.description="BugClone Web UI" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.version="0.9.0"
+      org.opencontainers.image.version="1.0.0"
 # Pending Debian security updates (NFR-26 image scan gate). The server runs `node` only, so the npm
 # CLI and corepack of the base image are removed with their bundled packages (NFR-26).
 RUN apt-get update \

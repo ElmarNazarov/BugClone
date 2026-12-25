@@ -1,6 +1,6 @@
 [project]
 name = "bugclone-analysis"
-version = "0.9.0"
+version = "1.0.0"
 description = "BugClone case analysis: deterministic planner, LLM-assisted roles, code index, injection guard and fix proposer"
 requires-python = ">=3.12"
 license = "Apache-2.0"

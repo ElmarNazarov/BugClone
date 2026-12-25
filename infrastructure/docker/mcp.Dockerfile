@@ -27,7 +27,7 @@ FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="bugclone-mcp" \
       org.opencontainers.image.description="BugClone MCP server (Streamable HTTP)" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.version="0.9.0"
+      org.opencontainers.image.version="1.0.0"
 # Pending Debian security updates (NFR-26 image scan gate).
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade --no-install-recommends \

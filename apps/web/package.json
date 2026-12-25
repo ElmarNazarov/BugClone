@@ -1,6 +1,6 @@
 {
   "name": "@bugclone/web",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "private": true,
   "license": "Apache-2.0",
   "description": "BugClone web UI (Next.js App Router). Talks to the REST API through a server-side proxy.",

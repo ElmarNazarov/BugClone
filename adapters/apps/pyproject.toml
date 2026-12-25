@@ -1,6 +1,6 @@
 [project]
 name = "bugclone-adapters-apps"
-version = "0.9.0"
+version = "1.0.0"
 description = "BugClone built-in app adapters: read-only inspection of approved source snapshots into AppSpec v1"
 requires-python = ">=3.12"
 license = "Apache-2.0"

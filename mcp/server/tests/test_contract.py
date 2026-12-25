@@ -114,4 +114,4 @@ def test_cli_refuses_tokens_on_the_command_line() -> None:
 @pytest.mark.req("FR-41")
 def test_version_command(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["version"]) == 0
-    assert capsys.readouterr().out.strip() == "0.9.0"
+    assert capsys.readouterr().out.strip() == "1.0.0"
