@@ -71,6 +71,8 @@ TEMPORAL_WORKER_XFAIL = (
 )
 #: Kubernetes versions the chart declares (kubeVersion >= 1.27) and a current release.
 KUBERNETES_VERSIONS = ("1.27.0", "1.33.0")
+KUBECONFORM_ATTEMPTS = 3
+KUBECONFORM_RETRY_S = 10
 HELM_TEAM_VALUES = (
     "secrets.databaseUrl=postgresql+asyncpg://bugclone:changeme@db.test.internal:5432/bugclone",
     "postgresql.enabled=true",
@@ -574,19 +576,30 @@ def test_helm_chart_renders_valid_manifests_offline(docker_bin: str, kubernetes_
     documents = [doc for doc in yaml.safe_load_all(rendered.stdout) if doc]
     kinds = sorted({doc["kind"] for doc in documents})
     assert {"Deployment", "StatefulSet", "Job", "Ingress", "NetworkPolicy"} <= set(kinds)
-    validated = _run(
-        [
-            docker_bin, "run", "-i", "--rm", KUBECONFORM_IMAGE, "-strict", "-summary", "-output", "json",
-            "-kubernetes-version", kubernetes_version, "-",
-        ],
-        stdin=rendered.stdout,
-    )  # fmt: skip
-    if validated.returncode != 0 and "could not find schema" in validated.stdout + validated.stderr:
-        pytest.skip(
-            "BLOCKED: kubeconform could not download the Kubernetes JSON schemas "
-            "(github.com/yannh/kubernetes-json-schema); give the Docker daemon internet access"
-        )
-    report = json.loads(validated.stdout)
-    assert validated.returncode == 0, report
+    # kubeconform downloads each schema from github.com; a transient download failure is reported as an
+    # "error" (not "invalid"), so such a run is retried before it can fail the test.
+    for _attempt in range(KUBECONFORM_ATTEMPTS):
+        validated = _run(
+            [
+                docker_bin, "run", "-i", "--rm", KUBECONFORM_IMAGE, "-strict", "-summary", "-output", "json",
+                "-kubernetes-version", kubernetes_version, "-",
+            ],
+            stdin=rendered.stdout,
+        )  # fmt: skip
+        if validated.returncode != 0 and "could not find schema" in validated.stdout + validated.stderr:
+            pytest.skip(
+                "BLOCKED: kubeconform could not download the Kubernetes JSON schemas "
+                "(github.com/yannh/kubernetes-json-schema); give the Docker daemon internet access"
+            )
+        report = json.loads(validated.stdout)
+        if report["summary"]["invalid"] or not report["summary"]["errors"]:
+            break
+        time.sleep(KUBECONFORM_RETRY_S)
+    problems = [
+        f"{item.get('kind')}/{item.get('name')}: {item.get('status')}: {item.get('msg')}"
+        for item in report.get("resources", [])
+        if item.get("status") not in ("statusValid", None)
+    ]
+    assert validated.returncode == 0, problems or report
     assert report["summary"]["invalid"] == 0 and report["summary"]["errors"] == 0, report
     assert report["summary"]["skipped"] == 0 and report["summary"]["valid"] == len(documents)

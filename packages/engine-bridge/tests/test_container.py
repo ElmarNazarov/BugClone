@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.metadata
 import shutil
 import subprocess
 import uuid
@@ -57,7 +58,8 @@ async def test_engine_runs_in_locked_down_container(engine_image: str, monkeypat
     async with EngineClient(timeout_s=120) as engine:
         assert engine.command is not None and "--network" in engine.command
         info = await engine.info()
-        assert info.engine_version == "0.9.0"
+        # the engine and its bridge package carry the product version (bumped together at each release)
+        assert info.engine_version == importlib.metadata.version("bugclone-engine")
         result = await engine.validate(
             DatasetSchema.model_validate(golden.SHOP_SCHEMA), Fixture.model_validate(golden.SHOP_FIXTURE)
         )
