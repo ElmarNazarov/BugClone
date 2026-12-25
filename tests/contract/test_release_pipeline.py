@@ -329,8 +329,12 @@ def test_publish_plan_copies_signed_digests_and_drafts_the_release(pipeline: Mod
     }
     plan = pipeline.publish_plan(manifest, out, pypi=False, npm=False, **common)
     flat = [" ".join(c) for c in plan]
-    assert f"cosign copy localhost:5000/bugclone/api@{DIGEST} ghcr.io/example/bugclone/api:1.0.0" in flat
-    assert f"cosign copy localhost:5000/charts/bugclone@{CHART_DIGEST} ghcr.io/example/charts/bugclone:1.0.0" in flat
+    # oras cp -r copies the referrers too: cosign v3 stores signatures and attestations as OCI referrers,
+    # which the deprecated cosign copy left behind (the v1.0.0 publish found no signatures in GHCR).
+    copy = "oras cp -r --from-plain-http"
+    assert f"{copy} localhost:5000/bugclone/api@{DIGEST} ghcr.io/example/bugclone/api:1.0.0" in flat
+    assert f"{copy} localhost:5000/charts/bugclone@{CHART_DIGEST} ghcr.io/example/charts/bugclone:1.0.0" in flat
+    assert not any(c[:2] == ["cosign", "copy"] for c in plan)
     assert any("release_verify.py" in c and "--registry ghcr.io/example" in c for c in flat)
     (release,) = [c for c in plan if c[:3] == ["gh", "release", "create"]]
     assert "--draft" in release and "--verify-tag" in release and "v1.0.0" in release
@@ -531,6 +535,9 @@ def test_release_workflow_publishes_only_from_a_tag_after_maintainer_approval(lo
     assert "verify" in publish["needs"]
     assert set(publish["permissions"]) == {"contents", "packages", "id-token"}
     assert "release_pipeline.py publish" in _runs(publish) and "--execute" in _runs(publish)
+    assert any(str(step.get("uses", "")).startswith("oras-project/setup-oras@") for step in publish["steps"]), (
+        "publish copies images with their referrers (signatures, attestations) through oras"
+    )
     plan = jobs["publish-plan"]
     assert "github.ref_type != 'tag'" in plan["if"]
     assert "release_pipeline.py publish" in _runs(plan) and "--execute" not in _runs(plan)
