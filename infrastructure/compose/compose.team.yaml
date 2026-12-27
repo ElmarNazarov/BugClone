@@ -97,7 +97,7 @@ services:
   # `temporal` is created by the PostgreSQL image for POSTGRES_USER) and applies the versioned schemas
   # of the pinned release; an up-to-date schema is left unchanged.
   temporal-schema:
-    image: temporalio/admin-tools:1.31.7@sha256:83afd6bfb3169aac3ede212906262b4c992ed551aa69f662966b37900853e70e
+    image: temporalio/admin-tools:1.33.0@sha256:6a92ffde3fd4d949204e3216b0c749bcc536b2902ec808ea665059762fcca27f
     entrypoint: ["sh", "-ec"]
     command:
       - |
@@ -148,7 +148,7 @@ services:
   # One-shot and idempotent: waits until the frontend serves, then registers the namespace the worker
   # polls (72 h retention) unless it exists. API, worker and Temporal UI start after it succeeded.
   temporal-namespace:
-    image: temporalio/admin-tools:1.31.7@sha256:83afd6bfb3169aac3ede212906262b4c992ed551aa69f662966b37900853e70e
+    image: temporalio/admin-tools:1.33.0@sha256:6a92ffde3fd4d949204e3216b0c749bcc536b2902ec808ea665059762fcca27f
     entrypoint: ["sh", "-ec"]
     command:
       - |
